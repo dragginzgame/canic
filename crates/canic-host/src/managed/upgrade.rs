@@ -47,6 +47,7 @@ pub(super) fn validate(plan: &Plan, previous: Option<&Status>, status: &Status) 
             status.phase,
             Phase::Verified | Phase::StartIssued | Phase::Started | Phase::Ready
         ) && (status.attempts != [1; 2] || status.observed_version.is_none()))
+        || !status.recovery_evidence_valid()
         || (status.phase == Phase::Ready && status.failure.is_some())
     {
         return Err(Error::Invalid(
@@ -59,6 +60,23 @@ pub(super) fn validate(plan: &Plan, previous: Option<&Status>, status: &Status) 
                 old.phase,
                 Phase::Expired | Phase::ReserveBlocked | Phase::Ready
             ) && old.phase != status.phase)
+            || (matches!(old.phase, Phase::InstallRejected | Phase::ExpiredStopped)
+                || old.phase.recovery_commitments().is_some())
+                && (old.requests != status.requests
+                    || old.failure != status.failure
+                    || (old.phase != status.phase
+                        && status.phase.recovery_commitments().is_none()))
+            || old
+                .phase
+                .recovery_commitments()
+                .is_some_and(|(restart, finish)| {
+                    status
+                        .phase
+                        .recovery_commitments()
+                        .is_none_or(|(next, next_finish)| {
+                            restart != next || (finish.is_some() && finish != next_finish)
+                        })
+                })
             || old
                 .attempts
                 .iter()
@@ -94,7 +112,13 @@ fn progress(phase: Phase) -> u8 {
         Phase::StartIssued => 10,
         Phase::Started => 11,
         Phase::Ready => 12,
-        Phase::Expired | Phase::ReserveBlocked => 13,
+        Phase::InstallRejected | Phase::ExpiredStopped | Phase::Expired | Phase::ReserveBlocked => {
+            13
+        }
+        Phase::RestartIssued(_) => 14,
+        Phase::Restarted(_) => 15,
+        Phase::ReopenIssued(..) => 16,
+        Phase::Reopened(..) => 17,
     }
 }
 

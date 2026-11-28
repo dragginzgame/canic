@@ -54,6 +54,8 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
     cp -- qualification/canic-schema-role/artifacts/catalog.wasm target/store/db-role-schema.wasm
     build db-role-receiver canic-schema-role --manifest qualification/Cargo.toml --features receiver
     build db-role-blob-receiver canic-schema-role --manifest qualification/Cargo.toml --features blob-receiver
+    build db-role-admit-target canic-schema-role --manifest qualification/Cargo.toml --features admit-copy-target
+    build db-role-with-target canic-schema-role --manifest qualification/Cargo.toml --features copy-target
     cargo run --quiet --locked --manifest-path qualification/Cargo.toml -p canic-schema-role \
         --features inspection --example canic-schema-role-wire > target/store/db-role-wire.json
     jq -e '.echo_id | .mode == "query" and .request == .reply and
@@ -128,6 +130,7 @@ if [[ "$scope" == miner ]]; then
     exit
 fi
 if [[ "$scope" == all || "$scope" == sharding ]]; then
+    build_hub_example fixed-peer
     cargo check --locked -p canic --features receiver-role --test durable_routes --target wasm32-unknown-unknown
     cargo test --locked -p canic --features sharding,storage sharding::
     cargo test --locked -p canic-management --features sharding placement::

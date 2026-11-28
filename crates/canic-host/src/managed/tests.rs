@@ -51,6 +51,7 @@ fn child_record(dir: &Path, wasm: &Path) -> (String, Plan) {
             slot: ChildId::FIRST,
             arguments: None,
             upgrade_hooks: false,
+            reserved_child: None,
             upgrade_attempt: None,
             source: crate::tests::stored_source("app", b"\0asm\x01\0\0\0"),
         }),
@@ -164,6 +165,7 @@ fn managed_plan_reuses_authority_and_refuses_direct_child_or_root_drift() {
         &"01".repeat(32),
         None,
         "",
+        None,
         None,
         None,
     )
@@ -280,6 +282,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
                 child_evidence_only: false,
                 arguments: None,
                 upgrade_hooks: false,
+                reserved_child: None,
                 upgrade_attempt: None,
                 slot,
                 root: selected.config.canisters["root"].id.clone().unwrap(),
@@ -315,6 +318,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
             "",
             None,
             None,
+            None
         )
         .is_err()
     );
@@ -354,6 +358,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
             "",
             None,
             None,
+            None
         )
         .is_err()
     );
@@ -373,7 +378,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
         }
         assert!(
             create_managed_plan(
-                &dir, &wasm, invalid, &selected, "app", &root_hash, None, "", None, None,
+                &dir, &wasm, invalid, &selected, "app", &root_hash, None, "", None, None, None
             )
             .is_err()
         );
@@ -387,6 +392,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
         &root_hash,
         None,
         "",
+        None,
         None,
         None,
     )
@@ -931,6 +937,31 @@ fn assert_application_arguments(
         value,
     };
     assert_eq!(request.value.arguments.as_slice(), approved_args);
+    let mut reserved = plan.clone();
+    let crate::PlanAction::CreateChild(owner) = &mut reserved.action else {
+        unreachable!()
+    };
+    let target = "rrkah-fqaaa-aaaaa-aaaaq-cai";
+    owner.reserved_child = Some(target.into());
+    owner.child_evidence_only = true;
+    reserved.validate().unwrap();
+    assert_ne!(reserved.digest().unwrap(), digest);
+    let call = Method::Stage.call(&reserved).unwrap();
+    assert_eq!(call.method, "stage_reserved_child");
+    let pinned: Request<(
+        String,
+        application::Stage<canic_management_protocol::Approval>,
+    )> = canic::wire::decode(
+        &call.args,
+        ic_wire::Encoding::Frame {
+            method: application::STAGE_RESERVED,
+            direction: ic_wire::Direction::Request,
+        },
+        application::LIMITS,
+    )
+    .unwrap();
+    assert_eq!(pinned.slot, request.slot);
+    assert_eq!(pinned.value, (target.into(), request.value.clone()));
     let mut value = crate::root_custody::fixture(
         RootHistory {
             current: Root {

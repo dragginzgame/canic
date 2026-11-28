@@ -366,6 +366,9 @@ pub(super) enum FleetCommand {
         /// Exact initialization or upgrade frame to retain in a Store-backed child plan.
         #[arg(long, value_name = "FILE", requires_all = ["canister", "root_module", "release"])]
         install_args: Option<PathBuf>,
+        /// Install at the principal Root reserved for this permanent slot.
+        #[arg(long, requires = "install_args", conflicts_with = "target")]
+        reserved_child: Option<String>,
         /// Exact nonzero attempt for a child with managed upgrade hooks.
         #[arg(long, requires = "target", value_parser = clap::value_parser!(u64).range(1..))]
         upgrade_attempt: Option<u64>,

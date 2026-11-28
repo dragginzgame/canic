@@ -33,7 +33,7 @@ pub fn status(slot: ChildId) -> UpgradeStatus {
     })
 }
 
-fn mutate(slot: ChildId, f: impl FnOnce(&mut UpgradeStatus)) {
+pub(super) fn mutate(slot: ChildId, f: impl FnOnce(&mut UpgradeStatus)) {
     STATE.with_borrow_mut(|state| {
         let state = state.as_mut().expect("initialized manager");
         let mut value = state.journal.rows()[&slot].clone();
@@ -155,6 +155,7 @@ fn validate_record(
         assert_ne!(a.previous_module, a.module_hash, "different executable");
         assert!(a.execute_at_ns < a.expires_at_ns, "upgrade interval");
         assert_ne!(s.phase, UpgradePhase::Empty, "admitted upgrade");
+        assert!(s.recovery_evidence_valid(), "invalid recovery custody");
         if matches!(s.phase, UpgradePhase::StopIssued | UpgradePhase::Stopped) {
             assert_eq!(s.attempts, [0; 2], "stop precedes upload and installation");
             assert!(s.previous_version.is_none() && s.observed_version.is_none());
@@ -413,7 +414,19 @@ pub(super) async fn step(slot: ChildId) {
             | UpgradePhase::Uploaded
     ) {
         if api::time() > a.expires_at_ns {
-            mutate(slot, |s| s.phase = UpgradePhase::Expired);
+            let hook_stopped =
+                s.phase == UpgradePhase::Scheduled && super::upgrade_hooks::stopped(slot);
+            mutate(slot, |s| {
+                s.phase = if hook_stopped
+                    || matches!(
+                        s.phase,
+                        UpgradePhase::Stopped | UpgradePhase::Checked | UpgradePhase::Uploaded
+                    ) {
+                    UpgradePhase::ExpiredStopped
+                } else {
+                    UpgradePhase::Expired
+                }
+            });
             return;
         }
         if api::time() < a.execute_at_ns {
@@ -496,7 +509,7 @@ pub(super) async fn step(slot: ChildId) {
                 Ok(_) => {
                     // Inspection awaits: check the original deadline/reserve again at dispatch.
                     if api::time() > a.expires_at_ns {
-                        mutate(slot, |s| s.phase = UpgradePhase::Expired);
+                        mutate(slot, |s| s.phase = UpgradePhase::ExpiredStopped);
                         return;
                     }
                     if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
@@ -516,6 +529,9 @@ pub(super) async fn step(slot: ChildId) {
                     .await
                     .map(|()| mutate(slot, |s| s.phase = UpgradePhase::Installed));
                     fault(slot, 8); // The upgrade may commit while its callback evidence rolls back.
+                    if let Err(Failure::Rejected(_)) = &result {
+                        mutate(slot, |s| s.phase = UpgradePhase::InstallRejected);
+                    }
                     result
                 }
             }
@@ -677,7 +693,16 @@ pub(super) async fn reconcile_bound(slot: ChildId, expected: Approval) -> Upgrad
         Some(&expected),
         "reconciliation approval mismatch"
     );
-    if status(slot).approval.as_ref() != Some(&expected) {
+    if matches!(
+        retained.phase,
+        UpgradePhase::InstallRejected
+            | UpgradePhase::ExpiredStopped
+            | UpgradePhase::RestartIssued(_)
+            | UpgradePhase::Restarted(_)
+            | UpgradePhase::ReopenIssued(..)
+            | UpgradePhase::Reopened(..)
+    ) || status(slot).approval.as_ref() != Some(&expected)
+    {
         return retained;
     }
     let Some(guard) = observing(slot) else {
@@ -689,4 +714,101 @@ pub(super) async fn reconcile_bound(slot: ChildId, expected: Approval) -> Upgrad
     drop(guard);
     super::resume_after_reconciliation(slot);
     status(slot)
+}
+
+/// Start the previous module after the controller approves one observed failure.
+/// Replays of an issued approval only observe the child, including after expiry.
+/// # Errors
+/// Refuses mismatched authority, expiry, competing work or unverified custody.
+/// # Panics
+/// Requires open, consistent Root state.
+pub async fn restart_failed_child(
+    slot: ChildId,
+    approval: canic_management_protocol::upgrade::Restart,
+) -> Result<UpgradeStatus, Refusal> {
+    use UpgradePhase::{ExpiredStopped, InstallRejected, RestartIssued, Restarted};
+    use canic_management_protocol::upgrade::{RESTART, RestartCause};
+    let operator = api::caller();
+    let child = Principal::from_text(&approval.upgrade.child).map_err(|_| Refusal::Binding)?;
+    let available = || {
+        if !api::is_controller(&operator) {
+            return Err(Refusal::Binding);
+        }
+        if super::store_maintenance::active()
+            || crate::backup::target_occupied(&approval.upgrade.child)
+        {
+            return Err(Refusal::Occupied);
+        }
+        Ok(())
+    };
+    available()?;
+    let _guard = observing(slot).ok_or(Refusal::Occupied)?;
+    let original = status(slot);
+    if original.approval.as_ref() != Some(&approval.upgrade) {
+        return Err(Refusal::Binding);
+    }
+    let id = digest(
+        &canic::wire::encode(
+            &(RESTART, slot, operator, &approval),
+            ic_wire::Encoding::Payload,
+            canic_management_protocol::LIMITS,
+        )
+        .map_err(|_| Refusal::Binding)?,
+    );
+    if matches!(original.phase, Restarted(r) | UpgradePhase::ReopenIssued(r, _) | UpgradePhase::Reopened(r, _) if r == id)
+    {
+        return Ok(original);
+    }
+    let issued = original.phase == RestartIssued(id);
+    if !issued {
+        match (original.phase, &original.failure, approval.cause) {
+            (InstallRejected, Some(Failure::Rejected(actual)), RestartCause::Rejected(code))
+                if *actual == code => {}
+            (ExpiredStopped, _, RestartCause::ExpiredStopped) if original.requests[1].is_none() => {
+            }
+            _ => return Err(Refusal::Binding),
+        }
+        let check_time = || {
+            let now = api::time();
+            if approval.expires_at_ns <= now || approval.expires_at_ns - now > 3_600_000_000_000 {
+                return Err(Refusal::Time);
+            }
+            if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
+                return Err(Refusal::Reserve);
+            }
+            Ok(())
+        };
+        check_time()?;
+        let value = inspect(&approval.upgrade)
+            .await
+            .map_err(|_| Refusal::Binding)?;
+        if value.status != RuntimeStatus::Stopped
+            || value.module_hash.as_deref() != Some(approval.upgrade.previous_module.as_slice())
+            || original
+                .previous_version
+                .is_some_and(|v| v != value.version)
+        {
+            return Err(Refusal::Binding);
+        }
+        available()?;
+        check_time()?;
+        if status(slot) != original {
+            return Err(Refusal::Occupied);
+        }
+        let bytes = CanisterArgs { canister_id: child }
+            .encode(1024)
+            .expect("bounded start request");
+        mutate(slot, |s| s.phase = RestartIssued(id));
+        if management("start_canister", bytes, 0).await.is_err() {
+            return Ok(status(slot));
+        }
+    }
+    if let Ok(value) = inspect(&approval.upgrade).await
+        && value.status == RuntimeStatus::Running
+        && value.module_hash.as_deref() == Some(approval.upgrade.previous_module.as_slice())
+        && status(slot).phase == RestartIssued(id)
+    {
+        mutate(slot, |s| s.phase = Restarted(id));
+    }
+    Ok(status(slot))
 }

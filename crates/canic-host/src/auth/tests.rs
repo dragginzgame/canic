@@ -195,6 +195,7 @@ fn a_prior_receiver_upgrade_allows_grant_planning_but_a_root_upgrade_blocks_it()
                     source: crate::tests::stored_source(slot, &bytes),
                     arguments: None,
                     upgrade_hooks: false,
+                    reserved_child: None,
                     upgrade_attempt: None,
                     child_evidence_only: false,
                     execute_at_ns: plan.expires_at_ns - 600_000_000_000,

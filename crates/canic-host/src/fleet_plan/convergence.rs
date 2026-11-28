@@ -213,6 +213,7 @@ pub(super) fn plan(
                 child_evidence_only: arguments.is_some(),
                 arguments,
                 upgrade_hooks: selected.upgrade_hooks,
+                reserved_child: None,
                 upgrade_attempt: None,
                 root,
                 root_module,

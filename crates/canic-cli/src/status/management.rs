@@ -142,6 +142,26 @@ pub(crate) fn upgrade_continuation(
 ) -> (&'static str, &'static str) {
     match status.phase {
         upgrade::Phase::Expired => ("status", EXPIRED),
+        upgrade::Phase::ReopenIssued(..) => (
+            "status",
+            "observe the original reopening approval to verify child admission.",
+        ),
+        upgrade::Phase::Reopened(..) => (
+            "status",
+            "Root observed the previous module active under the separately approved finish hook.",
+        ),
+        upgrade::Phase::RestartIssued(_) => (
+            "status",
+            "observe the original restart approval to verify whether the previous module is running.",
+        ),
+        upgrade::Phase::Restarted(_) => (
+            "status",
+            "Root verified the previous module running. Any drained application requires separate reopening approval.",
+        ),
+        upgrade::Phase::ExpiredStopped | upgrade::Phase::InstallRejected => (
+            "status",
+            "retain the failed upgrade and inspect the child. Restarting the previous module requires a separate approval.",
+        ),
         upgrade::Phase::ReserveBlocked => ("status", RESERVE),
         upgrade::Phase::UploadIssued
         | upgrade::Phase::InstallIssued

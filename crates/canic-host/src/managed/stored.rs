@@ -176,6 +176,22 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             application::LIMITS,
         )
         .map_err(supplier),
+        application::STAGE_RESERVED => {
+            let principal = plan
+                .management()
+                .and_then(|m| m.reserved_child.as_ref())
+                .ok_or_else(invalid)?;
+            let input = application_stage(plan, super::approval(plan)?)?;
+            canic::wire::encode(
+                &Request {
+                    slot,
+                    value: (principal, input),
+                },
+                frame,
+                wire::LIMITS,
+            )
+            .map_err(supplier)
+        }
         application::STAGE_CHILD_CREATION | application::RECONCILE_CHILD_CREATION => {
             let approval = super::approval(plan)?;
             let value: application::Creation = if configured {

@@ -269,6 +269,7 @@ impl FleetPlan {
                 child_evidence_only: false,
                 arguments: None,
                 upgrade_hooks: child.upgrade_hooks,
+                reserved_child: None,
                 upgrade_attempt: None,
                 source: self.source(receipt, store, slot)?,
                 slot,

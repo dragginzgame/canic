@@ -62,6 +62,18 @@ pub enum Phase {
     StartIssued,
     /// IC observed the verified replacement running; readiness remains to be checked.
     Started,
+    /// The management canister definitively rejected the original install call.
+    InstallRejected,
+    /// Deadline reached after stop but before the install call.
+    ExpiredStopped,
+    /// Start was dispatched under this exact restart approval.
+    RestartIssued([u8; 32]),
+    /// Root observed the previous module running after the approved restart.
+    Restarted([u8; 32]),
+    /// The recovery finish hook was issued for the retained restart and reopening approvals.
+    ReopenIssued([u8; 32], [u8; 32]),
+    /// Root observed active admission with the original prepared evidence.
+    Reopened([u8; 32], [u8; 32]),
 }
 
 /// Retained upgrade evidence, separate from creation evidence.
@@ -112,4 +124,97 @@ impl Approval {
         }
         Ok(())
     }
+}
+
+impl Status {
+    /// Whether recovery still has evidence of the original terminal install outcome.
+    #[must_use]
+    pub fn recovery_evidence_valid(&self) -> bool {
+        let rejected =
+            self.attempts == [1; 2] && matches!(self.failure, Some(crate::Failure::Rejected(_)));
+        let never_issued = self.attempts[1] == 0 && self.requests[1].is_none();
+        let valid = match self.phase {
+            Phase::InstallRejected => rejected,
+            Phase::ExpiredStopped => never_issued,
+            Phase::RestartIssued(_)
+            | Phase::Restarted(_)
+            | Phase::ReopenIssued(..)
+            | Phase::Reopened(..) => rejected || never_issued,
+            _ => return true,
+        };
+        valid && self.observed_version.is_none()
+    }
+}
+impl Phase {
+    /// Approved restart and optional finish commitments reported in this phase.
+    #[must_use]
+    pub const fn recovery_commitments(self) -> Option<([u8; 32], Option<[u8; 32]>)> {
+        match self {
+            Self::RestartIssued(r) | Self::Restarted(r) => Some((r, None)),
+            Self::ReopenIssued(r, f) | Self::Reopened(r, f) => Some((r, Some(f))),
+            _ => None,
+        }
+    }
+}
+
+/// A separate controller decision to start the verified previous module.
+/// The original child upgrade is never retried by this operation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Restart {
+    /// Exact admitted upgrade, including target and previous module.
+    pub upgrade: Approval,
+    /// Terminal outcome the controller inspected.
+    pub cause: RestartCause,
+    /// Exclusive deadline for dispatch of the restart.
+    pub expires_at_ns: u64,
+}
+
+/// Outcomes proving that the failed upgrade cannot still install its candidate.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum RestartCause {
+    /// IC rejected the installation with this code.
+    Rejected(u32),
+    /// Root reached its dispatch deadline after stopping and before installation.
+    ExpiredStopped,
+}
+
+/// Controller-approved recovery of an unchanged stopped child.
+pub const RESTART: u64 = ic_wire::method_id("canic.root.restart_failed_child.v1");
+
+/// Operator codec for restarting the previous module.
+#[cfg(feature = "endpoints")]
+pub struct RestartFailedChild;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for RestartFailedChild {
+    const NAME: &'static str = "restart_failed_child";
+    const ID: u64 = RESTART;
+    const REQUEST: ic_wire::Limits = crate::LIMITS;
+    const REPLY: ic_wire::Limits = crate::LIMITS;
+    type Input = crate::children::Request<Restart>;
+    type Output = Result<Status, Refusal>;
+}
+
+/// Separate controller approval to reopen a restarted module's prepared hook.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Reopen {
+    /// Exact restart commitment reported by Root.
+    pub restart: [u8; 32],
+    /// Attempt previously prepared by this child.
+    pub attempt: u64,
+    /// Exclusive deadline for dispatching its finish hook.
+    pub expires_at_ns: u64,
+}
+/// Method identity for the recovery finish hook.
+pub const REOPEN: u64 = ic_wire::method_id("canic.root.reopen_restarted_child.v1");
+/// Native operator contract for explicitly reopening admission after restart.
+#[cfg(feature = "endpoints")]
+pub struct ReopenRestartedChild;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ReopenRestartedChild {
+    const NAME: &'static str = "reopen_restarted_child";
+    const ID: u64 = REOPEN;
+    const REQUEST: ic_wire::Limits = crate::LIMITS;
+    const REPLY: ic_wire::Limits = crate::LIMITS;
+    type Input = crate::children::Request<Reopen>;
+    type Output = Result<Status, Refusal>;
 }

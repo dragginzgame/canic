@@ -138,7 +138,8 @@ pub fn configure(policy: StandbyPolicy) -> Result<(), StandbyPoolError> {
                     .any(|a| a.creation.reference.store == *text)
                 || pools.standby.iter().any(|(_, a)| match a {
                     Asset::Issued => false,
-                    Asset::Transfer(id, ..)
+                    Asset::ReservedChild(id, _)
+                    | Asset::Transfer(id, ..)
                     | Asset::AwaitingRelease(id)
                     | Asset::Empty(id)
                     | Asset::Quarantined(id, _)

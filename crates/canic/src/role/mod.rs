@@ -2,7 +2,9 @@
 mod mount;
 
 mod actor;
-pub use actor::{hub_readiness, open_hub, open_shard, root, shard_readiness};
+pub use actor::{
+    admit_child_db_target, hub_readiness, open_child, open_hub, root, shard_readiness,
+};
 
 // Select the directory inside the role mount so linking Canic alone adds no endpoint.
 #[cfg(feature = "role-attestation")]

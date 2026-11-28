@@ -43,6 +43,7 @@ fn bootstrap(
     application: StorageGroup<'_>,
     suppliers: &[StorageGroup<'_>],
     mut config: StorageConfig,
+    target: Option<&str>,
 ) -> RoleStorage {
     use crate::auth::session::stable;
     let auth = StorageGroup {
@@ -52,9 +53,16 @@ fn bootstrap(
     };
     let mut groups = vec![application, auth];
     groups.extend_from_slice(suppliers);
-    let required = groups.iter().map(|group| group.keys.len()).sum();
+    let required =
+        groups.iter().map(|group| group.keys.len()).sum::<usize>() + usize::from(target.is_some());
     config.allocations = config.allocations.max(required);
-    storage::bootstrap_groups(DefaultMemoryImpl::default(), fresh, &groups, config)
+    storage::bootstrap_directory(
+        DefaultMemoryImpl::default(),
+        fresh,
+        &groups,
+        config,
+        target.map(|key| (&application, key)),
+    )
 }
 
 /// Routing Root recovered from this hub’s configuration or this attested shard’s retained binding.
@@ -155,6 +163,7 @@ pub fn open_hub(
             pages,
             ..Default::default()
         },
+        None,
     );
     let bytes = initial.as_ref().map(|config| {
         canic::wire::encode(config, ic_wire::Encoding::Payload, CONFIG_LIMITS)
@@ -188,18 +197,55 @@ pub fn open_hub(
     (host, initial.map(|c| c.nonce))
 }
 
-/// Open the shard's application, Auth and supplier allocations in one directory.
+/// Open the parent-bound child's application, Auth and supplier allocations in one directory.
 /// Pass the same declarations on reopen. Use the returned runtime to attach
 /// each supplier, selecting create only on fresh installation.
 /// # Panics
 /// Traps on invalid role bindings, grants or a different retained key set.
 #[must_use]
-pub fn open_shard(
+pub fn open_child(
     install: Option<&Install>,
     application: StorageGroup<'_>,
     suppliers: &[StorageGroup<'_>],
     parent_key: &str,
     pages: Option<u64>,
+) -> (RoleStorage, Option<[u8; 16]>) {
+    child_storage(install, application, suppliers, parent_key, pages, None)
+}
+
+/// Admit one new application-owned DB copy target during an approved child upgrade.
+/// Supply the predecessor's exact application keys, supplier declarations, parent key
+/// and page budget. The upgrade executable fixes the target. Its lease starts empty.
+/// Subsequent reopens use `open_child` with the target included among the application keys.
+/// # Panics
+/// Traps on fresh backing, an existing target, a foreign prefix, an unexpected roster,
+/// an invalid binding or insufficient directory capacity. The IC rolls back the upgrade.
+#[must_use]
+pub fn admit_child_db_target(
+    application: StorageGroup<'_>,
+    suppliers: &[StorageGroup<'_>],
+    parent_key: &str,
+    pages: Option<u64>,
+    target: &'static str,
+) -> RoleStorage {
+    child_storage(
+        None,
+        application,
+        suppliers,
+        parent_key,
+        pages,
+        Some(target),
+    )
+    .0
+}
+
+fn child_storage(
+    install: Option<&Install>,
+    application: StorageGroup<'_>,
+    suppliers: &[StorageGroup<'_>],
+    parent_key: &str,
+    pages: Option<u64>,
+    target: Option<&str>,
 ) -> (RoleStorage, Option<[u8; 16]>) {
     #[cfg(feature = "role-attestation")]
     let prefix = application.prefix;
@@ -227,6 +273,7 @@ pub fn open_shard(
         },
         suppliers,
         config,
+        target,
     );
     let binding = initial.as_ref().map(|config| &config.binding);
     topology::attach_parent(&host, parent_key, binding);

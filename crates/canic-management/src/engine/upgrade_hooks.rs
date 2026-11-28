@@ -30,6 +30,10 @@ fn mutate(slot: ChildId, f: impl FnOnce(&mut Maintenance)) {
     });
 }
 
+pub(super) fn stopped(slot: ChildId) -> bool {
+    state(slot).is_some_and(|s| s.phase == Phase::Stopped)
+}
+
 pub(super) fn draining(slot: ChildId) -> bool {
     state(slot).is_some_and(|s| s.phase == Phase::Draining)
 }
@@ -308,6 +312,100 @@ pub(super) async fn resume(slot: ChildId, a: &Approval) -> Result<bool, Failure>
         _ => {}
     }
     Ok(false)
+}
+
+/// Reopen the restarted previous module under separately approved hook authority.
+/// # Errors
+/// Refuses a different restart, child state, attempt or expired dispatch deadline.
+/// # Panics
+/// Requires open management state and consistent child custody.
+pub async fn reopen_restarted_child(
+    slot: ChildId,
+    input: &canic_management_protocol::upgrade::Reopen,
+) -> Result<canic_management_protocol::upgrade::Status, canic_management_protocol::Refusal> {
+    use canic_management_protocol::{
+        Refusal,
+        upgrade::{
+            Phase::{ReopenIssued, Reopened, Restarted},
+            REOPEN,
+        },
+    };
+    let controller = api::caller();
+    let _guard = super::observing(slot).ok_or(Refusal::Occupied)?;
+    let original = upgrade::status(slot);
+    let a = original.approval.as_ref().ok_or(Refusal::Binding)?;
+    let authorize = || {
+        if !api::is_controller(&controller) {
+            return Err(Refusal::Binding);
+        }
+        if super::store_maintenance::active() || crate::backup::target_occupied(&a.child) {
+            return Err(Refusal::Occupied);
+        }
+        Ok(())
+    };
+    authorize()?;
+    let receipt = canic_management_protocol::digest(
+        &canic::wire::encode(
+            &(REOPEN, slot, controller, input),
+            ic_wire::Encoding::Payload,
+            canic_management_protocol::LIMITS,
+        )
+        .map_err(|_| Refusal::Binding)?,
+    );
+    let issued = ReopenIssued(input.restart, receipt);
+    let complete = Reopened(input.restart, receipt);
+    if original.phase == complete {
+        return Ok(original);
+    }
+    if original.phase != Restarted(input.restart) && original.phase != issued {
+        return Err(Refusal::Binding);
+    }
+    let maintenance = state(slot).ok_or(Refusal::Binding)?;
+    let evidence = maintenance.before.ok_or(Refusal::Binding)?;
+    if maintenance.attempt != input.attempt || maintenance.phase != Phase::Stopped {
+        return Err(Refusal::Binding);
+    }
+    let runtime = upgrade::inspect(a).await.map_err(|_| Refusal::Binding)?;
+    if runtime.module_hash.as_deref() != Some(a.previous_module.as_slice())
+        || runtime.status != RuntimeStatus::Running
+    {
+        return Err(Refusal::Binding);
+    }
+    let matches = |view: &Progress, admission| {
+        view.attempt == input.attempt && view.admission == admission && view.evidence == evidence
+    };
+    if original.phase != issued {
+        let view = inspect(a, true).await.map_err(|_| Refusal::Binding)?;
+        if !matches(&view, Admission::Prepared) {
+            return Err(Refusal::Binding);
+        }
+        authorize()?;
+        if upgrade::status(slot) != original {
+            return Err(Refusal::Occupied);
+        }
+        let now = api::time();
+        if input.expires_at_ns <= now || input.expires_at_ns - now > 3_600_000_000_000 {
+            return Err(Refusal::Time);
+        }
+        let bytes = frame(
+            hook::FINISH,
+            &Request::Finish {
+                attempt: input.attempt,
+                evidence: evidence.clone(),
+            },
+        );
+        upgrade::mutate(slot, |s| s.phase = issued);
+        if hook_call(a, true, bytes).await.is_err() {
+            return Ok(upgrade::status(slot));
+        }
+    }
+    if let Ok(view) = inspect(a, true).await
+        && matches(&view, Admission::Active)
+        && upgrade::status(slot).phase == issued
+    {
+        upgrade::mutate(slot, |s| s.phase = complete);
+    }
+    Ok(upgrade::status(slot))
 }
 
 #[cfg(test)]

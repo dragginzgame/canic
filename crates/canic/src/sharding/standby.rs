@@ -120,6 +120,8 @@ pub enum Asset {
     Quarantined(Principal, u64),
     /// Pinned to the destination; the source still counts pending transfers.
     Transfer(Principal, Principal, u64, TransferPhase),
+    /// Empty principal permanently bound to this service slot pending install.
+    ReservedChild(Principal, u32),
 }
 
 /// Progress of a source fleet's handoff to one approved destination.

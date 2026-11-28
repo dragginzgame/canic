@@ -158,7 +158,10 @@ impl Receiver {
             return Err(Error::Invalid);
         }
         if self.current.as_ref().is_some_and(|old| {
-            old.grant != snapshot.grant
+            !old.grant.same_namespace(&snapshot.grant)
+                || (old.grant != snapshot.grant
+                    && (snapshot.generation <= old.generation
+                        || snapshot.grant.expires_at_ns < old.grant.expires_at_ns))
                 || (old.revoked && !snapshot.revoked)
                 || snapshot.revision <= old.revision
         }) {

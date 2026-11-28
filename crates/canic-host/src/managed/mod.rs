@@ -51,6 +51,7 @@ pub fn create_managed_plan(
     release: &str,
     arguments: Option<&Path>,
     upgrade_attempt: Option<u64>,
+    reserved_child: Option<&str>,
 ) -> Result<(String, Plan)> {
     let arguments = arguments
         .map(|path| {
@@ -278,7 +279,8 @@ pub fn create_managed_plan(
             canister: canister.into(),
         }),
         Some(ManagedOwner {
-            child_evidence_only: pool_child_evidence,
+            child_evidence_only: pool_child_evidence || reserved_child.is_some(),
+            reserved_child: reserved_child.map(str::to_owned),
             arguments,
             upgrade_hooks: false,
             upgrade_attempt,
@@ -382,6 +384,15 @@ fn validate(plan: &Plan, previous: Option<&Status>, status: &Status) -> Result<(
         ));
     }
     if let Some(child) = &status.worker {
+        if plan
+            .management()
+            .and_then(|m| m.reserved_child.as_ref())
+            .is_some_and(|id| id != child)
+        {
+            return Err(Error::Invalid(
+                "Root returned another reserved child".into(),
+            ));
+        }
         let child = principal(child)?;
         if child == principal(plan.application_controller())?
             || child == principal("aaaaa-aa")?

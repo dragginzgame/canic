@@ -248,7 +248,7 @@ pub enum CustodyItem {
     /// Evidence for the single addressed upgrade.
     Upgrade {
         /// Original approval and observed effects.
-        status: crate::upgrade::Status,
+        status: Box<crate::upgrade::Status>,
         /// Exact retained Store delivery when present.
         source: Option<stored::Delivery>,
         /// Optional application maintenance record.
@@ -317,7 +317,7 @@ impl Custody {
                 let i = usize::try_from(n).ok()?;
                 let c = child(slot)?;
                 Some(CustodyItem::Upgrade {
-                    status: c.journal.upgrades.get(i)?.clone(),
+                    status: Box::new(c.journal.upgrades.get(i)?.clone()),
                     source: c.sources.as_ref().and_then(|s| s.upgrades.get(i)).cloned(),
                     lifecycle: c
                         .lifecycle
@@ -341,3 +341,17 @@ impl Custody {
 
 /// Exact child and optional upgrade approval selected for deployment recovery.
 pub type DeploymentSelector = crate::children::Request<Option<crate::upgrade::Approval>>;
+
+/// Bind an existing Root-owned empty canister to one permanent service slot.
+#[cfg(feature = "endpoints")]
+pub struct ReserveChild;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ReserveChild {
+    const ID: u64 = ic_wire::method_id("canic.root.reserve_child.v1");
+    const NAME: &'static str = "reserve_child";
+    type Input = crate::children::Request<String>;
+    type Output = Result<(), crate::Refusal>;
+}
+
+/// Admit installation into the exact reserved principal under an ordinary child plan.
+pub const STAGE_RESERVED: u64 = ic_wire::method_id("canic.root.stage_reserved_child.v1");

@@ -61,12 +61,12 @@ the application hook runs.
 ## Direct Root enrollment
 
 The additional `auth-enrollment` feature uses the supplier engine to validate
-and install a complete, authenticated Root snapshot. Root mounts `grant_auth_access`, `revoke_auth_access`, `fetch_auth_enrollment` and
+and install a complete, authenticated Root snapshot. Root mounts `grant_auth_access`, `replace_auth_access`, `revoke_auth_access`, `fetch_auth_enrollment` and
 `refresh_auth_receiver`. Its existing
 controller guard admits configuration and revocation; the snapshot is bound to
 the actual configured receiver. No controller gains browser identity or user
 permission. Root retains up to 32 receiver principals, each with an immutable audience,
-issuer, Ed25519 key, role, scopes and finite approval deadline. Each principal
+issuer, role and scopes. Each grant also binds an Ed25519 key and a finite deadline. Each principal
 has its own snapshot revisions, challenge history and terminal revocation. A
 revoked grant still occupies its slot.
 An exact configuration retry cannot replace the grant or reenable a revoked key.
@@ -93,7 +93,9 @@ For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness
 
 ### Key replacement policy
 
-For #127, the selected cutover requires a fresh login when a receiver adopts a replacement verification key. A receiver may use its last accepted snapshot only through its original freshness deadline. The supplier's enrollment generation invalidates sessions on adoption of a newer authority generation. Canic must bind a controller's replacement approval to the prior grant, preserve the issuer and audience namespace, and prevent rollback or replay of retired authority. A controller may explicitly renew an expired, unrevoked grant. Expiry alone grants no extension. The receiver stays closed until it accepts a fresh snapshot. Current Root grants still admit exact retries only.
+A controller can call `replace-auth-access` to rotate a receiver’s verification key or extend its deadline, including after expiry. The approval names the exact previous grant and generation. Root preserves the receiver, issuer, audience and permissions, remembers retired keys across upgrades, and refuses replacement after revocation. An exact retry returns the recorded replacement.
+
+A receiver can use an earlier snapshot through its original freshness deadline. Once it adopts the new generation, users sign in again under the current key. This also applies to expiry-only renewal. An expired receiver resumes authentication only after accepting a fresh snapshot.
 
 ## Approve a fleet grant
 

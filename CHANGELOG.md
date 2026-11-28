@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.280.0] - 2026-11-28
+
+### 🔧 Child storage and fleet management
+
+Direct callers of `role::open_shard` must switch to `role::open_child`.
+
+A controller-approved child migration build can add one named DB copy target to a populated Auth/DB/Blob role. The target belongs to the existing application authority. Admission verifies the complete predecessor roster and leaves the target empty for the operator’s schema copy. [Migration procedure](docs/demos/provisioning.md#changing-a-populated-db-schema)
+
+```sh
+# With PocketIC prepared, verify admission, rollback and strict successor reopen.
+bash scripts/dev/test-store.sh db-roles
+```
+
+- Root can reserve permanent child principals before installation, so applications with immutable peers can receive each other's identities at init.
+- A controller can approve restarting the previous module after a definitive install rejection or expiry before install. Reopening a drained child takes a separate approval.
+- Controllers can rotate a receiver key or renew an unrevoked grant. Users sign in again after the receiver adopts the change.
+
+### ▶️ Try it
+
+With a selected fleet, a configured Root command codec and a controller identity, bind a Root-owned empty standby canister to its permanent slot:
+
+```sh
+canic fleet call --canister root --identity "$OPERATOR" reserve-child "$SLOT" "$PRINCIPAL"
+```
+
+Use separately reviewed JSON approvals to recover a child or replace receiver authority:
+
+```sh
+canic fleet call --canister root --identity "$OPERATOR" restart-failed-child "$RESTART_APPROVAL"
+canic fleet call --canister root --identity "$OPERATOR" reopen-restarted-child "$REOPEN_APPROVAL"
+canic fleet call --canister root --identity "$OPERATOR" replace-auth-access "$GRANT_REPLACEMENT"
+```
+
 ## [0.279.0] - 2026-11-28
 
 ### 📦 Supplier updates

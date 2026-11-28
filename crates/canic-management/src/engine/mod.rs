@@ -446,7 +446,7 @@ pub fn status(slot: ChildId) -> Status {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Origin {
-    Permanent,
+    Permanent(Option<Principal>),
     #[cfg(feature = "sharding")]
     Paid(sharding::Acquisition, u128),
 }
@@ -457,14 +457,14 @@ fn admit(
     approval: Approval,
     artifact: Artifact,
 ) -> Result<Status, Refusal> {
-    if origin == Origin::Permanent
+    if matches!(origin, Origin::Permanent(_))
         && slot
             .service_index()
             .is_none_or(|index| index > STATE.with_borrow(|s| s.as_ref().unwrap().service_count()))
     {
         return Err(Refusal::Binding);
     }
-    if origin == Origin::Permanent
+    if matches!(origin, Origin::Permanent(_))
         && STATE.with_borrow(|s| {
             let state = s.as_ref().expect("open Root");
             #[cfg(feature = "sharding")]
@@ -484,13 +484,15 @@ fn admit(
     let attachment = u128::from(CREATION_CYCLES);
     #[cfg(feature = "sharding")]
     let selected = match origin {
-        Origin::Permanent => STATE.with_borrow(|state| {
-            state
-                .as_ref()
-                .expect("open Root")
-                .pools
-                .acquisition()
-                .map_err(|_| Refusal::Occupied)
+        Origin::Permanent(target) => STATE.with_borrow(|state| {
+            let pools = &state.as_ref().expect("open Root").pools;
+            match (pools.reserved_child(slot), target) {
+                (Some((index, principal)), Some(expected)) if principal == expected => {
+                    Ok(sharding::Acquisition::Reserve { index, principal })
+                }
+                (None, None) => pools.acquisition().map_err(|_| Refusal::Occupied),
+                _ => Err(Refusal::Binding),
+            }
         })?,
         Origin::Paid(acquisition, _) => acquisition,
     };

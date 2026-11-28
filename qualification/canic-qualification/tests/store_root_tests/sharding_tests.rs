@@ -2275,3 +2275,171 @@ async fn revoked_growth(
     .unwrap();
     disable(None).await;
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn reserved_children_keep_immutable_peer_principals_across_partial_install() {
+    use canic::{
+        method::Contract,
+        sharding::standby::{Asset, Refill, RefillStandby},
+    };
+    use management::application::{self, ReserveChild};
+    let (_, binary) = support::inputs();
+    let (mut server, owner) = support::instance(&binary).await;
+    let pic = owner.client();
+    let (root, store) = readiness_tests::fixture(pic).await;
+    let manifest = store
+        .publish_bytes(
+            "fixed",
+            &std::fs::read(artifacts().join("fixed-peer.wasm")).unwrap(),
+        )
+        .await;
+    pic.update_canister_settings(
+        store.id,
+        Some(root.operator),
+        CanisterSettings {
+            controllers: Some(vec![root.id]),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    root.update::<_, Result<(), management::Refusal>>(
+        "configure_subnet_capacity",
+        stored::CONFIGURE_SUBNET_CAPACITY,
+        &stored::SubnetCapacity {
+            root: root.id.to_text(),
+            max_children: 2,
+            allow_large_subnet: false,
+        },
+        stored::LIMITS,
+    )
+    .await
+    .unwrap();
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let reserve = async |ordinal: usize, id: ic_auth_protocol_types::Principal| {
+        root.update::<_, Result<(), management::Refusal>>(
+            ReserveChild::NAME,
+            ReserveChild::ID,
+            &Request {
+                slot: ChildId::service(ordinal).unwrap(),
+                value: id.to_text(),
+            },
+            ReserveChild::REPLY,
+        )
+        .await
+    };
+    let mut ids = Vec::new();
+    for sequence in 0..2 {
+        let Asset::Empty(id) = root
+            .update::<_, Result<Asset, StandbyPoolError>>(
+                RefillStandby::NAME,
+                RefillStandby::ID,
+                &Refill {
+                    root: root.id.to_text().parse().unwrap(),
+                    sequence,
+                    cycles: management::CREATION_CYCLES,
+                    expires_at_ns: now + 100_000_000_000,
+                },
+                RefillStandby::REPLY,
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected fresh principal")
+        };
+        reserve(usize::from(sequence), id).await.unwrap();
+        ids.push(id);
+    }
+    let install = async |ordinal: usize,
+                         target: ic_auth_protocol_types::Principal,
+                         execute_at_ns: u64| {
+        let value = application::Stage {
+            source: stored::Stage {
+                approval: management::Approval {
+                    manager: root.id.to_text(),
+                    module_hash: manifest.hash,
+                    creation_cycles: management::CREATION_CYCLES,
+                    execute_at_ns,
+                    expires_at_ns: execute_at_ns + 120_000_000_000,
+                },
+                reference: stored::Reference {
+                    upgrade_hooks: false,
+                    store: store.id.to_text(),
+                    manifest: manifest.clone(),
+                },
+            },
+            arguments: application::Arguments::new(ids[1 - ordinal].as_slice().to_vec()).unwrap(),
+        };
+        root.update::<_, Result<management::Status, management::Refusal>>(
+            "stage_reserved_child",
+            application::STAGE_RESERVED,
+            &Request {
+                slot: ChildId::service(ordinal).unwrap(),
+                value: (target.to_text(), value),
+            },
+            stored::LIMITS,
+        )
+        .await
+    };
+    assert_eq!(
+        install(0, ids[1], now).await,
+        Err(management::Refusal::Binding)
+    );
+    install(0, ids[0], now).await.unwrap();
+    settle(pic).await;
+    let first = install(0, ids[0], now).await.unwrap();
+    assert_eq!(first.phase, management::Phase::Ready);
+    assert_eq!(first.attempts, [0, 1, 1]);
+    maintain(&root).await;
+    pic.advance_time(Duration::from_secs(180)).await;
+    for (index, id) in ids.iter().copied().enumerate() {
+        reserve(index, id).await.unwrap();
+    }
+    assert_eq!(
+        install(0, ids[0], now).await.unwrap().worker,
+        Some(ids[0].to_text())
+    );
+    let later = pic.get_time().await.as_nanos_since_unix_epoch();
+    install(1, ids[1], later).await.unwrap();
+    settle(pic).await;
+    assert_eq!(
+        install(1, ids[1], later).await.unwrap().phase,
+        management::Phase::Ready
+    );
+    for (i, id) in ids.iter().enumerate() {
+        let child = CanisterId::from_slice(id.as_slice());
+        let frame = |direction| ic_wire::Encoding::Frame {
+            method: ic_wire::method_id("peer"),
+            direction,
+        };
+        let reply = pic
+            .query_call(
+                child,
+                root.operator,
+                "peer",
+                canic::wire::encode(
+                    &(),
+                    frame(ic_wire::Direction::Request),
+                    canic::method::LIMITS,
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            canic::wire::decode::<ic_auth_protocol_types::Principal>(
+                &reply,
+                frame(ic_wire::Direction::Response),
+                canic::method::LIMITS
+            )
+            .unwrap(),
+            ids[1 - i]
+        );
+        assert_eq!(pic.get_controllers(child).await, [root.id]);
+    }
+    assert_eq!(
+        owner.close(Duration::from_secs(10)).await,
+        ic_testkit::server::Deletion::Attempted
+    );
+    assert!(server.stop().unwrap().process.cleanup.is_empty());
+}

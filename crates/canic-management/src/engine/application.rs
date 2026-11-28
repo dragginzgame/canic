@@ -77,7 +77,11 @@ pub(super) fn require_legacy() {
 /// Refuses changed arguments, invalid authority or exhausted custody.
 /// # Panics
 /// Traps for noncontrollers or failed durable writes.
-fn stage(slot: ChildId, input: application::Stage<Approval>) -> Result<Status, Refusal> {
+fn stage(
+    slot: ChildId,
+    target: Option<ic_platform_types::Principal>,
+    input: application::Stage<Approval>,
+) -> Result<Status, Refusal> {
     assert!(api::is_controller(&api::caller()), "controller required");
     if super::store_maintenance::active() {
         return Err(Refusal::Occupied);
@@ -170,7 +174,7 @@ fn stage(slot: ChildId, input: application::Stage<Approval>) -> Result<Status, R
         .approval
         .validate(&api::canister_self().to_text(), api::time())?;
     delivery::admit(&input.source.reference, &input.source.approval.module_hash)?;
-    admit_creation(super::Origin::Permanent, slot, input)
+    admit_creation(super::Origin::Permanent(target), slot, input)
 }
 
 /// Caller has already admitted the effect owner, source and exact nonempty bytes.
@@ -383,7 +387,7 @@ pub fn stage_child_creation(
 ) -> Result<canic_management_protocol::Status, canic_management_protocol::Refusal> {
     match input {
         application::Deployment::Stored(value) => super::stored_api::stage(slot, value),
-        application::Deployment::Application(value) => stage(slot, value),
+        application::Deployment::Application(value) => stage(slot, None, value),
     }
 }
 
@@ -473,7 +477,7 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
                         j.2.get(i)?
                     };
                     Some(Item::Upgrade {
-                        status: status.clone(),
+                        status: Box::new(status.clone()),
                         source: a.sources().and_then(|s| s.upgrades.get(i)).cloned(),
                         lifecycle: l.and_then(|l| l.upgrades.get(i)).cloned(),
                     })
@@ -499,4 +503,33 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
             item,
         }
     })
+}
+
+/// Install only at the exact permanent principal reserved by the controller.
+/// # Errors
+/// Refuses changed targets and mismatched or expired creation approvals.
+/// # Panics
+/// Requires open Root state and controller authority.
+#[cfg(feature = "sharding")]
+pub fn stage_reserved_child(
+    slot: ChildId,
+    target: &str,
+    input: application::Stage<Approval>,
+) -> Result<Status, Refusal> {
+    let principal =
+        ic_platform_types::Principal::from_text(target).map_err(|_| Refusal::Binding)?;
+    if target != principal.to_text() {
+        return Err(Refusal::Binding);
+    }
+    let assigned = STATE.with_borrow(|s| {
+        let pools = &s.as_ref().expect("open Root").pools;
+        pools
+            .reserved_child(slot)
+            .map(|(_, id)| id)
+            .or_else(|| pools.standby_claim(slot))
+    });
+    if assigned != Some(principal) {
+        return Err(Refusal::Binding);
+    }
+    stage(slot, Some(principal), input)
 }

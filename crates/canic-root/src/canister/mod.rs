@@ -49,7 +49,7 @@ management::mount_endpoints! {
     maintain_store, observe_store_maintenance, store_maintenance_status, recover_store_maintenance,
     observe_root_custody, observe_root_custody_page, observe_child_deployments,
     stage_child_creation, reconcile_child_creation,
-    stage_child_upgrade, reconcile_child_upgrade,
+    stage_reserved_child, stage_child_upgrade, reconcile_child_upgrade, restart_failed_child, reopen_restarted_child,
     child_status, observe_child_status,
 }
 

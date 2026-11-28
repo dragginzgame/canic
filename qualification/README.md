@@ -24,6 +24,14 @@ suites have additional prerequisites in their respective guides.
 The [qualification history](../docs/qualification/history.md) records dated results and
 inputs. Each runner selects its own cases and features.
 
+## Root-managed peer installation and recovery
+
+- `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings. The separate Relay delivery workload needs a pinned Relay fixture with an application driver.
+- `bash scripts/dev/test-store.sh db-roles` upgrades a populated Auth-wrapped DB service on a fleet with an active shard pool. Root installs a distinct compatible module with empty reopen arguments. The test checks sole custody, the existing project reservation and authenticated shard lookup.
+- `make growth-test` checks restart after IC install rejection and expiry before install dispatch. `make blob-test` exercises a pooled catalog, separate approval to reopen admission, and preservation of the existing asset.
+- `bash scripts/dev/test-auth.sh replacement_preserves_subject` checks key rotation, expiry-only renewal, fresh login, retired keys, unrelated issuers, logout, terminal revocation and recovery across Root and receiver upgrades.
+
+
 ## Miner Pool
 
 `make miner-test` exercises the miner’s batch replay across an upgrade and the
@@ -504,6 +512,8 @@ and private profile state across recovery. All cycles are synthetic.
 See the [growth guide](../docs/demos/growth.md) for the installed fixture.
 
 ## Typed database composition
+
+The legacy bootstrap regression at `377fbceb` in `crates/canic-core/src/memory_bootstrap_tests.rs` checks host hook installation. The current predecessor-roster check uses the IC Storage directory. The installed DB-role witness upgrades a populated Auth/DB/Blob receiver with no copy target, admits one empty target, and reopens the successor. It rejects the ordinary successor before admission, a mismatched supplier roster, and a second admission. Rejected installs preserve stable bytes. Run `bash scripts/dev/test-store.sh db-roles`.
 
 The installed schema-transition witness reserves both named allocations on fresh install. It populates the source, freezes writes, copies a bounded batch, and resumes the same transition after upgrade. A different transition identity, unauthorized advancement, early publication and ordinary source reopen are refused. After validation and publication it reopens the indexed destination twice and verifies the three original rows.
 

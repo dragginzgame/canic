@@ -109,3 +109,90 @@ fn composed_bootstrap_reopens_both_owners_and_refuses_changed_membership_and_gra
     assert!(catch_unwind(AssertUnwindSafe(|| open(false, &[app, swapped]))).is_err());
     drop(open(false, &[app, auth]));
 }
+
+#[test]
+fn a_copy_target_extends_only_the_exact_predecessor_directory() {
+    let memory = VectorMemory::default();
+    let app = StorageGroup {
+        authority: "worker",
+        prefix: "example.worker.",
+        keys: &[KEY],
+    };
+    let supplier = StorageGroup {
+        authority: "supplier",
+        prefix: "other.",
+        keys: &["other.data.v1"],
+    };
+    let groups = [app, supplier];
+    let config = StorageConfig::default();
+    let old = bootstrap_groups(memory.clone(), true, &groups, config);
+    let prior_ids = |runtime: &MemoryRuntime<VectorMemory>| {
+        [KEY, "other.data.v1"].map(|name| {
+            runtime
+                .allocation_id(&StableKey::parse(name).unwrap())
+                .unwrap()
+        })
+    };
+    let ids = prior_ids(&old);
+    drop(cell(&old, KEY, 16, Some(vec![1, 2])));
+    drop(cell(&old, "other.data.v1", 16, Some(vec![3, 4])));
+    drop(old);
+
+    let target = "example.worker.indexed.v1";
+    let admit = |expected: &[StorageGroup<'_>], name: &str, config| {
+        bootstrap_directory(memory.clone(), false, expected, config, Some((&app, name)))
+    };
+    for (expected, name, budget) in [
+        (groups, "other.new.v1", config),
+        (groups, KEY, config),
+        (
+            [
+                app,
+                StorageGroup {
+                    keys: &["other.unknown.v1"],
+                    ..supplier
+                },
+            ],
+            target,
+            config,
+        ),
+        (
+            groups,
+            target,
+            StorageConfig {
+                allocations: 2,
+                ..config
+            },
+        ),
+    ] {
+        assert!(catch_unwind(AssertUnwindSafe(|| admit(&expected, name, budget))).is_err());
+        let old = bootstrap_groups(memory.clone(), false, &groups, config);
+        assert_eq!(prior_ids(&old), ids);
+        assert_eq!(cell(&old, KEY, 16, None).get(), &[1, 2]);
+        assert_eq!(cell(&old, "other.data.v1", 16, None).get(), &[3, 4]);
+    }
+    let extended = admit(&groups, target, config);
+    assert_eq!(prior_ids(&extended), ids);
+    assert_eq!(
+        extended
+            .open_memory(&StableKey::parse(target).unwrap())
+            .unwrap()
+            .size(),
+        0
+    );
+    drop(extended);
+    let extended = bootstrap_groups(
+        memory,
+        false,
+        &[
+            StorageGroup {
+                keys: &[KEY, target],
+                ..app
+            },
+            supplier,
+        ],
+        config,
+    );
+    assert_eq!(prior_ids(&extended), ids);
+    assert_eq!(cell(&extended, "other.data.v1", 16, None).get(), &[3, 4]);
+}

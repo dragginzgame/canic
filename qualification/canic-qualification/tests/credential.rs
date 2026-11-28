@@ -56,15 +56,38 @@ pub fn signed_for_key(
     scopes: &[&str],
     binding: Option<&[u8]>,
 ) -> (CanisterId, SessionInput) {
-    let key = SigningKey::from_bytes(&[7; 32]);
-    assert_eq!(key.verifying_key().to_bytes(), KEY);
+    signed_by(
+        &SigningKey::from_bytes(&[7; 32]),
+        now,
+        device,
+        slot,
+        issuer,
+        subject,
+        scopes,
+        binding,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn signed_by(
+    key: &SigningKey,
+    now: u64,
+    device: [u8; 32],
+    slot: u8,
+    issuer: Principal,
+    subject: Principal,
+    scopes: &[&str],
+    binding: Option<&[u8]>,
+) -> (CanisterId, SessionInput) {
     let browser = SigningKey::from_bytes(&device).verifying_key().to_bytes();
     let claims = encode_claims(&PortableClaims {
         ext: binding.map(<[u8]>::to_vec),
         mechanism: PortableMechanism::Ed25519,
         audience: canic_auth_witness::audience(),
         issuer,
-        key_binding_id: Ed25519Key::new(KEY).unwrap().binding(),
+        key_binding_id: Ed25519Key::new(key.verifying_key().to_bytes())
+            .unwrap()
+            .binding(),
         browser_public_key: browser,
         account_subject: subject,
         device_slot: slot,

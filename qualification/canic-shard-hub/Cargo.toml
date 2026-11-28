@@ -41,5 +41,9 @@ crate-type = ["cdylib"]
 name = "attested-shard"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "fixed-peer"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true

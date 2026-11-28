@@ -281,3 +281,44 @@ macro_rules! mount_auth_refresh_endpoint {
         };
     };
 }
+
+/// Controller-approved replacement of one existing receiver grant.
+/// Issuer, receiver, audience, roles and scopes are immutable across replacement.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Replacement {
+    /// Exact grant the operator intends to replace.
+    pub previous: Grant,
+    /// Expected authority generation, independent of freshness-only pulls.
+    pub generation: u64,
+    /// Public verification key to use after cutover.
+    pub key: [u8; 32],
+    /// Exclusive replacement deadline.
+    pub expires_at_ns: u64,
+}
+
+/// Replace one grant with a fresh explicit controller approval.
+pub const REPLACE: u64 = ic_wire::method_id("canic.root.replace_auth_access.v1");
+
+impl Grant {
+    #[cfg(feature = "auth-enrollment")]
+    fn same_namespace(&self, other: &Self) -> bool {
+        self.receiver == other.receiver
+            && self.audience == other.audience
+            && self.issuer == other.issuer
+            && self.grant == other.grant
+            && self.not_before_ns == other.not_before_ns
+    }
+}
+
+/// Operator codec for an explicit grant replacement.
+#[cfg(feature = "endpoints")]
+pub struct ReplaceAuthAccess;
+#[cfg(feature = "endpoints")]
+impl crate::method::Contract for ReplaceAuthAccess {
+    const NAME: &'static str = "replace_auth_access";
+    const ID: u64 = REPLACE;
+    const REQUEST: Limits = LIMITS;
+    const REPLY: Limits = LIMITS;
+    type Input = Replacement;
+    type Output = Result<(), Error>;
+}

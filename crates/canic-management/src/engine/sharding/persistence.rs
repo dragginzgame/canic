@@ -159,6 +159,11 @@ fn validate_inventory(pools: &Pools) {
         use canic::sharding::standby::Asset;
         let principal = match asset {
             Asset::Issued => None,
+            Asset::ReservedChild(id, raw) => {
+                let slot = ChildId::from_raw(*raw);
+                assert!(slot.service_index().is_some() && slots.insert(slot));
+                Some(id)
+            }
             Asset::Transfer(id, destination, deadline, _) => {
                 assert!(
                     *deadline > 0

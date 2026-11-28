@@ -29,6 +29,13 @@ impl Method {
         }
         use protocol::application;
         match self {
+            Self::Stage
+                if plan
+                    .management()
+                    .is_some_and(|m| m.reserved_child.is_some()) =>
+            {
+                ("stage_reserved_child", application::STAGE_RESERVED)
+            }
             Self::Stage => ("stage_child_creation", application::STAGE_CHILD_CREATION),
             Self::Reconcile => (
                 "reconcile_child_creation",

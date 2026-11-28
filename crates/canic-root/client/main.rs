@@ -27,6 +27,14 @@ enum Action {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Approve restart of the verified previous module after a failed upgrade (JSON).
+    RestartFailedChild { approval: String },
+    /// Bind a fresh Root refill to a permanent service ordinal.
+    ReserveChild { slot: u32, principal: Principal },
+    /// Replace a receiver grant under its exact prior authority (JSON).
+    ReplaceAuthAccess { approval: String },
+    /// Explicitly reopen admission after a confirmed restart of a drained child (JSON).
+    ReopenRestartedChild { approval: String },
     /// Read Root diagnostics, newest first, optionally before a sequence in this incarnation.
     Logs { before: Option<u64> },
     /// Read one metrics source from a ready child.
@@ -111,6 +119,30 @@ fn request<M: Contract>(input: &M::Input) -> Result<Value, String> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let value = match Args::parse().action {
+        Action::Encode {
+            command: Command::ReopenRestartedChild { approval },
+        } => request::<canic_management_protocol::upgrade::ReopenRestartedChild>(
+            &serde_json::from_str(&approval)?,
+        )?,
+        Action::Encode {
+            command: Command::ReplaceAuthAccess { approval },
+        } => request::<canic::auth::enrollment::ReplaceAuthAccess>(&serde_json::from_str(
+            &approval,
+        )?)?,
+        Action::Encode {
+            command: Command::ReserveChild { slot, principal },
+        } => request::<canic_management_protocol::application::ReserveChild>(
+            &canic_management_protocol::children::Request {
+                slot: canic_management_protocol::children::ChildId::service(slot as usize)
+                    .ok_or("service ordinal overflow")?,
+                value: principal.to_text(),
+            },
+        )?,
+        Action::Encode {
+            command: Command::RestartFailedChild { approval },
+        } => request::<canic_management_protocol::upgrade::RestartFailedChild>(
+            &serde_json::from_str(&approval)?,
+        )?,
         Action::Encode {
             command: Command::Logs { before },
         } => request::<canic::logging::Logs>(&before)?,
@@ -249,6 +281,25 @@ fn reply_limit() -> usize {
 fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
     if let Ok(page) = canic::logging::Logs::decode_reply(bytes) {
         return Ok(serde_json::to_value(page)?);
+    }
+    if let Ok(reply) = canic_management_protocol::upgrade::RestartFailedChild::decode_reply(bytes) {
+        return Ok(serde_json::to_value(
+            reply.map_err(|e| format!("restart refused: {e:?}"))?,
+        )?);
+    }
+    if let Ok(reply) = canic_management_protocol::application::ReserveChild::decode_reply(bytes) {
+        reply.map_err(|e| format!("reservation refused: {e:?}"))?;
+        return Ok(json!({"reserved":true}));
+    }
+    if let Ok(reply) = canic::auth::enrollment::ReplaceAuthAccess::decode_reply(bytes) {
+        reply.map_err(|e| format!("grant replacement refused: {e:?}"))?;
+        return Ok(json!({"replaced":true}));
+    }
+    if let Ok(reply) = canic_management_protocol::upgrade::ReopenRestartedChild::decode_reply(bytes)
+    {
+        return Ok(serde_json::to_value(
+            reply.map_err(|e| format!("reopening refused: {e:?}"))?,
+        )?);
     }
     if let Ok(page) = ObserveChildMetrics::decode_reply(bytes) {
         return Ok(serde_json::to_value(page)?);

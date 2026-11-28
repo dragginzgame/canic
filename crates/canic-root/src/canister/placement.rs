@@ -313,3 +313,12 @@ async fn acquire_placement(
 fn observe_child_funding(_: ()) -> Option<canic::funding::FundingReceipts> {
     sharding::funding::receipts()
 }
+
+#[canic::update(contract = canic_management_protocol::application::ReserveChild, guard = require_controller)]
+fn reserve_child(
+    input: canic_management_protocol::children::Request<String>,
+) -> Result<(), canic_management_protocol::Refusal> {
+    let id = ic_platform_types::Principal::from_text(&input.value)
+        .map_err(|_| canic_management_protocol::Refusal::Binding)?;
+    sharding::standby::reserve_child(input.slot, id)
+}

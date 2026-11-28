@@ -97,6 +97,7 @@ fn store_bootstrap_retains_distinct_authority_and_original_approval() {
         "",
         None,
         None,
+        None,
     )
     .unwrap_err();
     std::fs::remove_dir_all(dir).unwrap();

@@ -30,6 +30,7 @@ impl Pools {
                     _,
                     TransferPhase::Reserved | TransferPhase::ControllersIssued,
                 )
+                | Asset::ReservedChild(..)
                 | Asset::Empty(_)
                 | Asset::Available(..)
                 | Asset::AwaitingRelease(_)

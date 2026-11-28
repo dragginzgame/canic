@@ -98,6 +98,21 @@ macro_rules! mount_endpoints {
             [async] (input: $crate::endpoint::protocol::children::AllocationRequest<$crate::endpoint::protocol::application::Creation>) -> $crate::endpoint::protocol::Status,
             $crate::application::reconcile_child_creation(input.slot, input.value).await);
     };
+    (@select reopen_restarted_child) => {
+        $crate::mount_endpoints!(@method reopen_restarted_child, "reopen_restarted_child", update, true, upgrade::REOPEN, LIMITS,
+            [async] (input: $crate::endpoint::protocol::children::Request<$crate::endpoint::protocol::upgrade::Reopen>) -> Result<$crate::endpoint::protocol::upgrade::Status, $crate::endpoint::protocol::Refusal>,
+            $crate::application::reopen_restarted_child(input.slot, &input.value).await);
+    };
+    (@select restart_failed_child) => {
+        $crate::mount_endpoints!(@method restart_failed_child, "restart_failed_child", update, true, upgrade::RESTART, LIMITS,
+            [async] (input: $crate::endpoint::protocol::children::Request<$crate::endpoint::protocol::upgrade::Restart>) -> Result<$crate::endpoint::protocol::upgrade::Status, $crate::endpoint::protocol::Refusal>,
+            $crate::application::restart_failed_child(input.slot, input.value).await);
+    };
+    (@select stage_reserved_child) => {
+        $crate::mount_endpoints!(@method stage_reserved_child, "stage_reserved_child", update, true, application::STAGE_RESERVED, STORED_LIMITS,
+            [] (input: $crate::endpoint::protocol::children::Request<(String, $crate::endpoint::protocol::application::Stage<$crate::endpoint::protocol::Approval>)>) -> Result<$crate::endpoint::protocol::Status, $crate::endpoint::protocol::Refusal>,
+            $crate::application::stage_reserved_child(input.slot, &input.value.0, input.value.1));
+    };
     (@select stage_child_upgrade) => {
         $crate::mount_endpoints!(@method stage_child_upgrade, "stage_child_upgrade", update, true, application::STAGE_CHILD_UPGRADE, STORED_LIMITS,
             [] (input: $crate::endpoint::protocol::children::Request<$crate::endpoint::protocol::application::Replacement>) -> Result<$crate::endpoint::protocol::upgrade::Status, $crate::endpoint::protocol::Refusal>,

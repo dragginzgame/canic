@@ -101,6 +101,7 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
             child_evidence_only: false,
             arguments: None,
             upgrade_hooks: false,
+            reserved_child: None,
             upgrade_attempt: None,
             source: crate::tests::stored_source("app", b"\0asm\x01\0\0\0"),
             slot: canic_management_protocol::children::ChildId::FIRST,

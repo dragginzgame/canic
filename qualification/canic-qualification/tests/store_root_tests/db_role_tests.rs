@@ -105,6 +105,10 @@ async fn installed_roles(journey: Journey) {
     let (root, store) = readiness_tests::fixture_with_root(pic, wasm("root")).await;
     let hub_wasm = wasm("db-role-hub");
     let hubs = store.publish_named("hubs", "1", &hub_wasm).await;
+    // A custom section changes module identity while keeping the role and reopen contract.
+    let mut successor = hub_wasm.clone();
+    successor.extend_from_slice(b"\x00\x05\x04next");
+    let successor = store.publish_named("hubs", "2", &successor).await;
     let shards = store
         .publish_named("user_shard", "1", &wasm("db-role-shard"))
         .await;
@@ -421,9 +425,49 @@ async fn installed_roles(journey: Journey) {
     assert_eq!(lookup().await, expected);
     assert_eq!(issuer_version().await, warm, "a warm call must skip Root");
     let id = reserve().await;
-    canic_qualification::upgrade_stopped(pic, project, hub_wasm, vec![], Some(root.id))
-        .await
-        .unwrap();
+    let replacement = Request {
+        slot: ChildId::SECOND,
+        value: management::application::Replacement::Stored(stored::Stage {
+            approval: management::upgrade::Approval {
+                manager: root.id.to_text(),
+                child: project.to_text(),
+                previous_module: hubs.hash,
+                module_hash: successor.hash,
+                execute_at_ns: pic.get_time().await.as_nanos_since_unix_epoch(),
+                expires_at_ns: deadline,
+            },
+            reference: stored::Reference {
+                upgrade_hooks: false,
+                store: store.id.to_text(),
+                manifest: successor.clone(),
+            },
+        }),
+    };
+    root.update::<_, Result<management::upgrade::Status, management::Refusal>>(
+        "stage_child_upgrade",
+        management::application::STAGE_CHILD_UPGRADE,
+        &replacement,
+        stored::LIMITS,
+    )
+    .await
+    .unwrap();
+    settle(pic).await;
+    let installed: management::upgrade::Status = root
+        .update(
+            "reconcile_child_upgrade",
+            management::application::RECONCILE_CHILD_UPGRADE,
+            &replacement,
+            stored::LIMITS,
+        )
+        .await;
+    assert_eq!(
+        installed.phase,
+        management::upgrade::Phase::Ready,
+        "{installed:?}"
+    );
+    let observed = pic.canister_status(project, Some(root.id)).await.unwrap();
+    assert_eq!(observed.module_hash, Some(successor.hash.to_vec()));
+    assert_eq!(observed.settings.controllers, [root.id]);
     assert_eq!(reserve().await, id);
     user_directory_tests::enroll(&root, project, &grant, true).await;
     assert_eq!(lookup().await, expected);
@@ -828,7 +872,9 @@ async fn shard_reopens_db_and_blob_and_refuses_changes_to_its_supplier_group() {
     .unwrap();
     let blob = std::fs::read(artifacts().join("db-role-blob-receiver.wasm")).unwrap();
     let plain = std::fs::read(artifacts().join("db-role-receiver.wasm")).unwrap();
-    for (original, changed) in [(&blob, &plain), (&plain, &blob)] {
+    let migration = std::fs::read(artifacts().join("db-role-admit-target.wasm")).unwrap();
+    let successor = std::fs::read(artifacts().join("db-role-with-target.wasm")).unwrap();
+    for (original, changed, has_blob) in [(&blob, &plain, true), (&plain, &blob, false)] {
         let id = pic.create_canister_with_settings(Some(root), None).await;
         pic.add_cycles(id, 3_000_000_000_000).await;
         pic.install_canister(id, original.clone(), input.clone(), Some(root))
@@ -859,7 +905,30 @@ async fn shard_reopens_db_and_blob_and_refuses_changes_to_its_supplier_group() {
         );
         assert_eq!(pic.get_stable_memory(id).await, before);
 
-        canic_qualification::upgrade_stopped(pic, id, original.clone(), vec![], Some(root))
+        let strict_rejection = async |wasm: &Vec<u8>| {
+            let before = pic.get_stable_memory(id).await;
+            let error =
+                canic_qualification::upgrade_stopped(pic, id, wasm.clone(), vec![], Some(root))
+                    .await
+                    .unwrap_err();
+            assert_eq!(
+                error.error_code,
+                ic_testkit::pocket_ic::ErrorCode::CanisterTrapped
+            );
+            assert_eq!(pic.get_stable_memory(id).await, before);
+        };
+        strict_rejection(&successor).await;
+        if has_blob {
+            canic_qualification::upgrade_stopped(pic, id, migration.clone(), vec![], Some(root))
+                .await
+                .unwrap();
+            strict_rejection(&migration).await;
+            strict_rejection(original).await;
+        } else {
+            strict_rejection(&migration).await;
+        }
+        let compatible = if has_blob { &successor } else { original };
+        canic_qualification::upgrade_stopped(pic, id, compatible.clone(), vec![], Some(root))
             .await
             .unwrap();
         assert_eq!(

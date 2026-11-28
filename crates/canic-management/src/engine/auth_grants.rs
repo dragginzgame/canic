@@ -14,17 +14,26 @@ pub(super) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) -> R
     }
     let count = rows.get(&Vec::new()).expect("missing enrollment count");
     assert!(
-        count.len() == 1
-            && usize::from(count[0]) <= MAX_RECEIVERS
-            && u64::from(count[0]) + 1 == rows.len(),
+        count.len() == 1 && usize::from(count[0]) <= MAX_RECEIVERS,
         "invalid enrollment count"
     );
+    let mut grants = 0;
     for entry in rows.iter() {
-        if !entry.key().is_empty() {
+        if entry.key().len() > 32 {
+            let receiver = &entry.key()[..entry.key().len() - 32];
+            assert!(
+                receiver.len() <= 29
+                    && rows.contains_key(&receiver.to_vec())
+                    && entry.value().is_empty(),
+                "invalid retired key"
+            );
+        } else if !entry.key().is_empty() {
+            grants += 1;
             let receiver = Principal::try_from_slice(entry.key()).expect("invalid enrollment key");
             Authority::reopen(receiver, &entry.value()).expect("invalid retained enrollment");
         }
     }
+    assert_eq!(grants, usize::from(count[0]), "invalid grant count");
     rows
 }
 
@@ -84,8 +93,8 @@ pub fn configure(grant: Grant, now: u64, eligible: impl FnOnce() -> bool) -> Res
     }
     STATE.with_borrow_mut(|state| {
         let rows = &mut state.as_mut().expect("open Root").auth_history;
-        let count = rows.len() - 1;
-        if count >= MAX_RECEIVERS as u64 {
+        let count = usize::from(rows.get(&Vec::new()).expect("grant count")[0]);
+        if count >= MAX_RECEIVERS {
             return Err(Error::Capacity);
         }
         let authority = Authority::new(grant, now)?;
@@ -149,4 +158,39 @@ pub fn snapshot(caller: Principal, request: Request, now: u64) -> Result<Snapsho
     change(caller, Error::Binding, |authority| {
         authority.snapshot(caller, request, now)
     })
+}
+
+/// Controller-approved replacement on the existing receiver's durable row.
+/// # Errors
+/// Refuses stale grants, retired keys and terminal revocations.
+/// # Panics
+/// Requires open, consistent grant storage.
+pub fn replace(input: &canic::auth::enrollment::Replacement, now: u64) -> Result<(), Error> {
+    let receiver = input.previous.receiver;
+    let key = |public: &[u8; 32]| [receiver.as_slice(), public].concat();
+    let rotates = input.key != input.previous.key;
+    if rotates
+        && STATE.with_borrow(|state| {
+            state
+                .as_ref()
+                .expect("open Root")
+                .auth_history
+                .contains_key(&key(&input.key))
+        })
+    {
+        return Err(Error::Conflict);
+    }
+    if change(receiver, Error::Binding, |authority| {
+        authority.replace(input, now)
+    })? && rotates
+    {
+        STATE.with_borrow_mut(|state| {
+            state
+                .as_mut()
+                .expect("open Root")
+                .auth_history
+                .insert(key(&input.previous.key), Vec::new());
+        });
+    }
+    Ok(())
 }

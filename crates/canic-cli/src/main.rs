@@ -391,6 +391,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             previous_module,
             root_module,
             install_args,
+            reserved_child,
             upgrade_attempt,
             publication,
             execute_at,
@@ -525,6 +526,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                             publication.release.as_deref().ok_or_else(|| Error::Invalid("managed child creation and upgrade require --release with a completed Wasm Store publication".into()))?,
                             install_args.as_deref(),
                             *upgrade_attempt,
+                            reserved_child.as_deref(),
                         )?
                     }
                 } else {

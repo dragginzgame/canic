@@ -1460,6 +1460,8 @@ preservation of each grant, snapshot revision, original challenge and terminal
 revocation across a stopped, exact-code Root transition. Until then the Host keeps
 its upgrade restriction, including for a Root with only revoked grants.
 
+A controller can explicitly replace the verification key or extend the deadline of an unrevoked receiver grant, including after expiry. The approval binds the prior grant and generation. The receiver preserves its issuer, audience and scopes, and adoption of the new generation requires fresh login. Root retains retired key identities across upgrade.
+
 ### Optional issuer transport
 
 `canic::auth::issuer` adds bounded passive Issue, Renew, Lookup, Status and Logout contracts
@@ -1535,6 +1537,7 @@ Drain inspection commits before stop; stopped execution precedes ordinary upgrad
 verified code/version precedes start and replicated closed-state inspection.
 The upgrade approval authorizes Root to finish the original attempt after verifying closed-state evidence. A readiness observation grants no activation authority. Callback
 loss retains issued custody; reconciliation observes without replacement effects.
+After a definitive install rejection or expiry before dispatch with the child stopped, a controller can approve restarting the verified predecessor. If the child prepared a maintenance hook, it stays drained after restart. A separate approval binds the restart commitment and original hook attempt before Root can reopen admission.
 Host Root/Store preservation remains refused until its complete custody contract
 includes these application records. No parallel Blob deployment engine, supplier
 admission ledger or generic workflow engine is selected. See the
@@ -2138,6 +2141,8 @@ requesting project's principal inside the topology frame at allocation, then
 wraps that frame in the approved receiver policy. Unselected ledgers use the
 plain topology frame. Both paths share the same parent-generation reservation
 and payment receipt. Receiver enrollment and post-upgrade refresh remain explicit.
+
+For peers with immutable install arguments, Root can reserve two existing empty standby canisters for permanent service slots before either install. Each reservation persists until used and occupies capacity. The operator can install each child independently with the exact reserved principal and peer bytes. Root remains sole controller.
 
 A fleet with an approved child ceiling can upgrade an ordinary Store-backed
 permanent service in its existing slot. New Host plans use the child-deployment

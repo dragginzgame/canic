@@ -66,11 +66,15 @@ pub mod stored {
 /// Exact application lifecycle bindings, mounted explicitly by Root.
 
 pub mod application {
+    #[cfg(feature = "sharding")]
+    pub use crate::engine::application::stage_reserved_child;
     pub use crate::engine::application::{
         child_evidence, custody, custody_page, reconcile_child_creation, reconcile_child_upgrade,
         stage_child_creation, stage_child_upgrade,
     };
     pub use crate::engine::directory::{list_children, redeliver_directory_revision};
+    pub use crate::engine::upgrade::restart_failed_child;
+    pub use crate::engine::upgrade_hooks::reopen_restarted_child;
 }
 
 /// Root-owned Store maintenance custody, mounted explicitly by Root.

@@ -78,6 +78,16 @@ pub(crate) fn bootstrap_groups<M: MemoryBacking>(
     groups: &[StorageGroup<'_>],
     config: StorageConfig,
 ) -> MemoryRuntime<M> {
+    bootstrap_directory(memory, fresh, groups, config, None)
+}
+
+pub(crate) fn bootstrap_directory<M: MemoryBacking>(
+    memory: M,
+    fresh: bool,
+    groups: &[StorageGroup<'_>],
+    config: StorageConfig,
+    addition: Option<(&StorageGroup<'_>, &str)>,
+) -> MemoryRuntime<M> {
     assert_eq!(memory.size() == 0, fresh, "storage lifecycle mismatch");
     let mut runtime =
         MemoryRuntime::new_with_config(memory, config).expect("open storage directory");
@@ -96,7 +106,7 @@ pub(crate) fn bootstrap_groups<M: MemoryBacking>(
             );
         }
     }
-    let requests = groups
+    let mut requests: Vec<_> = groups
         .iter()
         .flat_map(|group| {
             group
@@ -105,6 +115,20 @@ pub(crate) fn bootstrap_groups<M: MemoryBacking>(
                 .map(|key| MemoryRequest::new(group.authority, key).expect("request"))
         })
         .collect();
+    if let Some((application, target)) = addition {
+        assert!(!fresh, "target admission requires an existing directory");
+        let key = StableKey::parse(target).expect("valid copy target");
+        assert!(
+            target.starts_with(application.prefix),
+            "target outside application prefix"
+        );
+        assert!(
+            runtime.allocation_id(&key).is_none(),
+            "copy target already allocated"
+        );
+        requests
+            .push(MemoryRequest::new(application.authority, target).expect("copy target request"));
+    }
     let grants = groups
         .iter()
         .map(|group| MemoryAuthority::new(group.authority, group.prefix).expect("authority"))

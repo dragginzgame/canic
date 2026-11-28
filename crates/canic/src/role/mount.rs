@@ -52,7 +52,7 @@ macro_rules! mount_receiver_lifecycle {
      $(suppliers = $groups:expr => $attach:path,)?
      $(pages = $pages:literal,)? auth_read = $scope:literal $(, max_login_secs = $seconds:expr)? $(,)?) => {
         $crate::mount_receiver_lifecycle!(@hooks shard_readiness, $scope,
-            open_shard, $owner, $crate::mount_receiver_lifecycle!(@prefix $owner $(, $prefix)?), $key, $crate::mount_receiver_lifecycle!(@pages $($pages)?), [$($groups => $attach)?] $(, $seconds)?);
+            open_child, $owner, $crate::mount_receiver_lifecycle!(@prefix $owner $(, $prefix)?), $key, $crate::mount_receiver_lifecycle!(@pages $($pages)?), [$($groups => $attach)?] $(, $seconds)?);
     };
     (@hooks $ready:ident, $scope:literal,
      $open:ident, $owner:literal, $prefix:expr, $key:literal, $pages:expr, [$($groups:expr => $attach:path)?] $(, $seconds:expr)?) => {

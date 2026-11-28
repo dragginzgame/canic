@@ -36,7 +36,8 @@ pub fn permits_enrollment(receiver: Principal) -> bool {
             r.target().shard == receiver
                 && r.phase != canic_management_protocol::stored::RetirementPhase::Returned
         }) && !pools.standby.iter().any(|(_, asset)| match asset {
-            Asset::Transfer(id, ..)
+            Asset::ReservedChild(id, _)
+            | Asset::Transfer(id, ..)
             | Asset::AwaitingRelease(id)
             | Asset::AwaitingHandoff(id)
             | Asset::Quarantined(id, _)
@@ -202,7 +203,10 @@ pub(in crate::engine::sharding) fn reserve(
     {
         let asset = &mut pools.standby[index].1;
         assert_eq!(
-            available(asset).map(|(id, _)| id),
+            match &*asset {
+                Asset::ReservedChild(id, raw) if *raw == slot.index() as u32 => Some(*id),
+                other => available(other).map(|(id, _)| id),
+            },
             Some(id),
             "selected spare changed"
         );
@@ -362,3 +366,64 @@ mod shard;
 pub(in crate::engine) use shard::Retirement;
 #[cfg(feature = "role-issuer")]
 pub use shard::retire;
+
+/// Reserve a fresh refill for a permanent service; exact retries retain the principal.
+/// # Errors
+/// Refuses a conflicting slot, payment claim, or nonempty canister.
+/// # Panics
+/// Requires Root controller authority.
+pub fn reserve_child(
+    slot: ChildId,
+    principal: Principal,
+) -> Result<(), canic_management_protocol::Refusal> {
+    use canic_management_protocol::Refusal;
+    assert!(api::is_controller(&api::caller()));
+    if super::super::store_maintenance::active() {
+        return Err(Refusal::Occupied);
+    }
+    STATE.with_borrow_mut(|s| {
+        let state = s.as_mut().expect("open Root");
+        let count = state.service_count();
+        let service_index = slot.service_index().ok_or(Refusal::Binding)?;
+        let pools = &mut state.pools;
+        if let Some((_, id)) = pools.reserved_child(slot) {
+            return if id == principal {
+                Ok(())
+            } else {
+                Err(Refusal::Occupied)
+            };
+        }
+        if let Some(id) = pools.standby_claim(slot) {
+            return if id == principal {
+                Ok(())
+            } else {
+                Err(Refusal::Occupied)
+            };
+        }
+        if (service_index > count
+            && ChildId::service(service_index - 1)
+                .and_then(|prior| pools.reserved_child(prior))
+                .is_none())
+            || state
+                .journal
+                .rows()
+                .get(&slot)
+                .is_some_and(|j| j.0.approval.is_some())
+        {
+            return Err(Refusal::Binding);
+        }
+        let index = pools
+            .standby
+            .iter()
+            .position(|(_, a)| *a == Asset::Empty(principal))
+            .ok_or(Refusal::Binding)?;
+        if pools.reserved_for_payment(index) {
+            return Err(Refusal::Occupied);
+        }
+        pools.standby[index].1 = Asset::ReservedChild(principal, slot.index() as u32);
+        state
+            .pool
+            .put(&Key::Standby(ordinal(index)), &pools.standby[index]);
+        Ok(())
+    })
+}

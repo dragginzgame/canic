@@ -234,7 +234,27 @@ Both canisters must mount their funding endpoints.
 
 ## Changing a populated DB schema
 
-For a fresh role that will migrate, declare the source and destination Storage keys at installation. The role owns the source and target schemas and the controller authorizes the transition. The installed example adds an index to a populated schema. It uses IC DB’s schema copy to freeze the source, advance bounded batches, resume by exact transition identity, validate and publish. The ordinary role then opens the destination under its new schema. A layout that reserved only its source allocation falls outside this witness.
+For a fresh role that will migrate, declare the source and destination Storage keys at installation. The role owns the source and target schemas and the controller authorizes the transition. The installed example adds an index to a populated schema. It uses IC DB’s schema copy to freeze the source, advance bounded batches, resume by exact transition identity, validate and publish. The ordinary role then opens the destination under its new schema. The schema-copy example starts with both allocations present.
+
+For a populated Project without a spare allocation, the approved migration executable may add one compiled-in DB target under the existing Project authority. Verify the complete predecessor roster before allocating. Keep topology, Auth, Blob and all application keys on their original allocations. Schema copying and publication retain their separate approvals. A later ordinary reopen must declare the complete successor roster.
+
+In the migration build’s post-upgrade storage callback, replace the call to `role::open_child(None, ...)` with this one-time admission. Pass every application key from the installed Project, including picture and image keys and any keys enabled for that instance. Keep the original supplier groups, parent key and page budget. Canic contributes its existing Auth and topology keys.
+
+```rust
+let host = canic::role::admit_child_db_target(
+    canic::storage::StorageGroup {
+        authority: "project",
+        prefix: "toko.project.",
+        keys: &predecessor_keys,
+    },
+    blob_groups,
+    "toko.project.parent.v1",
+    None,
+    "toko.project.indexed.v1",
+);
+```
+
+The returned role storage exposes the new empty lease. Reattach the original participants using their reopen paths. The subsequent maintenance build uses ordinary `open_child` with both DB keys and can begin the separately authorized IC DB copy. If admission traps, the IC preserves the previous module and directory. After admission commits, use the complete successor roster for every upgrade, including a recovery build. Reapplying the one-time migration traps. The Project’s application schema and export-job replay are qualified downstream. [Toko Project migration](https://github.com/dragginzgame/toko-new/issues/52)
 
 Run the installed example with `make db-test` after `make qualification-setup`.
 

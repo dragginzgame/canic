@@ -349,6 +349,7 @@ fn store_declarations_cannot_use_the_greeting_child_contract() {
         "",
         None,
         None,
+        None,
     )
     .unwrap_err();
     assert!(matches!(failure, Error::Invalid(_)));
@@ -381,6 +382,7 @@ fn deployment_refuses_an_unpublished_release_before_reserving_the_child() {
             &id,
             None,
             None,
+            None
         ),
         Err(Error::Blocked(_))
     ));
@@ -394,6 +396,7 @@ fn deployment_refuses_an_unpublished_release_before_reserving_the_child() {
         &"11".repeat(32),
         None,
         "",
+        None,
         None,
         None,
     )

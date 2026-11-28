@@ -47,6 +47,9 @@ fn placement_admits(private: bool, method: u64) -> bool {
         | publication::EXECUTE
         | publication::OBSERVATION
         | application::CHILD_EVIDENCE
+        | protocol::upgrade::RESTART
+        | protocol::upgrade::REOPEN
+        | application::STAGE_RESERVED
         | application::STAGE_CHILD_UPGRADE
         | application::RECONCILE_CHILD_UPGRADE
         | application::RECONCILE_CHILD_CREATION => private,

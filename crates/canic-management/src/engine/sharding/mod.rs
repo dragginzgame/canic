@@ -110,6 +110,20 @@ impl Pools {
         })
     }
 
+    pub(super) fn reserved_child(&self, slot: ChildId) -> Option<(usize, Principal)> {
+        self.standby
+            .iter()
+            .enumerate()
+            .find_map(|(index, (_, asset))| match asset {
+                canic::sharding::standby::Asset::ReservedChild(id, raw)
+                    if *raw == slot.index() as u32 =>
+                {
+                    Some((index, *id))
+                }
+                _ => None,
+            })
+    }
+
     pub(super) fn acquisition(&self) -> Result<Acquisition, Placement> {
         if let Some((index, (principal, _))) = self
             .standby
@@ -285,7 +299,7 @@ pub(super) fn retain_child(
     STATE.with_borrow_mut(|s| {
         let state = s.as_mut().expect("open Root");
         if state.pools.capacity.is_some() {
-            if origin == super::Origin::Permanent {
+            if matches!(origin, super::Origin::Permanent(_)) {
                 retain_permanent(state, slot);
             }
             standby::reserve(&mut state.pools, slot, generation, selected);

@@ -722,7 +722,8 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             25 => upgrade::Phase::StartIssued,
             6 => upgrade::Phase::UploadIssued,
             7 => upgrade::Phase::Uploaded,
-            8 | 9 => upgrade::Phase::InstallIssued,
+            8 => upgrade::Phase::InstallIssued,
+            9 => upgrade::Phase::InstallRejected,
             _ => upgrade::Phase::Ready,
         };
         assert_eq!(interrupted.phase, expected, "case {case}: {interrupted:?}");
@@ -751,7 +752,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             .unwrap();
         reconcile_upgrade(pic, manager, &supplier, &input).await;
         settle(pic).await;
-        let complete = upgrade_status(pic, manager).await;
+        let mut complete = upgrade_status(pic, manager).await;
         assert_eq!(complete.approval, Some(input.approval.clone()));
         assert_eq!(complete.attempts, [1, u8::from(!expire_after_upload)]);
         if interrupted.requests[0].is_some() {
@@ -765,11 +766,15 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
         }
         if case == 9 || expire_after_upload {
             if expire_after_upload {
-                assert_eq!(complete.phase, upgrade::Phase::Expired);
+                assert_eq!(complete.phase, upgrade::Phase::ExpiredStopped);
                 assert!(complete.requests[1].is_none());
             } else {
-                assert_eq!(complete.phase, upgrade::Phase::InstallIssued);
-                assert!(complete.failure.is_some());
+                assert_eq!(complete.phase, upgrade::Phase::InstallRejected);
+                assert_eq!(complete.failure, interrupted.failure);
+                assert!(matches!(
+                    complete.failure,
+                    Some(canic_management_protocol::Failure::Rejected(_))
+                ));
             }
             let observed = pic.canister_status(worker, Some(manager)).await.unwrap();
             assert_eq!(serde_json::to_value(observed.status).unwrap(), "stopped");
@@ -794,8 +799,41 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
         }
         if case == 9 || expire_after_upload {
             assert!(pic.query_call(worker, alice, "get", vec![]).await.is_err());
-            // Simulator controller restart verifies the original profile data. Managed recovery is separate.
-            pic.start_canister(worker, Some(manager)).await.unwrap();
+            use canic::method::Contract;
+            use upgrade::{Restart, RestartCause, RestartFailedChild};
+            let request = canic_management_protocol::children::Request {
+                slot: ChildId::FIRST,
+                value: Restart {
+                    upgrade: input.approval.clone(),
+                    cause: match &complete.failure {
+                        Some(canic_management_protocol::Failure::Rejected(code)) => {
+                            RestartCause::Rejected(*code)
+                        }
+                        _ => RestartCause::ExpiredStopped,
+                    },
+                    expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch()
+                        + 60_000_000_000,
+                },
+            };
+            let frame = RestartFailedChild::encode_request(&request).unwrap();
+            assert!(
+                pic.update_call(manager, alice, RestartFailedChild::NAME, frame.clone())
+                    .await
+                    .is_err()
+            );
+            for _ in 0..2 {
+                let reply = pic
+                    .update_call(
+                        manager,
+                        CanisterId::anonymous(),
+                        RestartFailedChild::NAME,
+                        frame.clone(),
+                    )
+                    .await
+                    .unwrap();
+                complete = RestartFailedChild::decode_reply(&reply).unwrap().unwrap();
+                assert!(matches!(complete.phase, upgrade::Phase::Restarted(_)));
+            }
         }
         assert_eq!(profile_get(pic, worker, alice).await.unwrap(), profile);
         assert_eq!(

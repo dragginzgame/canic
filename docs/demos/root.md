@@ -275,11 +275,32 @@ Installation evidence supplies parentage. Endpoint details come from a local Was
 
 ### Two children with immutable peer bindings
 
-In Canic 0.277.0, two canister definitions can select the same Wasm. Each managed child receives its own principal when Root's approved creation call completes. The fleet plan binds child install arguments before Root creates that child. Root then advances the same operation through installation. The operator has no supported pause between reserving both principals and supplying the two install payloads.
+When A and B need each other's principals at installation, configure subnet capacity and refill two empty standby canisters through Root. Bind each empty principal to its permanent service slot with `reserve-child`. The reservation survives a Root upgrade and has no expiry. Its canister continues to consume subnet capacity and cycles. Keep its principal and slot for the later install.
 
-This matters for the IC Relay counter. Its init payload for A must already contain B's principal, and B's must contain A's. Declaring two roles or binding existing IDs for observation cannot supply those future principals. A retry resumes the original child approval and preserves its arguments. It cannot amend the first child's peer after the second is created.
+On a fresh fleet with capacity approved, use two consecutive refill approvals. Supply the cycle budget for each canister and an absolute deadline in IC nanoseconds. Take A and B from the replies. If an outcome is pending, repeat its exact request.
 
-The agreed extension reserves both permanent slots first. Root must retain each created principal before the operator approves either install. Each install approval binds the reserved slot, actual principal, exact module and peer payload. Resuming after the first install must reuse both reservations and the original approvals. Managed provisioning of this pair remains open in [#122](https://github.com/dragginzgame/canic/issues/122). The managed upgrade witness in [#123](https://github.com/dragginzgame/canic/issues/123) also needs a pinned Relay fixture with its install codec and delivery assertions.
+```sh
+canic fleet call --canister root --identity "$OPERATOR" refill-standby "$ROOT" 0 "$CYCLES" "$DEADLINE_NS"
+canic fleet call --canister root --identity "$OPERATOR" refill-standby "$ROOT" 1 "$CYCLES" "$DEADLINE_NS"
+```
+
+Reserve each principal at the ordinal that Host assigns its service. In a fresh fleet containing just the two application children, the alphabetically first child has ordinal 0 and the second has ordinal 1.
+
+```sh
+canic fleet call --canister root --identity "$OPERATOR" reserve-child "$SLOT_A" "$A"
+canic fleet call --canister root --identity "$OPERATOR" reserve-child "$SLOT_B" "$B"
+```
+
+Prepare each application's exact init bytes once both principals are known. For A, encode B as its peer. Both definitions can select the same Wasm. Host binds publication receipts to the named canister, so publish those bytes for each name and use that name’s completed publication when planning. Review each operation before applying it. For B, encode A as its peer.
+
+```sh
+canic fleet plan --canister "$NAME_A" --root-module "$ROOT_HASH" --release "$A_RELEASE" --install-args "$A_INIT" --reserved-child "$A" --identity "$OPERATOR"
+canic fleet apply "$OPERATION" --identity "$OPERATOR"
+```
+
+If only A is installed, B remains bound to its slot until an operator approves its installation. The installed fixed-peer test checks both immutable peers and sole Root custody after a Root upgrade between installs. The Relay workload needs a pinned supplier fixture with its install codec and a separately authorized queue, delivery and consumption driver. [Managed Relay qualification](https://github.com/dragginzgame/canic/issues/123)
+
+The legacy pool regressions retained pending handoffs and observed uncertain creation without readmission. The permanent reservation uses the same custody rule. An empty canister with an assigned peer identity stays out of standby circulation. [Legacy release regressions at 377fbceb](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-control-plane/src/ops/canister_pool/tests/release/mod.rs)
 
 ## Inspect the starter inputs
 
@@ -336,9 +357,9 @@ implemented; its own completed child can receive successive upgrades below. Pres
 
 On fresh fleets, the child Wasm declares managed upgrade hooks by exporting both controller-only update endpoints. Root retains the role’s policy with the approved Store release. Ordinary children can accept installation arguments and reopen with an empty upgrade payload. Hooked children have a separate attempt number and can also accept an empty upgrade payload. The named child plan accepts `--upgrade-attempt`. Whole-fleet creation and placement grants bind the same hook policy. Whole-fleet convergence directs hooked upgrades to the named plan for the exact attempt and argument bytes.
 
-The installed growth test covers two ways a child can be left stopped. In the expiry case, Root stopped the child but never issued the install. In the rejected-install case, Root issued the install and the new module trapped during post-upgrade. In both cases PocketIC reported the previous module and the stopped state. A simulator controller restarted it to verify the retained application data. The product restart approval remains open.
+Root records whether the IC definitively rejected an install or the deadline passed after stop and before install dispatch. For either outcome the controller can approve `restart-failed-child` with the exact upgrade, failure and a fresh deadline. Root verifies the stopped child, its previous module and controller set before starting it. A lost install reply remains observation-only.
 
-For an already issued stop or install, preserve the original operation and inspect both its journal and the child's IC status. An expired deadline alone cannot establish which module is installed. The maintainer selected a fresh operator approval for restart after a definitive failure. It must bind the failed operation, child and verified previous module. An uncertain install remains observation-only. [Managed upgrade and recovery issue](https://github.com/dragginzgame/canic/issues/126)
+For a child with maintenance hooks, restart leaves admission closed. Inspect its restart commitment and approve `reopen-restarted-child` with that commitment, the original hook attempt and a fresh deadline. Root verifies the running previous module and its prepared evidence before invoking the finish hook. Exact retries observe the original effect. The recovered service can handle application traffic again. Its failed upgrade stays in the journal, and the current admission rule still requires a successful upgrade before accepting a successor in that slot. [Managed upgrade and recovery](https://github.com/dragginzgame/canic/issues/126)
 
 ## Recovery and cleanup
 

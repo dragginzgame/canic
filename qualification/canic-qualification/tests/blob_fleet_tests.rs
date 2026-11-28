@@ -36,6 +36,15 @@ fn hex(bytes: &[u8]) -> String {
 
 #[tokio::test(flavor = "current_thread")]
 async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_authority() {
+    catalog_journey(false).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn pooled_catalog_restarts_drained_until_separate_reopening_approval() {
+    catalog_journey(true).await;
+}
+
+async fn catalog_journey(reject_install: bool) {
     let assets = directory();
     let binary = PreparedServer::check(&canic_qualification::server_directory()).unwrap();
     let mut server = Server::start(
@@ -65,7 +74,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     let routing = owner.client().create_canister().await;
     let url = owner.client_mut().make_live(None).await.to_string();
     let root_key = hex(&owner.client().root_key().await.unwrap());
-    let dir = assets.join(format!("fleet-{}", std::process::id()));
+    let dir = assets.join(format!("fleet-{reject_install}-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let config = json!({"apps":{"assets":{
         "canisters":{"root":{"role":"root","wasm":assets.join("root.wasm")}, "store":{"role":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
@@ -441,6 +450,40 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     );
     let release = published["operation"].as_str().unwrap();
     apply(release);
+    if reject_install {
+        let result = owner
+            .client()
+            .update_call(
+                root,
+                CanisterId::anonymous(),
+                "configure_subnet_capacity",
+                frame(
+                    stored::CONFIGURE_SUBNET_CAPACITY,
+                    &stored::SubnetCapacity {
+                        root: root.to_text(),
+                        max_children: 4,
+                        allow_large_subnet: false,
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+        let configured: Result<(), canic_management_protocol::Refusal> = canic::wire::decode(
+            &result,
+            ic_wire::Encoding::Frame {
+                method: stored::CONFIGURE_SUBNET_CAPACITY,
+                direction: ic_wire::Direction::Response,
+            },
+            stored::LIMITS,
+        )
+        .unwrap();
+        configured.unwrap();
+        config["apps"]["assets"]["fleets"]["local"]["standby_pool"] = json!({
+            "root":"root","min_available_spares":0,"maximum_creations":0,"minimum_import_cycles":1,
+            "expires_at_ns":owner.client().get_time().await.as_nanos_since_unix_epoch()+600_000_000_000u64
+        });
+        std::fs::write(dir.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
+    }
     std::fs::write(&args_path, frame(app::UPGRADE, &())).unwrap();
     let planned = cli(
         &dir,
@@ -476,7 +519,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         (8, application::MaintenancePhase::Stopped, 22),
         (22, application::MaintenancePhase::StartIssued, 23),
     ] {
-        let mut observed = read_custody(owner.client(), root).await;
+        let mut observed = read_custody(owner.client(), root, reject_install).await;
         for _ in 0..60 {
             let state = observed.children[position]
                 .lifecycle
@@ -498,7 +541,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
-            observed = read_custody(owner.client(), root).await;
+            observed = read_custody(owner.client(), root, reject_install).await;
         }
         assert_eq!(
             observed.children[position]
@@ -523,7 +566,10 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         .await
         .unwrap();
         assert_eq!(owner.client().get_stable_memory(root).await, stable);
-        assert_eq!(read_custody(owner.client(), root).await, observed);
+        assert_eq!(
+            read_custody(owner.client(), root, reject_install).await,
+            observed
+        );
         set_fault(owner.client(), root, request.slot, next).await;
         progress = cli(
             &dir,
@@ -538,7 +584,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             ],
         );
     }
-    let mut retained = read_custody(owner.client(), root).await;
+    let mut retained = read_custody(owner.client(), root, reject_install).await;
     for _ in 0..25 {
         if retained.children[position]
             .lifecycle
@@ -551,7 +597,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             break;
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
-        retained = read_custody(owner.client(), root).await;
+        retained = read_custody(owner.client(), root, reject_install).await;
     }
     let maintenance = retained.children[position]
         .lifecycle
@@ -640,7 +686,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             .await
             .is_err()
     );
-    let before_recovery = read_custody(owner.client(), root).await;
+    let before_recovery = read_custody(owner.client(), root, reject_install).await;
     assert_eq!(
         before_recovery.children[position]
             .lifecycle
@@ -698,7 +744,11 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     approval.module_hash = request.value.source.approval.module_hash;
     approval.execute_at_ns = owner.client().get_time().await.as_nanos_since_unix_epoch();
     approval.expires_at_ns = approval.execute_at_ns + 600_000_000_000;
-    set_fault(owner.client(), root, request.slot, 20).await;
+    if reject_install {
+        next.value.source.arguments = application::Arguments::new(vec![255]).unwrap();
+    } else {
+        set_fault(owner.client(), root, request.slot, 20).await;
+    }
     let reply = owner
         .client()
         .update_call(
@@ -730,54 +780,178 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     )
     .unwrap();
     staged.unwrap();
-    for _ in 0..60 {
-        if !client.ready().await {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(!client.ready().await);
-    let stale = owner
-        .client()
-        .update_call(
-            child,
-            root,
-            "canic_finish_upgrade",
-            frame(
-                canic::lifecycle::upgrade::FINISH,
-                &canic::lifecycle::upgrade::Request::Finish {
-                    attempt: 1,
-                    evidence: maintenance.before.clone().unwrap(),
+    if reject_install {
+        use canic::method::Contract;
+        use canic_management_protocol::upgrade::{
+            Phase, Reopen, ReopenRestartedChild, Restart, RestartCause, RestartFailedChild,
+        };
+        let pic = owner.client();
+        let previous = &next.value.source.source.approval;
+        let selector = Some(application::DeploymentSelector {
+            slot: next.slot,
+            value: Some(previous.clone()),
+        });
+        let mut rejected = None;
+        for _ in 0..120 {
+            let reply = pic
+                .update_call(
+                    root,
+                    CanisterId::anonymous(),
+                    "observe_child_deployments",
+                    frame(application::CHILD_EVIDENCE, &selector),
+                )
+                .await
+                .unwrap();
+            let evidence: application::Custody = canic::wire::decode(
+                &reply,
+                ic_wire::Encoding::Frame {
+                    method: application::CHILD_EVIDENCE,
+                    direction: ic_wire::Direction::Response,
                 },
-            ),
+                application::LIMITS,
+            )
+            .unwrap();
+            let status = evidence
+                .children
+                .iter()
+                .flat_map(|c| &c.journal.upgrades)
+                .find(|s| s.approval.as_ref() == Some(previous))
+                .unwrap();
+            if status.phase == Phase::InstallRejected {
+                rejected = status.failure.clone();
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let Some(canic_management_protocol::Failure::Rejected(code)) = rejected else {
+            panic!("expected definitive IC rejection")
+        };
+        let expires_at_ns = pic.get_time().await.as_nanos_since_unix_epoch() + 60_000_000_000;
+        let restart = RestartFailedChild::encode_request(&Request {
+            slot: next.slot,
+            value: Restart {
+                upgrade: previous.clone(),
+                cause: RestartCause::Rejected(code),
+                expires_at_ns,
+            },
+        })
+        .unwrap();
+        let result = pic
+            .update_call(
+                root,
+                CanisterId::anonymous(),
+                RestartFailedChild::NAME,
+                restart.clone(),
+            )
+            .await
+            .unwrap();
+        let status = RestartFailedChild::decode_reply(&result).unwrap().unwrap();
+        let Phase::Restarted(commit) = status.phase else {
+            panic!("restart failed: {:?}", status.phase)
+        };
+        assert!(!client.ready().await);
+        let reopen = |attempt| {
+            ReopenRestartedChild::encode_request(&Request {
+                slot: next.slot,
+                value: Reopen {
+                    restart: commit,
+                    attempt,
+                    expires_at_ns,
+                },
+            })
+            .unwrap()
+        };
+        let wrong = pic
+            .update_call(
+                root,
+                CanisterId::anonymous(),
+                ReopenRestartedChild::NAME,
+                reopen(1),
+            )
+            .await
+            .unwrap();
+        assert!(ReopenRestartedChild::decode_reply(&wrong).unwrap().is_err());
+        assert!(!client.ready().await);
+        for _ in 0..2 {
+            let result = pic
+                .update_call(
+                    root,
+                    CanisterId::anonymous(),
+                    ReopenRestartedChild::NAME,
+                    reopen(2),
+                )
+                .await
+                .unwrap();
+            assert!(
+                matches!(ReopenRestartedChild::decode_reply(&result).unwrap().unwrap().phase, Phase::Reopened(id,_) if id == commit)
+            );
+        }
+        assert!(client.ready().await);
+        assert_eq!(
+            client.asset(actor(2), 2).await.unwrap().reference,
+            bob.reference
+        );
+        let replay = pic
+            .update_call(
+                root,
+                CanisterId::anonymous(),
+                RestartFailedChild::NAME,
+                restart,
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(RestartFailedChild::decode_reply(&replay).unwrap().unwrap().phase,Phase::Reopened(id,_) if id == commit)
+        );
+    } else {
+        for _ in 0..60 {
+            if !client.ready().await {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!client.ready().await);
+        let stale = owner
+            .client()
+            .update_call(
+                child,
+                root,
+                "canic_finish_upgrade",
+                frame(
+                    canic::lifecycle::upgrade::FINISH,
+                    &canic::lifecycle::upgrade::Request::Finish {
+                        attempt: 1,
+                        evidence: maintenance.before.clone().unwrap(),
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+        let refused: Option<canic::lifecycle::upgrade::Progress> = canic::wire::decode(
+            &stale,
+            ic_wire::Encoding::Frame {
+                method: canic::lifecycle::upgrade::FINISH,
+                direction: ic_wire::Direction::Response,
+            },
+            canic::lifecycle::upgrade::LIMITS,
+        )
+        .unwrap();
+        assert!(refused.is_none());
+        assert!(!client.ready().await);
+        assert_eq!(client.asset(actor(2), 2).await.unwrap(), surviving);
+        // Recover the second drain, then lose installation evidence. Expiry before
+        // recovery may establish installation, but must not authorize a fresh start.
+        canic_qualification::upgrade_stopped(
+            owner.client(),
+            root,
+            std::fs::read(assets.join("root.wasm")).unwrap(),
+            vec![],
+            None,
         )
         .await
         .unwrap();
-    let refused: Option<canic::lifecycle::upgrade::Progress> = canic::wire::decode(
-        &stale,
-        ic_wire::Encoding::Frame {
-            method: canic::lifecycle::upgrade::FINISH,
-            direction: ic_wire::Direction::Response,
-        },
-        canic::lifecycle::upgrade::LIMITS,
-    )
-    .unwrap();
-    assert!(refused.is_none());
-    assert!(!client.ready().await);
-    assert_eq!(client.asset(actor(2), 2).await.unwrap(), surviving);
-    // Recover the second drain, then lose installation evidence. Expiry before
-    // recovery may establish installation, but must not authorize a fresh start.
-    canic_qualification::upgrade_stopped(
-        owner.client(),
-        root,
-        std::fs::read(assets.join("root.wasm")).unwrap(),
-        vec![],
-        None,
-    )
-    .await
-    .unwrap();
-    set_fault(owner.client(), root, request.slot, 8).await;
-    owner
+        set_fault(owner.client(), root, request.slot, 8).await;
+        owner
         .client()
         .update_call(
             root,
@@ -795,43 +969,43 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         )
         .await
         .unwrap();
-    let mut pending = read_custody(owner.client(), root).await;
-    for _ in 0..60 {
-        if pending.children[position]
-            .journal
-            .upgrades
-            .last()
-            .unwrap()
-            .phase
-            == canic_management_protocol::upgrade::Phase::InstallIssued
-        {
-            break;
+        let mut pending = read_custody(owner.client(), root, reject_install).await;
+        for _ in 0..60 {
+            if pending.children[position]
+                .journal
+                .upgrades
+                .last()
+                .unwrap()
+                .phase
+                == canic_management_protocol::upgrade::Phase::InstallIssued
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            pending = read_custody(owner.client(), root, reject_install).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        pending = read_custody(owner.client(), root).await;
-    }
-    assert_eq!(
-        pending.children[position]
-            .journal
-            .upgrades
-            .last()
-            .unwrap()
-            .phase,
-        canic_management_protocol::upgrade::Phase::InstallIssued
-    );
-    let stopped_bytes = owner.client().get_stable_memory(child).await;
-    owner.client().stop_progress().await;
-    owner.client().advance_time(Duration::from_secs(610)).await;
-    canic_qualification::upgrade_stopped(
-        owner.client(),
-        root,
-        std::fs::read(assets.join("root.wasm")).unwrap(),
-        vec![],
-        None,
-    )
-    .await
-    .unwrap();
-    owner
+        assert_eq!(
+            pending.children[position]
+                .journal
+                .upgrades
+                .last()
+                .unwrap()
+                .phase,
+            canic_management_protocol::upgrade::Phase::InstallIssued
+        );
+        let stopped_bytes = owner.client().get_stable_memory(child).await;
+        owner.client().stop_progress().await;
+        owner.client().advance_time(Duration::from_secs(610)).await;
+        canic_qualification::upgrade_stopped(
+            owner.client(),
+            root,
+            std::fs::read(assets.join("root.wasm")).unwrap(),
+            vec![],
+            None,
+        )
+        .await
+        .unwrap();
+        owner
         .client()
         .update_call(
             root,
@@ -849,39 +1023,40 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         )
         .await
         .unwrap();
-    for _ in 0..30 {
-        owner.client().tick().await;
+        for _ in 0..30 {
+            owner.client().tick().await;
+        }
+        let expired = read_custody(owner.client(), root, reject_install).await;
+        let lifecycle = expired.children[position]
+            .lifecycle
+            .as_ref()
+            .unwrap()
+            .upgrades
+            .last()
+            .unwrap();
+        assert_eq!(lifecycle.phase, application::MaintenancePhase::Stopped);
+        assert!(
+            lifecycle.requests[2].is_none(),
+            "expiry must prevent a new start"
+        );
+        let install = expired.children[position].journal.upgrades.last().unwrap();
+        assert_eq!(
+            install.phase,
+            canic_management_protocol::upgrade::Phase::Verified
+        );
+        assert_eq!(install.attempts, [1, 1]);
+        assert!(install.failure.is_some());
+        assert_eq!(owner.client().get_stable_memory(child).await, stopped_bytes);
+        let execution = owner
+            .client()
+            .canister_status(child, Some(root))
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(execution.status).unwrap(),
+            json!("stopped")
+        );
     }
-    let expired = read_custody(owner.client(), root).await;
-    let lifecycle = expired.children[position]
-        .lifecycle
-        .as_ref()
-        .unwrap()
-        .upgrades
-        .last()
-        .unwrap();
-    assert_eq!(lifecycle.phase, application::MaintenancePhase::Stopped);
-    assert!(
-        lifecycle.requests[2].is_none(),
-        "expiry must prevent a new start"
-    );
-    let install = expired.children[position].journal.upgrades.last().unwrap();
-    assert_eq!(
-        install.phase,
-        canic_management_protocol::upgrade::Phase::Verified
-    );
-    assert_eq!(install.attempts, [1, 1]);
-    assert!(install.failure.is_some());
-    assert_eq!(owner.client().get_stable_memory(child).await, stopped_bytes);
-    let execution = owner
-        .client()
-        .canister_status(child, Some(root))
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(execution.status).unwrap(),
-        json!("stopped")
-    );
     owner.client_mut().stop_live().await;
     std::fs::remove_dir_all(dir).unwrap();
     assert_eq!(
@@ -912,15 +1087,21 @@ async fn set_fault(
 async fn read_custody(
     pic: &ic_testkit::pocket_ic::nonblocking::PocketIc,
     root: CanisterId,
+    pooled: bool,
 ) -> canic_management_protocol::application::Custody {
     use canic_management_protocol::application;
+    let (name, method) = if pooled {
+        ("observe_child_deployments", application::CHILD_EVIDENCE)
+    } else {
+        ("observe_root_custody", application::CUSTODY)
+    };
     let bytes = pic
         .update_call(
             root,
             CanisterId::anonymous(),
-            "observe_root_custody",
+            name,
             frame(
-                application::CUSTODY,
+                method,
                 &None::<canic_management_protocol::application::DeploymentSelector>,
             ),
         )
@@ -929,7 +1110,7 @@ async fn read_custody(
     canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
-            method: application::CUSTODY,
+            method,
             direction: ic_wire::Direction::Response,
         },
         application::LIMITS,

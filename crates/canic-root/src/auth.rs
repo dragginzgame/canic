@@ -31,6 +31,22 @@ fn grant_auth_access(grant: Grant) -> Result<(), Error> {
     })
 }
 
+// Only the Root controller can replace an existing enrollment grant.
+canic::__canic_inspect!(wire, "replace_auth_access", update, enrollment::REPLACE, enrollment::Replacement, Result<(), Error>, enrollment::LIMITS, enrollment::LIMITS);
+#[runtime::update(
+    runtime = runtime,
+    guard = controller::<{enrollment::REPLACE}>,
+    decode = transport::decode::<enrollment::Replacement, {enrollment::REPLACE}>,
+    max_bytes = 8192,
+    on_error = endpoint_error,
+    name = "replace_auth_access",
+    encode = transport::encode::<Result<(), Error>, {enrollment::REPLACE}>,
+)]
+#[allow(clippy::needless_pass_by_value)]
+fn replace_auth_access(input: enrollment::Replacement) -> Result<(), Error> {
+    auth_grants::replace(&input, api::time())
+}
+
 // revoke_auth_access
 // Close the matching receiver grant while preserving grants for other receivers.
 // guard  : Root controller

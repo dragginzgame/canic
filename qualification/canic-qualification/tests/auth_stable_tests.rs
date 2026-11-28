@@ -478,3 +478,200 @@ async fn exercise_project_guard(
     );
     assert_eq!(invoke(owner, "project_count").await.unwrap(), Ok(1));
 }
+
+#[tokio::test]
+async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
+    let f = fixture(false).await;
+    let pic = f.owner.client();
+    let target = pic
+        .create_canister_with_settings(Some(f.installer), None)
+        .await;
+    pic.add_cycles(target, 3_000_000_000_000).await;
+    let wasm = std::fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/auth/stable.wasm"),
+    )
+    .unwrap();
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let original = grant(target, now);
+    let init = Install {
+        root: Principal::from_slice(f.root.as_slice()),
+        issuer: original.issuer,
+        audience: original.audience.fleet_id,
+        network: original.audience.canonical_network_id,
+        role: "user".into(),
+        limits: LimitsPolicy {
+            default_session_secs: 60,
+            max_session_secs: 300,
+            max_proof_ttl_ns: 60 * SECOND,
+            max_sessions: None,
+            max_admitted_logins: None,
+        },
+        application: vec![],
+    };
+    pic.install_canister(
+        target,
+        wasm.clone(),
+        init.encode().unwrap(),
+        Some(f.installer),
+    )
+    .await;
+    let configure = pic
+        .update_call(
+            f.root,
+            f.installer,
+            "grant_auth_access",
+            enrollment_request(enrollment::CONFIGURE, &original),
+        )
+        .await
+        .unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &configure)
+        .unwrap();
+    receiver_refresh(pic, target, f.installer).await.unwrap();
+    pic.advance_time(Duration::from_secs(3)).await;
+    pic.tick().await;
+    let (browser, proof) = input(now);
+    let old = EstablishSession::encode_request(&proof).unwrap();
+    let user = admit(pic, target, browser, &old).await.unwrap().subject;
+    let key = SigningKey::from_bytes(&[41; 32]);
+    let rotate = enrollment::Replacement {
+        previous: original.clone(),
+        generation: 1,
+        key: key.verifying_key().to_bytes(),
+        expires_at_ns: original.expires_at_ns,
+    };
+    let replace = async |input: &enrollment::Replacement| {
+        let bytes = pic
+            .update_call(
+                f.root,
+                f.installer,
+                "replace_auth_access",
+                enrollment_request(enrollment::REPLACE, input),
+            )
+            .await
+            .unwrap();
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::REPLACE, &bytes)
+    };
+    assert!(
+        pic.update_call(
+            f.root,
+            browser,
+            "replace_auth_access",
+            enrollment_request(enrollment::REPLACE, &rotate)
+        )
+        .await
+        .is_err()
+    );
+    replace(&rotate).await.unwrap();
+    canic_qualification::upgrade_stopped(
+        pic,
+        f.root,
+        f.root_wasm.clone(),
+        vec![],
+        Some(f.installer),
+    )
+    .await
+    .unwrap();
+    replace(&rotate).await.unwrap();
+    canic_qualification::upgrade_stopped(pic, target, wasm.clone(), vec![], Some(f.installer))
+        .await
+        .unwrap();
+    receiver_refresh(pic, target, f.installer).await.unwrap();
+    assert!(read(pic, target, browser).await.is_err());
+    assert!(admit(pic, target, browser, &old).await.is_err());
+    pic.advance_time(Duration::from_secs(3)).await;
+    pic.tick().await;
+    let time = pic.get_time().await.as_nanos_since_unix_epoch();
+    let (next, proof) = credential::signed_by(
+        &key,
+        time,
+        [10; 32],
+        1,
+        original.issuer,
+        Principal::from_slice(&[2]),
+        &["read"],
+        Some(b"qualification-binding"),
+    );
+    assert_eq!(
+        admit(
+            pic,
+            target,
+            next,
+            &EstablishSession::encode_request(&proof).unwrap()
+        )
+        .await
+        .unwrap()
+        .subject,
+        user
+    );
+    let (unrelated, unrelated_proof) = credential::signed_by(
+        &key,
+        time,
+        [11; 32],
+        1,
+        Principal::from_slice(&[99]),
+        Principal::from_slice(&[2]),
+        &["read"],
+        Some(b"qualification-binding"),
+    );
+    assert!(
+        admit(
+            pic,
+            target,
+            unrelated,
+            &EstablishSession::encode_request(&unrelated_proof).unwrap()
+        )
+        .await
+        .is_err()
+    );
+    let logged_out = pic
+        .update_call(
+            target,
+            next,
+            "canic_logout_portable_session",
+            Logout::encode_request(&()).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        Logout::decode_response(&logged_out).unwrap(),
+        LogoutResult::Revoked(_)
+    ));
+    assert!(
+        admit(
+            pic,
+            target,
+            next,
+            &EstablishSession::encode_request(&proof).unwrap()
+        )
+        .await
+        .is_err()
+    );
+    let mut renewed = rotate.clone();
+    renewed.previous.key = rotate.key;
+    renewed.key = original.key;
+    renewed.generation = 2;
+    assert_eq!(replace(&renewed).await, Err(enrollment::Error::Conflict));
+    renewed.key = rotate.key;
+    renewed.expires_at_ns += 1200 * SECOND;
+    pic.advance_time(Duration::from_secs(601)).await;
+    pic.tick().await;
+    replace(&renewed).await.unwrap();
+    assert!(read(pic, target, next).await.is_err());
+    receiver_refresh(pic, target, f.installer).await.unwrap();
+    assert!(read(pic, target, next).await.is_err());
+    assert_eq!(replace(&rotate).await, Err(enrollment::Error::Conflict));
+    let mut current = renewed.previous.clone();
+    current.expires_at_ns = renewed.expires_at_ns;
+    let revoked = pic
+        .update_call(
+            f.root,
+            f.installer,
+            "revoke_auth_access",
+            enrollment_request(enrollment::REVOKE, &current),
+        )
+        .await
+        .unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &revoked).unwrap();
+    assert_eq!(replace(&renewed).await, Err(enrollment::Error::Conflict));
+    f.close().await;
+}

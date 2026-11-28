@@ -36,7 +36,7 @@ pub(super) fn stage(slot: ChildId, input: stored::Stage<Approval>) -> Result<Sta
     delivery::admit(&input.reference, &input.approval.module_hash)?;
     let creation = delivery::retained(slot, stored::STAGE, &input);
     super::admit(
-        super::Origin::Permanent,
+        super::Origin::Permanent(None),
         slot,
         input.approval,
         Artifact::Stored(stored::Sources {

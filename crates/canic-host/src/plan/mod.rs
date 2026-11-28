@@ -45,6 +45,9 @@ pub struct ManagedOwner {
     /// Exact application initialization bytes; absent preserves historical empty arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arguments: Option<Vec<u8>>,
+    /// Exact empty principal reserved for this installation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserved_child: Option<String>,
     /// Exact hook attempt for a managed upgrade; absent for creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_attempt: Option<u64>,
@@ -217,6 +220,14 @@ impl Plan {
                 return Err(Error::Invalid(
                     "application arguments require Store-backed management".into(),
                 ));
+            }
+            if let Some(id) = &managed.reserved_child
+                && (self.target().is_some()
+                    || managed.arguments.is_none()
+                    || principal(id)?.to_text() != *id
+                    || !managed.child_evidence_only)
+            {
+                return Err(Error::Invalid("reserved child creation requires an exact principal, install arguments and child evidence".into()));
             }
             if managed.upgrade_attempt.is_some()
                 != (managed.upgrade_hooks && self.target().is_some())
