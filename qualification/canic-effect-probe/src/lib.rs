@@ -32,7 +32,7 @@ pub const MAX_FUNDING_CYCLES: u128 = 1_000_000_000_000;
 /// Finite limits for every probe request and reply.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 4096,
-    allocation: 32768,
+    allocation: 65_536,
     nodes: 4096,
     depth: 16,
 };

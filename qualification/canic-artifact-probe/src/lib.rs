@@ -25,7 +25,7 @@ pub const MAX_WASM_BYTES: usize = 192 * 1024;
 /// Bounded large-frame policy for admission and the single checkpoint.
 pub const ARTIFACT_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 262_144,
-    allocation: 2_097_152,
+    allocation: 24 * MAX_WASM_BYTES + 65_536,
     nodes: 131_072,
     depth: 16,
 };
