@@ -768,24 +768,13 @@ mod predecessor_store {
     pub(super) const WASM: &[u8] = include_bytes!("../../fixtures/store-0.7.0.wasm");
 
     impl Client<'_> {
-        // Frozen Wasms use the same header and positional body, without the
-        // empty sparse block at the end of a current Canic frame.
         pub(super) async fn predecessor_reply<T: Serialize>(
             &self,
             method: &str,
             id: u64,
             input: &T,
         ) -> Vec<u8> {
-            let mut frame = canic::wire::encode(
-                input,
-                ic_wire::Encoding::Frame {
-                    method: id,
-                    direction: ic_wire::Direction::Request,
-                },
-                LIMITS,
-            )
-            .unwrap();
-            assert_eq!(frame.pop(), Some(0), "expected an empty sparse block");
+            let frame = crate::positional::request(input, id, LIMITS);
             self.pic
                 .update_call(self.id, self.operator, method, frame)
                 .await
@@ -798,17 +787,7 @@ mod predecessor_store {
             id: u64,
             input: &T,
         ) -> R {
-            let mut reply = self.predecessor_reply(method, id, input).await;
-            reply.push(0);
-            canic::wire::decode(
-                &reply,
-                ic_wire::Encoding::Frame {
-                    method: id,
-                    direction: ic_wire::Direction::Response,
-                },
-                LIMITS,
-            )
-            .unwrap()
+            crate::positional::reply(self.predecessor_reply(method, id, input).await, id, LIMITS)
         }
     }
 

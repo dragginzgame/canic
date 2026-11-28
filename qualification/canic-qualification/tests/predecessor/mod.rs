@@ -44,7 +44,7 @@ async fn qualify_predecessor(completed: bool) {
         .await;
     let input = children::input(
         root,
-        children::artifact("app.wasm"),
+        storage_reopen::historical_child(),
         pic.get_time().await.as_nanos_since_unix_epoch(),
     );
     storage_reopen::historical_stage(pic, root, &input)

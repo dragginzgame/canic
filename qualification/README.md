@@ -259,7 +259,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Both workspaces select Wire 0.33.1 and Storage 0.80.6. Auth 0.54.0, Blob Storage 0.115.0
 and DB 0.38.0 consume leases from the same application bootstrap. The
-separate Wasm Store 0.13.0 uses the same Storage and Wire releases. Qualification uses Wire 0.33.1 throughout. Two refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
+separate Wasm Store 0.13.0 uses the same Storage and Wire releases. Qualification uses Wire 0.33.1 throughout. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
 

@@ -1,5 +1,7 @@
 //! Canic application installation and Root integration with the standalone Store.
 mod credential;
+#[path = "../fixtures/positional.rs"]
+mod positional;
 mod store_root_tests;
 mod support;
 

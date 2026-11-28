@@ -5,6 +5,8 @@ mod child_module;
 mod child_store;
 #[path = "../fixtures/local_store.rs"]
 mod local_store;
+#[path = "../fixtures/positional.rs"]
+mod positional;
 use canic_management_protocol::application;
 use child_module::Stage;
 use child_store::ChildStore;

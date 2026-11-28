@@ -2,6 +2,22 @@
 use super::*;
 use ic_testkit::pocket_ic::{ErrorCode, common::rest::BlobCompression};
 
+// The frozen Roots call probe("Root") and require a nonempty positional Greeting.
+// The current starter speaks the sparse protocol, so use the historical reply here.
+pub(super) fn historical_child() -> Vec<u8> {
+    wat::parse_str(
+        r#"(module
+        (import "ic0" "msg_reply_data_append" (func $append (param i32 i32)))
+        (import "ic0" "msg_reply" (func $reply))
+        (memory (export "memory") 1)
+        (data (i32.const 0) "IW\01\00\00\00\00\00\00\00\01\04Root")
+        (func (export "canister_update probe")
+            (call $append (i32.const 0) (i32.const 16))
+            (call $reply)))"#,
+    )
+    .unwrap()
+}
+
 #[tokio::test]
 async fn old_and_invalid_backings_refuse_without_initialization() {
     let mut server = Server::start(
@@ -45,7 +61,7 @@ async fn old_and_invalid_backings_refuse_without_initialization() {
         pic.install_canister(root, old.clone(), vec![], None).await;
         let input = children::input(
             root,
-            children::artifact("app.wasm"),
+            historical_child(),
             pic.get_time().await.as_nanos_since_unix_epoch(),
         );
         historical_stage(pic, root, &input).await.unwrap();
@@ -189,29 +205,12 @@ pub(super) async fn historical_status(pic: &PocketIc, root: CanisterId) -> Statu
             root,
             CanisterId::anonymous(),
             "status",
-            canic::wire::encode(
-                &(),
-                ic_wire::Encoding::Frame {
-                    method: STATUS,
-                    direction: ic_wire::Direction::Request,
-                },
-                LIMITS,
-            )
-            .unwrap(),
+            crate::positional::request(&(), STATUS, LIMITS),
         )
         .await
         .unwrap();
     // The pinned executables append the historical maintenance-build flag to Status.
-    canic::wire::decode::<(Status, bool)>(
-        &reply,
-        ic_wire::Encoding::Frame {
-            method: STATUS,
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .unwrap()
-    .0
+    crate::positional::reply::<(Status, bool)>(reply, STATUS, LIMITS).0
 }
 
 pub(super) async fn historical_stage(
@@ -224,31 +223,19 @@ pub(super) async fn historical_stage(
             root,
             CanisterId::anonymous(),
             "stage",
-            canic::wire::encode(
+            crate::positional::request(
                 input,
-                ic_wire::Encoding::Frame {
-                    method: 20,
-                    direction: ic_wire::Direction::Request,
-                },
+                20,
                 ic_wire::Limits {
                     bytes: 528_384,
                     allocation: 4_788_224,
                     nodes: 1024,
                     depth: 12,
                 },
-            )
-            .unwrap(),
+            ),
         )
         .await
         .unwrap();
-    canic::wire::decode::<Result<(Status, bool), Refusal>>(
-        &reply,
-        ic_wire::Encoding::Frame {
-            method: 20,
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .unwrap()
-    .map(|(status, _)| status)
+    crate::positional::reply::<Result<(Status, bool), Refusal>>(reply, 20, LIMITS)
+        .map(|(status, _)| status)
 }
