@@ -10,7 +10,6 @@ pub(super) enum Method {
     StageUpgrade,
     ObserveUpgrade,
     ReconcileUpgrade,
-    ActivateUpgrade,
 }
 impl Method {
     pub(super) fn id(self, plan: &Plan) -> u64 {
@@ -41,7 +40,6 @@ impl Method {
                 application::RECONCILE_CHILD_UPGRADE,
             ),
             Self::Observe | Self::ObserveUpgrade => ("observe_root_custody", application::CUSTODY),
-            Self::ActivateUpgrade => ("activate_child_upgrade", application::ACTIVATE),
         }
     }
 

@@ -549,6 +549,7 @@ expires_at_ns={}
         root.id,
         unrelated,
         stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest: project_release,
         },
@@ -1018,6 +1019,7 @@ async fn exhausted_creation_authority_never_claims_a_key_or_creates_a_shard() {
         creation_budget: 0,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: store.id.to_text(),
             manifest,
         },
@@ -1256,6 +1258,7 @@ async fn lost_create_result_keeps_the_original_claim_and_blocks_another_creation
         creation_budget: 2 * management::CREATION_CYCLES,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest,
         },
@@ -1381,6 +1384,7 @@ async fn full_fleet_upgrades_a_store_backed_service_with_child_only_evidence() {
             expires_at_ns: input.approval.expires_at_ns,
         },
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest: second,
         },
@@ -1490,6 +1494,7 @@ async fn grant_with_child(
         creation_budget: 2 * management::CREATION_CYCLES,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: store.id.to_text(),
             manifest,
         },

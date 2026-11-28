@@ -134,3 +134,10 @@ The normal Store 0.7.0 Wasm (SHA-256 `1c13ca9792942756c94b0b9a80499a39dcb42f462c
 and its maintenance candidate (`e9ca31b6fa78d24dd63d6772b44889088a71537ac8640fdab361b7800dd1e6e8`)
 exercise the original scan and replacement using the retained predecessor Root.
 Store 0.8 retires the endpoint used by those owners.
+
+`blob-catalog-01150.wasm` is the populated-predecessor fixture for the Blob
+0.116 Postcard storage cut. It is the 675,959-byte catalog qualification build
+from the Blob 0.115.0 run, SHA-256
+`e37e7ea4dae561b4516c940dca83d202a6bec1e75b6c07bb1d87fafb8d1ca318`.
+The test installs it fresh, writes a reference, drains it, and checks stable
+bytes and the original reference after the successor refuses the upgrade.

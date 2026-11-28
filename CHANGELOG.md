@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.279.0] - 2026-11-28
+
+### 📦 Supplier updates
+
+- [#133 Adopt and qualify the typed Blob Wire contracts](https://github.com/dragginzgame/canic/issues/133)
+- [#134 Align published endpoint, DB mount and supplied Store dependencies with Wire 0.34](https://github.com/dragginzgame/canic/issues/134)
+
+Canic, Root and Host select IC DB 0.40.0, Wasm Store and Store Protocol 0.14.0, and IC Wire 0.34.0. The embedded Blob endpoints use the typed Blob Wire 0.116.0 contracts. Start Blob 0.116.0 on fresh backing.
+
+```sh
+# With PocketIC prepared and Node.js 24 available, qualify the installed consumers.
+make blob-test
+bash scripts/dev/test-store.sh db-roles
+make publication-test
+```
+
+DB endpoint inspection now works without the IC DB Wire feature. The DB role’s generated client uses the declared identifier bytes and bounded pagination cursors.
+
+```sh
+# With PocketIC prepared and Node.js 24 on PATH, run the installed pagination check.
+bash scripts/dev/test-store.sh db-roles
+```
+
+Both workspaces adopt the Wire-independent Auth 0.55.0 engine. Existing stateful issuers and receivers require fresh Auth state and a fresh login. Canic’s endpoint transport uses Auth Wire 0.53.0 on IC Wire 0.34.0.
+
+```sh
+# With the simulator prepared, exercise fresh enrollment, checkpoint reopen and renewal.
+make auth-test
+```
+
+Canic uses Wire’s shared encoder for Serde payloads and frames. The controlled Toko Project comparison on Wire 0.33.2 saved 63,026 raw Wasm bytes and 36,170 bytes after Binaryen optimization. That measurement used IC DB 0.39.0.
+
+```sh
+# Compare encoded bytes and resource-limit errors with the previous projection.
+cargo test --locked -p canic --lib closed_core_preserves
+```
+
+Managed roles can mount `canic_prepare_upgrade` and `canic_finish_upgrade`. Host binds the hook pair in the installation approval. Root retains that policy for the child. Its original upgrade approval covers draining, stop, installation, start, verification and reopening admission. The Blob adapter mounts both hooks. This changes the Root artifact record format and requires fresh fleets.
+
+```sh
+# On a configured fleet with a published successor and a prepared identity,
+# approve the exact next attempt and the child’s required reopen payload.
+canic fleet plan --canister "$ROLE" --target "$CHILD" --previous-module "$OLD_HASH" \
+  --root-module "$ROOT_HASH" --release "$RELEASE" --upgrade-attempt "$ATTEMPT" \
+  --install-args "$ARGS" --identity "$IDENTITY"
+canic fleet apply "$OPERATION" --identity "$IDENTITY"
+```
+
+Controller endpoint metrics now count completed async updates, including local callback instructions. Each returned application error also contributes one sample.
+
+```sh
+# On a running fleet with an inspection identity, read endpoint statistics for child slot zero.
+canic fleet call --canister root --identity "$IDENTITY" observe-child-metrics 0 endpoints
+```
+
+The installed DB qualification now exercises adding an index to a populated role, interrupting the copy, and reopening the published destination.
+
+```sh
+# With qualification assets prepared, run the installed DB cases.
+make db-test
+```
+
 ## [0.278.0] - 2026-11-28
 
 ### 🔎 Fleet inspection

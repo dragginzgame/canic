@@ -175,6 +175,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
         .shard_pool_approval(
             "shard",
             manifest,
+            false,
             management::application::Arguments::new(nonce).unwrap(),
         )
         .unwrap();

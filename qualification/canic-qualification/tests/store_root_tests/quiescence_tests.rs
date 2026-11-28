@@ -59,6 +59,7 @@ pub(super) async fn child_stage(
                     expires_at_ns: now + 240_000_000_000,
                 },
                 reference: stored::Reference {
+                    upgrade_hooks: false,
                     store: supplier.id.to_text(),
                     manifest: manifest.clone(),
                 },

@@ -23,7 +23,7 @@ both rows unchanged. An upgrade clears the measurements.
 
 ## Use it in an application
 
-Canic automatically samples completed synchronous `#[canic::update]` handlers
+Canic automatically samples completed synchronous and asynchronous `#[canic::update]` handlers
 and mounts the controller-guarded `canic_metrics` query. Write ordinary handlers:
 
 ```rust

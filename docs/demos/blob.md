@@ -8,7 +8,7 @@ client or a production deployment recipe.
 
 With `canic/inspection` and `canic/blob` enabled, the supplier describes the request and reply schemas for all three mounted Blob endpoints. The default native schema registry can inspect them directly.
 
-The published 0.115.0 Service accepts the application’s Storage 0.80 lease.
+The published 0.116.0 Service accepts the application’s Storage 0.80 lease.
 Use `canic::blob::open_service` on install and reopen to attach the
 Canic metrics store and log sink. Custom lifecycle hooks call
 `canic::lifecycle::initialize_diagnostics()` first.
@@ -188,8 +188,7 @@ the same registry archive in both locks, and records library hashes and consumer
 before/after each installed run. Release evidence is recorded in the
 [qualification history](../qualification/history.md).
 
-Canic and Blob use Wire 0.33.1. `canic::blob::RPC_LIMITS` re-exports the
-supplier's protocol constant. Blob owns its persistence codec.
+Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire` 0.116.0 with IC Wire 0.34.0. The supplier owns both directional budgets and the endpoint schemas. Blob Storage owns the Postcard persistence format. Use fresh Blob backing for 0.116.0. The predecessor qualification checks that a refused upgrade preserves the previous stable bytes and references.
 The older input hashes below describe their dated run.
 
 ## Original local qualification evidence — 2026-11-15
@@ -252,15 +251,14 @@ initialization explicitly names Root as manager; its real installation principal
 owns both stores. Arguments are not inferred from controller or parent roles.
 
 For an upgrade, the app supplies its method-bound upgrade frame and the operator
-selects `--blob-attempt N`. Every production Root supports this operation.
+selects `--upgrade-attempt N`. Every production Root supports this operation.
 
 ```sh
 canic fleet plan --canister catalog --root-module ROOT_HASH --release PUBLICATION \
   --target CANISTER --previous-module OLD_HASH --install-args catalog-upgrade.bin \
-  --blob-attempt 1 --identity canic-mainnet
+  --upgrade-attempt 1 --identity canic-mainnet
 canic fleet apply OPERATION --identity canic-mainnet
 canic fleet status OPERATION
-canic fleet activate OPERATION --identity canic-mainnet
 ```
 
 These commands require an existing configured Root/Store fleet, an app-defined
@@ -271,8 +269,7 @@ select that feature for a live deployment.
 Root retains the original supplier attempt and request commitments in the existing
 artifact lease, alongside its creation/upgrade journal. It observes closed admission,
 stops the child, upgrades with exact bytes, verifies code/version, starts and inspects
-the reopened service. Admission remains closed until `fleet activate` separately
-authorizes that exact attempt. Unknown outcomes retain issued exposure;
+the reopened service. Root finishes that exact attempt under the original upgrade approval. Unknown outcomes retain issued exposure;
 reconciliation observes without resubmitting those effects. The witness loses each
 drain/stop/upgrade/start/activation callback, reopens Root and resumes with new CLI
 processes. Both users, shared references and a pending declaration survive. Changed
@@ -292,3 +289,38 @@ slots or establish provider settlement. There are no Caffeine calls, certificate
 provider proofs, compaction, snapshot recovery or completed provider-journey claim.
 The [supplier input policy](../../AGENTS.md#blob-boundary) requires
 the pinned immutable supplier input and requalification when it changes.
+
+### Managed upgrade hooks
+
+For a role with upgrade hooks, Root calls `canic_prepare_upgrade` while the old
+module is running and `canic_finish_upgrade` after verifying and starting the
+approved module. The child owns its maintenance state. A pending drain keeps
+the child running. Observation of an issued attempt must have no side effects.
+The Blob adapter supplies both handlers and binds closed-state evidence to the
+installation, manager, configuration and supplier attempt. IC pre-upgrade and
+post-upgrade entrypoints continue to own local lifecycle work.
+
+The role opts in by mounting both update endpoints in its Wasm. Host examines
+the same bytes it hashes for the plan, rejects a partial pair, and includes the
+policy in the creation approval. Root retains that choice even when install
+arguments are empty. For a role without hooks, installation arguments do not
+imply upgrade arguments. For a hooked role, supply the exact next attempt with
+`--upgrade-attempt`; omit `--install-args` when the successor accepts an empty
+payload. An observed pending drain is polled once per second until the approval
+expires. An uncertain dispatch requires reconciliation of the original attempt.
+
+A role with its own maintenance rules can mount the pair directly.
+
+```rust
+canic::mount_upgrade_hooks!(prepare = prepare, finish = finish);
+```
+
+Both synchronous handlers receive `canic::lifecycle::upgrade::Request` and
+return `Option<Progress>`. A genuinely fresh child starts active at attempt zero.
+On prepare, fence new work and retain the next attempt. Return `Pending` until
+outstanding work settles, then `Prepared` with the evidence needed to reopen.
+An `Observe` request reads the retained state without advancing it. Preserve
+the fence, attempt and evidence across the IC upgrade. In the finish handler,
+compare the supplied attempt and evidence before making writes available in the
+same message. Return `None` on a stale attempt or changed evidence. Exact retries
+report the retained outcome. The Blob mount already supplies both handlers.

@@ -15,37 +15,40 @@ unless (close $metadata_fh) {
     exit $code;
 }
 my $metadata = decode_json($output);
-my @packages = grep { $_->{name} eq 'ic-blob-storage' } @{$metadata->{packages}};
-@packages == 1 or die 'expected one Blob supplier';
-my $package = $packages[0];
-my $source = $package->{source} // '';
-$source eq 'registry+https://github.com/rust-lang/crates.io-index'
-    or die 'Blob must use its locked registry archive';
-my $supplier = $package->{manifest_path};
-$supplier =~ s{/Cargo\.toml$}{} or die 'unexpected supplier layout';
-open my $checksum_fh, '<', 'qualification/Cargo.lock' or die "archive checksum: $!";
-my $checksum;
-{ local $/; my $lock = <$checksum_fh>;
-  ($checksum) = $lock =~ /name = "ic-blob-storage"\nversion = "\Q$package->{version}\E"\nsource = "\Q$source\E"\nchecksum = "([a-f0-9]{64})"/;
-  defined $checksum or die 'missing registry archive checksum'; }
-close $checksum_fh;
-my @files = map { "$supplier/$_" } qw(Cargo.toml Cargo.toml.orig .cargo_vcs_info.json);
-find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if -f $_ } }, "$supplier/src", "$supplier/build");
-my %hashes;
-for my $path (sort @files) {
-    open my $fh, '<:raw', $path or die "$path: $!";
-    local $/; my $bytes = <$fh>; close $fh;
-    (my $relative = $path) =~ s{^\Q$supplier\E/}{};
-    $hashes{$relative} = sha256_hex($bytes);
-}
+my %locks;
 my %consumer;
 for my $path (qw(Cargo.lock qualification/Cargo.lock)) {
     open my $fh, '<:raw', $path or die "$path: $!";
-    local $/; my $bytes = <$fh>; close $fh;
-    $bytes =~ /name = "ic-blob-storage"\nversion = "\Q$package->{version}\E"\nsource = "\Q$source\E"\nchecksum = "\Q$checksum\E"/
-        or die "$path does not select the qualified Blob archive";
-    $consumer{$path} = sha256_hex($bytes);
+    local $/;
+    $locks{$path} = <$fh>;
+    $consumer{$path} = sha256_hex($locks{$path});
 }
-my $json = JSON::PP->new->canonical;
-print $json->pretty->encode({supplier_source => $source, supplier_version => $package->{version}, supplier_archive_sha256 => $checksum, supplier_files => \%hashes,
-    supplier_content_sha256 => sha256_hex($json->encode(\%hashes)), consumer_locks => \%consumer});
+my %suppliers;
+for my $name (qw(ic-blob-storage ic-blob-storage-wire)) {
+    my @packages = grep { $_->{name} eq $name } @{$metadata->{packages}};
+    @packages == 1 or die "expected one $name supplier";
+    my $package = $packages[0];
+    my $source = $package->{source} // '';
+    $source eq 'registry+https://github.com/rust-lang/crates.io-index'
+        or die "$name must use its locked registry archive";
+    my $version = $package->{version};
+    my $identity = qq{name = "$name"\nversion = "$version"\nsource = "$source"\n};
+    my ($checksum) = $locks{'qualification/Cargo.lock'} =~ /\Q$identity\Echecksum = "([a-f0-9]{64})"/;
+    defined $checksum or die "missing archive checksum for $name";
+    for my $path (keys %locks) {
+        index($locks{$path}, $identity . qq{checksum = "$checksum"}) >= 0
+            or die "$path does not select the qualified $name archive";
+    }
+    my $dir = $package->{manifest_path};
+    $dir =~ s{/Cargo\.toml$}{} or die 'unexpected supplier layout';
+    my @files = map { "$dir/$_" } qw(Cargo.toml Cargo.toml.orig .cargo_vcs_info.json);
+    find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if -f $_ } }, "$dir/src");
+    my %hashes;
+    for my $path (@files) {
+        open my $fh, '<:raw', $path or die "$path: $!";
+        local $/;
+        $hashes{substr($path, length($dir) + 1)} = sha256_hex(<$fh>);
+    }
+    $suppliers{$name} = {source => $source, version => $version, archive_sha256 => $checksum, files => \%hashes};
+}
+print JSON::PP->new->canonical->pretty->encode({suppliers => \%suppliers, consumer_locks => \%consumer});

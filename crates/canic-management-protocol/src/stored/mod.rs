@@ -28,6 +28,8 @@ pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
 /// Exact published content and its enduring supplier.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Reference {
+    /// The approved artifact exports both managed upgrade hooks.
+    pub upgrade_hooks: bool,
     /// Canonical Store canister principal, on the owner's subnet.
     pub store: String,
     /// Immutable release and ordered content commitments; never “latest”.
@@ -317,7 +319,8 @@ pub enum ChildCreationGrant {
 }
 
 /// Wire identity for approving Root creation effects.
-pub const APPROVE_CHILD_CREATION: u64 = ic_wire::method_id("canic.root.approve_child_creation.v1");
+pub const APPROVE_CHILD_CREATION: u64 =
+    ic_wire::method_id("canic.root.approve_child_creation_lifecycle.v1");
 
 /// Controller approval for child creation under one requester grant.
 pub struct ApproveChildCreation;

@@ -22,6 +22,7 @@ fn complete_store_custody_fits_and_operation_identity_binds_source_slot_and_acti
             expires_at_ns: u64::MAX,
         },
         reference: Reference {
+            upgrade_hooks: false,
             store: "b".repeat(63),
             manifest,
         },

@@ -3,7 +3,7 @@
 ## Build the published Root and its operator client
 
 Every Canic app gets a Root and a separate Wasm Store automatically. Build it with `canic app build --canister root`.
-Canic writes `artifacts/root.wasm` and `artifacts/root.client` for every fleet. Auth grants, role keys, standby pools and Blob maintenance
+Canic writes `artifacts/root.wasm` and `artifacts/root.client` for every fleet. Auth grants, role keys, standby pools and managed child upgrade hooks
 are configured or approved when used.
 
 Canic uses the common workspace manifest of the app's build recipes. When they
@@ -119,7 +119,7 @@ window. Stop/start attempts retain the original deadline and are never replaced
 after an uncertain outcome. Expiry or a refused installation can leave the target
 stopped; retain the operation and its evidence for explicit operator recovery.
 An unfinished legacy Host installation without retained stop evidence is blocked.
-Blob admission remains closed after restart until its separately approved activation.
+For a role with upgrade hooks, Root checks the reopened state before calling the finish hook under the original approval.
 
 ## Current mainnet demo
 
@@ -252,13 +252,34 @@ The installed discovery witness admits nine services, retries the ninth after a 
 from an empty Host journal. The fleet view checks every permanent slot within
 its observation budget and reports unavailable observations.
 
+### Inspect a running Toko developer fleet
+
+The Toko harness writes the path to its bound `canic.toml` in `target/dev-fleet.json`. The config carries the gateway, root key, journal location, infrastructure bindings and local artifact paths. Run these commands from a second shell in the Toko checkout while the harness is running. Set `PEM` to the local identity whose public principal the harness accepted in `TOKO_DEV_CONTROLLER`.
+
+```sh
+CONFIG=$(jq -er '.canic_config' target/dev-fleet.json)
+canic fleet show --config "$CONFIG" --identity "$PEM"
+canic fleet show --config "$CONFIG" --identity "$PEM" --json > /tmp/toko-inventory.json
+jq -r '.canisters[] | [.installation.role, .canister, .installation.parent] | @tsv' /tmp/toko-inventory.json
+```
+
+After creating a Project in the app, repeat the inventory command. For a fleet with one Project, select its principal from Root's installation evidence and inspect the deployed surface. For multiple Projects, choose the appropriate row from the inventory.
+
+```sh
+PROJECT=$(jq -er '[.canisters[] | select(.installation.role == "project") | .canister] | if length == 1 then .[0] else error("select a project from the inventory") end' /tmp/toko-inventory.json)
+canic fleet show --config "$CONFIG" --identity "$PEM" --canister "$PROJECT" --json |
+  jq '{artifact, artifact_error, blob_methods: [.endpoints[]? | select(.name | startswith("canic_blob"))], diagnostics}'
+```
+
+Installation evidence supplies parentage. Endpoint details come from a local Wasm whose hash matches the installed module. Diagnostics carry individual observation errors, and a stopped child remains in the inventory. The harness owns simulator lifetime and application account labels (`jq .accounts target/dev-fleet.json`). [Toko handoff producer](https://github.com/dragginzgame/toko-new/blob/ce53109d7e2c0127b8ed1dfb60dc6fad65ab6671/qualification/toko-qualification/tests/dev_fleet/mod.rs)
+
 ### Two children with immutable peer bindings
 
 In Canic 0.277.0, two canister definitions can select the same Wasm. Each managed child receives its own principal when Root's approved creation call completes. The fleet plan binds child install arguments before Root creates that child. Root then advances the same operation through installation. The operator has no supported pause between reserving both principals and supplying the two install payloads.
 
 This matters for the IC Relay counter. Its init payload for A must already contain B's principal, and B's must contain A's. Declaring two roles or binding existing IDs for observation cannot supply those future principals. A retry resumes the original child approval and preserves its arguments. It cannot amend the first child's peer after the second is created.
 
-Managed provisioning of this pair remains open in [#122](https://github.com/dragginzgame/canic/issues/122). The managed upgrade witness in [#123](https://github.com/dragginzgame/canic/issues/123) also needs a pinned Relay fixture with its install codec and delivery assertions.
+The agreed extension reserves both permanent slots first. Root must retain each created principal before the operator approves either install. Each install approval binds the reserved slot, actual principal, exact module and peer payload. Resuming after the first install must reuse both reservations and the original approvals. Managed provisioning of this pair remains open in [#122](https://github.com/dragginzgame/canic/issues/122). The managed upgrade witness in [#123](https://github.com/dragginzgame/canic/issues/123) also needs a pinned Relay fixture with its install codec and delivery assertions.
 
 ## Inspect the starter inputs
 
@@ -311,9 +332,9 @@ journals remain readable. This first fleet path refuses pre-bound IDs, larger
 trees and unrelated single-canister plans. Existing-fleet adoption is not
 implemented; its own completed child can receive successive upgrades below. Preserve the complete journal and resume the same operation.
 
-### Pooled child upgrades on 0.277.0
+### Managed child upgrades
 
-Before scheduling downtime, check the child's retained install arguments and whether it owns a Blob lease. In 0.277.0 the ordinary Store upgrade route refuses a recorded application lifecycle. The application route expects a Blob maintenance attempt and a nonempty upgrade payload, and refuses occupied placement pools. An Auth-wrapped service on a pooled fleet can therefore lack a supported upgrade route even when its executable accepts empty post-upgrade arguments.
+On fresh fleets, the child Wasm declares managed upgrade hooks by exporting both controller-only update endpoints. Root retains the role’s policy with the approved Store release. Ordinary children can accept installation arguments and reopen with an empty upgrade payload. Hooked children have a separate attempt number and can also accept an empty upgrade payload. The named child plan accepts `--upgrade-attempt`. Whole-fleet creation and placement grants bind the same hook policy. Whole-fleet convergence directs hooked upgrades to the named plan for the exact attempt and argument bytes.
 
 The installed growth test covers two ways a child can be left stopped. In the expiry case, Root stopped the child but never issued the install. In the rejected-install case, Root issued the install and the new module trapped during post-upgrade. In both cases PocketIC reported the previous module and the stopped state. A simulator controller restarted it to verify the retained application data. The product restart approval remains open.
 

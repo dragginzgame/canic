@@ -231,3 +231,17 @@ Operating top-ups use a separate `top_up_children` entry for `project_ledger`.
 Leave `project` out to give the registry no ongoing project funding edge.
 Approve the finite payment rule against each installed project/ledger pair.
 Both canisters must mount their funding endpoints.
+
+## Changing a populated DB schema
+
+For a fresh role that will migrate, declare the source and destination Storage keys at installation. The role owns the source and target schemas and the controller authorizes the transition. The installed example adds an index to a populated schema. It uses IC DB’s schema copy to freeze the source, advance bounded batches, resume by exact transition identity, validate and publish. The ordinary role then opens the destination under its new schema. A layout that reserved only its source allocation falls outside this witness.
+
+Run the installed example with `make db-test` after `make qualification-setup`.
+
+In the IC DB 0.40.0 witness, the controller upgrades into maintenance and advances the copy one row at a time. After interruption, reopen in resume mode with the same transition identity. Once validation finishes, explicitly publish and reopen with the successor schema. Publication retires the source allocation and makes the destination live. Both named keys stay in the role’s allocation roster. The witness retains the retired source. It checks the new score index after two reopens by looking up each original row and a missing score with a one-candidate query budget. [Installed transition](../../qualification/canic-db-witness/tests/transition/mod.rs)
+
+### ID and cursor fields in DB endpoints
+
+Use the entity’s declared primary key in your application DTO. For a ULID, expose a fixed `[u8; 16]` and convert with `Ulid::from_bytes` and `to_bytes`. An `Id<E>` exposes its declared key through `key()` and accepts it through `from_key`. Numeric keys keep their numeric representation.
+
+Use `Option<canic::db::CursorBytes>` for a continuation. The transport bounds the bytes before the handler runs. Call `canic::db::decode_cursor` before resuming the query. IC DB checks that the decoded position belongs to the selected database and query. Return the next position with `canic::db::encode_cursor`. The application owns the page contract and checks caller permissions on every request. [Installed catalog example](../../qualification/canic-schema-role/src/lib.rs)

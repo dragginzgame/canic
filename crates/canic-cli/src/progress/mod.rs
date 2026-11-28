@@ -51,12 +51,11 @@ pub(crate) fn next(
             }
         }
     }
-    if matches!(action, "apply" | "reconcile" | "activate") {
+    if matches!(action, "apply" | "reconcile") {
         parts.extend(["--identity".into(), quote(identity.unwrap_or("IDENTITY"))]);
         if let FleetCommand::Plan { signer, .. }
         | FleetCommand::Apply { signer, .. }
-        | FleetCommand::Reconcile { signer, .. }
-        | FleetCommand::Activate { signer, .. } = command
+        | FleetCommand::Reconcile { signer, .. } = command
             && signer.icp_bin != crate::args::default_signer()
         {
             parts.extend(["--icp-bin".into(), quote(&signer.icp_bin.to_string_lossy())]);
@@ -234,7 +233,7 @@ fn outcome(value: &ApplyOutcome, text: &mut String, now: Option<u128>) -> bool {
             ));
             if let Some(maintenance) = maintenance {
                 text.push_str(&format!(
-                    "Blob attempt {}: {:?}. ",
+                    "Upgrade hook attempt {}: {:?}. ",
                     maintenance.attempt, maintenance.phase
                 ));
             }
@@ -242,7 +241,7 @@ fn outcome(value: &ApplyOutcome, text: &mut String, now: Option<u128>) -> bool {
                 m.phase == canic_management_protocol::application::MaintenancePhase::Inspected
             }) {
                 text.push_str(
-                    "Reopened with admission closed; activation requires separate approval.",
+                    "Root verified the reopened child and will finish the approved upgrade.",
                 );
             } else {
                 text.push_str(crate::status::management::upgrade_continuation(upgrade, false).1);
@@ -259,9 +258,6 @@ pub(crate) fn applied(value: &ApplyOutcome, command: &FleetCommand) -> String {
     }
     | FleetCommand::Reconcile {
         digest, identity, ..
-    }
-    | FleetCommand::Activate {
-        digest, identity, ..
     }) = command
     else {
         unreachable!("apply renderer")
@@ -276,13 +272,6 @@ pub(crate) fn applied(value: &ApplyOutcome, command: &FleetCommand) -> String {
         ApplyOutcome::StorePending {
             store_maintenance, ..
         } => crate::status::store::continuation(store_maintenance, now).0,
-        ApplyOutcome::UpgradePending { maintenance, .. }
-            if maintenance.as_ref().is_some_and(|m| {
-                m.phase == canic_management_protocol::application::MaintenancePhase::Inspected
-            }) =>
-        {
-            "activate"
-        }
         ApplyOutcome::UpgradePending { upgrade, .. } => {
             crate::status::management::upgrade_continuation(upgrade, false).0
         }

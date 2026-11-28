@@ -331,6 +331,7 @@ async fn installed_publication(scenario: Scenario) {
             expires_at_ns: now + 240_000_000_000,
         },
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest,
         },

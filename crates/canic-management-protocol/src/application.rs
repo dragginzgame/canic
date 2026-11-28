@@ -14,12 +14,10 @@ pub const RECONCILE: u64 = 62;
 pub const CHILD_EVIDENCE: u64 = ic_wire::method_id("canic.root.select_child_deployments.v1");
 /// Complete Root custody including lifecycle arguments.
 pub const CUSTODY: u64 = ic_wire::method_id("canic.root.select_root_custody.v1");
-/// Admit an exact Blob maintenance upgrade.
-pub const STAGE_UPGRADE: u64 = 64;
+/// Admit an exact managed upgrade with child hooks.
+pub const STAGE_UPGRADE: u64 = ic_wire::method_id("canic.child.upgrade_lifecycle_approval.v1");
 /// Reconcile that upgrade without issuing a replacement effect.
 pub const RECONCILE_UPGRADE: u64 = 65;
-/// Separately authorize activation after verified reopening.
-pub const ACTIVATE: u64 = 66;
 /// Complete custody within the retained artifact byte budget.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: crate::custody::ROOT_HISTORY_LIMITS.bytes + 1_048_576,
@@ -64,12 +62,14 @@ impl<A: Serialize> Stage<A> {
 /// Retained application bytes, independently of artifact delivery progress.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Lifecycle {
+    /// Both child upgrade hooks are part of this role’s approved lifecycle.
+    pub upgrade_hooks: bool,
     /// Original initialization bytes.
     pub creation: Arguments,
     /// Each admitted upgrade's bytes in permanent journal order.
     pub upgrades: Vec<Maintenance>,
 }
-/// Exact upgrade inputs; Blob owns admission of the monotonic attempt.
+/// Exact upgrade inputs; the child owns admission of the monotonic attempt.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Upgrade {
     /// Approved artifact, target, interval and upgrade bytes.
@@ -112,16 +112,16 @@ pub struct Maintenance {
     pub before: Option<Arguments>,
     /// Identical replicated closed management state after reopening.
     pub after: Option<Arguments>,
-    /// Controller that separately authorized activation, retained before dispatch.
-    pub activator: Option<String>,
 }
-/// One bounded Blob maintenance sequence, with no provider or recovery engine.
+/// One bounded child upgrade hook sequence, with no provider or recovery engine.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum MaintenancePhase {
     /// No maintenance effect has been issued.
     Scheduled,
     /// Original drain request was issued.
     DrainIssued,
+    /// The child accepted preparation and still has outstanding work.
+    Draining,
     /// Closed admission was observed and retained.
     Drained,
     /// Original stop request was issued.
@@ -132,9 +132,9 @@ pub enum MaintenancePhase {
     StartIssued,
     /// IC reported the child running.
     Started,
-    /// Reopened service matches retained closed custody; awaits explicit activation.
+    /// Reopened service matches retained closed custody; ready for the finish hook.
     Inspected,
-    /// Original activation was issued under separate controller authorization.
+    /// Original activation was issued under the original upgrade approval.
     ActivateIssued,
     /// Replicated management inspection proves that exact attempt active.
     Active,
@@ -144,17 +144,16 @@ impl Maintenance {
     #[must_use]
     pub fn valid(&self) -> bool {
         use MaintenancePhase as P;
-        let (issued, closed, inspected, activated) = match self.phase {
-            P::Scheduled => (0, false, false, false),
-            P::DrainIssued => (1, false, false, false),
-            P::Drained => (1, true, false, false),
-            P::StopIssued | P::Stopped => (2, true, false, false),
-            P::StartIssued | P::Started => (3, true, false, false),
-            P::Inspected => (3, true, true, false),
-            P::ActivateIssued | P::Active => (4, true, true, true),
+        let (issued, closed, inspected) = match self.phase {
+            P::Scheduled => (0, false, false),
+            P::DrainIssued | P::Draining => (1, false, false),
+            P::Drained => (1, true, false),
+            P::StopIssued | P::Stopped => (2, true, false),
+            P::StartIssued | P::Started => (3, true, false),
+            P::Inspected => (3, true, true),
+            P::ActivateIssued | P::Active => (4, true, true),
         };
         self.attempt > 0
-            && !self.arguments.as_slice().is_empty()
             && self.operator.len() <= 63
             && !self.operator.is_empty()
             && self
@@ -165,8 +164,6 @@ impl Maintenance {
             && self.before.is_some() == closed
             && self.after.is_some() == inspected
             && (!inspected || self.before == self.after)
-            && self.activator.is_some() == activated
-            && self.activator.as_ref().is_none_or(|a| a == &self.operator)
     }
 }
 /// Full custody; old observers must refuse rather than omit these bindings.
@@ -194,14 +191,16 @@ pub struct ChildCustody {
 }
 
 /// Method identity for `stage_child_creation`.
-pub const STAGE_CHILD_CREATION: u64 = ic_wire::method_id("canic.root.stage_child_creation.v1");
+pub const STAGE_CHILD_CREATION: u64 =
+    ic_wire::method_id("canic.root.approve_child_install_lifecycle.v1");
 
 /// Method identity for `reconcile_child_creation`.
 pub const RECONCILE_CHILD_CREATION: u64 =
     ic_wire::method_id("canic.root.reconcile_child_creation.v1");
 
 /// Method identity for `stage_child_upgrade`.
-pub const STAGE_CHILD_UPGRADE: u64 = ic_wire::method_id("canic.root.stage_child_upgrade.v1");
+pub const STAGE_CHILD_UPGRADE: u64 =
+    ic_wire::method_id("canic.root.approve_child_upgrade_lifecycle.v1");
 
 /// Method identity for `reconcile_child_upgrade`.
 pub const RECONCILE_CHILD_UPGRADE: u64 =
@@ -239,6 +238,8 @@ pub enum CustodyItem {
         creation: crate::Status,
         /// Exact retained Store delivery when present.
         source: Option<stored::Delivery>,
+        /// Whether the approved installation requires upgrade hooks.
+        upgrade_hooks: bool,
         /// Original application bytes.
         arguments: Option<Arguments>,
         /// Number of admitted upgrades.
@@ -307,6 +308,7 @@ impl Custody {
                 Some(CustodyItem::Child {
                     creation: c.journal.creation.clone(),
                     source: c.sources.as_ref().map(|s| s.creation.clone()),
+                    upgrade_hooks: c.lifecycle.as_ref().is_some_and(|l| l.upgrade_hooks),
                     arguments: c.lifecycle.as_ref().map(|l| l.creation.clone()),
                     upgrades: c.journal.upgrades.len() as u64,
                 })

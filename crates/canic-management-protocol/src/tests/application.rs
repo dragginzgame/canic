@@ -11,10 +11,10 @@ fn maximum_application_history_fits_and_incomplete_effect_custody_refuses() {
         requests: [Some([1; 32]); 4],
         before: Some(arguments.clone()),
         after: Some(arguments.clone()),
-        activator: Some("x".repeat(63)),
     };
     assert!(maintenance.valid());
     let lifecycle = Lifecycle {
+        upgrade_hooks: true,
         creation: arguments,
         upgrades: vec![maintenance.clone(); 8],
     };
@@ -51,11 +51,6 @@ fn maximum_application_history_fits_and_incomplete_effect_custody_refuses() {
     maintenance.phase = MaintenancePhase::Inspected;
     maintenance.requests[3] = None;
     maintenance.after = maintenance.before.clone();
-    assert!(
-        !maintenance.valid(),
-        "separate activation authority cannot appear before dispatch"
-    );
-    maintenance.activator = None;
     assert!(maintenance.valid());
 }
 
@@ -73,6 +68,7 @@ fn upgrade_pin_binds_arguments_attempt_and_permanent_slot() {
                     expires_at_ns: 20,
                 },
                 reference: stored::Reference {
+                    upgrade_hooks: true,
                     store: "store".into(),
                     manifest: ic_wasm_store_protocol::Manifest {
                         release: ic_wasm_store_protocol::Release {
@@ -90,6 +86,29 @@ fn upgrade_pin_binds_arguments_attempt_and_permanent_slot() {
         attempt: 1,
     };
     let original = value.pin(ChildId::FIRST);
+    value.source.source.reference.upgrade_hooks = false;
+    assert_ne!(original, value.pin(ChildId::FIRST));
+    value.source.source.reference.upgrade_hooks = true;
+    let old_frame = ic_wire::Encoding::Frame {
+        method: ic_wire::method_id("canic.root.stage_child_upgrade.v1"),
+        direction: ic_wire::Direction::Request,
+    };
+    let input = crate::children::Request {
+        slot: ChildId::FIRST,
+        value: Replacement::Application(value.clone()),
+    };
+    let bytes = canic::wire::encode(&input, old_frame, LIMITS).unwrap();
+    assert!(
+        canic::wire::decode::<crate::children::Request<Replacement>>(
+            &bytes,
+            ic_wire::Encoding::Frame {
+                method: STAGE_CHILD_UPGRADE,
+                direction: ic_wire::Direction::Request
+            },
+            LIMITS
+        )
+        .is_err()
+    );
     assert_ne!(original, value.pin(ChildId::SECOND));
     value.attempt = 2;
     assert_ne!(original, value.pin(ChildId::FIRST));

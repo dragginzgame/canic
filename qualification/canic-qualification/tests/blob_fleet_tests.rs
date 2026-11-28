@@ -248,6 +248,8 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         .as_array()
         .expect("verified catalog endpoints");
     for (name, mode) in [
+        ("canic_prepare_upgrade", "update"),
+        ("canic_finish_upgrade", "update"),
         ("canic_blob_query", "query"),
         ("canic_blob_update", "update"),
         ("canic_blob_management", "update"),
@@ -453,7 +455,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             release,
             "--install-args",
             args_path.to_str().unwrap(),
-            "--blob-attempt",
+            "--upgrade-attempt",
             "1",
             "--target",
             &child.to_text(),
@@ -472,7 +474,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         (20, application::MaintenancePhase::DrainIssued, 21),
         (21, application::MaintenancePhase::StopIssued, 8),
         (8, application::MaintenancePhase::Stopped, 22),
-        (22, application::MaintenancePhase::StartIssued, 0),
+        (22, application::MaintenancePhase::StartIssued, 23),
     ] {
         let mut observed = read_custody(owner.client(), root).await;
         for _ in 0..60 {
@@ -544,12 +546,11 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             .unwrap()
             .upgrades
             .last()
-            .is_some_and(|m| m.phase == application::MaintenancePhase::Inspected)
+            .is_some_and(|m| m.phase == application::MaintenancePhase::ActivateIssued)
         {
             break;
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
-        progress = apply(upgrade);
         retained = read_custody(owner.client(), root).await;
     }
     let maintenance = retained.children[position]
@@ -561,14 +562,14 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         .unwrap();
     assert_eq!(
         maintenance.phase,
-        application::MaintenancePhase::Inspected,
+        application::MaintenancePhase::ActivateIssued,
         "{progress}"
     );
     assert_eq!(maintenance.before, maintenance.after);
     assert_eq!(client.asset(actor(1), 3).await.unwrap(), unresolved);
     assert!(maintenance.requests[..3].iter().all(Option::is_some));
-    assert!(maintenance.requests[3].is_none());
-    assert!(!client.ready().await);
+    assert!(maintenance.requests[3].is_some());
+    assert!(client.ready().await);
     assert_eq!(client.asset(actor(1), 1).await.unwrap(), alice);
     assert_eq!(client.asset(actor(2), 2).await.unwrap(), bob);
     let upgrade_request: Request<canic_management_protocol::application::Replacement> =
@@ -595,94 +596,37 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         slot: upgrade_request.slot,
         value,
     };
-    let stable = owner.client().get_stable_memory(root).await;
-    let mut changed = upgrade_request.clone();
-    changed.value.attempt = 2;
-    assert!(
-        owner
-            .client()
-            .update_call(
-                root,
-                CanisterId::anonymous(),
-                "activate_child_upgrade",
-                frame(application::ACTIVATE, &changed)
-            )
-            .await
-            .is_err()
-    );
-    let mut malformed = frame(application::ACTIVATE, &upgrade_request);
-    malformed.pop();
-    assert!(
-        owner
-            .client()
-            .update_call(
-                root,
-                CanisterId::anonymous(),
-                "activate_child_upgrade",
-                malformed
-            )
-            .await
-            .is_err()
-    );
-    owner
+    // A controller cannot downgrade Root's retained policy by requesting an ordinary upgrade.
+    let plain = application::Replacement::Stored(upgrade_request.value.source.source.clone());
+    let bypass = owner
         .client()
-        .update_canister_settings(
+        .update_call(
             root,
-            None,
-            ic_testkit::pocket_ic::CanisterSettings {
-                controllers: Some(vec![CanisterId::anonymous(), actor(9)]),
-                ..Default::default()
-            },
+            CanisterId::anonymous(),
+            "stage_child_upgrade",
+            frame(
+                application::STAGE_CHILD_UPGRADE,
+                &Request {
+                    slot: upgrade_request.slot,
+                    value: plain,
+                },
+            ),
         )
         .await
         .unwrap();
-    assert!(
-        owner
-            .client()
-            .update_call(
-                root,
-                actor(9),
-                "activate_child_upgrade",
-                frame(application::ACTIVATE, &upgrade_request)
-            )
-            .await
-            .is_err()
-    );
-    assert!(
-        !run(
-            &dir,
-            &[
-                "fleet",
-                "activate",
-                upgrade,
-                "--identity",
-                "anonymous",
-                "--icp-bin",
-                signer.to_str().unwrap()
-            ]
-        )
-        .status
-        .success()
-    );
-    assert!(
-        !dir.join("journal")
-            .join(upgrade)
-            .join("activate/signed.json")
-            .exists()
-    );
-    owner
-        .client()
-        .update_canister_settings(
-            root,
-            None,
-            ic_testkit::pocket_ic::CanisterSettings {
-                controllers: Some(vec![CanisterId::anonymous()]),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(owner.client().get_stable_memory(root).await, stable);
+    let refused: Result<
+        canic_management_protocol::upgrade::Status,
+        canic_management_protocol::Refusal,
+    > = canic::wire::decode(
+        &bypass,
+        ic_wire::Encoding::Frame {
+            method: application::STAGE_CHILD_UPGRADE,
+            direction: ic_wire::Direction::Response,
+        },
+        application::LIMITS,
+    )
+    .unwrap();
+    assert_eq!(refused, Err(canic_management_protocol::Refusal::Binding));
     // External controller and ordinary users are not the child's Blob manager.
     assert!(
         client
@@ -695,37 +639,6 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
             .command(actor(1), BlobCommand::Activate(1))
             .await
             .is_err()
-    );
-    let activate = || {
-        cli(
-            &dir,
-            &[
-                "fleet",
-                "activate",
-                upgrade,
-                "--identity",
-                "anonymous",
-                "--icp-bin",
-                signer.to_str().unwrap(),
-            ],
-        )
-    };
-    set_fault(owner.client(), root, request.slot, 23).await;
-    let activation = run(
-        &dir,
-        &[
-            "fleet",
-            "activate",
-            upgrade,
-            "--identity",
-            "anonymous",
-            "--icp-bin",
-            signer.to_str().unwrap(),
-        ],
-    );
-    assert!(
-        !activation.status.success(),
-        "lost activation callback must not fabricate a reply"
     );
     let before_recovery = read_custody(owner.client(), root).await;
     assert_eq!(
@@ -773,7 +686,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     assert_eq!(surviving.object.live_references, 1);
     assert!(client.publish(actor(1), 1).await.is_err());
     let after = owner.client().get_stable_memory(child).await;
-    assert_eq!(activate(), complete);
+    assert_eq!(apply(upgrade), complete);
     assert_eq!(owner.client().get_stable_memory(child).await, after);
     // The controller explicitly admits a second Root upgrade using the already
     // retained original release. Old activation cannot reopen this newer drain.
@@ -824,18 +737,32 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(!client.ready().await);
-    assert!(
-        owner
-            .client()
-            .update_call(
-                root,
-                CanisterId::anonymous(),
-                "activate_child_upgrade",
-                frame(application::ACTIVATE, &upgrade_request)
-            )
-            .await
-            .is_err()
-    );
+    let stale = owner
+        .client()
+        .update_call(
+            child,
+            root,
+            "canic_finish_upgrade",
+            frame(
+                canic::lifecycle::upgrade::FINISH,
+                &canic::lifecycle::upgrade::Request::Finish {
+                    attempt: 1,
+                    evidence: maintenance.before.clone().unwrap(),
+                },
+            ),
+        )
+        .await
+        .unwrap();
+    let refused: Option<canic::lifecycle::upgrade::Progress> = canic::wire::decode(
+        &stale,
+        ic_wire::Encoding::Frame {
+            method: canic::lifecycle::upgrade::FINISH,
+            direction: ic_wire::Direction::Response,
+        },
+        canic::lifecycle::upgrade::LIMITS,
+    )
+    .unwrap();
+    assert!(refused.is_none());
     assert!(!client.ready().await);
     assert_eq!(client.asset(actor(2), 2).await.unwrap(), surviving);
     // Recover the second drain, then lose installation evidence. Expiry before

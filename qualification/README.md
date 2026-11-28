@@ -257,9 +257,9 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 ## Storage 0.80 adoption
 
-Both workspaces select Wire 0.33.1 and Storage 0.80.6. Auth 0.54.1, Blob Storage 0.115.0
-and DB 0.38.0 consume leases from the same application bootstrap. The
-separate Wasm Store 0.13.0 uses the same Storage and Wire releases. Qualification uses Wire 0.33.1 throughout. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
+Both workspaces select Wire 0.34.0 for Canic and Auth Wire 0.53.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.116.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.55.0, Blob Storage 0.116.0
+and DB 0.40.0 consume leases from the same application bootstrap. The
+separate Wasm Store 0.14.0 uses Wire 0.34.0 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
 
@@ -505,6 +505,8 @@ See the [growth guide](../docs/demos/growth.md) for the installed fixture.
 
 ## Typed database composition
 
+The installed schema-transition witness reserves both named allocations on fresh install. It populates the source, freezes writes, copies a bounded batch, and resumes the same transition after upgrade. A different transition identity, unauthorized advancement, early publication and ordinary source reopen are refused. After validation and publication it reopens the indexed destination twice and verifies the three original rows.
+
 The installed DB witness also exercises the shared `canic_metrics` query. It reads
 commit and failure counts before upgrade and observes the reset after reopen.
 In the supplier-enabled fixture it observes one completed one-shot job and two
@@ -519,7 +521,7 @@ explicitly and supplies synchronous inspect/query/write handlers to
 `db-store` for the IC DB engine. The passive `db::inspection` contract is versioned independently as
 `method_id("canic.db.status.v1")`. The unit request returns the executable schema fingerprint
 and ordinary admission status, including the incarnation when readable. The application
-obtains both from IC DB. The witness uses IC DB and its schema macros at 0.38.0. Both workspaces resolve one copy of IC DB. The db-roles integration checks the compiled query exports and renders the Wire contracts for DB-owned `Ulid` and `QueryCursor`. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+obtains both from IC DB. The witness uses IC DB and its schema macros at 0.40.0. Both workspaces resolve one copy of IC DB. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

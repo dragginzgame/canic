@@ -75,7 +75,7 @@ required-features = ["profile-state"]
 
 [[test]]
 name = "blob"
-required-features = ["profile-state"]
+required-features = ["profile-state", "inspection"]
 
 [[test]]
 name = "creation"

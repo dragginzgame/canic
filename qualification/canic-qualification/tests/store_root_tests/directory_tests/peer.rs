@@ -2,6 +2,31 @@
 use super::*;
 use ic_testkit::held::{Catalog, Fixture, Limits, Reply};
 
+async fn measurement(
+    client: &Client<'_>,
+    endpoint: &str,
+) -> canic::metrics::performance::Measurement {
+    use canic::method::Contract;
+    use canic::metrics::{ReadMetrics, Report, Request};
+    let bytes = client
+        .pic
+        .query_call(
+            client.id,
+            client.operator,
+            ReadMetrics::NAME,
+            ReadMetrics::encode_request(&Request::Endpoints(None)).unwrap(),
+        )
+        .await
+        .unwrap();
+    let Report::Endpoints(page) = ReadMetrics::decode_reply(&bytes).unwrap() else {
+        panic!("expected endpoint measurements");
+    };
+    page.measurements
+        .into_iter()
+        .find(|row| row.endpoint == endpoint)
+        .unwrap()
+}
+
 pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: CanisterId) {
     let pic = root.pic;
     let sender = Client {
@@ -91,6 +116,9 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
     .await
     .unwrap();
     assert_eq!(sync().await, Ok(1));
+    let immediate = measurement(&receiver, "project_sync").await;
+    assert_eq!(immediate.calls, 1);
+    assert!(immediate.latest > 0);
     let pause = async |value: bool| {
         receiver
             .update::<_, ()>(
@@ -153,8 +181,11 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
         }
     }
     let token = token.expect("admitted call reached barrier");
+    assert_eq!(measurement(&receiver, "project_sync").await, immediate);
     pause(true).await;
     assert_eq!(sync().await, Err("writes paused".into()));
+    let refused = measurement(&receiver, "project_sync").await;
+    assert_eq!(refused.calls, 2);
     pause(false).await;
     held.release(pic, &token).await.unwrap();
     let reply = pic.await_call(msg).await.unwrap();
@@ -167,7 +198,26 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
         .unwrap(),
         Err("write permission changed".into())
     );
+    let resumed = measurement(&receiver, "project_sync").await;
+    assert_eq!(resumed.calls, 3);
+    assert!(resumed.latest > immediate.latest && resumed.latest > refused.latest);
     assert_eq!(sync().await, Ok(2));
+    let row = measurement(&receiver, "project_sync").await;
+    assert_eq!(row.calls, 4);
+    let client = artifacts().join("root.client");
+    let command = ["observe-child-metrics", "0", "endpoints"].map(str::to_owned);
+    let request = canic_host::application::codec::encode(&client, &command).unwrap();
+    let reply = pic
+        .update_call(root.id, root.operator, &request.method, request.arguments)
+        .await
+        .unwrap();
+    let report = canic_host::application::codec::decode(&client, &reply).unwrap();
+    let rows = report["Endpoints"]["measurements"].as_array().unwrap();
+    assert!(rows.contains(&serde_json::to_value(row).unwrap()));
+    assert!(
+        rows.iter()
+            .any(|row| row["endpoint"] == "pause_writes" && row["calls"] == 2)
+    );
 }
 
 // Observe the replica-provided deadline on the receiving side of an actual call.
@@ -197,7 +247,14 @@ async fn verify_wait_modes(sender: &Client<'_>) {
         (import "ic0" "msg_reply" (func $reply))
         (memory (export "memory") 1)
         (data (i32.const 0) "{bounded_frame}{unbounded_frame}")
-        (func (export "canister_update has_deadline")
+        (global $calls (mut i32) (i32.const 0))
+        (func (export "canister_update has_deadline") (local $remaining i32)
+            (global.set $calls (i32.add (global.get $calls) (i32.const 1)))
+            (if (i32.eq (global.get $calls) (i32.const 3))
+                (then (local.set $remaining (i32.const 100000))
+                      (loop $busy
+                        (local.set $remaining (i32.sub (local.get $remaining) (i32.const 1)))
+                        (br_if $busy (local.get $remaining)))))
             (if (i64.eqz (call $deadline))
                 (then (call $append (i32.const {offset}) (i32.const {unbounded_len})))
                 (else (call $append (i32.const 0) (i32.const {offset}))))
@@ -209,7 +266,8 @@ async fn verify_wait_modes(sender: &Client<'_>) {
     ))
     .unwrap();
     pic.install_canister(target, wasm, vec![], None).await;
-    for seconds in [Some(5u32), None] {
+    let mut samples = Vec::new();
+    for seconds in [Some(5u32), Some(5), Some(5), None] {
         let has_deadline: bool = sender
             .update(
                 "probe_wait",
@@ -219,5 +277,8 @@ async fn verify_wait_modes(sender: &Client<'_>) {
             )
             .await;
         assert_eq!(has_deadline, seconds.is_some());
+        samples.push(measurement(sender, "probe_wait").await.latest);
     }
+    // Same caller path and reply, but the third call executes 100,000 remote loop iterations.
+    assert!(samples[1].abs_diff(samples[2]) < 10_000, "{samples:?}");
 }

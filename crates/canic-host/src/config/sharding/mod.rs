@@ -415,6 +415,7 @@ impl FleetConfig {
         &self,
         component: &str,
         manifest: ic_wasm_store_protocol::Manifest,
+        upgrade_hooks: bool,
         arguments: canic_management_protocol::application::Arguments,
     ) -> Result<stored::ShardPool> {
         let policy = self
@@ -427,13 +428,14 @@ impl FleetConfig {
                     "no shard pool configured for component {component:?}"
                 ))
             })?;
-        self.approve_shard_policy(policy, manifest, arguments)
+        self.approve_shard_policy(policy, manifest, upgrade_hooks, arguments)
     }
 
     fn approve_shard_policy(
         &self,
         policy: &ShardPoolConfig,
         manifest: ic_wasm_store_protocol::Manifest,
+        upgrade_hooks: bool,
         arguments: canic_management_protocol::application::Arguments,
     ) -> Result<stored::ShardPool> {
         policy.validate(&self.canisters)?;
@@ -457,7 +459,11 @@ impl FleetConfig {
             max_shards: policy.max_shards,
             creation_budget: policy.creation_budget,
             expires_at_ns: policy.deadline()?,
-            reference: stored::Reference { store, manifest },
+            reference: stored::Reference {
+                upgrade_hooks,
+                store,
+                manifest,
+            },
         })
     }
 }

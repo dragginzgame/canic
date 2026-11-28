@@ -89,8 +89,8 @@ fn values() -> (u64, u64) {
 // Round-trip the supplier's identifier across the mounted actor's Wire boundary.
 // limits : default
 #[canic::query]
-fn echo_id(id: ic_db::Ulid) -> ic_db::Ulid {
-    id
+fn echo_id(id: [u8; 16]) -> [u8; 16] {
+    ic_db::Ulid::from_bytes(id).to_bytes()
 }
 
 const CURSOR_LIMITS: ic_wire::Limits = ic_wire::Limits {
@@ -102,6 +102,28 @@ const CURSOR_LIMITS: ic_wire::Limits = ic_wire::Limits {
 // Expose the DB-owned cursor with a consumer-defined Wire budget.
 // limits : CURSOR_LIMITS
 #[canic::query(limits = CURSOR_LIMITS, reply_limits = CURSOR_LIMITS)]
-fn echo_cursor(cursor: ic_db::QueryCursor) -> ic_db::QueryCursor {
-    cursor
+fn echo_cursor(cursor: db::CursorBytes) -> db::CursorBytes {
+    db::encode_cursor(&db::decode_cursor(&cursor).expect("invalid cursor"))
+}
+
+// project_page
+// Read the next project from the disposable catalog in primary key order.
+// limits : CURSOR_LIMITS
+#[canic::query(limits = CURSOR_LIMITS, reply_limits = CURSOR_LIMITS)]
+fn project_page(after: Option<db::CursorBytes>) -> (Vec<u64>, Option<db::CursorBytes>) {
+    let after = after
+        .as_ref()
+        .map(db::decode_cursor)
+        .transpose()
+        .expect("invalid cursor");
+    let page = db!()
+        .query::<Project>()
+        .after(after.as_ref())
+        .limit(1)
+        .fetch()
+        .unwrap();
+    (
+        page.rows.iter().map(|row| row.id).collect(),
+        page.next.as_ref().map(db::encode_cursor),
+    )
 }

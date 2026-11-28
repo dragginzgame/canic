@@ -1395,7 +1395,7 @@ diagnostics alone leaves timers stopped. Each producer retains its own counters.
 Packages selecting `entropy` can call `canic::entropy::supplier::fresh_seed()`.
 The lifecycle attaches its recorder and log sink. Its fresh source admits one pending request per canister with a fixed
 300-second wait. Root key preparation and Auth keep independent Platform
-requests and their existing deadlines. These bypass the supplier recorder. Canic automatically samples instructions for completed synchronous Canic update handlers.
+requests and their existing deadlines. These bypass the supplier recorder. Canic automatically samples instructions for completed Canic update handlers.
 
 Qualify the selected service arrangement, embedded or separately deployed. If both arrangements are eventually supported, they must use the same independently owned service engine, with each arrangement qualified for its actual composition boundaries. Supplier packages remain usable without Canic. Direct supplier types are preferred where identity is shared; duplicate DTOs require an actual boundary. Pin and qualify type/runtime identities that must agree. Do not force unrelated tools and product packages to advance as one dependency generation.
 
@@ -1533,8 +1533,7 @@ the exact supplier attempt and drain/stop/start/activation request commitments.
 The actual Root principal must be the child's explicitly configured Blob manager.
 Drain inspection commits before stop; stopped execution precedes ordinary upgrade;
 verified code/version precedes start and replicated closed-state inspection.
-`fleet activate OPERATION` separately authorizes the original target, deadline
-and supplier attempt. Neither timers nor readiness activate admission. Callback
+The upgrade approval authorizes Root to finish the original attempt after verifying closed-state evidence. A readiness observation grants no activation authority. Callback
 loss retains issued custody; reconciliation observes without replacement effects.
 Host Root/Store preservation remains refused until its complete custody contract
 includes these application records. No parallel Blob deployment engine, supplier
@@ -2977,7 +2976,7 @@ remain open until an installed upgrade demonstrates preservation.
 Historical time series and additional provider families need their own admitted
 consumer. Mounting a reader starts no sampler or storage lifecycle work.
 
-The [metrics fleet](../../apps/examples/metrics/DESIGN.md) also admits per-handler instruction summaries for synchronous Canic updates. Every synchronous Canic update records volatile instruction measurements. Canic supplies the reader and its guard. Host checks the module marker and query export in the finished Wasm before publishing the artifact. Supplier callbacks and authority checks remain typed Rust. Only its actual controller reads the paged report. A Root controller can request one page for a ready managed child slot through the built-in `observe_child_metrics` update on every Root.
+The [metrics fleet](../../apps/examples/metrics/DESIGN.md) also admits per-handler instruction summaries for completed Canic updates. Synchronous handlers sample the current execution. Async handlers sample local instructions across their call context. Canic supplies the reader and its guard. Host checks the module marker and query export in the finished Wasm before publishing the artifact. Supplier callbacks and authority checks remain typed Rust. Only its actual controller reads the paged report. A Root controller can request one page for a ready managed child slot through the built-in `observe_child_metrics` update on every Root.
 
 Every status states observation age/generation and completeness. An unreachable subnet is unknown, not empty or healthy. Dynamic inventory must include autonomous children. A terminal initial deployment plan is not a perpetual inventory source. Correlate plans, local operations, remote effects and readiness with durable operation IDs.
 

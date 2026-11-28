@@ -70,8 +70,6 @@ pub mod application {
         child_evidence, custody, custody_page, reconcile_child_creation, reconcile_child_upgrade,
         stage_child_creation, stage_child_upgrade,
     };
-    #[cfg(feature = "blob")]
-    pub use crate::engine::blob::activate;
     pub use crate::engine::directory::{list_children, redeliver_directory_revision};
 }
 

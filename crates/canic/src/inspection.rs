@@ -103,10 +103,10 @@ impl<T: Wire + 'static> Describe for &&Type<T> {
     }
 }
 
-// Auth owns the endpoint types and supplies their Wire schemas.
-#[cfg(feature = "auth")]
+// The transport supplier owns the complete endpoint schema.
+#[cfg(any(feature = "auth", feature = "blob"))]
 #[doc(hidden)]
-pub fn auth_root<T, Frame: Wire>(_: &Schemas) -> Result<Root, String> {
+pub fn transport_root<T, Frame: Wire>(_: &Schemas) -> Result<Root, String> {
     Ok(Root {
         rust: type_name::<T>(),
         schema: graph::<Frame>()?,

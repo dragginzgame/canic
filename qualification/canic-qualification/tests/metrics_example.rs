@@ -1,5 +1,8 @@
 //! Exercise the metrics example through its fleet-call codec before and after upgrade.
 
+#[path = "metrics_example/async_updates.rs"]
+mod async_updates;
+
 use canic::{
     method::Contract,
     metrics::{ObserveChildMetrics, ReadMetrics, Report, Request},
@@ -55,6 +58,7 @@ async fn controller_observes_only_committed_updates_in_this_incarnation() {
     )
     .await;
     let root_codec = artifacts.join("root.client");
+    async_updates::check(pic, installer, &root_codec).await;
     for source in ["timers", "endpoints", "blob", "db", "jobs", "entropy"] {
         let args = ["observe-child-metrics", "256", source].map(str::to_owned);
         let frame = codec::encode(&root_codec, &args).unwrap();

@@ -69,7 +69,7 @@ pub(super) fn render(
         {
             writeln!(
                 output,
-                "Blob attempt {}: {:?}",
+                "Upgrade hook attempt {}: {:?}",
                 maintenance.attempt, maintenance.phase
             )
             .expect("String write");
@@ -82,7 +82,7 @@ pub(super) fn render(
                 == canic_management_protocol::application::MaintenancePhase::Inspected
                 && !receipt
             {
-                "review the reopened state, then explicitly authorize fleet activate for this original operation. Admission remains closed."
+                "Root verified the reopened child and will finish the approved upgrade."
             } else {
                 upgrade_continuation(status, receipt).1
             }

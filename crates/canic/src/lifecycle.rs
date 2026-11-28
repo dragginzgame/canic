@@ -1,5 +1,6 @@
 //! Explicit install and strict empty-argument reopen hooks.
 
+pub mod upgrade;
 #[cfg(feature = "db-store")]
 impl crate::metrics::store::Source for ic_db::metrics::MetricsStorage {
     type Storage = Self;

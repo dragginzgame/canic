@@ -125,6 +125,7 @@ pub(crate) fn action() -> crate::PlanAction {
         upgrades: vec![],
     }];
     let reference = wire::Reference {
+        upgrade_hooks: false,
         store: "r7inp-6aaaa-aaaaa-aaabq-cai".into(),
         manifest: ic_wasm_store_protocol::Manifest {
             release: ic_wasm_store_protocol::Release {
@@ -221,6 +222,7 @@ fn store_maintenance_preserves_exact_pins_sources_and_empty_slots() {
     )
     .unwrap();
     unexpected.children[0].lifecycle = Some(application::Lifecycle {
+        upgrade_hooks: true,
         creation: application::Arguments::new(vec![42]).unwrap(),
         upgrades: vec![],
     });

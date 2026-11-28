@@ -1,5 +1,6 @@
 /target/
 /qualification/target/
+/qualification/canic-schema-role/artifacts/
 /crates/canic/browser/node_modules/
 /crates/canic/browser/dist/
 .canic/

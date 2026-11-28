@@ -1,16 +1,9 @@
-//! Optional Blob lifecycle around the existing child upgrade effect owner.
-//! Supplier state decides admission. Issued calls are observed, never replaced.
+//! Managed child upgrade hooks around the existing upgrade journal.
 use super::{Artifact, STATE, application, upgrade};
-use canic::blob::{
-    self,
-    supplier::{
-        local::Error,
-        protocol::{Command, ManagementView, Outcome},
-    },
-};
+use canic::lifecycle::upgrade::{self as hook, Admission, Progress, Request};
 use canic_management_protocol::{
     Failure,
-    application::{Arguments, Maintenance, MaintenancePhase as Phase, Upgrade},
+    application::{Maintenance, MaintenancePhase as Phase},
     children::ChildId,
     upgrade::Approval,
 };
@@ -22,7 +15,7 @@ use ic_platform_runtime::{
 use ic_platform_types::Principal;
 
 fn state(slot: ChildId) -> Option<Maintenance> {
-    application::lifecycle(slot)?.upgrades.last().cloned()
+    application::with_lifecycle(slot, |l| l.upgrades.last().cloned()).flatten()
 }
 
 fn mutate(slot: ChildId, f: impl FnOnce(&mut Maintenance)) {
@@ -37,15 +30,15 @@ fn mutate(slot: ChildId, f: impl FnOnce(&mut Maintenance)) {
     });
 }
 
+pub(super) fn draining(slot: ChildId) -> bool {
+    state(slot).is_some_and(|s| s.phase == Phase::Draining)
+}
+
 pub(super) fn waiting(slot: ChildId) -> bool {
     state(slot).is_some_and(|s| {
         matches!(
             s.phase,
-            Phase::DrainIssued
-                | Phase::StopIssued
-                | Phase::StartIssued
-                | Phase::Inspected
-                | Phase::ActivateIssued
+            Phase::DrainIssued | Phase::StopIssued | Phase::StartIssued | Phase::ActivateIssued
         )
     })
 }
@@ -57,9 +50,9 @@ fn frame(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
             method,
             direction: ic_wire::Direction::Request,
         },
-        blob::RPC_LIMITS,
+        hook::LIMITS,
     )
-    .expect("bounded Blob control request")
+    .expect("bounded upgrade hook request")
 }
 
 async fn call(a: &Approval, method: &str, args: Vec<u8>) -> Result<Vec<u8>, Failure> {
@@ -75,50 +68,61 @@ async fn call(a: &Approval, method: &str, args: Vec<u8>) -> Result<Vec<u8>, Fail
     .and_then(super::response)
 }
 
-async fn inspect(a: &Approval) -> Result<(ManagementView, Arguments), Failure> {
-    let bytes = call(a, "canic_blob_management", frame(blob::MANAGEMENT, &())).await?;
-    let view: Result<ManagementView, Error> = canic::wire::decode(
-        &bytes,
+async fn hook_call(a: &Approval, finish: bool, bytes: Vec<u8>) -> Result<Progress, Failure> {
+    let (name, method) = if finish {
+        ("canic_finish_upgrade", hook::FINISH)
+    } else {
+        ("canic_prepare_upgrade", hook::PREPARE)
+    };
+    let reply = call(a, name, bytes).await?;
+    canic::wire::decode::<Option<Progress>>(
+        &reply,
         ic_wire::Encoding::Frame {
-            method: blob::MANAGEMENT,
+            method,
             direction: ic_wire::Direction::Response,
         },
-        blob::RPC_LIMITS,
+        hook::LIMITS,
     )
-    .map_err(|_| Failure::InvalidReply)?;
-    let view = view.map_err(|_| Failure::Mismatch)?;
-    let child = Principal::from_text(&a.child).expect("retained child");
-    if view.installation.as_slice() != child.as_slice()
-        || view.configuration.application.as_slice() != child.as_slice()
-        || view.configuration.manager.as_slice() != api::canister_self().as_slice()
-    {
-        return Err(Failure::Mismatch);
-    }
-    Ok((
-        view,
-        Arguments::new(bytes).map_err(|_| Failure::InvalidReply)?,
-    ))
+    .map_err(|_| Failure::InvalidReply)?
+    .ok_or(Failure::Mismatch)
+}
+
+async fn inspect(a: &Approval, finish: bool) -> Result<Progress, Failure> {
+    hook_call(
+        a,
+        finish,
+        frame(
+            if finish { hook::FINISH } else { hook::PREPARE },
+            &Request::Observe,
+        ),
+    )
+    .await
 }
 
 fn issue(slot: ChildId, phase: Phase, index: usize, bytes: &[u8]) {
     mutate(slot, |s| {
         assert!(s.requests[index].is_none(), "one maintenance dispatch");
         s.requests[index] = Some(canic_management_protocol::digest(bytes));
-        if index == 3 {
-            s.activator = Some(s.operator.clone());
-        }
         s.phase = phase;
     });
 }
 
 async fn command(slot: ChildId, a: &Approval, activate: bool) -> Result<(), Failure> {
     let s = state(slot).expect("maintenance");
-    let input = if activate {
-        Command::Activate(s.attempt)
+    let method = if activate {
+        hook::FINISH
     } else {
-        Command::Drain(s.attempt)
+        hook::PREPARE
     };
-    let bytes = frame(blob::UPDATE, &input);
+    let request = if activate {
+        Request::Finish {
+            attempt: s.attempt,
+            evidence: s.before.ok_or(Failure::Mismatch)?,
+        }
+    } else {
+        Request::Prepare(s.attempt)
+    };
+    let bytes = frame(method, &request);
     issue(
         slot,
         if activate {
@@ -129,23 +133,12 @@ async fn command(slot: ChildId, a: &Approval, activate: bool) -> Result<(), Fail
         if activate { 3 } else { 0 },
         &bytes,
     );
-    let bytes = call(a, "canic_blob_update", bytes).await?;
+    let progress = hook_call(a, activate, bytes).await?;
     super::fault(slot, if activate { 23 } else { 20 });
-    let result: Result<Outcome, Error> = canic::wire::decode(
-        &bytes,
-        ic_wire::Encoding::Frame {
-            method: blob::UPDATE,
-            direction: ic_wire::Direction::Response,
-        },
-        blob::RPC_LIMITS,
-    )
-    .map_err(|_| Failure::InvalidReply)?;
-    match result {
-        Ok(Outcome::Maintenance(m)) if m.attempt == s.attempt && m.active == activate => {
-            observe(slot, a).await
-        }
-        _ => Err(Failure::Mismatch),
+    if progress.attempt != s.attempt {
+        return Err(Failure::Mismatch);
     }
+    observe(slot, a).await
 }
 
 async fn runtime(slot: ChildId, a: &Approval, start: bool) -> Result<(), Failure> {
@@ -176,9 +169,8 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
             {
                 return Err(Failure::Mismatch);
             }
-            let (view, _) = inspect(a).await?;
-            if !view.maintenance.active
-                || view.maintenance.attempt.checked_add(1) != Some(s.attempt)
+            let view = inspect(a, false).await?;
+            if view.admission != Admission::Active || view.attempt.checked_add(1) != Some(s.attempt)
             {
                 return Err(Failure::Mismatch);
             }
@@ -187,6 +179,7 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
             }
             command(slot, a, false).await?;
         }
+        Phase::Draining => observe(slot, a).await?,
         Phase::Drained => {
             if api::time() > a.expires_at_ns {
                 return Err(Failure::Mismatch);
@@ -199,19 +192,35 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
     Ok(false)
 }
 
+// Pending acknowledges this attempt, but only prepared custody authorizes stop.
+fn prepared(
+    attempt: u64,
+    view: Progress,
+) -> Result<Option<canic_management_protocol::application::Arguments>, Failure> {
+    if view.attempt != attempt {
+        return Err(Failure::Mismatch);
+    }
+    match view.admission {
+        Admission::Pending => Ok(None),
+        Admission::Prepared => Ok(Some(view.evidence)),
+        Admission::Active => Err(Failure::Mismatch),
+    }
+}
+
 /// Reconstruct evidence only. No effect is authorized by missing/failed observations.
 pub(super) async fn observe(slot: ChildId, a: &Approval) -> Result<(), Failure> {
     let s = state(slot).expect("maintenance");
     match s.phase {
-        Phase::DrainIssued => {
-            let (view, bytes) = inspect(a).await?;
-            if view.maintenance.attempt != s.attempt || view.maintenance.active {
-                return Err(Failure::Mismatch);
+        Phase::DrainIssued | Phase::Draining => {
+            let view = inspect(a, false).await?;
+            match prepared(s.attempt, view)? {
+                None if s.phase != Phase::Draining => mutate(slot, |s| s.phase = Phase::Draining),
+                None => (),
+                Some(evidence) => mutate(slot, |s| {
+                    s.before = Some(evidence);
+                    s.phase = Phase::Drained;
+                }),
             }
-            mutate(slot, |s| {
-                s.before = Some(bytes);
-                s.phase = Phase::Drained;
-            });
         }
         Phase::StopIssued | Phase::StartIssued => {
             let value = upgrade::inspect(a).await?;
@@ -240,22 +249,11 @@ pub(super) async fn observe(slot: ChildId, a: &Approval) -> Result<(), Failure> 
             });
         }
         Phase::ActivateIssued => {
-            let (view, _) = inspect(a).await?;
-            if view.maintenance.attempt != s.attempt || !view.maintenance.active {
+            let view = inspect(a, true).await?;
+            if view.attempt != s.attempt || view.admission != Admission::Active {
                 return Err(Failure::Mismatch);
             }
-            let mut closed = view;
-            closed.maintenance.active = false;
-            let bytes = canic::wire::encode(
-                &Ok::<_, Error>(closed),
-                ic_wire::Encoding::Frame {
-                    method: blob::MANAGEMENT,
-                    direction: ic_wire::Direction::Response,
-                },
-                blob::RPC_LIMITS,
-            )
-            .expect("bounded management state");
-            if s.before.as_ref().map(Arguments::as_slice) != Some(bytes.as_slice()) {
+            if s.before.as_ref() != Some(&view.evidence) {
                 return Err(Failure::Mismatch);
             }
             mutate(slot, |s| s.phase = Phase::Active);
@@ -270,64 +268,35 @@ pub(super) async fn resume(slot: ChildId, a: &Approval) -> Result<bool, Failure>
     match state(slot).expect("maintenance").phase {
         Phase::Stopped => runtime(slot, a, true).await?,
         Phase::Started => {
-            let (view, bytes) = inspect(a).await?;
+            let view = inspect(a, true).await?;
             let s = state(slot).expect("maintenance");
-            if view.maintenance.active
-                || view.maintenance.attempt != s.attempt
-                || s.before.as_ref() != Some(&bytes)
+            if view.admission != Admission::Prepared
+                || view.attempt != s.attempt
+                || s.before.as_ref() != Some(&view.evidence)
             {
                 return Err(Failure::Mismatch);
             }
             mutate(slot, |s| {
-                s.after = Some(bytes);
+                s.after = Some(view.evidence);
                 s.phase = Phase::Inspected;
             });
         }
-        Phase::Active => return Ok(true),
-        _ => {}
-    }
-    Ok(false)
-}
-
-/// Explicit activation under the original operation. This endpoint never upgrades or renews it.
-/// # Panics
-/// Traps for changed/unauthorized authority or failed durable writes.
-pub async fn activate(slot: ChildId, input: Upgrade) -> Result<Maintenance, Failure> {
-    assert!(api::is_controller(&api::caller()), "controller required");
-    assert!(
-        application::upgrade_matches(slot, &input),
-        "complete maintenance binding"
-    );
-    assert_eq!(
-        upgrade::status(slot).approval.as_ref(),
-        Some(&input.source.source.approval),
-        "current upgrade required"
-    );
-    if crate::backup::target_occupied(&input.source.source.approval.child) {
-        return Err(Failure::Uncertain);
-    }
-    let Some(_guard) = super::observing(slot) else {
-        return Err(Failure::Uncertain);
-    };
-    let s = state(slot).expect("maintenance");
-    assert_eq!(
-        s.operator,
-        api::caller().to_text(),
-        "original operator required"
-    );
-    let a = &input.source.source.approval;
-    match s.phase {
-        Phase::Active => return Ok(s),
-        Phase::ActivateIssued => observe(slot, a).await?,
         Phase::Inspected => {
+            let s = state(slot).expect("maintenance");
+            if crate::backup::target_occupied(&a.child) {
+                return Err(Failure::Uncertain);
+            }
             if api::time() > a.expires_at_ns
                 || upgrade::status(slot).phase
                     != canic_management_protocol::upgrade::Phase::Verified
             {
                 return Err(Failure::Mismatch);
             }
-            let (view, bytes) = inspect(a).await?;
-            if view.maintenance.active || s.after.as_ref() != Some(&bytes) {
+            let view = inspect(a, true).await?;
+            if view.attempt != s.attempt
+                || view.admission != Admission::Prepared
+                || s.after.as_ref() != Some(&view.evidence)
+            {
                 return Err(Failure::Mismatch);
             }
             if api::time() > a.expires_at_ns {
@@ -335,9 +304,37 @@ pub async fn activate(slot: ChildId, input: Upgrade) -> Result<Maintenance, Fail
             }
             command(slot, a, true).await?;
         }
-        _ => return Err(Failure::Mismatch),
+        Phase::Active => return Ok(true),
+        _ => {}
     }
-    drop(_guard);
-    super::schedule(slot);
-    Ok(state(slot).expect("maintenance"))
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pending_or_stale_preparation_never_supplies_stop_evidence() {
+        let progress = |attempt, admission| Progress {
+            attempt,
+            admission,
+            evidence: ic_wire::Bytes::new(vec![7]).unwrap(),
+        };
+        assert_eq!(prepared(2, progress(2, Admission::Pending)), Ok(None));
+        assert_eq!(
+            prepared(2, progress(1, Admission::Prepared)),
+            Err(Failure::Mismatch)
+        );
+        assert_eq!(
+            prepared(2, progress(2, Admission::Active)),
+            Err(Failure::Mismatch)
+        );
+        assert_eq!(
+            prepared(2, progress(2, Admission::Prepared))
+                .unwrap()
+                .unwrap()
+                .as_slice(),
+            &[7]
+        );
+    }
 }

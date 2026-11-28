@@ -22,29 +22,28 @@ impl store::Source for UpdateInstructions {
     type Storage = RefCell<BTreeMap<&'static str, MeasurementSummary>>;
 }
 
-fn instructions() -> u64 {
-    #[cfg(target_arch = "wasm32")]
-    {
-        ic_platform_runtime::raw::instruction_counter()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        ic_platform_runtime::system::trap("endpoint measurement requires a canister")
-    }
+/// Sample one message execution around a synchronous handler.
+pub fn measure<T>(name: &'static str, handler: impl FnOnce() -> T) -> T {
+    let start = ic0::performance_counter(0);
+    let result = handler();
+    record(name, ic0::performance_counter(0) - start);
+    result
 }
 
-/// Record one returned synchronous handler. IC message rollback also rolls back the sample.
-pub fn measure<T>(name: &'static str, handler: impl FnOnce() -> T) -> T {
-    let start = instructions();
-    let result = handler();
-    let elapsed = instructions() - start;
+/// Counter one follows this invocation across outgoing calls and their callbacks.
+pub async fn measure_async<T>(name: &'static str, handler: impl Future<Output = T>) -> T {
+    let start = ic0::performance_counter(1);
+    let result = handler.await;
+    record(name, ic0::performance_counter(1) - start);
+    result
+}
+
+fn record(name: &'static str, elapsed: u64) {
     store::open::<UpdateInstructions>()
         .borrow_mut()
         .entry(name)
         .or_default()
         .record(elapsed);
-
-    result
 }
 
 pub(crate) fn page(after: Option<&str>) -> Page {

@@ -53,6 +53,7 @@ fn stored_delivery_keeps_pin_evidence_separate_from_current_cache_and_retry_auth
     use canic_management_protocol::stored::{Delivery, PinState};
     let mut delivery: Delivery = serde_json::from_value(serde_json::json!({
         "reference": {
+            "upgrade_hooks": false,
             "store": "aaaaa-aa",
             "manifest": {
                 "release": {"name": "app", "version": "v1"},
@@ -501,7 +502,7 @@ fn receipts_are_historical_and_display_escaping_preserves_raw_evidence() {
 
 fn managed_state(upgrade: bool) -> serde_json::Value {
     let mut value = state();
-    let owner = serde_json::json!({"child_evidence_only":false, "root":"rrkah-fqaaa-aaaaa-aaaaq-cai", "root_module":"d".repeat(64),
+    let owner = serde_json::json!({"upgrade_hooks":false, "child_evidence_only":false, "root":"rrkah-fqaaa-aaaaa-aaaaq-cai", "root_module":"d".repeat(64),
         "execute_at_ns":1_500_000_000_u64, "slot":canic_management_protocol::children::ChildId::FIRST, "source":{
             "store":{"canister":"aaaaa-aa","module":"f".repeat(64)}, "manifest":{"release":{"name":"worker","version":"v1"},"hash":([1;32]),"bytes":8,"chunks":[([1;32])]}}});
     value["plan"]["action"] = if upgrade {

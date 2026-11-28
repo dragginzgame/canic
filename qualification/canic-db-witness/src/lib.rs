@@ -18,7 +18,7 @@ pub mod protocol {
         /// Candidates per message (1..=4).
         pub work: u8,
         /// Untrusted engine continuation, validated against this query.
-        pub after: Option<Vec<u8>>,
+        pub after: Option<canic::db::CursorBytes>,
     }
     /// Application record projection.
     #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ pub mod protocol {
         /// Obtained rows.
         pub rows: Vec<Row>,
         /// Next logical position; absence establishes completion.
-        pub next: Option<Vec<u8>>,
+        pub next: Option<canic::db::CursorBytes>,
         /// Candidates processed by this request.
         pub examined: u32,
     }

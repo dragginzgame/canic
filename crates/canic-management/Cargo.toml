@@ -12,7 +12,6 @@ description = "Reusable bounded child management engine"
 auth = ["canic/auth-enrollment", "dep:sha2"]
 role-issuer = ["sharding", "canic/raw-rand", "dep:ic-platform"]
 sharding = ["ic-platform-protocol/registry-placement", "canic/sharding", "dep:sha2"]
-blob = ["canic/blob"]
 fault-injection = []
 
 [dependencies]

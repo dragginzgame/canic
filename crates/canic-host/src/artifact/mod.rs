@@ -189,6 +189,16 @@ fn callable_export(export: wasmparser::Export<'_>) -> Option<(&'static str, &str
     (!name.is_empty()).then_some((mode, name))
 }
 
+pub(crate) fn upgrade_hooks(bytes: &[u8]) -> Result<bool> {
+    let methods = exported_methods(bytes)?;
+    let mode = |name| methods.iter().find(|m| m.name == name).map(|m| m.mode);
+    match (mode("canic_prepare_upgrade"), mode("canic_finish_upgrade")) {
+        (None,None) => Ok(false),
+        (Some("update"),Some("update")) => Ok(true),
+        _ => Err(Error::Invalid("managed upgrade hooks require both canic_prepare_upgrade and canic_finish_upgrade as updates".into())),
+    }
+}
+
 pub(crate) fn exported_methods(bytes: &[u8]) -> Result<Vec<WasmEndpoint>> {
     use wasmparser::{Parser, Payload};
     admit_bounded(bytes, MAX_ARTIFACT_BYTES)?;

@@ -161,13 +161,19 @@ impl Record for Journal {
 }
 
 impl Record for Artifact {
-    const TAG: &'static [u8; 4] = b"CARW";
+    const TAG: &'static [u8; 4] = b"CAHK";
     const LIMITS: ic_wire::Limits = ARTIFACT_LIMITS;
     fn valid(&self) -> bool {
         match self {
             Self::Application(sources, lifecycle) => {
-                !lifecycle.creation.as_slice().is_empty()
-                    && lifecycle.upgrades.len() == sources.upgrades.len()
+                lifecycle.upgrade_hooks == sources.creation.reference.upgrade_hooks
+                    && (lifecycle.upgrade_hooks || !lifecycle.creation.as_slice().is_empty())
+                    && lifecycle.upgrades.len()
+                        == if lifecycle.upgrade_hooks {
+                            sources.upgrades.len()
+                        } else {
+                            0
+                        }
                     && lifecycle
                         .upgrades
                         .iter()

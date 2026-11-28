@@ -1,9 +1,25 @@
-//! Platform hooks for the fixed Blob adapter. Wire alone admits/encodes frames.
-use super::{RPC_LIMITS, supplier::protocol::frame};
+//! Admit Blob calls before Platform copies their payloads.
+use super::transport::Contract;
+use super::transport::{RPC_LIMITS, frame};
 pub use crate::frame::fail;
 pub use ic_platform_runtime::system as api;
 use ic_wire::{Direction, Encoding};
 use serde::{Serialize, de::DeserializeOwned};
+
+/// Apply the selected Blob method's request budget and routing ID.
+/// # Errors
+/// Refuses oversized input and invalid method or direction headers.
+pub fn admit_contract<C: Contract>() -> Result<(), String> {
+    crate::frame::admit(C::ID, C::REQUEST_LIMITS, "Blob request size")
+}
+
+/// Encode the owned reply within the handler transaction.
+/// # Errors
+/// Propagates the supplier's encoding refusal so the handler rolls back.
+#[allow(clippy::needless_pass_by_value)]
+pub fn encode_response<C: Contract>(value: C::Response) -> Result<Vec<u8>, ic_wire::Error> {
+    C::encode_response(&value)
+}
 
 /// Decode the supplier DTO without adding caller claims.
 /// # Errors

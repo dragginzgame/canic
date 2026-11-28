@@ -27,6 +27,11 @@ done
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$out/cli.jsonl"
 CANIC_CLI=$(jq -es '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected one CLI") end' -r "$out/cli.jsonl")
 export CANIC_CLI
+cargo build --locked --manifest-path qualification/Cargo.toml -p canic-db-witness \
+    --example schema-transition --release --target wasm32-unknown-unknown \
+    --message-format=json-render-diagnostics > "$out/schema-transition-build.jsonl"
+CANIC_DB_TRANSITION_WASM=$(jq -ers '[.[] | select(.reason == "compiler-artifact" and .target.name == "schema-transition") | .filenames[] | select(endswith(".wasm"))] | if length == 1 then .[0] else error("expected transition Wasm") end' "$out/schema-transition-build.jsonl")
+export CANIC_DB_TRANSITION_WASM
 # Build the same artifacts the fleet planner inspects, including the registry Store.
 for spec in 'root canic-root fault-injection' 'store ic-wasm-store' \
     'managed canic-db-witness managed-fixture' 'managed-next canic-db-witness managed-fixture,fault-injection'; do

@@ -102,18 +102,17 @@ pub(super) fn validate(state: &State, slot: ChildId) {
         reference: sources.creation.reference.clone(),
     };
     let pin = if let Artifact::Application(_, lifecycle) = &state.artifact.rows()[&slot] {
-        #[cfg(not(feature = "blob"))]
-        assert!(
-            lifecycle.upgrades.is_empty(),
-            "Blob maintenance requires its selected runtime feature"
-        );
         assert_eq!(
             lifecycle.upgrades.len(),
-            sources.upgrades.len(),
+            if lifecycle.upgrade_hooks {
+                sources.upgrades.len()
+            } else {
+                0
+            },
             "complete lifecycle history"
         );
         assert!(
-            !lifecycle.creation.as_slice().is_empty(),
+            lifecycle.upgrade_hooks || !lifecycle.creation.as_slice().is_empty(),
             "explicit initialization"
         );
         canic_management_protocol::application::Stage {
@@ -152,7 +151,9 @@ pub(super) fn validate(state: &State, slot: ChildId) {
             reference: source.reference.clone(),
         };
         let pin = if let Artifact::Application(_, lifecycle) = &state.artifact.rows()[&slot] {
-            {
+            if !lifecycle.upgrade_hooks {
+                input.pin(stored::STAGE_UPGRADE, slot)
+            } else {
                 let maintenance = &lifecycle.upgrades[index];
                 canic_management_protocol::application::Upgrade {
                     source: canic_management_protocol::application::Stage {

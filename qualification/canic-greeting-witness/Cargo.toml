@@ -26,3 +26,8 @@ toko-tooling.workspace = true
 
 [lints]
 workspace = true
+
+[[example]]
+name = "async-metrics"
+path = "examples/async_metrics/actor.rs"
+crate-type = ["cdylib"]

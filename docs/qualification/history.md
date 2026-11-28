@@ -7,6 +7,45 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Blob transport split, DB 0.40.0 and Store 0.14.0 — 2026-11-28
+
+Both lockfiles select IC Wire 0.34.0, IC DB 0.40.0, Wasm Store runtime and protocol 0.14.0, and Blob Storage and Blob Storage Wire 0.116.0. All twelve installed Blob cases passed. The generated clients encoded the requests accepted by the installed catalogue and decoded its drain reply, maintenance observation and authorization refusal. Upgrading the populated 0.115.0 fixture failed, preserved its stable bytes and asset, and allowed its original executable to reopen admission.
+
+All seven installed DB role cases and four DB adapter cases passed, including generated-client pagination and schema migration. The counter app built the registry Store with `--canister store`. All seven installed CLI publication cases passed, including bootstrapping Store through Root, publishing child Wasm and observing the retained releases.
+
+## Wire 0.34.0 and Auth Wire 0.53.0 — 2026-11-28
+
+Both workspaces select IC Wire 0.34.0 for Canic and Auth Wire 0.53.0 for Auth endpoints. Blob Storage 0.115.0 supplies its endpoint DTO schemas and codec on Wire 0.33.2. Canic imports that schema metadata for client generation and projects the supplier’s four budget fields into Canic’s Wire limits. IC DB 0.39.0 uses Canic-owned endpoint projections.
+
+All ten installed Blob cases and seven DB role cases passed, including generated-client pagination. The Auth browser codecs matched the checked-in output byte-for-byte. Seven browser adapter tests and eleven installed Chromium scenarios passed. The downstream starter generated clients and detected deliberate schema and export drift. All 22 installed Auth cases passed, including checkpoint reopen at 10,000 logins. All seven installed CLI publication cases passed against the separately built Wasm Store.
+
+## Canic-owned DB endpoint projections — 2026-11-28
+
+The schema role builds with IC DB 0.39.0 and Canic inspection without enabling the supplier Wire feature. The exported TypeScript client called the installed catalog on PocketIC, compared the existing `echo_id` and `echo_cursor` request and reply frames byte-for-byte, and passed the first page’s cursor back to retrieve the second project. All seven installed DB role cases and all four installed DB adapter cases passed. [Canic #132](https://github.com/dragginzgame/canic/issues/132)
+
+## Auth 0.55.0 and Wire 0.34.0 retry — 2026-11-28
+
+The registry Auth 0.55.0 engine uses Postcard for checkpoints and has no IC Wire dependency. Root compiled for Wasm with Auth Wire 0.53.0 and Wire 0.34.0. On the same selection Blob Storage 0.115.0 exposed incompatible frame, limit and error types, and the IC DB 0.39.0 inspector could not export the DB-owned `QueryCursor` schema. Both workspaces adopt the new engine with Auth Wire 0.52.0 and Wire 0.33.2.
+
+Five Auth unit tests and all 22 installed Auth cases passed on the retained transport. The 10,000-login case reopened the checkpoint and preserved the capacity refusal. The Blob Wasm library compiled and the DB schema-role inspector exported `echo_cursor` on this selection.
+
+## IC Wire 0.34.0 adoption check — 2026-11-28
+
+The four Canic core tests passed with Wire 0.34.0, including the closed-core byte and budget regression. The Root Wasm build failed at the Auth endpoint codec because Auth Wire 0.52.0 exposes Wire 0.33 frame, limit and error types. The installed Blob fixture could not build with Blob Storage 0.115.0 for the same reason. The schema-role inspector compiled with IC DB 0.39.0 but refused to export the DB-owned `QueryCursor` for `echo_cursor` because its schema was registered with Wire 0.33. Both workspaces retain Wire 0.33.2 pending compatible supplier releases.
+
+## Shared Wire encoder for Serde endpoints — 2026-11-28
+
+The controlled comparison used the Toko Project 0.22.0 source capture from the Wire encoder rehearsal and the current Canic working tree. Both builds used the same Project lockfile, IC Wire 0.33.2, IC DB 0.39.0, Rust 1.100.0 and release profile (opt-level z, fat LTO, one codegen unit, stripped). The only production source difference between the builds was the body of Canic’s `wire::encode`. Binaryen 132 applied one `wasm-opt -Oz` pass to each raw artifact with the rehearsal’s feature flags.
+
+| Project Wasm, uncompressed bytes | Previous projection | Shared encoder | Reduction |
+| --- | ---: | ---: | ---: |
+| Cargo release | 2,998,284 | 2,935,258 | 63,026 |
+| After Binaryen | 2,366,756 | 2,330,586 | 36,170 |
+
+The raw candidate SHA-256 was `63d105b747136ddce7c07cd5a13942ddb12575d8113ea3f186b30e173e8096c1`. The optimized candidate was `d5c41baf2fc6610426ee078cffd0f71c864fc07b42a9be085a00af51fdd99660`.
+
+Toko’s installed `registry_allocates_production_projects_and_replays_creation` passed on PocketIC in three configurations. The raw baseline upgraded to the raw candidate. The published-Canic 0.278.0 stock Project from the original rehearsal upgraded to the optimized candidate. A fresh optimized candidate also upgraded to itself. The journey verified the picture metadata after reopening and the stored image bytes. The separate Canic regression compares bytes and exact errors for payload, request and reply encoding under byte, allocation, node and depth limits. [Issue and original prototype measurements](https://github.com/dragginzgame/canic/issues/131)
+
 ## Wasm Store 0.13.0 on Wire 0.33.1 — 2026-11-28
 
 The product and qualification workspaces select the published Wasm Store runtime and protocol at 0.13.0. The runtime's packaged lockfile and Canic select Wire 0.33.1. The frozen predecessor tests use Wire 0.32 to call their original Wasms.

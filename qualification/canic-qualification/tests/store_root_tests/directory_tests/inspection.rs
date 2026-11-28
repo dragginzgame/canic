@@ -38,15 +38,15 @@ pub(super) async fn second_terminal(
     .await
     .unwrap();
     let path = dir.path().join("canic.toml");
-    let mut definition = canic_host::load_config(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/examples/counter/canic.toml"),
-    )
-    .unwrap();
+    // Read the unbound harness declaration independently of any developer's local fleet.
+    let declared = dir.path().join("declaration.toml");
+    std::fs::write(&declared, "[apps.counter.canisters.project]\nrole = 'project'\nparent = 'root'\n[apps.counter.fleets.local]\nlifetime = 'ephemeral'\nnetwork = { kind = 'Local' }\n").unwrap();
+    let mut definition = canic_host::load_config(&declared).unwrap();
     let app = definition.apps.get_mut("counter").unwrap();
-    app.fleets.retain(|name, _| name == "local");
+    let wasm = artifacts().join("directory.wasm").canonicalize().unwrap();
+    app.canisters.get_mut("project").unwrap().wasm = Some(wasm.clone());
     let fleet = app.fleets.get_mut("local").unwrap();
-    fleet.network = canic_host::FleetNetwork::Bound(network);
-    fleet.lifetime = None;
+    fleet.bind_ephemeral(network, dir.path()).unwrap();
     for (slot, id) in [("root", root), ("store", store)] {
         fleet.canisters.insert(
             slot.into(),
@@ -87,14 +87,8 @@ pub(super) async fn second_terminal(
                 })
         })
         .expect("live project and ledger");
-    let selected: serde_json::Value = serde_json::from_str(&call(&[
-        "--json",
-        "--canister",
-        live_project,
-        "--wasm",
-        artifacts().join("directory.wasm").to_str().unwrap(),
-    ]))
-    .unwrap();
+    let selected: serde_json::Value =
+        serde_json::from_str(&call(&["--json", "--canister", live_project])).unwrap();
     assert!(
         selected["endpoints"]
             .as_array()
@@ -108,8 +102,7 @@ pub(super) async fn second_terminal(
         "{selected}"
     );
     assert!(selected["diagnostics"]["logs"]["observation_error"].is_string());
-    let wasm = artifacts().join("directory.wasm");
-    let terminal = call(&["--canister", live_project, "--wasm", wasm.to_str().unwrap()]);
+    let terminal = call(&["--canister", live_project]);
     assert!(terminal.contains(&format!("Artifact: {}", wasm.display())));
     assert!(
         selected["canister"]["availability"]["responding"].is_object(),

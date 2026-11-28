@@ -2,6 +2,7 @@
 //! application outcomes; no engine codec/query implementation in this host.
 mod inspection;
 mod managed;
+mod transition;
 
 use canic::db::{
     RPC_LIMITS,
@@ -309,7 +310,7 @@ async fn typed_application_mount_preserves_authority_pages_and_commit_boundary()
     mismatched.minimum = 11;
     assert_eq!(client.page(&mismatched).await, Err(Refusal::Cursor));
     let mut invalid = request.clone();
-    invalid.after = Some(vec![0]);
+    invalid.after = Some(canic::db::CursorBytes::new(vec![0]).unwrap());
     assert_eq!(client.page(&invalid).await, Err(Refusal::Cursor));
     invalid = request.clone();
     invalid.work = 0;

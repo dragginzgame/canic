@@ -50,7 +50,8 @@ fn child_record(dir: &Path, wasm: &Path) -> (String, Plan) {
             execute_at_ns: at,
             slot: ChildId::FIRST,
             arguments: None,
-            blob_attempt: None,
+            upgrade_hooks: false,
+            upgrade_attempt: None,
             source: crate::tests::stored_source("app", b"\0asm\x01\0\0\0"),
         }),
         at,
@@ -278,7 +279,8 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
             Some(ManagedOwner {
                 child_evidence_only: false,
                 arguments: None,
-                blob_attempt: None,
+                upgrade_hooks: false,
+                upgrade_attempt: None,
                 slot,
                 root: selected.config.canisters["root"].id.clone().unwrap(),
                 root_module: root_hash.clone(),
@@ -817,13 +819,10 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
             panic!("expected child upgrade")
         };
         owner.arguments = Some(vec![1]);
-        owner.blob_attempt = Some(1);
+        owner.upgrade_attempt = Some(1);
+        owner.upgrade_hooks = true;
         owner.child_evidence_only = child_evidence_only;
         blob.validate().unwrap();
-        assert_eq!(
-            Method::ActivateUpgrade.call(&blob).unwrap().method,
-            "activate_child_upgrade"
-        );
         assert_eq!(observation(&blob).unwrap().method, observe_method);
     }
     let mut mixed = plan.clone();
@@ -943,6 +942,7 @@ fn assert_application_arguments(
         {
             vec![
                 Some(application::Lifecycle {
+                    upgrade_hooks: request.value.source.reference.upgrade_hooks,
                     creation: request.value.arguments.clone(),
                     upgrades: vec![],
                 }),

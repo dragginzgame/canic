@@ -77,6 +77,7 @@ impl Paged for Artifact {
             Self::Application(_, l) => Self::Application(
                 sources,
                 application::Lifecycle {
+                    upgrade_hooks: l.upgrade_hooks,
                     creation: l.creation.clone(),
                     upgrades: vec![],
                 },
@@ -88,7 +89,7 @@ impl Paged for Artifact {
     fn entry(&self, index: usize) -> Result<Vec<u8>, &'static str> {
         let s = self.sources().ok_or("missing upgrade source")?;
         let maintenance = match self {
-            Self::Application(_, l) => {
+            Self::Application(_, l) if l.upgrade_hooks => {
                 Some(l.upgrades.get(index).ok_or("missing upgrade lifecycle")?)
             }
             _ => None,
@@ -101,7 +102,8 @@ impl Paged for Artifact {
             decode(bytes, Self::LIMITS)?;
         match (self, maintenance) {
             (Self::Stored(s), None) => s.upgrades.push(delivery),
-            (Self::Application(s, l), Some(m)) if m.valid() => {
+            (Self::Application(s, l), None) if !l.upgrade_hooks => s.upgrades.push(delivery),
+            (Self::Application(s, l), Some(m)) if l.upgrade_hooks && m.valid() => {
                 s.upgrades.push(delivery);
                 l.upgrades.push(m);
             }

@@ -807,7 +807,7 @@ expires_at_ns = 1800000000000000000
     let manifest = crate::publication::release_manifest(release, b"\0asm\x01\0\0\0");
     let nonce = canic_management_protocol::application::Arguments::new(vec![7; 16]).unwrap();
     let old = fleet
-        .shard_pool_approval("shard", manifest.clone(), nonce.clone())
+        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone())
         .unwrap();
     assert_eq!(old.arguments, nonce);
     fleet
@@ -819,7 +819,7 @@ expires_at_ns = 1800000000000000000
     let mut missing_role = fleet.clone();
     missing_role.canisters.get_mut("shard").unwrap().role = None;
     let refusal = missing_role
-        .shard_pool_approval("shard", manifest.clone(), nonce.clone())
+        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone())
         .unwrap_err();
     assert!(
         refusal
@@ -827,7 +827,7 @@ expires_at_ns = 1800000000000000000
             .contains("topology install requires a role for shard")
     );
     let approved = fleet
-        .shard_pool_approval("shard", manifest, nonce.clone())
+        .shard_pool_approval("shard", manifest, false, nonce.clone())
         .unwrap();
     let install = canic::topology::Install::decode(approved.arguments.as_slice()).unwrap();
     assert_eq!(install.root.to_text(), approved.root);

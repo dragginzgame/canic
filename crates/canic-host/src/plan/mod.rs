@@ -38,14 +38,16 @@ pub struct Plan {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManagedOwner {
+    /// The approved role exports both Canic upgrade hooks.
+    pub upgrade_hooks: bool,
     /// Observe permanent child evidence separately from other Root custody.
     pub child_evidence_only: bool,
     /// Exact application initialization bytes; absent preserves historical empty arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arguments: Option<Vec<u8>>,
-    /// Exact Blob maintenance attempt for a configured upgrade; absent for creation.
+    /// Exact hook attempt for a managed upgrade; absent for creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blob_attempt: Option<u64>,
+    pub upgrade_attempt: Option<u64>,
     /// Root principal, resolved from the selected parent slot.
     pub root: String,
     /// Exact reviewed Root executable hash, checked before admission and observation.
@@ -216,12 +218,15 @@ impl Plan {
                     "application arguments require Store-backed management".into(),
                 ));
             }
-            if managed.blob_attempt.is_some()
-                != (managed.arguments.is_some() && self.target().is_some())
-                || managed.blob_attempt == Some(0)
+            if managed.upgrade_attempt.is_some()
+                != (managed.upgrade_hooks && self.target().is_some())
+                || (self.target().is_some()
+                    && !managed.upgrade_hooks
+                    && managed.arguments.is_some())
+                || managed.upgrade_attempt == Some(0)
             {
                 return Err(Error::Invalid(
-                    "configured upgrades require an exact nonzero Blob attempt".into(),
+                    "a role with upgrade hooks requires an exact nonzero --upgrade-attempt for upgrade; an ordinary role reopens with empty arguments".into(),
                 ));
             }
         }
@@ -345,6 +350,10 @@ pub(crate) fn prepare(
         artifact::MAX_WASM
     };
     let bytes = store::read(wasm, limit)?;
+    let mut management = management;
+    if let Some(owner) = &mut management {
+        owner.upgrade_hooks = artifact::upgrade_hooks(&bytes)?;
+    }
     let expires_at_ns = management
         .as_ref()
         .map_or(Ok(now + 3_600_000_000_000), |owner| {

@@ -1,4 +1,4 @@
-//! Controller observations of completed synchronous application updates.
+//! Controller observations of completed application updates.
 
 mod recorder;
 #[cfg(test)]
@@ -42,19 +42,6 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-#[doc(hidden)]
-pub use recorder::measure;
 pub(super) use recorder::page;
-
-/// Time the handler after admission and decoding.
 #[doc(hidden)]
-#[macro_export]
-macro_rules! __canic_measure_update {
-    ($name:expr, $call:expr) => {{
-        const _: () = assert!(
-            $name.len() <= 128,
-            "measured endpoint names must fit the metrics page"
-        );
-        $crate::metrics::performance::measure($name, || $call)
-    }};
-}
+pub use recorder::{measure, measure_async};

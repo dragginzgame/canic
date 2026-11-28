@@ -77,6 +77,7 @@ fn application_custody_reopens_with_its_exact_arguments() {
     let sources = stored::Sources {
         creation: stored::Delivery {
             reference: stored::Reference {
+                upgrade_hooks: true,
                 store: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
                 manifest: ic_wasm_store_protocol::Manifest {
                     release: ic_wasm_store_protocol::Release {
@@ -102,6 +103,7 @@ fn assert_application_artifact_codec(sources: &canic_management_protocol::stored
     let mut artifact = Artifact::Application(
         sources.clone(),
         application::Lifecycle {
+            upgrade_hooks: true,
             creation: application::Arguments::new(vec![255; application::MAX_ARGUMENT_BYTES])
                 .unwrap(),
             upgrades: vec![],
@@ -124,7 +126,6 @@ fn assert_application_artifact_codec(sources: &canic_management_protocol::stored
         requests: [None; 4],
         before: None,
         after: None,
-        activator: None,
     });
     assert!(
         artifact.encode().is_err(),

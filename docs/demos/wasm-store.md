@@ -18,7 +18,7 @@ control of Store to Root.
 Each fleet binds its own principals. Builds reject explicit Root, Store and Coordinator definitions. When removing them, ensure the application build workspace's Cargo.lock
 selects both supplier packages and the matching Store protocol.
 
-Both workspaces select the published Store 0.13.0 runtime and protocol. Root and Store now share IC Wire 0.33.1. Root uses the frame budgets published by the Store protocol for metadata and chunk transfer. The separately built Store runtime selects the same Wire version in its packaged lockfile. Install a fresh Store and rebuild artifact manifests for 1 MiB chunks. The supplier refuses upgrades from the 256 KiB format. The following evidence applies to Store 0.6.0.
+Both workspaces select the published Store 0.14.0 runtime and protocol. Root uses IC Wire 0.34.0. Root uses the frame budgets published by the Store protocol for metadata and chunk transfer. The separately built Store runtime selects Wire 0.34.0 in its packaged lockfile. Install a fresh Store and rebuild artifact manifests for 1 MiB chunks. The supplier refuses upgrades from the 256 KiB format. The following evidence applies to Store 0.6.0.
 A local Root-managed upgrade from 0.5.2 preserved the populated Store’s stable
 memory. [Qualification record](../qualification/history.md#wasm-store-052-to-060--2026-11-21)
 

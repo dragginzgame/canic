@@ -3,7 +3,7 @@ use crate::protocol::{
     Page, QueryReply, QueryRequest, Receipt, Refusal, Row, WriteReply, WriteRequest,
 };
 use canic::db::Operation;
-use ic_db::{Batch, Comparison, Database, Entity, Error, QueryCursor, Schema};
+use ic_db::{Batch, Comparison, Database, Entity, Error, Schema};
 use ic_storage::{DefaultMemoryImpl, MemoryRuntime, RuntimeMemory, StableKey, StorageConfig};
 use std::{cell::OnceCell, rc::Rc};
 
@@ -229,8 +229,8 @@ fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
     let db = open(&host).map_err(refusal)?;
     let cursor = request
         .after
-        .as_deref()
-        .map(QueryCursor::from_bytes)
+        .as_ref()
+        .map(canic::db::decode_cursor)
         .transpose()
         .map_err(refusal)?;
     let query = db
@@ -252,7 +252,7 @@ fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
                 score: row.score,
             })
             .collect(),
-        next: page.next.map(|cursor| cursor.to_bytes()),
+        next: page.next.as_ref().map(canic::db::encode_cursor),
         examined: page.examined as u32,
     })
 }

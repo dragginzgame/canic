@@ -35,6 +35,8 @@ pub struct CreatedCanister {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetChild {
+    /// Both upgrade hooks are exported by this exact role Wasm.
+    pub upgrade_hooks: bool,
     /// Permanent runtime child identity, independent of config ordering.
     pub slot: ChildId,
     /// App/fleet/slot identity.
@@ -266,7 +268,8 @@ impl FleetPlan {
             action: crate::PlanAction::CreateChild(ManagedOwner {
                 child_evidence_only: false,
                 arguments: None,
-                blob_attempt: None,
+                upgrade_hooks: child.upgrade_hooks,
+                upgrade_attempt: None,
                 source: self.source(receipt, store, slot)?,
                 slot,
                 root: receipt.canister.clone(),
@@ -562,6 +565,7 @@ pub fn plan_fleet(
     };
     let definition = |index: usize| -> Result<FleetChild> {
         Ok(FleetChild {
+            upgrade_hooks: artifact::upgrade_hooks(&child_bytes[index])?,
             slot: ChildId::service(index).ok_or_else(invalid)?,
             deployment: name(children[index].0),
             parent: CreatedCanister {

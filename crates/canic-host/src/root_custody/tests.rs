@@ -13,6 +13,7 @@ fn stored() -> stored::Custody {
     pending.creation.requests = [Some([7; 32]), None, None];
     let delivery = stored::Delivery {
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
             manifest: Manifest {
                 release: Release {

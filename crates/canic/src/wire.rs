@@ -15,11 +15,7 @@ pub fn encode<T: Serialize + ?Sized>(
     frame: Encoding,
     limits: Limits,
 ) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::new();
-    evolution::encode_projected_into(&mut bytes, frame, limits, |_| {
-        Ok(evolution::Projected::empty(value))
-    })?;
-    Ok(bytes)
+    evolution::encode_closed_core(value, frame, limits)
 }
 
 /// Measure the identical projection before allocating output.
@@ -48,3 +44,6 @@ pub fn decode<'de, T: Deserialize<'de>>(
         Ok(record.core)
     })
 }
+
+#[cfg(test)]
+mod tests;

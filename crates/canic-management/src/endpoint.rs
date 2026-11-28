@@ -77,7 +77,6 @@ pub const fn declared_response_limits(method: u64) -> wire::Limits {
         protocol::application::CUSTODY
             | protocol::application::CUSTODY_PAGE
             | protocol::application::CHILD_EVIDENCE
-            | protocol::application::ACTIVATE
     ) {
         return protocol::application::LIMITS;
     }

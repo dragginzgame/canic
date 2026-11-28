@@ -148,3 +148,23 @@ Request and reply limits follow the mounted declaration. The installed receiver
 checks its guard against the actual caller on every request.
 
 Host inspection reports each method’s effective `request_limits` and `reply_limits`, including the frame header and allocation allowance. Read them from the mounted inventory when generating client manifests. Plain `contract = M` mounts require a plain method. For a shared role method use `attested_method = M` so the receiver verifies the proof.
+
+## Reading optional reply extensions in a fixture
+
+Canic’s ordinary decoder rejects unknown extensions. A fixture that knows a reply’s positional body and treats every root extension as optional can use the public Wire projection API with the method’s response identity and limits. Visiting the extension block checks field framing, order and the shared budget while skipping the extension payloads.
+
+```rust
+use canic::wire::{self, Direction, Encoding, Limits};
+
+fn fixture_reply<'de, T: serde::Deserialize<'de>>(
+    bytes: &'de [u8],
+    method: u64,
+    limits: Limits,
+) -> Result<T, wire::Error> {
+    let frame = Encoding::Frame { method, direction: Direction::Response };
+    wire::evolution::decode_projected(bytes, frame, limits, |record, context| {
+        record.extensions.visit(context, |_, _| Ok(()))?;
+        Ok(record.core)
+    })
+}
+```

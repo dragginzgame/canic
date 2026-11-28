@@ -167,7 +167,8 @@ async fn recovery_retains_exact_attempt_and_deadline_after_effect_expiry() {
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
         arguments: None,
-        blob_attempt: None,
+        upgrade_hooks: false,
+        upgrade_attempt: None,
         source: child_source(),
         slot: canic_management_protocol::children::ChildId::FIRST,
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
@@ -473,7 +474,8 @@ async fn observation_authority_cannot_dispatch_effects_after_approval_expiry() {
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
         arguments: None,
-        blob_attempt: None,
+        upgrade_hooks: false,
+        upgrade_attempt: None,
         source: child_source(),
         slot: canic_management_protocol::children::ChildId::FIRST,
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
@@ -545,7 +547,8 @@ async fn stored_observation_rejects_other_contracts_before_signing() {
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
         arguments: None,
-        blob_attempt: None,
+        upgrade_hooks: false,
+        upgrade_attempt: None,
         source: child_source(),
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         root_module: "00".repeat(32),

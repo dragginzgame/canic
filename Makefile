@@ -105,6 +105,7 @@ notebook-test:
 
 .PHONY: metrics-test
 metrics-test:
+	cargo build --locked --manifest-path qualification/Cargo.toml -p canic-greeting-witness --example async-metrics --target wasm32-unknown-unknown --release --target-dir target/metrics
 	cargo run --locked --quiet -p canic-cli -- app build --config apps/examples/metrics/canic.toml --canister root
 	cargo run --locked --quiet -p canic-cli -- app build --config apps/examples/metrics/canic.toml --canister metrics
 	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test metrics_example
@@ -276,7 +277,7 @@ auth-doc:
 .PHONY: asset-library-test
 asset-library-test:
 	cargo run --locked --quiet -p canic-cli -- app build --config apps/examples/asset-library/canic.toml
-	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features profile-state --test blob captured_users_share_one_object_without_application_authority_leaking -- --exact --nocapture
+	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features profile-state,inspection --test blob captured_users_share_one_object_without_application_authority_leaking -- --exact --nocapture
 
 .PHONY: blob-test blob-clippy blob-doc
 blob-test:
@@ -286,7 +287,7 @@ blob-clippy:
 	cargo clippy --locked -p canic --features blob --all-targets -- -D warnings
 	cargo clippy --locked -p canic-root --lib --target wasm32-unknown-unknown -- -D warnings
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-asset-catalog --target wasm32-unknown-unknown --all-features -- -D warnings
-	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features profile-state --test blob -- -D warnings
+	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features profile-state,inspection --test blob -- -D warnings
 
 blob-doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked -p canic --features blob --target wasm32-unknown-unknown --no-deps
@@ -299,6 +300,7 @@ db-test:
 	bash scripts/dev/test-db.sh
 
 db-clippy:
+	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-db-witness --example schema-transition --target wasm32-unknown-unknown -- -D warnings
 	cargo clippy --locked -p canic --features provisioning --all-targets -- -D warnings
 	cargo clippy --locked -p canic --features provisioning --lib --target wasm32-unknown-unknown -- -D warnings
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-db-witness --lib --target wasm32-unknown-unknown -- -D warnings

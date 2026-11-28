@@ -161,7 +161,6 @@ fn expand_endpoint(
             "async endpoints require #[canic::update]",
         ));
     }
-    let wait = asynchronous.map(|_| quote!(.await));
     let mut parameters = signature.inputs.iter();
     let scoped = scope.is_some();
     if let Some(check) = &scope_guard
@@ -372,10 +371,19 @@ fn expand_endpoint(
                 .unwrap_or_else(|e| ::canic::method::fail(e));
         }
     });
-    let invoke = if update && asynchronous.is_none() {
-        quote!(::canic::__canic_measure_update!(#export, __canic_handler(#(#arguments),*)))
+    let call = quote!(__canic_handler(#(#arguments),*));
+    let invoke = if update {
+        let measurement = if asynchronous.is_some() {
+            quote!(measure_async(#export, #call).await)
+        } else {
+            quote!(measure(#export, || #call))
+        };
+        quote!({
+            const _: () = assert!(#export.len() <= 128, "measured endpoint names must fit the metrics page");
+            ::canic::metrics::performance::#measurement
+        })
     } else {
-        quote!(__canic_handler(#(#arguments),*)#wait)
+        call
     };
     Ok(quote! {
         #[allow(clippy::needless_pass_by_value)]

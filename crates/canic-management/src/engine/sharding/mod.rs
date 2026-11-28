@@ -700,7 +700,7 @@ fn create(
             .get(&slot)
             .is_none_or(|j| j.0.phase == Phase::Empty)
     }));
-    let admitted = if arguments.as_slice().is_empty() {
+    let admitted = if !input.reference.upgrade_hooks && arguments.as_slice().is_empty() {
         let creation = delivery::retained(slot, stored::STAGE, &input);
         super::admit(
             origin,

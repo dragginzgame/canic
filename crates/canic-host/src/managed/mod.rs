@@ -3,8 +3,6 @@
 #[cfg(test)]
 mod tests;
 
-mod application;
-
 pub(crate) mod recovery;
 pub(crate) mod stored;
 pub(crate) mod upgrade;
@@ -18,7 +16,6 @@ use crate::{
     signed::{self, Call},
     store, supplier,
 };
-pub use application::activate;
 use canic_management_protocol::children::ChildId;
 use canic_management_protocol::{Approval, LIMITS, Phase, Refusal, Status};
 use ic_platform::native::ReadClient;
@@ -53,7 +50,7 @@ pub fn create_managed_plan(
     execute_at_ns: Option<u64>,
     release: &str,
     arguments: Option<&Path>,
-    blob_attempt: Option<u64>,
+    upgrade_attempt: Option<u64>,
 ) -> Result<(String, Plan)> {
     let arguments = arguments
         .map(|path| {
@@ -283,7 +280,8 @@ pub fn create_managed_plan(
         Some(ManagedOwner {
             child_evidence_only: pool_child_evidence,
             arguments,
-            blob_attempt,
+            upgrade_hooks: false,
+            upgrade_attempt,
             slot,
             root,
             source,

@@ -111,17 +111,23 @@ macro_rules! __canic_inspect {
             (&&$crate::inspection::Type::<$ty>(::core::marker::PhantomData)).describe(schemas)
         }
     };
+    (@root blob, $side:ident, $ty:ty) => {
+        $crate::inspection::transport_root::<
+            $ty,
+            $crate::wire::Message<$crate::blob::transport::inspection::Schema<$ty>>,
+        >
+    };
     (@root issuer, $side:ident, $ty:ty) => {
         $crate::inspection::issuer_root::<$ty>
     };
     (@root auth, request, $ty:ty) => {
-        $crate::inspection::auth_root::<$ty, $ty>
+        $crate::inspection::transport_root::<$ty, $ty>
     };
     (@root auth, reply, $ty:ty) => {
-        $crate::inspection::auth_root::<$ty, $crate::wire::Message<$ty>>
+        $crate::inspection::transport_root::<$ty, $crate::wire::Message<$ty>>
     };
     (@root auth_unit, $side:ident, $ty:ty) => {
-        $crate::inspection::auth_root::<$ty, $crate::wire::Message<$ty>>
+        $crate::inspection::transport_root::<$ty, $crate::wire::Message<$ty>>
     };
     (@limits $value:expr) => {{
         let limits = $value;

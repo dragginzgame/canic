@@ -1,10 +1,9 @@
 pub(crate) mod application;
 #[cfg(feature = "auth")]
 pub mod auth_grants;
-#[cfg(feature = "blob")]
-pub(crate) mod blob;
 mod delivery;
 mod scheduler;
+pub(crate) mod upgrade_hooks;
 use scheduler::{resume_after_reconciliation, schedule};
 pub(crate) mod directory;
 #[cfg(feature = "role-issuer")]

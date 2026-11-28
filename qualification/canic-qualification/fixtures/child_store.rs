@@ -53,6 +53,7 @@ impl<'a> ChildStore<'a> {
         let source = stored::Stage {
             approval,
             reference: stored::Reference {
+                upgrade_hooks: false,
                 store: self.0.id.to_text(),
                 manifest,
             },

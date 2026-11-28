@@ -81,7 +81,8 @@ fn replanning_refuses_conflicting_and_duplicate_reservations_in_either_directory
             first.action = PlanAction::CreateChild(ManagedOwner {
                 child_evidence_only: false,
                 arguments: None,
-                blob_attempt: None,
+                upgrade_hooks: false,
+                upgrade_attempt: None,
                 root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
                 root_module: "01".repeat(32),
                 execute_at_ns: 100,
@@ -260,7 +261,8 @@ fn incomplete_or_conflicting_record_authority_is_rejected_at_decode() {
         root_module: "01".repeat(32),
         execute_at_ns: 100,
         arguments: None,
-        blob_attempt: None,
+        upgrade_hooks: false,
+        upgrade_attempt: None,
         child_evidence_only: false,
     });
     let original = serde_json::to_value(&plan).unwrap();

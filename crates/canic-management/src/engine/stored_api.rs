@@ -14,6 +14,9 @@ use ic_platform_runtime::system as api;
 /// Traps for noncontrollers or failed durable writes.
 pub(super) fn stage(slot: ChildId, input: stored::Stage<Approval>) -> Result<Status, Refusal> {
     assert!(api::is_controller(&api::caller()), "controller required");
+    if input.reference.upgrade_hooks {
+        return Err(Refusal::Binding);
+    }
     if super::store_maintenance::active() || super::application::lifecycle(slot).is_some() {
         return Err(Refusal::Occupied);
     }
@@ -102,6 +105,10 @@ pub(super) async fn reconcile_upgrade(
     input: stored::Stage<canic_management_protocol::upgrade::Approval>,
 ) -> canic_management_protocol::upgrade::Status {
     assert!(api::is_controller(&api::caller()), "controller required");
+    assert!(
+        !super::application::uses_upgrade_hooks(slot),
+        "hook approval required"
+    );
     assert_eq!(
         upgrade_source(slot, &input.approval)
             .expect("Store upgrade source")

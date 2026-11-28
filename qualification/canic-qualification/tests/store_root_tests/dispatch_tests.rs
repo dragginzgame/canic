@@ -93,6 +93,7 @@ async fn elapsed_earliest_dispatch_creates_and_upgrades_without_renewing_expiry(
             expires_at_ns: now + 120_000_000_000,
         },
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest: second,
         },

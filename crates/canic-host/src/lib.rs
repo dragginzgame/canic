@@ -68,7 +68,7 @@ pub use fleet_plan::{
     cancel_fleet_plan, plan_fleet,
 };
 pub use inspection::{Diagnostics, InspectionClient, InspectionSession, Observation};
-pub use managed::{activate, create_managed_plan, stored::StoredArtifact};
+pub use managed::{create_managed_plan, stored::StoredArtifact};
 pub use network::Network;
 pub mod local_fleet;
 pub use operation::{

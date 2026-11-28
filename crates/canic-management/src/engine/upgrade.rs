@@ -84,6 +84,7 @@ pub(super) fn validate(state: &State, slot: ChildId) {
         validate_record(record, &journal.0, &previous);
         if record.phase == UpgradePhase::Ready
             && let Artifact::Application(_, lifecycle) = &state.artifact.rows()[&slot]
+            && lifecycle.upgrade_hooks
         {
             assert_eq!(
                 lifecycle.upgrades[index].phase,
@@ -185,14 +186,12 @@ fn validate_record(
 
 pub(super) enum Input {
     Stored(stored::Stage<Approval>),
-    #[cfg(feature = "blob")]
     Application(canic_management_protocol::application::Upgrade),
 }
 impl Input {
     fn approval(&self) -> &Approval {
         match self {
             Self::Stored(s) => &s.approval,
-            #[cfg(feature = "blob")]
             Self::Application(s) => &s.source.source.approval,
         }
     }
@@ -205,9 +204,8 @@ impl Input {
         now: u64,
     ) -> Result<(), Refusal> {
         match self {
-            #[cfg(feature = "blob")]
             Self::Application(input) => {
-                if input.attempt == 0 || input.source.arguments.as_slice().is_empty() {
+                if input.attempt == 0 || !input.source.source.reference.upgrade_hooks {
                     return Err(Refusal::Binding);
                 }
                 input
@@ -221,6 +219,9 @@ impl Input {
                 )
             }
             Self::Stored(input) => {
+                if input.reference.upgrade_hooks {
+                    return Err(Refusal::Binding);
+                }
                 input.approval.validate(manager, child, previous, now)?;
                 delivery::admit(&input.reference, &input.approval.module_hash)
             }
@@ -241,17 +242,14 @@ pub(super) fn stage_input(slot: ChildId, input: Input) -> Result<UpgradeStatus, 
         return Err(Refusal::Occupied);
     }
     let approval = input.approval().clone();
-    #[cfg(feature = "blob")]
     let application = matches!(&input, Input::Application(_));
-    #[cfg(not(feature = "blob"))]
-    let application = false;
-    if !delivery::is_stored(slot) || super::application::lifecycle(slot).is_some() != application {
+
+    if !delivery::is_stored(slot) || super::application::uses_upgrade_hooks(slot) != application {
         return Err(Refusal::Binding);
     }
     let retained = observe(slot, &approval);
     if retained.approval.is_some() {
         let matches = match &input {
-            #[cfg(feature = "blob")]
             Input::Application(input) => super::application::upgrade_matches(slot, input),
             Input::Stored(input) => super::stored_api::upgrade_source(slot, &approval)
                 .is_some_and(|source| source.reference == input.reference),
@@ -307,7 +305,6 @@ pub(super) fn stage_input(slot: ChildId, input: Input) -> Result<UpgradeStatus, 
         let mut artifact =
             state.as_ref().expect("initialized manager").artifact.rows()[&slot].clone();
         match (&mut artifact, input) {
-            #[cfg(feature = "blob")]
             (Artifact::Application(sources, lifecycle), Input::Application(input)) => {
                 use canic_management_protocol::application::{Maintenance, MaintenancePhase};
                 sources.upgrades.push(stored::Delivery {
@@ -324,10 +321,12 @@ pub(super) fn stage_input(slot: ChildId, input: Input) -> Result<UpgradeStatus, 
                     requests: [None; 4],
                     before: None,
                     after: None,
-                    activator: None,
                 });
             }
-            (Artifact::Stored(sources), Input::Stored(input)) => sources
+            (
+                Artifact::Stored(sources) | Artifact::Application(sources, _),
+                Input::Stored(input),
+            ) => sources
                 .upgrades
                 .push(delivery::retained(slot, stored::STAGE_UPGRADE, &input)),
             _ => unreachable!("source mode admitted"),
@@ -362,12 +361,19 @@ pub(super) fn stage_input(slot: ChildId, input: Input) -> Result<UpgradeStatus, 
 
 pub(super) fn next(slot: ChildId) -> Option<u64> {
     let s = status(slot);
-    #[cfg(feature = "blob")]
-    if super::blob::waiting(slot) {
+    if super::upgrade_hooks::waiting(slot) {
         return None;
     }
     if s.failure.is_some() {
         return None;
+    }
+    if s.phase == UpgradePhase::Scheduled && super::upgrade_hooks::draining(slot) {
+        let expiry = s.approval.expect("admitted upgrade").expires_at_ns;
+        return Some(
+            api::time()
+                .saturating_add(1_000_000_000)
+                .min(expiry.saturating_add(1)),
+        );
     }
     match s.phase {
         UpgradePhase::Scheduled => Some(s.approval.expect("approval").execute_at_ns),
@@ -424,9 +430,8 @@ pub(super) async fn step(slot: ChildId) {
         mutate(slot, |s| s.failure = result.err());
         return; // Retention commits before subsequent inspection or installation.
     }
-    #[cfg(feature = "blob")]
-    if s.phase == UpgradePhase::Scheduled && super::application::lifecycle(slot).is_some() {
-        match super::blob::prepare(slot, a).await {
+    if s.phase == UpgradePhase::Scheduled && super::application::uses_upgrade_hooks(slot) {
+        match super::upgrade_hooks::prepare(slot, a).await {
             Ok(true) => {}
             Ok(false) => return,
             Err(error) => {
@@ -436,7 +441,7 @@ pub(super) async fn step(slot: ChildId) {
         }
     }
     let result = match s.phase {
-        UpgradePhase::Scheduled if super::application::lifecycle(slot).is_none() => {
+        UpgradePhase::Scheduled if !super::application::uses_upgrade_hooks(slot) => {
             let result = inspect(a).await;
             match result {
                 Ok(value) if value.module_hash.as_deref() == Some(a.previous_module.as_slice()) => {
@@ -515,7 +520,7 @@ pub(super) async fn step(slot: ChildId) {
                 }
             }
         }
-        UpgradePhase::Verified if super::application::lifecycle(slot).is_none() => {
+        UpgradePhase::Verified if !super::application::uses_upgrade_hooks(slot) => {
             runtime_transition(slot, a, true).await
         }
         UpgradePhase::Installed | UpgradePhase::Verified | UpgradePhase::Started => {
@@ -612,9 +617,8 @@ async fn observation(slot: ChildId) -> Result<(), Failure> {
     let Some(a) = &s.approval else {
         return Ok(());
     };
-    #[cfg(feature = "blob")]
-    if super::application::lifecycle(slot).is_some() {
-        super::blob::observe(slot, a).await?;
+    if super::application::uses_upgrade_hooks(slot) {
+        super::upgrade_hooks::observe(slot, a).await?;
         mutate(slot, |s| s.failure = None);
     }
     let child = || Principal::from_text(&a.child).expect("retained child");
@@ -624,11 +628,12 @@ async fn observation(slot: ChildId) -> Result<(), Failure> {
         UpgradePhase::Scheduled => ChildObservation::Pin,
         UpgradePhase::UploadIssued => ChildObservation::Upload,
         UpgradePhase::InstallIssued | UpgradePhase::Installed => ChildObservation::Install(child()),
-        UpgradePhase::Verified if super::application::lifecycle(slot).is_none() => return Ok(()),
+        UpgradePhase::Verified if !super::application::uses_upgrade_hooks(slot) => {
+            return Ok(());
+        }
         UpgradePhase::Verified | UpgradePhase::Started | UpgradePhase::Ready => {
-            #[cfg(feature = "blob")]
-            if super::application::lifecycle(slot).is_some()
-                && !super::blob::resume(slot, a).await?
+            if super::application::uses_upgrade_hooks(slot)
+                && !super::upgrade_hooks::resume(slot, a).await?
             {
                 return Ok(());
             }

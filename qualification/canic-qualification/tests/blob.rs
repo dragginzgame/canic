@@ -1,6 +1,9 @@
 //! Installed Canic adapter + real Blob Service + application-owned catalog.
+mod blob_contract_tests;
 mod blob_fleet_tests;
 mod blob_profile_tests;
+#[path = "../fixtures/positional.rs"]
+mod positional;
 mod support;
 
 use canic::blob::{
@@ -80,29 +83,27 @@ impl<'a> Client<'a> {
     }
 
     fn request<T: Serialize>(&self, id: u64, body: &T) -> Vec<u8> {
-        let encoding = ic_wire::Encoding::Frame {
-            method: id,
-            direction: ic_wire::Direction::Request,
-        };
         if self.retained {
-            blob::supplier::protocol::frame::encode_retained(body, encoding, RPC_LIMITS)
+            positional::request(body, id, RPC_LIMITS)
         } else {
-            blob::supplier::protocol::frame::encode(body, encoding, RPC_LIMITS)
+            frame(id, body)
         }
-        .unwrap()
     }
 
     fn response<T: DeserializeOwned>(&self, id: u64, bytes: &[u8]) -> T {
-        let encoding = ic_wire::Encoding::Frame {
-            method: id,
-            direction: ic_wire::Direction::Response,
-        };
         if self.retained {
-            blob::supplier::protocol::frame::decode_retained(bytes, encoding, RPC_LIMITS)
+            positional::reply(bytes.to_vec(), id, RPC_LIMITS)
         } else {
-            blob::supplier::protocol::frame::decode(bytes, encoding, RPC_LIMITS)
+            blob::transport::frame::decode(
+                bytes,
+                ic_wire::Encoding::Frame {
+                    method: id,
+                    direction: ic_wire::Direction::Response,
+                },
+                RPC_LIMITS,
+            )
+            .unwrap()
         }
-        .unwrap()
     }
 
     async fn update<T: Serialize, R: DeserializeOwned>(

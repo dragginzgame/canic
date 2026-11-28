@@ -27,8 +27,9 @@ pub struct StoredArtifact {
     pub maintenance: Option<ic_wasm_store_protocol::MaintenanceAttempt>,
 }
 impl StoredArtifact {
-    fn reference(&self) -> wire::Reference {
+    fn reference(&self, upgrade_hooks: bool) -> wire::Reference {
         wire::Reference {
+            upgrade_hooks,
             store: self.store.canister.clone(),
             manifest: self.manifest.clone(),
         }
@@ -140,13 +141,10 @@ pub(crate) async fn verify_store(
 }
 
 fn stage<A>(plan: &Plan, approval: A) -> Result<wire::Stage<A>> {
+    let owner = plan.management().ok_or_else(invalid)?;
     Ok(wire::Stage {
         approval,
-        reference: plan
-            .management()
-            .map(|m| &m.source)
-            .ok_or_else(invalid)?
-            .reference(),
+        reference: owner.source.reference(owner.upgrade_hooks),
     })
 }
 
@@ -161,17 +159,10 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
         direction: ic_wire::Direction::Request,
     };
     let slot = slot(plan)?;
-    let configured = plan.management().is_some_and(|m| m.arguments.is_some());
+    let configured = plan
+        .management()
+        .is_some_and(|m| m.arguments.is_some() || m.upgrade_hooks);
     match method {
-        application::ACTIVATE => canic::wire::encode(
-            &Request {
-                slot,
-                value: application_upgrade(plan)?,
-            },
-            frame,
-            application::LIMITS,
-        )
-        .map_err(supplier),
         application::CUSTODY | application::CHILD_EVIDENCE => canic::wire::encode(
             &Some(application::DeploymentSelector {
                 slot,
@@ -220,26 +211,36 @@ fn custody(plan: &Plan, bytes: &[u8]) -> Result<application::Custody> {
         let child = crate::root_custody::child(&value, slot(plan)?)?;
         if let Some(lifecycle) = &child.lifecycle {
             if plan.target().is_none() {
-                if Some(lifecycle.creation.as_slice())
-                    != plan.management().and_then(|m| m.arguments.as_deref())
+                if lifecycle.upgrade_hooks != plan.management().ok_or_else(invalid)?.upgrade_hooks
+                    || lifecycle.creation.as_slice()
+                        != plan
+                            .management()
+                            .and_then(|m| m.arguments.as_deref())
+                            .unwrap_or_default()
                 {
                     return Err(invalid());
                 }
-            } else if let Some(index) =
-                child.journal.upgrades.iter().position(|s| {
+            } else if lifecycle.upgrade_hooks
+                && let Some(index) = child.journal.upgrades.iter().position(|s| {
                     s.approval.as_ref() == super::upgrade::approval(plan).ok().as_ref()
                 })
             {
                 let maintenance = lifecycle.upgrades.get(index).ok_or_else(invalid)?;
-                if Some(maintenance.arguments.as_slice())
-                    != plan.management().and_then(|m| m.arguments.as_deref())
-                    || Some(maintenance.attempt) != plan.management().and_then(|m| m.blob_attempt)
+                if maintenance.arguments.as_slice()
+                    != plan
+                        .management()
+                        .and_then(|m| m.arguments.as_deref())
+                        .unwrap_or_default()
+                    || Some(maintenance.attempt)
+                        != plan.management().and_then(|m| m.upgrade_attempt)
                     || maintenance.operator != plan.controller
                 {
                     return Err(invalid());
                 }
             }
-        } else if plan.management().is_some_and(|m| m.arguments.is_some())
+        } else if plan
+            .management()
+            .is_some_and(|m| m.arguments.is_some() || m.upgrade_hooks)
             && child.journal.creation != Status::default()
         {
             return Err(invalid());
@@ -287,7 +288,7 @@ fn application_stage<A>(plan: &Plan, approval: A) -> Result<application::Stage<A
         arguments: application::Arguments::new(
             plan.management()
                 .and_then(|m| m.arguments.clone())
-                .ok_or_else(invalid)?,
+                .unwrap_or_default(),
         )
         .map_err(supplier)?,
     })
@@ -298,7 +299,7 @@ fn application_upgrade(plan: &Plan) -> Result<application::Upgrade> {
         source: application_stage(plan, super::upgrade::approval(plan)?)?,
         attempt: plan
             .management()
-            .and_then(|m| m.blob_attempt)
+            .and_then(|m| m.upgrade_attempt)
             .ok_or_else(invalid)?,
     })
 }
@@ -328,7 +329,10 @@ pub(crate) fn maintenance_evidence(
     dir: &Path,
     plan: &Plan,
 ) -> Result<Option<application::Maintenance>> {
-    if plan.management().is_none_or(|m| m.blob_attempt.is_none()) {
+    if plan
+        .management()
+        .is_none_or(|m| m.upgrade_attempt.is_none())
+    {
         return Ok(None);
     }
     let mut latest = None;
@@ -356,10 +360,6 @@ pub(crate) fn maintenance_evidence(
                         .after
                         .as_ref()
                         .is_some_and(|b| Some(b) != value.after.as_ref())
-                    || old
-                        .activator
-                        .as_ref()
-                        .is_some_and(|a| Some(a) != value.activator.as_ref())
                 {
                     return Err(invalid());
                 }
@@ -413,7 +413,10 @@ pub(super) fn creation_evidence(
         return Ok((status.clone(), None));
     }
     let source = child.sources.as_ref().ok_or_else(invalid)?;
-    if plan.management().is_some_and(|m| m.arguments.is_some()) {
+    if plan
+        .management()
+        .is_some_and(|m| m.arguments.is_some() || m.upgrade_hooks)
+    {
         let expected = application_stage(plan, super::approval(plan)?)?;
         if source.creation.reference != expected.source.reference
             || source.creation.pin() != expected.pin(application::STAGE, slot(plan)?)
@@ -458,7 +461,10 @@ pub(super) fn upgrade_evidence(
         return Err(invalid());
     }
     let status = &journal.upgrades[position];
-    if plan.management().is_some_and(|m| m.arguments.is_some()) {
+    if plan
+        .management()
+        .is_some_and(|m| m.arguments.is_some() || m.upgrade_hooks)
+    {
         let expected = application_upgrade(plan)?;
         if sources.upgrades[position].pin() != expected.pin(slot(plan)?)
             || sources.upgrades[position].reference != expected.source.source.reference

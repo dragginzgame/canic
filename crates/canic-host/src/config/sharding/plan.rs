@@ -21,10 +21,13 @@ fn manifest(
     config: &Path,
     component: &str,
     release: &ic_wasm_store_protocol::Release,
-) -> Result<ic_wasm_store_protocol::Manifest> {
+) -> Result<(ic_wasm_store_protocol::Manifest, bool)> {
     let wasm = checked_wasm(selected, config, component)?;
     artifact::check_wasm_header_and_size(&wasm, artifact::MAX_ARTIFACT_BYTES)?;
-    Ok(crate::publication::release_manifest(release.clone(), &wasm))
+    Ok((
+        crate::publication::release_manifest(release.clone(), &wasm),
+        artifact::upgrade_hooks(&wasm)?,
+    ))
 }
 
 fn install_args(config: &Path, args: Option<&Path>) -> Result<Arguments> {
@@ -55,12 +58,21 @@ impl PoolInstall<'_> {
         args: &Arguments,
     ) -> Result<(String, String, stored::Reference, Arguments)> {
         let fleet = &selected.config;
-        let manifest = manifest(selected, config, self.component, self.release)?;
+        let (manifest, upgrade_hooks) = manifest(selected, config, self.component, self.release)?;
         let (root, hub, store) = fleet.pool_bindings(self.component, self.root, self.store)?;
         let arguments = topology(&fleet.canisters, self.component, &root, &hub, args)?;
         let arguments =
             fleet.pool_receiver_arguments(self.component, self.root, &root, arguments)?;
-        Ok((root, hub, stored::Reference { store, manifest }, arguments))
+        Ok((
+            root,
+            hub,
+            stored::Reference {
+                upgrade_hooks,
+                store,
+                manifest,
+            },
+            arguments,
+        ))
     }
 }
 
@@ -85,9 +97,10 @@ pub(crate) fn preview(
     let mut increases = Vec::new();
     let mut shards = Vec::with_capacity(fleet.policy.shard_pools.len());
     for pool in &fleet.policy.shard_pools {
-        let manifest = manifest(selected, config_path, &pool.component, &pool.release)?;
+        let (manifest, upgrade_hooks) =
+            manifest(selected, config_path, &pool.component, &pool.release)?;
         let args = install_args(config_path, pool.install_args.as_deref())?;
-        let approval = fleet.approve_shard_policy(pool, manifest, args)?;
+        let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args)?;
         if let Some(old) = pool.increase_from {
             let mut prior = approval.clone();
             prior.max_shards = old;
@@ -203,14 +216,17 @@ pub(crate) fn preview(
                 ))
             })?;
         super::super::positive_count("registry.singleton.maximum", rule.maximum, max_children)?;
+        let (manifest, upgrade_hooks) =
+            manifest(selected, config_path, &rule.component, &rule.release)?;
         Some(Box::new(creation_grant(
             stored::SingletonGrant {
                 receiver,
                 registry: registry.approval.hub.clone(),
                 role,
                 reference: stored::Reference {
+                    upgrade_hooks,
                     store: registry.approval.reference.store.clone(),
-                    manifest: manifest(selected, config_path, &rule.component, &rule.release)?,
+                    manifest,
                 },
                 application: install_args(config_path, rule.install_args.as_deref())?,
                 creation_budget: rule.creation_budget,

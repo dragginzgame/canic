@@ -32,6 +32,7 @@ pub(super) async fn exercise(
         .unwrap()
     };
     let reference = |manifest| stored::Reference {
+        upgrade_hooks: false,
         store: source.reference.store.clone(),
         manifest,
     };

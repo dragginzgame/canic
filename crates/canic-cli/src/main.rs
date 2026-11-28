@@ -391,7 +391,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             previous_module,
             root_module,
             install_args,
-            blob_attempt,
+            upgrade_attempt,
             publication,
             execute_at,
             cycles,
@@ -524,7 +524,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                             execute_at,
                             publication.release.as_deref().ok_or_else(|| Error::Invalid("managed child creation and upgrade require --release with a completed Wasm Store publication".into()))?,
                             install_args.as_deref(),
-                            *blob_attempt,
+                            *upgrade_attempt,
                         )?
                     }
                 } else {
@@ -545,20 +545,6 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 return Ok(Output::Text(text));
             }
             Ok(serde_json::json!({"operation": digest, "plan": plan,"state_dir":state_dir}))
-        }
-        FleetCommand::Activate {
-            digest,
-            identity,
-            signer,
-            scope,
-        } => {
-            let state_dir = scope.operation_dir(digest)?;
-            let outcome =
-                canic_host::activate(&state_dir, digest, identity, &signer.icp_bin).await?;
-            if !cli.json {
-                return Ok(Output::Text(progress::applied(&outcome, command)));
-            }
-            Ok(serde_json::json!(outcome))
         }
         FleetCommand::Apply {
             digest,

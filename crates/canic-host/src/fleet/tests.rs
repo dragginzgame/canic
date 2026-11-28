@@ -100,7 +100,8 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
         Some(crate::ManagedOwner {
             child_evidence_only: false,
             arguments: None,
-            blob_attempt: None,
+            upgrade_hooks: false,
+            upgrade_attempt: None,
             source: crate::tests::stored_source("app", b"\0asm\x01\0\0\0"),
             slot: canic_management_protocol::children::ChildId::FIRST,
             root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),

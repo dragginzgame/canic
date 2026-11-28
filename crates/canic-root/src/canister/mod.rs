@@ -53,10 +53,6 @@ management::mount_endpoints! {
     child_status, observe_child_status,
 }
 
-management::mount_endpoints! {
-    activate_child_upgrade,
-}
-
 #[canic::query(contract = canic_management_protocol::children::ListChildren, guard = canic::guard::require_controller)]
 fn list_children(
     after: Option<canic_management_protocol::children::ChildId>,

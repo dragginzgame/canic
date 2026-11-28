@@ -15,7 +15,6 @@
 /// `observe_root_custody` reads the selected deployment or a size-bounded fleet report.
 /// `observe_root_custody_page` reads one revision-tagged record for Root maintenance.
 /// `observe_child_deployments` reads retained deployment evidence on placement Roots.
-/// `activate_child_upgrade` activates an approved Blob application upgrade.
 /// Pass an approval to `observe_store_maintenance` to read its exact retained outcome.
 /// Duplicate selections fail compilation. Unknown names have no expansion.
 /// This mounts no lifecycle hooks, storage, timers or readiness policy.
@@ -68,11 +67,6 @@ macro_rules! mount_endpoints {
         $crate::mount_endpoints!(@method publish_store_artifact, "publish_store_artifact", update, true, publication::EXECUTE, PUBLICATION_LIMITS,
             [async] (input: $crate::endpoint::protocol::publication::Request) -> $crate::endpoint::protocol::publication::Reply,
             $crate::publication::execute(input).await);
-    };
-    (@select activate_child_upgrade) => {
-        $crate::mount_endpoints!(@method activate_child_upgrade, "activate_child_upgrade", update, true, application::ACTIVATE, application::LIMITS,
-            [async] (input: $crate::endpoint::protocol::children::Request<$crate::endpoint::protocol::application::Upgrade>) -> Result<$crate::endpoint::protocol::application::Maintenance, $crate::endpoint::protocol::Failure>,
-            $crate::application::activate(input.slot, input.value).await);
     };
     (@select observe_child_deployments) => {
         $crate::mount_endpoints!(@method observe_child_deployments, "observe_child_deployments", update, true, application::CHILD_EVIDENCE, LIMITS,

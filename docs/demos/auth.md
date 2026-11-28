@@ -91,6 +91,10 @@ New Roots allocate a named stable map at installation. Each grant keeps its rece
 
 For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness needs two enrolled receivers, one active session and one terminal revocation. Check the next revision and the retained response to a duplicate request across upgrade. Include a refused pull with a later timestamp. Root must remember that time without consuming a revision. The legacy Root refusal regression exercises this last case. [Legacy test at 377fbceb](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-auth/src/ops/enrollment/tests/root_refusal/mod.rs)
 
+### Key replacement policy
+
+For #127, the selected cutover requires a fresh login when a receiver adopts a replacement verification key. A receiver may use its last accepted snapshot only through its original freshness deadline. The supplier's enrollment generation invalidates sessions on adoption of a newer authority generation. Canic must bind a controller's replacement approval to the prior grant, preserve the issuer and audience namespace, and prevent rollback or replay of retired authority. A controller may explicitly renew an expired, unrevoked grant. Expiry alone grants no extension. The receiver stays closed until it accepts a fresh snapshot. Current Root grants still admit exact retries only.
+
 ## Approve a fleet grant
 
 For an installed Root and Auth receiver, add an optional `auth`
@@ -668,8 +672,10 @@ and after installation. Schedule it while refreshes and grant changes are quiet.
 
 Fresh stateful Auth installations use stable leases exclusively. Existing 0.50 owners require their original executables. A receiver upgrade seals the checkpoint and the next executable reopens it before an authenticated Root refresh.
 
-Both lockfiles select registry engine `ic-auth` 0.54.1, `ic-auth-wire` 0.52.0 and
-`ic-auth-protocol-types` 0.44.2. The private browser client is packed from the
+Auth 0.55.0 uses Postcard directly for issuer and receiver checkpoints. Start populated issuers and receivers with fresh Auth state and require users to authenticate again. The engine refuses checkpoints written by 0.54.4 and earlier. Renewal operation IDs also use a new Auth-specific hash domain.
+
+Both lockfiles select registry engine `ic-auth` 0.55.0, `ic-auth-wire` 0.53.0 and
+`ic-auth-protocol-types` 0.44.3. The private browser client is packed from the
 independently qualified supplier revision `831d6051d73837041cffb5bdbff5ced47516a505`. Session
 admission and read replies carry the verified optional `ext` field (up to
 4096 bytes). In a scoped endpoint, `auth.user_id()` returns these verified bytes

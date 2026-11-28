@@ -212,7 +212,8 @@ pub(super) fn plan(
             action: PlanAction::CreateChild(crate::ManagedOwner {
                 child_evidence_only: arguments.is_some(),
                 arguments,
-                blob_attempt: None,
+                upgrade_hooks: selected.upgrade_hooks,
+                upgrade_attempt: None,
                 root,
                 root_module,
                 slot: selected.slot,
@@ -328,6 +329,17 @@ pub(super) fn plan(
     super::history::check_upgrade(&children, index, selected.execute_at_ns)?;
     let child = children.remove(index);
     let mut owner = child.plan.management().cloned().ok_or_else(invalid)?;
+    if owner.upgrade_hooks != selected.upgrade_hooks {
+        return Err(Error::Invalid(
+            "successor changes the installed role’s upgrade hook policy".into(),
+        ));
+    }
+    if owner.upgrade_hooks {
+        return Err(Error::Blocked(
+            "plan this child with --upgrade-attempt and its required reopen arguments".into(),
+        ));
+    }
+    owner.arguments = None;
     owner.execute_at_ns = selected.execute_at_ns;
     owner.root_module = root_module;
     {

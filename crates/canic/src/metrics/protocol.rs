@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Request {
     /// Aggregate timer counters for this incarnation.
     Timers,
-    /// One page of completed synchronous update measurements.
+    /// One page of completed update measurements.
     Endpoints(Option<String>),
     /// Committed Blob command outcomes.
     Blob,

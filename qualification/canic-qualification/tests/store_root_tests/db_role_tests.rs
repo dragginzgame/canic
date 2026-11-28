@@ -186,6 +186,7 @@ async fn installed_roles(journey: Journey) {
                                 expires_at_ns: deadline,
                             },
                             reference: stored::Reference {
+                                upgrade_hooks: false,
                                 store: store.id.to_text(),
                                 manifest: hubs.clone(),
                             },
@@ -241,6 +242,7 @@ async fn installed_roles(journey: Journey) {
         .shard_pool_approval(
             "shard",
             shards,
+            false,
             management::application::Arguments::new(vec![7; 16]).unwrap(),
         )
         .unwrap();
@@ -755,6 +757,7 @@ async fn schema_mount_reopens_two_stores_by_entity() {
             canic::method::LIMITS,
         )
         .await;
+    db_client::round_trip(pic, id).await;
     let values = || user_directory_tests::query::<(u64, u64)>(&client, "values");
     assert_eq!(values().await.unwrap(), (7, 19));
     pic.advance_time(Duration::from_secs(1)).await;

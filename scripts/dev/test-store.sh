@@ -47,17 +47,21 @@ if [[ "$scope" == all || "$scope" == miner ]]; then
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test miner
 fi
 if [[ "$scope" == all || "$scope" == db-roles ]]; then
-    "$cli" artifact build --manifest qualification/Cargo.toml --package canic-schema-role --output target/store/db-role-schema.wasm --json > target/store/db-role-schema.json
+    db_client_dir=$(mktemp -d "$root/target/store/db-client.XXXXXXXX")
+    trap 'rm -rf -- "$db_client_dir"' EXIT
+    export CANIC_DB_ROLE_CLIENT="$db_client_dir/generated"
+    "$cli" app export-wire --config qualification/canic-schema-role/canic.toml --out "$CANIC_DB_ROLE_CLIENT"
+    cp -- qualification/canic-schema-role/artifacts/catalog.wasm target/store/db-role-schema.wasm
     build db-role-receiver canic-schema-role --manifest qualification/Cargo.toml --features receiver
     build db-role-blob-receiver canic-schema-role --manifest qualification/Cargo.toml --features blob-receiver
     cargo run --quiet --locked --manifest-path qualification/Cargo.toml -p canic-schema-role \
         --features inspection --example canic-schema-role-wire > target/store/db-role-wire.json
     jq -e '.echo_id | .mode == "query" and .request == .reply and
-        (.request.rust | endswith("::Ulid")) and
+        .id == "0x477070767df8037d" and
         any(.request.schema[]; .k == "array" and .max == 16)' target/store/db-role-wire.json >/dev/null
     jq -e '.echo_id.request_limits as $default | .echo_cursor |
         .mode == "query" and .request == .reply and
-        (.request.rust | endswith("::QueryCursor")) and
+        .id == "0xe83711e8b23c8da2" and
         any(.request.schema[]; .k == "bytes" and .max > 0) and
         .request_limits == ($default | .bytes *= 2) and
         .reply_limits == .request_limits' target/store/db-role-wire.json >/dev/null

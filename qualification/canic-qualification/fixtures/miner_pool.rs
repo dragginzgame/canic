@@ -52,6 +52,7 @@ pub(crate) async fn install<'a>(
                                 expires_at_ns: now + 300_000_000_000,
                             },
                             reference: stored::Reference {
+                                upgrade_hooks: false,
                                 store: store.id.to_text(),
                                 manifest: hub_manifest,
                             },

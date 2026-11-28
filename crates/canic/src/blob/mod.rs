@@ -43,17 +43,84 @@ pub fn open_service<M: Memory>(
     Ok(service.with_logging(crate::logging::record))
 }
 
-/// Request and reply budgets defined by the Blob protocol.
-pub use supplier::protocol::RPC_LIMITS;
+/// Typed Blob transport shared with standalone Blob clients.
+pub use ic_blob_storage_wire as transport;
+pub use transport::{MANAGEMENT, QUERY, RPC_LIMITS, UPDATE};
 
-/// Wire identity for the captured-caller mutation endpoint.
-pub const UPDATE: u64 = ic_wire::method_id("blob_update");
-/// Wire identity for captured-caller inspection.
-pub const QUERY: u64 = ic_wire::method_id("blob_query");
-/// Replicated management observation, authorized by the supplier's configured manager.
-pub const MANAGEMENT: u64 = ic_wire::method_id("blob_management");
+/// Adapt the supplier's captured-caller management state to a generic upgrade hook.
+#[doc(hidden)]
+pub fn upgrade_hook(
+    input: crate::lifecycle::upgrade::Request,
+    execute: impl FnOnce(
+        Principal,
+        supplier::protocol::Command,
+        u64,
+    ) -> Result<supplier::protocol::Outcome, supplier::local::Error>,
+    inspect: impl Fn(Principal) -> Result<supplier::protocol::ManagementView, supplier::local::Error>,
+) -> Option<crate::lifecycle::upgrade::Progress> {
+    use crate::lifecycle::upgrade::{Admission, Progress, Request};
+    use ic_platform_runtime::system;
+    use supplier::protocol::Command;
+    let caller = system::caller();
+    let read = || {
+        let view = inspect(caller).ok()?;
+        let child = system::canister_self();
+        if view.installation != child
+            || view.configuration.application != child
+            || view.configuration.manager != caller
+        {
+            return None;
+        }
+        let mut view = view;
+        let admission = if view.maintenance.active {
+            Admission::Active
+        } else {
+            Admission::Prepared
+        };
+        view.maintenance.active = false;
+        let evidence = crate::wire::encode(&view, ic_wire::Encoding::Payload, RPC_LIMITS)
+            .expect("bounded Blob management evidence");
+        Some(Progress {
+            attempt: view.maintenance.attempt,
+            admission,
+            evidence: ic_wire::Bytes::new(evidence).expect("Blob custody fits hook reply"),
+        })
+    };
+    let current = read()?;
+    let (command, attempt, expected) = match input {
+        Request::Observe => return Some(current),
+        Request::Prepare(attempt) if attempt != 0 => {
+            if current.attempt == attempt && current.admission == Admission::Prepared {
+                return Some(current);
+            }
+            if current.admission != Admission::Active
+                || current.attempt.checked_add(1) != Some(attempt)
+            {
+                return None;
+            }
+            (Command::Drain(attempt), attempt, Admission::Prepared)
+        }
+        Request::Finish { attempt, evidence }
+            if attempt != 0 && current.attempt == attempt && current.evidence == evidence =>
+        {
+            if current.admission == Admission::Active {
+                return Some(current);
+            }
+            (Command::Activate(attempt), attempt, Admission::Active)
+        }
+        _ => return None,
+    };
+    execute(caller, command, system::time()).ok()?;
+    let observed = read().expect("Blob management custody after accepted command");
+    assert_eq!(
+        (observed.attempt, observed.admission),
+        (attempt, expected),
+        "Blob maintenance result"
+    );
+    Some(observed)
+}
 
-/// Mount the three Blob methods with synchronous application-supplied handlers.
+/// Mount the three Blob methods and two managed upgrade hooks with synchronous handlers.
 ///
 /// Handlers receive `(captured_caller, command, captured_time)`,
 /// `(captured_caller, inspection)` and `(captured_caller)` respectively. They call
@@ -75,24 +142,32 @@ macro_rules! mount_blob_endpoints {
     (execute = $execute:path, inspect = $inspect:path, management = $management:path $(,)?) => {
         $crate::__canic_report_mount!("canic:module:blob");
         const _: () = {
+            use $crate::lifecycle::upgrade::{Request, Progress};
+            fn handle(input: Request) -> Option<Progress> {
+                $crate::blob::upgrade_hook(input, $execute, $management)
+            }
+            $crate::mount_upgrade_hooks!(prepare = handle, finish = handle);
+        };
+        const _: () = {
             use endpoint::api;
             use $crate::__private::runtime;
             use $crate::blob::{
-                UPDATE, endpoint,
+                endpoint, transport::{Contract, Update},
                 supplier::{
                     local::Error,
                     protocol::{Command, Outcome},
                 },
             };
 
+            const _: () = assert!(Update::REQUEST_LIMITS.bytes == 65536);
             $crate::__canic_builtin! {
-                wire, UPDATE, ($crate::blob::RPC_LIMITS, $crate::blob::RPC_LIMITS), runtime::update, "canic_blob_update", (
+                blob, Update::ID, (Update::REQUEST_LIMITS, Update::RESPONSE_LIMITS), runtime::update, "canic_blob_update", (
                     runtime = runtime,
-                    guard = endpoint::admit::<UPDATE>,
-                    decode = endpoint::decode::<Command, UPDATE>,
+                    guard = endpoint::admit_contract::<Update>,
+                    decode = Update::decode_request,
                     max_bytes = 65536,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<Result<Outcome, Error>, UPDATE>,
+                    encode = endpoint::encode_response::<Update>,
                 ),
                 [] fn __canic_blob_update(input: Command) -> Result<Outcome, Error> {
                     $execute(api::caller(), input, api::time())
@@ -103,21 +178,22 @@ macro_rules! mount_blob_endpoints {
             use endpoint::api;
             use $crate::__private::runtime;
             use $crate::blob::{
-                QUERY, endpoint,
+                endpoint, transport::{Contract, Query},
                 supplier::{
                     local::Error,
                     protocol::{Inspection, Observation},
                 },
             };
 
+            const _: () = assert!(Query::REQUEST_LIMITS.bytes == 65536);
             $crate::__canic_builtin! {
-                wire, QUERY, ($crate::blob::RPC_LIMITS, $crate::blob::RPC_LIMITS), runtime::query, "canic_blob_query", (
+                blob, Query::ID, (Query::REQUEST_LIMITS, Query::RESPONSE_LIMITS), runtime::query, "canic_blob_query", (
                     runtime = runtime,
-                    guard = endpoint::admit::<QUERY>,
-                    decode = endpoint::decode::<Inspection, QUERY>,
+                    guard = endpoint::admit_contract::<Query>,
+                    decode = Query::decode_request,
                     max_bytes = 65536,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<Result<Observation, Error>, QUERY>,
+                    encode = endpoint::encode_response::<Query>,
                 ),
                 [] fn __canic_blob_query(input: Inspection) -> Result<Observation, Error> {
                     $inspect(api::caller(), input)
@@ -128,18 +204,19 @@ macro_rules! mount_blob_endpoints {
             use endpoint::api;
             use $crate::__private::runtime;
             use $crate::blob::{
-                MANAGEMENT, endpoint,
+                endpoint, transport::{Contract, Management},
                 supplier::{local::Error, protocol::ManagementView},
             };
 
+            const _: () = assert!(Management::REQUEST_LIMITS.bytes == 65536);
             $crate::__canic_builtin! {
-                wire, MANAGEMENT, ($crate::blob::RPC_LIMITS, $crate::blob::RPC_LIMITS), runtime::update, "canic_blob_management", (
+                blob, Management::ID, (Management::REQUEST_LIMITS, Management::RESPONSE_LIMITS), runtime::update, "canic_blob_management", (
                     runtime = runtime,
-                    guard = endpoint::admit::<MANAGEMENT>,
-                    decode = endpoint::decode::<(), MANAGEMENT>,
+                    guard = endpoint::admit_contract::<Management>,
+                    decode = Management::decode_request,
                     max_bytes = 65536,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<Result<ManagementView, Error>, MANAGEMENT>,
+                    encode = endpoint::encode_response::<Management>,
                 ),
                 [] fn __canic_blob_management((): ()) -> Result<ManagementView, Error> {
                     $management(api::caller())

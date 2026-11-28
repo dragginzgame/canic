@@ -6,24 +6,37 @@ use canic_management_protocol::{
 };
 use ic_platform_runtime::system as api;
 
-pub(super) fn lifecycle(slot: ChildId) -> Option<application::Lifecycle> {
+pub(super) fn with_lifecycle<T>(
+    slot: ChildId,
+    read: impl FnOnce(&application::Lifecycle) -> T,
+) -> Option<T> {
     STATE.with_borrow(|state| {
-        match state
+        let artifact = state
             .as_ref()
             .expect("open engine")
             .artifact
             .rows()
-            .get(&slot)?
-        {
-            Artifact::Application(_, value) => Some(value.clone()),
+            .get(&slot)?;
+        match artifact {
+            Artifact::Application(_, value) => Some(read(value)),
             _ => None,
         }
     })
 }
 
+pub(super) fn lifecycle(slot: ChildId) -> Option<application::Lifecycle> {
+    with_lifecycle(slot, Clone::clone)
+}
+
+pub(super) fn uses_upgrade_hooks(slot: ChildId) -> bool {
+    with_lifecycle(slot, |l| l.upgrade_hooks).unwrap_or(false)
+}
+
 pub(super) fn arguments(slot: ChildId, upgrade: bool) -> Vec<u8> {
     lifecycle(slot).map_or_else(Vec::new, |value| {
-        if upgrade {
+        if upgrade && !value.upgrade_hooks {
+            Vec::new()
+        } else if upgrade {
             value
                 .upgrades
                 .last()
@@ -71,7 +84,10 @@ fn stage(slot: ChildId, input: application::Stage<Approval>) -> Result<Status, R
     }
     if let Some(previous) = snapshot(slot).approval {
         return if previous == input.source.approval
-            && lifecycle(slot).is_some_and(|l| l.creation == input.arguments)
+            && lifecycle(slot).is_some_and(|l| {
+                l.creation == input.arguments
+                    && l.upgrade_hooks == input.source.reference.upgrade_hooks
+            })
             && delivery::source(slot, false).is_some_and(|s| s.reference == input.source.reference)
         {
             Ok(super::status(slot))
@@ -79,7 +95,7 @@ fn stage(slot: ChildId, input: application::Stage<Approval>) -> Result<Status, R
             Err(Refusal::Occupied)
         };
     }
-    if input.arguments.as_slice().is_empty() {
+    if !input.source.reference.upgrade_hooks && input.arguments.as_slice().is_empty() {
         return Err(Refusal::Binding);
     }
     if let Some(binding) = canic::topology::Install::approved(input.arguments.as_slice())
@@ -163,6 +179,7 @@ pub(super) fn admit_creation(
     slot: ChildId,
     input: application::Stage<Approval>,
 ) -> Result<Status, Refusal> {
+    let upgrade_hooks = input.source.reference.upgrade_hooks;
     let operation = input.pin(application::STAGE, slot).operation;
     let source = stored::Sources {
         creation: stored::Delivery {
@@ -180,6 +197,7 @@ pub(super) fn admit_creation(
         Artifact::Application(
             source,
             application::Lifecycle {
+                upgrade_hooks,
                 creation: input.arguments,
                 upgrades: vec![],
             },
@@ -192,6 +210,10 @@ pub(super) fn admit_creation(
 /// Traps for noncontrollers or changed bindings.
 async fn reconcile(slot: ChildId, input: application::Stage<Approval>) -> Status {
     assert!(api::is_controller(&api::caller()), "controller required");
+    assert_eq!(
+        lifecycle(slot).expect("application custody").upgrade_hooks,
+        input.source.reference.upgrade_hooks
+    );
     assert_eq!(
         lifecycle(slot).expect("application custody").creation,
         input.arguments
@@ -245,9 +267,10 @@ pub fn child_evidence(selected: Option<application::DeploymentSelector>) -> appl
                     });
                 let lifecycle = if let Artifact::Application(_, l) = a {
                     Some(application::Lifecycle {
+                        upgrade_hooks: l.upgrade_hooks,
                         creation: l.creation.clone(),
                         upgrades: pinned
-                            .map(|(i, _)| l.upgrades[i].clone())
+                            .and_then(|(i, _)| l.upgrades.get(i).cloned())
                             .into_iter()
                             .collect(),
                     })
@@ -300,7 +323,6 @@ pub fn child_evidence(selected: Option<application::DeploymentSelector>) -> appl
     })
 }
 
-#[cfg(feature = "blob")]
 pub(super) fn upgrade_matches(slot: ChildId, input: &application::Upgrade) -> bool {
     STATE.with_borrow(|state| {
         let state = state.as_ref().expect("open engine");
@@ -328,7 +350,6 @@ pub(super) fn upgrade_matches(slot: ChildId, input: &application::Upgrade) -> bo
 /// Refuses incompatible application or changed authority.
 /// # Panics
 /// Traps for noncontrollers and failed durable writes.
-#[cfg(feature = "blob")]
 fn stage_upgrade(
     slot: ChildId,
     input: application::Upgrade,
@@ -336,10 +357,9 @@ fn stage_upgrade(
     super::upgrade::stage_input(slot, super::upgrade::Input::Application(input))
 }
 
-/// Reconcile only this complete maintenance operation; never activate implicitly.
+/// Reconcile under the original complete upgrade approval.
 /// # Panics
 /// Traps for unauthorized or mismatched input.
-#[cfg(feature = "blob")]
 async fn reconcile_upgrade(
     slot: ChildId,
     input: application::Upgrade,
@@ -391,14 +411,7 @@ pub fn stage_child_upgrade(
 ) -> Result<canic_management_protocol::upgrade::Status, canic_management_protocol::Refusal> {
     match input {
         application::Deployment::Stored(value) => super::stored_api::stage_upgrade(slot, value),
-        #[cfg(feature = "blob")]
-        application::Deployment::Application(value) => {
-            #[cfg(feature = "sharding")]
-            assert!(!super::sharding::occupied(), "shard pool custody required");
-            stage_upgrade(slot, value)
-        }
-        #[cfg(not(feature = "blob"))]
-        application::Deployment::Application(_) => Err(Refusal::Binding),
+        application::Deployment::Application(value) => stage_upgrade(slot, value),
     }
 }
 
@@ -413,16 +426,7 @@ pub async fn reconcile_child_upgrade(
         application::Deployment::Stored(value) => {
             super::stored_api::reconcile_upgrade(slot, value).await
         }
-        #[cfg(feature = "blob")]
-        application::Deployment::Application(value) => {
-            #[cfg(feature = "sharding")]
-            assert!(!super::sharding::occupied(), "shard pool custody required");
-            reconcile_upgrade(slot, value).await
-        }
-        #[cfg(not(feature = "blob"))]
-        application::Deployment::Application(_) => {
-            ic_platform_runtime::system::trap("application upgrade requires Blob")
-        }
+        application::Deployment::Application(value) => reconcile_upgrade(slot, value).await,
     }
 }
 
@@ -477,6 +481,7 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
                     Some(Item::Child {
                         creation: j.0.clone(),
                         source: a.sources().map(|s| s.creation.clone()),
+                        upgrade_hooks: l.is_some_and(|l| l.upgrade_hooks),
                         arguments: l.map(|l| l.creation.clone()),
                         upgrades: (j.2.len() + usize::from(j.1.approval.is_some())) as u64,
                     })

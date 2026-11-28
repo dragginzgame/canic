@@ -49,6 +49,7 @@ fn complete_root_custody_fits_combined_budget() {
     };
     let source = stored::Delivery {
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: "s".repeat(63),
             manifest: ic_wasm_store_protocol::Manifest {
                 release: ic_wasm_store_protocol::Release {

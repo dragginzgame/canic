@@ -1,5 +1,6 @@
 //! Actual Root is the Store caller and sole child controller, not an impersonated ingress sender.
 mod admission_tests;
+mod db_client;
 mod db_role_tests;
 mod db_role_tests_singleton;
 mod directory_tests;
@@ -251,6 +252,7 @@ async fn fixture_with_module<'a>(
             expires_at_ns: now + 240_000_000_000,
         },
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: store_id.to_text(),
             manifest: first,
         },
@@ -408,6 +410,7 @@ async fn root_creates_upgrades_and_preserves_store_custody_without_retaining_was
             expires_at_ns: now + 200_000_000_000,
         },
         reference: stored::Reference {
+            upgrade_hooks: false,
             store: supplier.id.to_text(),
             manifest: second,
         },
