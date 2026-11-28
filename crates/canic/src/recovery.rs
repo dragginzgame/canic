@@ -6,9 +6,9 @@ pub const METHOD: u64 = 83;
 /// Fixed command and acknowledgement ceiling.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 128,
-    allocation: 1024,
-    nodes: 24,
-    depth: 4,
+    allocation: 8192,
+    nodes: 64,
+    depth: 8,
 };
 
 /// Commands require the application's retained recovery authority.
@@ -48,4 +48,33 @@ pub fn encode(command: Command, direction: ic_wire::Direction) -> Result<Vec<u8>
         },
         LIMITS,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_recovery_command_fits_in_both_directions() {
+        for command in [
+            Command::Fence(u64::MAX),
+            Command::Accept {
+                checkpoint: u64::MAX - 1,
+                generation: u64::MAX,
+            },
+            Command::Open(u64::MAX),
+        ] {
+            for direction in [ic_wire::Direction::Request, ic_wire::Direction::Response] {
+                let frame = ic_wire::Encoding::Frame {
+                    method: METHOD,
+                    direction,
+                };
+                let bytes = encode(command, direction).unwrap();
+                assert_eq!(
+                    canic::wire::decode::<Command>(&bytes, frame, LIMITS).unwrap(),
+                    command
+                );
+            }
+        }
+    }
 }
