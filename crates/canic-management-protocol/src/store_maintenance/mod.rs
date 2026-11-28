@@ -32,8 +32,8 @@ pub const RECOVER: u64 = ic_wire::method_id("canic.root.recover_store_entry_main
 pub const READ_ATTEMPT: u64 = ic_wire::method_id("canic.root.observe_store_entry_maintenance.v1");
 /// Two bounded metadata commitments and issued-effect evidence; child observations keep their budget.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
-    allocation: 262_144,
-    nodes: 2048,
+    allocation: 524_288,
+    nodes: 4096,
     depth: 16,
     ..super::LIMITS
 };
@@ -42,7 +42,7 @@ pub const MAX_MODULE_BYTES: usize = 1_048_576;
 /// One replacement request; bytes remain transient in Root and durable with Host.
 pub const INSTALL_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: MAX_MODULE_BYTES + 4096,
-    allocation: MAX_MODULE_BYTES * 9 + 69_632,
+    allocation: MAX_MODULE_BYTES * 17 + 139_264,
     ..LIMITS
 };
 

@@ -149,14 +149,14 @@ async fn historical_scan_keeps_its_refusal_and_digest_after_refused_root_upgrade
     let (root, supplier) = readiness_tests::fixture_with_code(
         pic,
         include_bytes!("../../fixtures/root-release-scan.wasm").to_vec(),
-        include_bytes!("../../fixtures/store-0.7.0.wasm").to_vec(),
+        super::predecessor_store::WASM.to_vec(),
     )
     .await;
-    let removed = supplier.publish_bytes("a", b"\0asm\x01\0\0\0").await;
-    supplier.publish_bytes("z", b"\0asm\x01\0\0\0").await;
+    let removed = super::predecessor_store::publish(&supplier, "a", b"\0asm\x01\0\0\0").await;
+    super::predecessor_store::publish(&supplier, "z", b"\0asm\x01\0\0\0").await;
     // This fixture runs frozen Store 0.7 and takes its original delete frame.
     supplier
-        .update::<_, Result<store::Manifest, store::Error>>("delete", 114, &removed, STORE_LIMITS)
+        .positional_update::<_, Result<store::Manifest, store::Error>>("delete", 114, &removed)
         .await
         .unwrap();
     pic.update_canister_settings(
@@ -170,57 +170,32 @@ async fn historical_scan_keeps_its_refusal_and_digest_after_refused_root_upgrade
     .await
     .unwrap();
     let mut approval = quiescence_tests::approval(&root, &supplier).await;
-    approval.previous_module = store::digest(include_bytes!("../../fixtures/store-0.7.0.wasm"));
-    root.update::<_, Result<wire::Status, management::Refusal>>(
+    approval.previous_module = store::digest(super::predecessor_store::WASM);
+    root.positional_update::<_, Result<wire::Status, management::Refusal>>(
         "stage_store_maintenance",
         super::predecessor_store::STAGE,
         &approval,
-        wire::LIMITS,
     )
     .await
     .unwrap();
     // Exercise the frozen scan through its own ABI. The current protocol never
     // interprets its cursor or digest, including when an upgrade is refused.
-    let advance = async || {
-        root.pic
-            .update_call(
-                root.id,
-                root.operator,
-                "advance_store_maintenance",
-                ic_wire::encode(
-                    &approval,
-                    ic_wire::Encoding::Frame {
-                        method: super::predecessor_store::ADVANCE,
-                        direction: ic_wire::Direction::Request,
-                    },
-                    wire::LIMITS,
-                )
-                .unwrap(),
-            )
-            .await
-            .unwrap()
+    let advance = || {
+        root.predecessor_reply(
+            "advance_store_maintenance",
+            super::predecessor_store::ADVANCE,
+            &approval,
+        )
     };
     for _ in 0..5 {
         advance().await;
     }
-    let observe = async || {
-        root.pic
-            .update_call(
-                root.id,
-                root.operator,
-                "observe_store_maintenance",
-                ic_wire::encode(
-                    &(),
-                    ic_wire::Encoding::Frame {
-                        method: super::predecessor_store::OBSERVE,
-                        direction: ic_wire::Direction::Request,
-                    },
-                    wire::LIMITS,
-                )
-                .unwrap(),
-            )
-            .await
-            .unwrap()
+    let observe = || {
+        root.predecessor_reply(
+            "observe_store_maintenance",
+            super::predecessor_store::OBSERVE,
+            &(),
+        )
     };
     let before = observe().await;
     super::refuse_old_backing(&root).await;

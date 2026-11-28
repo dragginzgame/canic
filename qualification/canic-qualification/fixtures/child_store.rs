@@ -65,7 +65,7 @@ impl<'a> ChildStore<'a> {
             None => Deployment::Stored(source),
         };
         let input = Request { slot, value };
-        ic_wire::encode(
+        canic::wire::encode(
             &input,
             ic_wire::Encoding::Frame {
                 method,

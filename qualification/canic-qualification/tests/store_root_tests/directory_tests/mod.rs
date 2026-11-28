@@ -38,7 +38,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
             hub,
             CanisterId::anonymous(),
             method,
-            ic_wire::encode(
+            canic::wire::encode(
                 &role,
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -47,7 +47,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -459,7 +459,7 @@ async fn installed_publication(scenario: Scenario) {
         Some((1, Err("service role missing".into())))
     );
     let outsider = CanisterId::self_authenticating(b"directory observer");
-    let request = ic_wire::encode(
+    let request = canic::wire::encode(
         &("accounts_hub", 1_u64),
         ic_wire::Encoding::Frame {
             method: RedeliverDirectoryRevision::ID,
@@ -644,8 +644,7 @@ async fn installed_publication(scenario: Scenario) {
             Err(management::Refusal::Binding)
         );
         let (root_id, operator, store_id) = (root.id, root.operator, supplier.id);
-        inspection::second_terminal(instance.client_mut(), root_id, operator, store_id, parent)
-            .await;
+        inspection::second_terminal(instance.client_mut(), root_id, operator, store_id).await;
         assert_eq!(
             instance.close(Duration::from_secs(10)).await,
             ic_testkit::server::Deletion::Attempted

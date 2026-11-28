@@ -45,7 +45,7 @@ async fn send(root: &Client<'_>, input: &Request) -> Reply {
             root.id,
             root.operator,
             "publish_store_artifact",
-            ic_wire::encode(
+            canic::wire::encode(
                 input,
                 ic_wire::Encoding::Frame {
                     method: publication::EXECUTE,
@@ -57,7 +57,7 @@ async fn send(root: &Client<'_>, input: &Request) -> Reply {
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: publication::EXECUTE,
@@ -131,7 +131,7 @@ async fn publication_after_handover_resumes_across_root_maintenance_without_a_ro
             supplier.id,
             root.operator,
             "prepare",
-            ic_wire::encode(
+            canic::wire::encode(
                 &manifest,
                 ic_wire::Encoding::Frame {
                     method: store::PREPARE,
@@ -243,7 +243,7 @@ async fn publication_refusals_preserve_state_and_lost_replies_recover_from_store
     let prepare = request(&root, &supplier, Command::Prepare(manifest.clone())).await;
     let root_before = pic.get_stable_memory(root.id).await;
     let store_before = pic.get_stable_memory(supplier.id).await;
-    let frame = ic_wire::encode(
+    let frame = canic::wire::encode(
         &prepare,
         ic_wire::Encoding::Frame {
             method: publication::EXECUTE,
@@ -264,7 +264,7 @@ async fn publication_refusals_preserve_state_and_lost_replies_recover_from_store
     );
     let mut trailing = frame.clone();
     trailing.push(0);
-    let wrong = ic_wire::encode(
+    let wrong = canic::wire::encode(
         &prepare,
         ic_wire::Encoding::Frame {
             method: publication::EXECUTE + 1,
@@ -273,7 +273,7 @@ async fn publication_refusals_preserve_state_and_lost_replies_recover_from_store
         publication::REQUEST_LIMITS,
     )
     .unwrap();
-    let response = ic_wire::encode(
+    let response = canic::wire::encode(
         &prepare,
         ic_wire::Encoding::Frame {
             method: publication::EXECUTE,
@@ -331,7 +331,7 @@ async fn publication_refusals_preserve_state_and_lost_replies_recover_from_store
                 root.id,
                 root.operator,
                 "publish_store_artifact",
-                ic_wire::encode(
+                canic::wire::encode(
                     &input,
                     ic_wire::Encoding::Frame {
                         method: publication::EXECUTE,

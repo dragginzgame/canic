@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Typed standby pool outcome with the operator diagnostic for this exact attempt.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum StandbyPoolError {
     /// Caller does not own this operation.
     Unauthorized(String),
@@ -168,8 +168,8 @@ impl Contract for ObserveStandby {
     const ID: u64 = ic_wire::method_id("canic.placement.observe_standby.v1");
     const REPLY: ic_wire::Limits = ic_wire::Limits {
         bytes: 16384,
-        allocation: 524288,
-        nodes: 16384,
+        allocation: 1024 * 1024,
+        nodes: 32768,
         depth: 12,
     };
     type Input = ();

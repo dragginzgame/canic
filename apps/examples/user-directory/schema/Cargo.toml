@@ -15,7 +15,7 @@ name = "user_directory_schema"
 
 [features]
 role-service = []
-inspection = ["dep:ic-wire", "ic-wire/derive"]
+inspection = ["dep:ic-wire", "ic-wire/typescript"]
 
 [dependencies]
 canic = { workspace = true, features = ["sharding"] }

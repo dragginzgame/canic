@@ -39,11 +39,11 @@ pub(super) fn open(store: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) {
 }
 
 fn encode(routes: &Records) -> Vec<u8> {
-    ic_wire::encode(routes, ic_wire::Encoding::Payload, LIMITS).unwrap()
+    canic::wire::encode(routes, ic_wire::Encoding::Payload, LIMITS).unwrap()
 }
 fn read<T>(f: impl FnOnce(&Records) -> T) -> T {
     CELL.with_borrow(|c| {
-        f(&ic_wire::decode(
+        f(&canic::wire::decode(
             c.as_ref().unwrap().get(),
             ic_wire::Encoding::Payload,
             LIMITS,
@@ -54,7 +54,8 @@ fn read<T>(f: impl FnOnce(&Records) -> T) -> T {
 fn change<T>(f: impl FnOnce(&mut Records) -> T) -> T {
     CELL.with_borrow_mut(|c| {
         let cell = c.as_mut().unwrap();
-        let mut routes = ic_wire::decode(cell.get(), ic_wire::Encoding::Payload, LIMITS).unwrap();
+        let mut routes =
+            canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, LIMITS).unwrap();
         let result = f(&mut routes);
         cell.set(encode(&routes));
         result

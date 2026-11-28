@@ -6,12 +6,18 @@ import { Principal } from '@tokostudios/ic-platform/principal';
 import { inspectCallIngress } from '@tokostudios/ic-platform/agent';
 import { issuerAdapter, httpIssuerAdapter, IssuerError, type IssuerBinding,
   type IssuerUpdate } from '../src/issuer.js';
-import { codec as issue, type Request, type Response } from '../src/generated/issue.js';
-import { codec as renew } from '../src/generated/renew.js';
-import { codec as lookup } from '../src/generated/reconcile.js';
-import { codec as logout } from '../src/generated/logout.js';
-import { codec as receiver } from '../src/generated/receiver-logout.js';
+import { codec as issueFrame, type Request, type Response } from '../src/generated/issue.js';
+import { codec as renewFrame } from '../src/generated/renew.js';
+import { codec as lookupFrame } from '../src/generated/reconcile.js';
+import { codec as logoutFrame } from '../src/generated/logout.js';
+import { codec as receiverFrame } from '../src/generated/receiver-logout.js';
 import { codec as credential } from '../src/generated/credential.js';
+import { bodyCodec } from '../src/body-codec.js';
+const issue = bodyCodec(issueFrame);
+const renew = bodyCodec(renewFrame);
+const lookup = bodyCodec(lookupFrame);
+const logout = bodyCodec(logoutFrame);
+const receiver = bodyCodec(receiverFrame);
 
 const account = Ed25519KeyIdentity.generate(new Uint8Array(32).fill(11));
 const browser = Ed25519KeyIdentity.generate(new Uint8Array(32).fill(12));
@@ -20,10 +26,10 @@ const receiverId = Principal.fromText('ryjl3-tyaaa-aaaaa-aaaba-cai');
 const signal = () => new AbortController().signal;
 const material = { claims: new Uint8Array([1, 2, 3]),
   proof: { tag: 'Ed25519' as const, value: new Uint8Array(64).fill(4) } };
-const issued: Response = { ok: { tag: 'Issued', value: {
+const issued: Response[0] = { ok: { tag: 'Issued', value: {
   credential: material, admission_deadline_ns: 900n } } };
 function binding(): IssuerBinding {
-  const intent: Request = { epoch: 1n, operation_id: new Array(32).fill(2),
+  const intent: Request[0] = { epoch: 1n, operation_id: new Array(32).fill(2),
     login_epoch: 3n, login_id: new Array(32).fill(4),
     browser_public_key: [...browser.getPublicKey().rawKey],
     grants: [{ target: 'profile', scopes: ['read'] }] };

@@ -56,7 +56,37 @@ fn authority_retains_exact_windows_and_terminal_revocation() {
         authority.snapshot(grant.receiver, changed, 5),
         Err(Error::Conflict)
     );
+    // A refused pull still advances trusted time. It cannot consume a revision
+    // or displace the previous receipt, even when the caller retries at that time.
+    assert_eq!(
+        authority.snapshot(grant.receiver, request, 4),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        authority.snapshot(grant.receiver, request, 5).unwrap(),
+        first
+    );
+    let bytes = authority.checkpoint().unwrap();
+    assert!(Authority::reopen(Principal::anonymous(), &bytes).is_err());
+    // The positional predecessor has a valid digest but no sparse root block.
+    let positional = &bytes[32..bytes.len() - 1];
+    let mut predecessor = <sha2::Sha256 as sha2::Digest>::digest(positional).to_vec();
+    predecessor.extend_from_slice(positional);
+    assert!(Authority::reopen(grant.receiver, &predecessor).is_err());
+    let mut damaged = bytes.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    assert!(Authority::reopen(grant.receiver, &damaged).is_err());
+    authority = Authority::reopen(grant.receiver, &bytes).unwrap();
+    assert_eq!(
+        authority.snapshot(grant.receiver, request, 4),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        authority.snapshot(grant.receiver, request, 5).unwrap(),
+        first
+    );
     authority.revoke(6).unwrap();
+    authority = Authority::reopen(grant.receiver, &authority.checkpoint().unwrap()).unwrap();
     authority.matches(&grant).unwrap(); // Configuration retry does not clear retirement.
     assert_eq!(
         authority.snapshot(grant.receiver, request, 7),
@@ -73,6 +103,7 @@ fn authority_retains_exact_windows_and_terminal_revocation() {
         )
         .unwrap();
     assert!(retired.revoked);
+    assert_eq!(retired.revision, first.revision + 1);
     assert!(retired.generation > first.generation);
     assert_ne!(
         retired.metadata().unwrap().authority_digest,
@@ -260,7 +291,7 @@ pub(in crate::auth) fn memory_config() -> supplier::receiver_memory::MemoryConfi
         login: LoginLimits {
             max_device_slots: 1,
             max_login_ttl_ns: 300_000_000_000,
-            max_admitted_logins: 1,
+            max_retained_device_slots: 1,
         },
         capacity: SessionCapacity {
             max_sessions: 1,

@@ -24,7 +24,8 @@ baseline=wire-baseline/sample/contracts.json
 check
 # Link a real retained Once and prove its private update stays out of the client.
 sed -i.bak '/^\[dependencies\]$/a\
-ic-timers = "0.46.13"
+ic-timers = "0.46.13"\
+ic-platform-runtime = "0.23.27"
 ' starter-app/Cargo.toml
 echo 'mod lifecycle;' >>starter-app/src/lib.rs
 cat >starter-app/src/lifecycle.rs <<'RS'
@@ -46,6 +47,34 @@ cli artifact endpoints artifacts/app.wasm --json | jq -e '
 grep -F 'transport.query(canisterId, "greet"' generated/service-0.ts >/dev/null
 if grep -Fq '__ic_scheduling_once' generated/*.ts; then
     echo "Timer executor leaked into the generated client" >&2
+    exit 1
+fi
+# A provider owns the raw Candid update and its client. Validate its actual IC export.
+cat >>starter-app/src/lib.rs <<'RS'
+
+mod provider {
+    use ic_platform_runtime as runtime;
+    const EMPTY_ARGS: &[u8] = b"DIDL\0\0";
+    #[runtime::update(runtime = runtime, name = "provider_ping", guard = admit,
+        decode = decode, encode = encode, max_bytes = 6, on_error = fail)]
+    fn ping((): ()) {}
+    fn admit() -> Result<(), &'static str> { Ok(()) }
+    fn decode(bytes: &[u8]) -> Result<(), &'static str> {
+        (bytes == EMPTY_ARGS).then_some(()).ok_or("expected empty Candid arguments")
+    }
+    fn encode((): ()) -> Result<Vec<u8>, &'static str> { Ok(EMPTY_ARGS.to_vec()) }
+    fn fail(error: impl std::fmt::Debug) -> ! { runtime::system::trap(&format!("{error:?}")) }
+}
+RS
+cat >>canic.toml <<'TOML'
+
+[apps.sample.canisters.app.build.candid_exports]
+provider_ping = "update"
+TOML
+check
+cli app export-wire --out mixed-client
+if grep -Fq 'provider_ping' mixed-client/*.ts; then
+    echo "Provider method leaked into Wire client" >&2
     exit 1
 fi
 # The mandatory reader has a typed reply in the starter baseline.

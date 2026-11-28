@@ -23,10 +23,10 @@ pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: MAX_INNER + 16_384,
     // Portable DTO Vec serialization visits borrowed elements. Wire accounts
     // their native pointer sizes conservatively; this is not a live-heap size.
-    allocation: 136 * MAX_INNER,
+    allocation: 272 * MAX_INNER,
     // Platform's portable DTOs use ordinary Vec<u8>, including upload chunks.
-    // Wire's serializer charges four visited nodes per ordinary byte element.
-    nodes: 5_000_000,
+    // Wire meters those elements during both sizing and writing.
+    nodes: 10_000_000,
     depth: 24,
 };
 
@@ -222,7 +222,7 @@ impl Exchange {
             Self::Execute => EXECUTE,
             Self::Lookup => LOOKUP,
         };
-        let result: Result<Record, Error> = ic_wire::decode(
+        let result: Result<Record, Error> = canic::wire::decode(
             bytes,
             ic_wire::Encoding::Frame {
                 method,
@@ -369,7 +369,7 @@ impl Request {
         {
             return Err(Error::Invalid);
         }
-        let encoded = ic_wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
+        let encoded = canic::wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
             .map_err(|_| Error::Invalid)?;
         Ok((
             Binding {

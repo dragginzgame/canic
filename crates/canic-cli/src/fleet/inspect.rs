@@ -89,28 +89,42 @@ pub(crate) async fn inspect(
         escape(id),
         escape(target.module_hash.as_deref().unwrap_or("module unknown"))
     );
+    if let Some(availability) = &target.availability {
+        writeln!(text, "Runtime: {}", serde_json::json!(availability)).unwrap();
+    }
+    if let Some(error) = &target.observation_error {
+        writeln!(text, "Observation: {}", escape(error)).unwrap();
+    }
+    if let Some(bytes) = target.wasm_bytes {
+        writeln!(text, "Wasm size: {}", crate::progress::wasm_size(bytes)).unwrap();
+    }
+    if let Some(path) = &view.artifact {
+        writeln!(text, "Artifact: {}", escape(&path.display().to_string())).unwrap();
+    }
     if let Some(error) = view.artifact_error.as_deref() {
-        writeln!(text, "Artifact: {}", escape(error)).unwrap();
+        writeln!(text, "Artifact inspection: {}", escape(error)).unwrap();
     }
     if let Some(methods) = view.endpoints.as_ref() {
         let rows: Vec<_> = methods
             .iter()
             .map(|m| {
-                let bytes = |limits: &Option<canic_host::WasmLimits>| {
-                    limits
-                        .as_ref()
-                        .map_or_else(|| "—".into(), |v| v.bytes.to_string())
+                let budget = |limits: &Option<canic_host::WasmLimits>| {
+                    limits.as_ref().map_or_else(
+                        || "—".into(),
+                        |v| format!("{}/{}/{}/{}", v.bytes, v.allocation, v.nodes, v.depth),
+                    )
                 };
                 [
                     m.name.clone(),
                     m.mode.into(),
                     m.argument.as_deref().unwrap_or("—").into(),
                     m.reply.as_deref().unwrap_or("—").into(),
-                    bytes(&m.request_limits),
-                    bytes(&m.reply_limits),
+                    budget(&m.request_limits),
+                    budget(&m.reply_limits),
                 ]
             })
             .collect();
+        writeln!(text, "Wire limits use bytes/allocation/nodes/depth.").unwrap();
         writeln!(
             text,
             "{}",
@@ -120,8 +134,8 @@ pub(crate) async fn inspect(
                     "MODE",
                     "REQUEST",
                     "REPLY",
-                    "REQ BYTES",
-                    "REPLY BYTES"
+                    "REQUEST LIMITS",
+                    "REPLY LIMITS"
                 ],
                 &rows,
                 &[

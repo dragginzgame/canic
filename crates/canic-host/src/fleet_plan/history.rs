@@ -146,7 +146,7 @@ pub(super) struct History {
 }
 
 /// A receipt alone cannot substitute for retained authenticated Ready evidence.
-fn completed(dir: &Path, value: &Plan) -> Result<Option<Receipt>> {
+pub(crate) fn completed(dir: &Path, value: &Plan) -> Result<Option<Receipt>> {
     if !dir.join("receipt.json").try_exists().map_err(supplier)? {
         return Ok(None);
     }

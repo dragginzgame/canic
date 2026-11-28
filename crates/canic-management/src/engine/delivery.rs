@@ -202,7 +202,7 @@ pub(super) async fn call<T: Serialize, R: DeserializeOwned>(
     id: u64,
     input: &T,
 ) -> Result<R, Failure> {
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         input,
         ic_wire::Encoding::Frame {
             method: id,
@@ -221,7 +221,7 @@ pub(super) async fn call<T: Serialize, R: DeserializeOwned>(
     .await
     .map_err(failure)
     .and_then(response)?;
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: id,
@@ -294,7 +294,7 @@ pub(super) async fn dispatch_upload(
         assert!(source.cache_deadline.is_none(), "one cache preparation");
         let deadline = expires.min(api::time().saturating_add(300_000_000_000));
         mutate(slot, upgrade, |s| s.cache_deadline = Some(deadline));
-        ic_wire::encode(
+        canic::wire::encode(
             &store::PrepareCache {
                 pin: source.pin(),
                 expires_at_ns: deadline,
@@ -318,7 +318,7 @@ pub(super) async fn dispatch_upload(
     .await
     .map_err(failure)
     .and_then(response)?;
-    let ready: Result<store::CacheReady, store::CacheError> = ic_wire::decode(
+    let ready: Result<store::CacheReady, store::CacheError> = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: store::PREPARE_CACHE,

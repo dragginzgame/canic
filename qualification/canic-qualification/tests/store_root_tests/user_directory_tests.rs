@@ -69,7 +69,7 @@ pub(super) async fn query<T: serde::de::DeserializeOwned>(
         method: ic_wire::method_id(method),
         direction,
     };
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &(),
         frame(ic_wire::Direction::Request),
         canic::method::LIMITS,
@@ -80,7 +80,7 @@ pub(super) async fn query<T: serde::de::DeserializeOwned>(
         .query_call(client.id, client.operator, method, bytes)
         .await
         .map_err(|e| e.reject_message)?;
-    Ok(ic_wire::decode(
+    Ok(canic::wire::decode(
         &reply,
         frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -382,7 +382,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
                 method: ic_wire::method_id("register"),
                 direction,
             };
-            let args = ic_wire::encode(
+            let args = canic::wire::encode(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -400,7 +400,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             for ingress in [first, second] {
                 let bytes = pic.await_call(ingress).await.unwrap();
                 assert_eq!(
-                    ic_wire::decode::<Registration>(
+                    canic::wire::decode::<Registration>(
                         &bytes,
                         frame(ic_wire::Direction::Response),
                         canic::method::LIMITS
@@ -622,7 +622,7 @@ async fn check_receipts(
     let mut invalid_subject = expected.clone();
     invalid_subject.account.subject = Principal::anonymous();
     let encode = |binding| {
-        ic_wire::encode(
+        canic::wire::encode(
             &canic::sharding::provisioning::Request { binding, data: () },
             frame("provision_user", Direction::Request),
             canic::sharding::LIMITS,
@@ -640,7 +640,7 @@ async fn check_receipts(
             .await
             .unwrap();
         assert_eq!(
-            ic_wire::decode::<ShardReply>(
+            canic::wire::decode::<ShardReply>(
                 &reply,
                 frame("provision_user", Direction::Response),
                 canic::sharding::LIMITS
@@ -652,7 +652,7 @@ async fn check_receipts(
     assert!(pic.get_stable_memory(shard).await == original_rows);
     let issuer = expected.account.issuer;
     let replies = [Ok::<_, ProvisionRefusal>(wrong), Ok(expected)].map(|reply| {
-        ic_wire::encode(
+        canic::wire::encode(
             &reply,
             frame("provision_user", Direction::Response),
             canic::sharding::LIMITS,
@@ -683,7 +683,7 @@ async fn check_receipts(
     canic_qualification::upgrade_stopped(pic, shard, held.wasm().to_vec(), vec![], Some(root))
         .await
         .unwrap();
-    let args = ic_wire::encode(
+    let args = canic::wire::encode(
         &(),
         frame("register", Direction::Request),
         canic::method::LIMITS,

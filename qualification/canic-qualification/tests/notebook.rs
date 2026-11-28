@@ -52,13 +52,13 @@ async fn notebook_preserves_the_note_and_fences_recovery() {
         .await;
     let caller = CanisterId::self_authenticating(b"notebook visitor");
     let read = async || {
-        let args = ic_wire::encode(&(), frame("read", Direction::Request), LIMITS).unwrap();
+        let args = canic::wire::encode(&(), frame("read", Direction::Request), LIMITS).unwrap();
         let bytes = pic.query_call(id, caller, "read", args).await.unwrap();
 
-        ic_wire::decode::<String>(&bytes, frame("read", Direction::Response), LIMITS).unwrap()
+        canic::wire::decode::<String>(&bytes, frame("read", Direction::Response), LIMITS).unwrap()
     };
     let edit = async |text: &str| {
-        let args = ic_wire::encode(&text, frame("edit", Direction::Request), LIMITS).unwrap();
+        let args = canic::wire::encode(&text, frame("edit", Direction::Request), LIMITS).unwrap();
 
         pic.update_call(id, caller, "edit", args).await
     };

@@ -15,12 +15,12 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["canister"]
-canister = ["dep:canic", "dep:ic-platform-runtime"]
+canister = ["canic/endpoints", "dep:ic-platform-runtime"]
 profile-v2 = []
 reject-upgrade = []
 
 [dependencies]
-canic = { workspace = true, optional = true, features = ["endpoints"] }
+canic.workspace = true
 canic-profile-protocol.workspace = true
 ic-platform-runtime = { workspace = true, optional = true }
 ic-storage.workspace = true

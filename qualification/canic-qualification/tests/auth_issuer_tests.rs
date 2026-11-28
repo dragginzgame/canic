@@ -69,7 +69,7 @@ pub(super) fn renew(input: &Issue, sequence: u64) -> Renew {
 }
 
 pub(super) fn frame(id: u64, input: &impl Serialize) -> Vec<u8> {
-    auth_wire::encode(
+    canic::wire::encode(
         input,
         auth_wire::Encoding::Frame {
             method: id,
@@ -81,7 +81,7 @@ pub(super) fn frame(id: u64, input: &impl Serialize) -> Vec<u8> {
 }
 
 pub(super) fn response(id: u64, bytes: &[u8]) -> Result<Status, Refusal> {
-    auth_wire::decode(
+    canic::wire::decode(
         bytes,
         auth_wire::Encoding::Frame {
             method: id,
@@ -120,7 +120,7 @@ pub(super) async fn observe(f: &Fixture) -> IssuerObservation {
         .query_call(f.target, CanisterId::anonymous(), "observe_issuer", vec![])
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: OBSERVE,
@@ -440,7 +440,7 @@ async fn issuer_bounds_expiry_and_pruning_never_create_replacement_results() {
         trailing.push(0);
         let mut oversized = bytes.clone();
         oversized.resize(issuer::REQUEST_LIMITS.bytes + 1, 0);
-        let wrong = auth_wire::encode(
+        let wrong = canic::wire::encode(
             &(),
             auth_wire::Encoding::Frame {
                 method: id,

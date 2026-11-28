@@ -65,14 +65,14 @@ impl Note {
     }
 
     fn encode(&self) -> Vec<u8> {
-        ic_wire::encode(self, ic_wire::Encoding::Payload, RECORD_LIMITS)
+        canic::wire::encode(self, ic_wire::Encoding::Payload, RECORD_LIMITS)
             .expect("encode notebook record")
     }
 }
 
 fn read_note() -> Note {
     NOTE.with_borrow(|slot| {
-        ic_wire::decode(
+        canic::wire::decode(
             slot.as_ref().expect("notebook open").get(),
             ic_wire::Encoding::Payload,
             RECORD_LIMITS,

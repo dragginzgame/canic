@@ -28,7 +28,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
         .install_canister(
             root,
             artifact("root.wasm"),
-            ic_wire::encode(
+            canic::wire::encode(
                 &canic_management_protocol::stored::RootBootstrap {
                     services: 9,
                     max_children: 9,

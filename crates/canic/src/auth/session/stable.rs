@@ -23,7 +23,7 @@ const HOST_FRAME: ic_wire::Encoding = ic_wire::Encoding::Frame {
 };
 
 pub(super) fn decode_host(bytes: &[u8]) -> (Install, Option<crate::auth::enrollment::Receiver>) {
-    ic_wire::decode(bytes, HOST_FRAME, LIMITS).expect("retained Auth installation")
+    crate::wire::decode(bytes, HOST_FRAME, LIMITS).expect("retained Auth installation")
 }
 
 thread_local! {
@@ -51,7 +51,7 @@ pub fn open_with_login_limit(
     max_login_secs: Option<u64>,
 ) {
     let initial = install.map(|input| {
-        ic_wire::encode(
+        crate::wire::encode(
             &(input, None::<&crate::auth::enrollment::Receiver>),
             HOST_FRAME,
             LIMITS,
@@ -104,7 +104,7 @@ pub fn seal() {
         HOST.with_borrow_mut(|slot| {
             let host = slot.as_mut().expect("Auth host checkpoint");
             let (input, _) = decode_host(host.get());
-            let bytes = ic_wire::encode(&(input, Some(&state.enrollment)), HOST_FRAME, LIMITS)
+            let bytes = crate::wire::encode(&(input, Some(&state.enrollment)), HOST_FRAME, LIMITS)
                 .expect("seal Auth host record");
             host.set(bytes);
         });

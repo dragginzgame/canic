@@ -26,7 +26,7 @@ impl Resource for Users {
 ///
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum ProvisionRefusal {
     /// The account, ID or destination differs from the requested binding.
     BindingConflict,

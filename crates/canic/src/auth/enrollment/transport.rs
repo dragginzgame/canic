@@ -18,7 +18,7 @@ pub fn admit<const ID: u64>() -> Result<(), String> {
 /// # Errors
 /// Refuses malformed or over-budget input; the endpoint traps this refusal.
 pub fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         Encoding::Frame {
             method: ID,
@@ -33,7 +33,7 @@ pub fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_
 /// # Errors
 /// Refuses unencodable or over-budget replies; the endpoint traps this refusal.
 pub fn encode<T: Serialize, const ID: u64>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         Encoding::Frame {
             method: ID,

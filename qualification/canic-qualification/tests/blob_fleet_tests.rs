@@ -230,6 +230,42 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         std::fs::read(dir.join("journal").join(id).join("plan.json")).unwrap(),
         original_plan
     );
+    let inspect = |wasm: &str| {
+        cli(
+            &dir,
+            &[
+                "fleet",
+                "show",
+                "--canister",
+                &child.to_text(),
+                "--wasm",
+                assets.join(wasm).to_str().unwrap(),
+            ],
+        )
+    };
+    let details = inspect("original.wasm");
+    let endpoints = details["endpoints"]
+        .as_array()
+        .expect("verified catalog endpoints");
+    for (name, mode) in [
+        ("canic_blob_query", "query"),
+        ("canic_blob_update", "update"),
+        ("canic_blob_management", "update"),
+    ] {
+        assert!(
+            endpoints
+                .iter()
+                .any(|m| m["name"] == name && m["mode"] == mode)
+        );
+    }
+    let mismatch = inspect("root.wasm");
+    assert!(
+        mismatch["artifact_error"]
+            .as_str()
+            .unwrap()
+            .contains("differs from installed")
+    );
+    assert!(mismatch.get("endpoints").is_none());
     let client = Client::current(owner.client(), child);
     let draft = client.draft(1).await;
     let entry = client.authorize(actor(1), &draft).await.unwrap();
@@ -248,7 +284,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     assert_eq!(status.settings.controllers, vec![root]);
     use canic_management_protocol::{application, children::Request, stored};
     let operation = dir.join("journal").join(id);
-    let request: Request<canic_management_protocol::application::Creation> = ic_wire::decode(
+    let request: Request<canic_management_protocol::application::Creation> = canic::wire::decode(
         &std::fs::read(operation.join("stage/arguments.bin")).unwrap(),
         ic_wire::Encoding::Frame {
             method: application::STAGE_CHILD_CREATION,
@@ -279,7 +315,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         )
         .await
         .unwrap();
-    let custody: application::Custody = ic_wire::decode(
+    let custody: application::Custody = canic::wire::decode(
         &custody_bytes,
         ic_wire::Encoding::Frame {
             method: application::CUSTODY,
@@ -339,7 +375,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
         .await
         .unwrap();
     let refused: Result<canic_management_protocol::Status, canic_management_protocol::Refusal> =
-        ic_wire::decode(
+        canic::wire::decode(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: application::STAGE_CHILD_CREATION,
@@ -536,7 +572,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     assert_eq!(client.asset(actor(1), 1).await.unwrap(), alice);
     assert_eq!(client.asset(actor(2), 2).await.unwrap(), bob);
     let upgrade_request: Request<canic_management_protocol::application::Replacement> =
-        ic_wire::decode(
+        canic::wire::decode(
             &std::fs::read(
                 dir.join("journal")
                     .join(upgrade)
@@ -771,7 +807,7 @@ async fn approved_catalog_creation_retains_exact_arguments_and_actual_root_autho
     let staged: Result<
         canic_management_protocol::upgrade::Status,
         canic_management_protocol::Refusal,
-    > = ic_wire::decode(
+    > = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: application::STAGE_CHILD_UPGRADE,
@@ -963,7 +999,7 @@ async fn read_custody(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: application::CUSTODY,

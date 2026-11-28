@@ -74,7 +74,7 @@ fn frame(method: u64, direction: ic_wire::Direction) -> ic_wire::Encoding {
 fn approval<T: serde::de::DeserializeOwned, const METHOD: u64>(
     b: &[u8],
 ) -> Result<T, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         b,
         frame(METHOD, ic_wire::Direction::Request),
         stored::LIMITS,
@@ -82,7 +82,7 @@ fn approval<T: serde::de::DeserializeOwned, const METHOD: u64>(
 }
 
 fn configured<const METHOD: u64>(value: Result<(), Refusal>) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(&value, frame(METHOD, ic_wire::Direction::Response), LIMITS)
+    canic::wire::encode(&value, frame(METHOD, ic_wire::Direction::Response), LIMITS)
 }
 
 fn fail(error: impl std::fmt::Debug) -> ! {

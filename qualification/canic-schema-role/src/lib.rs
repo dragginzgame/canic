@@ -92,3 +92,16 @@ fn values() -> (u64, u64) {
 fn echo_id(id: ic_db::Ulid) -> ic_db::Ulid {
     id
 }
+
+const CURSOR_LIMITS: ic_wire::Limits = ic_wire::Limits {
+    bytes: canic::method::LIMITS.bytes * 2,
+    ..canic::method::LIMITS
+};
+
+// echo_cursor
+// Expose the DB-owned cursor with a consumer-defined Wire budget.
+// limits : CURSOR_LIMITS
+#[canic::query(limits = CURSOR_LIMITS, reply_limits = CURSOR_LIMITS)]
+fn echo_cursor(cursor: ic_db::QueryCursor) -> ic_db::QueryCursor {
+    cursor
+}

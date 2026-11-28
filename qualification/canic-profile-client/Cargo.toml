@@ -18,6 +18,7 @@ name = "canic-profile"
 path = "src/main.rs"
 
 [dependencies]
+canic.workspace = true
 canic-profile-protocol.workspace = true
 clap.workspace = true
 ic-host-process.workspace = true

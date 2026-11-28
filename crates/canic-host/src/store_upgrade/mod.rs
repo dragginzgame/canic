@@ -79,7 +79,7 @@ fn call<T: serde::Serialize>(
         canister: root,
         effective: root,
         method,
-        args: ic_wire::encode(
+        args: canic::wire::encode(
             value,
             ic_wire::Encoding::Frame {
                 method: id,
@@ -104,7 +104,7 @@ fn command(plan: &Plan, request: &wire::Request) -> Result<signed::Call<'static>
 }
 
 fn command_reply(bytes: &[u8]) -> Result<Status> {
-    ic_wire::decode::<std::result::Result<Status, canic_management_protocol::Refusal>>(
+    canic::wire::decode::<std::result::Result<Status, canic_management_protocol::Refusal>>(
         bytes,
         ic_wire::Encoding::Frame {
             method: wire::MAINTAIN,
@@ -144,7 +144,7 @@ fn admit(plan: &Plan, value: &Status) -> Result<()> {
 }
 
 fn decode(plan: &Plan, bytes: &[u8]) -> Result<Option<Status>> {
-    let value: Option<Status> = ic_wire::decode(
+    let value: Option<Status> = canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: wire::READ_ATTEMPT,
@@ -318,7 +318,7 @@ pub(crate) async fn apply(
         let action = path(dir, index).join("continue");
         if read_only || matches!(next, StoreContinuation::RecoverIssued { .. }) {
             let reply = signed::reconcile(&action, plan, identity, icp, &client).await?;
-            let result: Status = ic_wire::decode(
+            let result: Status = canic::wire::decode(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: wire::RECOVER,

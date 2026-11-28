@@ -1,6 +1,6 @@
 //! A local credential signed by the qualification issuer's public fixture seed.
 use canic_auth_witness::{
-    KEY,
+    KEY, enrollment,
     protocol::{
         SessionInput,
         model::{PortableCredential, PortableProof},
@@ -98,4 +98,23 @@ pub fn signed_for_key(
             ttl_secs: Some(60),
         },
     )
+}
+
+pub fn grant(target: CanisterId, now: u64) -> enrollment::Grant {
+    enrollment::Grant {
+        receiver: Principal::from_slice(target.as_slice()),
+        audience: canic_auth_witness::protocol::model::AudienceId {
+            canonical_network_id: [0x11; 32],
+            fleet_id: [0x22; 32],
+        },
+        issuer: Principal::from_slice(&[1]),
+        key: KEY,
+        grant: canic_auth_witness::protocol::model::DelegatedRoleGrant {
+            target: auth_wire::Text::new("user".into()).unwrap(),
+            scopes: auth_wire::List::new(vec![auth_wire::Text::new("read".into()).unwrap()])
+                .unwrap(),
+        },
+        not_before_ns: now,
+        expires_at_ns: now + 600_000_000_000,
+    }
 }

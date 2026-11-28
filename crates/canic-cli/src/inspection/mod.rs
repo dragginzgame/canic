@@ -42,7 +42,7 @@ pub(super) struct Options {
 }
 
 fn decode(bytes: &[u8]) -> canic_host::Result<protocol::Response> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         Encoding::Frame {
             method: protocol::INSPECT,
@@ -57,7 +57,7 @@ pub(super) async fn run(options: &Options, json: bool) -> canic_host::Result<cra
     let network = options.network.clone().into_network()?;
     let client =
         InspectionSession::new(options.identity.as_deref())?.client(&network, &options.canister)?;
-    let payload = ic_wire::encode(
+    let payload = canic::wire::encode(
         &(),
         Encoding::Frame {
             method: protocol::INSPECT,

@@ -3,12 +3,18 @@ import { httpUpdateTransport, type HttpUpdateOptions, type IssuedCredential,
 import type { Identity } from '@tokostudios/ic-platform/agent';
 import type { Ed25519KeyIdentity } from '@tokostudios/ic-platform/identity';
 import { Principal } from '@tokostudios/ic-platform/principal';
-import { codec as issueCodec, type Request as Issue, type Response } from './generated/issue.js';
-import { codec as renewCodec } from './generated/renew.js';
-import { codec as lookupCodec } from './generated/reconcile.js';
-import { codec as logoutCodec } from './generated/logout.js';
-import { codec as receiverLogout } from './generated/receiver-logout.js';
+import { codec as issueCodecFrame, type Request as Issue, type Response } from './generated/issue.js';
+import { codec as renewCodecFrame } from './generated/renew.js';
+import { codec as lookupCodecFrame } from './generated/reconcile.js';
+import { codec as logoutCodecFrame } from './generated/logout.js';
+import { codec as receiverLogoutFrame } from './generated/receiver-logout.js';
 import { codec as credentialCodec } from './generated/credential.js';
+import { bodyCodec } from './body-codec.js';
+const issueCodec = bodyCodec(issueCodecFrame);
+const renewCodec = bodyCodec(renewCodecFrame);
+const lookupCodec = bodyCodec(lookupCodecFrame);
+const logoutCodec = bodyCodec(logoutCodecFrame);
+const receiverLogout = bodyCodec(receiverLogoutFrame);
 
 /** Immutable application selection, not authority obtained from request fields. */
 export interface IssuerBinding {
@@ -16,7 +22,7 @@ export interface IssuerBinding {
   account: Principal;
   /** SDK public key from the selected device; the adapter never takes its signing key. */
   browserKey: ReturnType<Ed25519KeyIdentity['getPublicKey']>;
-  intent: Issue;
+  intent: Issue[0];
   /** Explicit conservative journal-minus-issuer clock offset. The application
    * must establish this bound; Canic never estimates it from response arrival.
    * Persist the same offset with the original login across reloads. */
@@ -63,7 +69,7 @@ export function issuerAdapter(binding: IssuerBinding, update: IssuerUpdate): Iss
       throw new IssuerError('deadline');
     return mapped;
   };
-  const result = (reply: Response): IssuedCredential => {
+  const result = (reply: Response[0]): IssuedCredential => {
     if ('err' in reply) throw new IssuerError('refused');
     if (reply.ok.tag === 'Unresolved') throw new IssuerError('unresolved');
     // Only the outer supplier envelope is framed again. Canonical claims and

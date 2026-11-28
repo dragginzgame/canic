@@ -52,7 +52,7 @@ pub(super) fn archive(state: &mut super::super::State, slot: ChildId, generation
     let journal = &state.journal.rows()[&slot];
     let artifact = &state.artifact.rows()[&slot];
     assert_eq!(journal.0.attempts[0], u8::from(claim.created));
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &(journal, artifact),
         ic_wire::Encoding::Payload,
         canic_management_protocol::stored::LIMITS,

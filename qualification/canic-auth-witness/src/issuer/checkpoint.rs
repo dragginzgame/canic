@@ -8,8 +8,8 @@ use std::cell::RefCell;
 
 const HOST_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 512,
-    allocation: 16384,
-    nodes: 256,
+    allocation: 32768,
+    nodes: 1024,
     depth: 32,
 };
 pub(crate) const KEY: &str = "auth.issuer.engine.v1";
@@ -33,7 +33,7 @@ pub(crate) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) {
     initialize(engine);
     if !fresh {
         let (account, authority, allowed, signatures): (Principal, IssuerAuthority, bool, u32) =
-            ic_wire::decode(host.get(), ic_wire::Encoding::Payload, HOST_LIMITS)
+            canic::wire::decode(host.get(), ic_wire::Encoding::Payload, HOST_LIMITS)
                 .expect("issuer signer checkpoint");
         STATE.with_borrow_mut(|slot| {
             let s = slot.as_mut().unwrap();
@@ -64,7 +64,7 @@ pub(crate) fn seal() {
         s.engine
             .seal(api::canister_version())
             .unwrap_or_else(|err| api::trap(&format!("issuer checkpoint: {err:?}")));
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(s.account, s.authority, s.allowed, s.signatures),
             ic_wire::Encoding::Payload,
             HOST_LIMITS,

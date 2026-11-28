@@ -51,7 +51,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         approval: status.approval.clone(),
         wasm: vec![255; MAX_MODULE_BYTES],
     });
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &input,
         ic_wire::Encoding::Frame {
             method: MAINTAIN,
@@ -60,7 +60,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         INSTALL_LIMITS,
     )
     .unwrap();
-    let Request::Install(decoded) = ic_wire::decode::<Request>(
+    let Request::Install(decoded) = canic::wire::decode::<Request>(
         &bytes,
         ic_wire::Encoding::Frame {
             method: MAINTAIN,
@@ -72,7 +72,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         panic!("expected installation")
     };
     assert_eq!(decoded.wasm, vec![255; MAX_MODULE_BYTES]);
-    let old_install = ic_wire::encode(
+    let old_install = canic::wire::encode(
         &decoded,
         ic_wire::Encoding::Frame {
             method: 53,
@@ -82,7 +82,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert!(
-        ic_wire::decode::<Request>(
+        canic::wire::decode::<Request>(
             &old_install,
             ic_wire::Encoding::Frame {
                 method: MAINTAIN,
@@ -93,7 +93,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         .is_err()
     );
     for retired in [50, 51, 54] {
-        let original = ic_wire::encode(
+        let original = canic::wire::encode(
             &status.approval,
             ic_wire::Encoding::Frame {
                 method: retired,
@@ -103,7 +103,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         )
         .unwrap();
         assert!(
-            ic_wire::decode::<Request>(
+            canic::wire::decode::<Request>(
                 &original,
                 ic_wire::Encoding::Frame {
                     method: MAINTAIN,
@@ -115,7 +115,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         );
     }
     assert!(
-        ic_wire::decode::<Request>(
+        canic::wire::decode::<Request>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: MAINTAIN,
@@ -126,7 +126,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         .is_err()
     );
     let reply = Ok::<_, crate::Refusal>(status.clone());
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &reply,
         ic_wire::Encoding::Frame {
             method: MAINTAIN,
@@ -136,7 +136,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<Result<Status, crate::Refusal>>(
+        canic::wire::decode::<Result<Status, crate::Refusal>>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: MAINTAIN,
@@ -148,7 +148,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         reply
     );
     for method in [READ_ATTEMPT, STATUS] {
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &Some(status.clone()),
             ic_wire::Encoding::Frame {
                 method,
@@ -158,7 +158,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         )
         .unwrap();
         assert_eq!(
-            ic_wire::decode::<Option<Status>>(
+            canic::wire::decode::<Option<Status>>(
                 &bytes,
                 ic_wire::Encoding::Frame {
                     method,
@@ -170,7 +170,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
             Some(status.clone())
         );
     }
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &status,
         ic_wire::Encoding::Frame {
             method: RECOVER,
@@ -180,7 +180,7 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<Status>(
+        canic::wire::decode::<Status>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: RECOVER,

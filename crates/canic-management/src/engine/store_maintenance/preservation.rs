@@ -54,7 +54,7 @@ pub(super) async fn capture(record: &Status) -> Result<(), Failure> {
         attempt: record.approval.attempt.clone(),
         after: scan(record).as_ref().and_then(|value| value.after.clone()),
     };
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &request,
         ic_wire::Encoding::Frame {
             method,
@@ -77,7 +77,7 @@ pub(super) async fn capture(record: &Status) -> Result<(), Failure> {
         method,
         direction: ic_wire::Direction::Response,
     };
-    let page = ic_wire::decode::<Result<store::preservation::Page, store::Error>>(
+    let page = canic::wire::decode::<Result<store::preservation::Page, store::Error>>(
         &reply,
         encoding,
         STORE_LIMITS,
@@ -116,7 +116,7 @@ pub(super) async fn capture(record: &Status) -> Result<(), Failure> {
         {
             return Err(Failure::Mismatch);
         }
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(value.digest, entry),
             ic_wire::Encoding::Payload,
             STORE_LIMITS,

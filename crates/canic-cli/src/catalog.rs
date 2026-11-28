@@ -157,13 +157,20 @@ pub(crate) fn list(
                         FleetNetwork::Unbound(_) => "local / unbound".into(),
                         FleetNetwork::Bound(Network::Local { url, .. }) => format!("local / {url}"),
                     };
+                    let state = canic_host::local_fleet::status(&item.path, app_name, fleet)?
+                        .or_else(|| {
+                            (matches!(definition.network, FleetNetwork::Unbound(_))
+                                && definition.lifetime.is_none())
+                            .then_some("not started")
+                        });
                     let count = config.apps[app_name].canisters.len();
-                    rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":definition.network, "declared_canisters":count, "config_path":item.path}));
+                    rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":definition.network, "local_state":state, "declared_canisters":count, "config_path":item.path}));
                     fleet_rows.push([
                         app_name.clone(),
                         fleet.clone(),
                         count.to_string(),
                         network,
+                        state.unwrap_or("—").to_owned(),
                         item.path.display().to_string(),
                     ]);
                 }
@@ -194,12 +201,13 @@ pub(crate) fn list(
             (
                 "Configured fleets (local declarations; slots are not a live canister count)",
                 plain_table(
-                    &["APP", "FLEET", "SLOTS", "NETWORK", "CONFIG"],
+                    &["APP", "FLEET", "SLOTS", "NETWORK", "STATE", "CONFIG"],
                     &fleet_rows,
                     &[
                         Alignment::Left,
                         Alignment::Left,
                         Alignment::Right,
+                        Alignment::Left,
                         Alignment::Left,
                         Alignment::Left,
                     ],

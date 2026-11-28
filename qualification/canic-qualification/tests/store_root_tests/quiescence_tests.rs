@@ -110,7 +110,7 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
     .await
     .unwrap();
     let input = approval(&root, &supplier).await;
-    let stage_frame = ic_wire::encode(
+    let stage_frame = canic::wire::encode(
         &wire::Request::Stage(input.clone()),
         ic_wire::Encoding::Frame {
             method: wire::MAINTAIN,
@@ -154,7 +154,7 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
             "change_store_admission",
             publication::ADMISSION,
             &raw,
-            STORE_LIMITS
+            publication::RESPONSE_LIMITS
         )
         .await,
         Err(publication::Error::Maintenance)
@@ -168,7 +168,7 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
             "observe_store",
             publication::OBSERVATION,
             &read,
-            STORE_LIMITS,
+            publication::RESPONSE_LIMITS,
         )
         .await
         .unwrap();
@@ -192,7 +192,7 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
         Err(publication::Error::Maintenance)
     );
     inject(&root, 13).await;
-    let frame = ic_wire::encode(
+    let frame = canic::wire::encode(
         &wire::Request::Advance(input.clone()),
         ic_wire::Encoding::Frame {
             method: wire::MAINTAIN,
@@ -279,7 +279,7 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
             root.id,
             root.operator,
             "observe_stored_children",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: management::stored::CUSTODY,
@@ -373,7 +373,12 @@ async fn cuj5_refused_upgrade_preserves_the_original_maintenance_attempt() {
     let pic = owner.client();
     let predecessor = include_bytes!("../../fixtures/root-store-quiescence.wasm");
     for stopped in [false, true] {
-        let (root, supplier) = readiness_tests::fixture_with_root(pic, predecessor.to_vec()).await;
+        let (root, supplier) = readiness_tests::fixture_with_code(
+            pic,
+            predecessor.to_vec(),
+            super::predecessor_store::WASM.to_vec(),
+        )
+        .await;
         pic.update_canister_settings(
             supplier.id,
             Some(root.operator),
@@ -384,51 +389,47 @@ async fn cuj5_refused_upgrade_preserves_the_original_maintenance_attempt() {
         )
         .await
         .unwrap();
-        let input = approval(&root, &supplier).await;
-        root.update::<_, Result<Previous, management::Refusal>>(
+        let mut input = approval(&root, &supplier).await;
+        input.previous_module = store::digest(super::predecessor_store::WASM);
+        root.positional_update::<_, Result<Previous, management::Refusal>>(
             "stage_store_maintenance",
             super::predecessor_store::STAGE,
             &input,
-            wire::LIMITS,
         )
         .await
         .unwrap();
         let mut old: Previous = root
-            .update(
+            .positional_update(
                 "advance_store_maintenance",
                 super::predecessor_store::ADVANCE,
                 &input,
-                wire::LIMITS,
             )
             .await;
         assert_eq!(old.phase, Phase::Closed);
         if stopped {
             old = root
-                .update(
+                .positional_update(
                     "advance_store_maintenance",
                     super::predecessor_store::ADVANCE,
                     &input,
-                    wire::LIMITS,
                 )
                 .await;
             assert_eq!(old.phase, Phase::StopIssued);
             old = root
-                .update(
+                .positional_update(
                     "advance_store_maintenance",
                     super::predecessor_store::ADVANCE,
                     &input,
-                    wire::LIMITS,
                 )
                 .await;
             assert_eq!(old.phase, Phase::Stopped);
         }
         super::refuse_old_backing(&root).await;
         let restored: Option<Previous> = root
-            .update(
+            .positional_update(
                 "observe_store_maintenance",
                 super::predecessor_store::OBSERVE,
                 &(),
-                wire::LIMITS,
             )
             .await;
         let restored = restored.unwrap();

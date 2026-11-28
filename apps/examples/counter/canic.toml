@@ -12,4 +12,3 @@ canisters = {}
 
 [apps.counter.fleets.local]
 network = { kind = "Local" }
-lifetime = "ephemeral"

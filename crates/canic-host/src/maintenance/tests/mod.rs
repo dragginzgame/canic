@@ -11,14 +11,19 @@ use canic_management_protocol::{
 };
 
 fn save_pages(dir: &Path, plan: &Plan, side: &str) {
+    save_grant_pages(dir, plan, side, None);
+}
+
+pub(crate) fn save_grant_pages(dir: &Path, plan: &Plan, side: &str, enrollment: Option<[u8; 32]>) {
     let full = stored::expected(plan).unwrap();
     for (i, key) in full.keys().enumerate() {
         let page = application::CustodyPage {
+            enrollment: if i == 0 { enrollment } else { None },
             revision: (5, 7),
             key,
             item: full.item(key),
         };
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &page,
             ic_wire::Encoding::Frame {
                 method: application::CUSTODY_PAGE,
@@ -29,6 +34,39 @@ fn save_pages(dir: &Path, plan: &Plan, side: &str) {
         .unwrap();
         store::put(&page_path(&dir.join(side), i).join("reply.bin"), &bytes).unwrap();
     }
+}
+
+#[test]
+fn maintenance_requires_the_same_enrollment_commitment_and_current_wire_domain() {
+    let (dir, plan) = fixture();
+    save_pages(&dir, &plan, BEFORE);
+    let before = std::fs::read(dir.join(BEFORE).join("reply.bin")).unwrap();
+    let mut page = decode_page(&before).unwrap();
+    page.enrollment = Some([42; 32]);
+    let encode = |method| {
+        canic::wire::encode(
+            &page,
+            ic_wire::Encoding::Frame {
+                method,
+                direction: ic_wire::Direction::Response,
+            },
+            application::LIMITS,
+        )
+        .unwrap()
+    };
+    let after = encode(application::CUSTODY_PAGE);
+    assert!(matches!(
+        verify_enrollment(&dir, &after),
+        Err(Error::Blocked(_))
+    ));
+    std::fs::write(dir.join(BEFORE).join("reply.bin"), &after).unwrap();
+    verify_enrollment(&dir, &after).unwrap();
+    assert!(
+        decode_page(&encode(ic_wire::method_id(
+            "canic.root.maintenance_custody_page.v1"
+        )))
+        .is_err()
+    );
 }
 
 #[test]
@@ -176,7 +214,7 @@ fn store_maintenance_preserves_exact_pins_sources_and_empty_slots() {
         method: application::CUSTODY,
         direction,
     };
-    let mut unexpected: application::Custody = ic_wire::decode(
+    let mut unexpected: application::Custody = canic::wire::decode(
         &frame(&observed),
         frame_domain(ic_wire::Direction::Response),
         application::LIMITS,
@@ -186,7 +224,7 @@ fn store_maintenance_preserves_exact_pins_sources_and_empty_slots() {
         creation: application::Arguments::new(vec![42]).unwrap(),
         upgrades: vec![],
     });
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &unexpected,
         frame_domain(ic_wire::Direction::Response),
         application::LIMITS,

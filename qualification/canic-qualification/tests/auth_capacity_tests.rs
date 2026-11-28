@@ -55,7 +55,7 @@ async fn known_login_capacity_survives_checkpoint() {
         let id = index.to_le_bytes();
         let mut key = [0; 32];
         key[..4].copy_from_slice(&id);
-        let (browser, request) = credential::signed_for_key(
+        let (browser, mut request) = credential::signed_for_key(
             now,
             key,
             0,
@@ -64,10 +64,12 @@ async fn known_login_capacity_survives_checkpoint() {
             &["read"],
             None,
         );
+        request.ttl_secs = Some(1);
         (browser, EstablishSession::encode_request(&request).unwrap())
     };
+    // Expire the preceding sessions while all 10,000 device slots are still protected.
     for first in (0..=ROWS).step_by(24) {
-        pic.advance_time(Duration::from_secs(65)).await;
+        pic.advance_time(Duration::from_secs(2)).await;
         receiver_refresh(pic, target, f.installer).await.unwrap();
         let now = pic.get_time().await.as_nanos_since_unix_epoch();
         for i in first..(first + 24).min(ROWS + 1) {
@@ -105,13 +107,30 @@ async fn known_login_capacity_survives_checkpoint() {
     eprintln!(
         "{ROWS} retained login rows: {bytes} checkpoint bytes, {cost} PocketIC stop/upgrade/start cycles"
     );
-    pic.advance_time(Duration::from_secs(65)).await;
+    pic.advance_time(Duration::from_secs(2)).await;
     receiver_refresh(pic, target, f.installer).await.unwrap();
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
     let (browser, frame) = login(ROWS, now);
     assert_eq!(
         admit(pic, target, browser, &frame).await,
         Err(AdmissionRefusal::Capacity)
+    );
+    // Once the login deadlines and protection interval pass, admission can reclaim a slot.
+    pic.advance_time(Duration::from_secs(7200)).await;
+    receiver_refresh(pic, target, f.installer).await.unwrap();
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let (browser, frame) = login(ROWS, now);
+    // Each call prunes a bounded batch. Expired replays can precede the first slot.
+    let mut result = admit(pic, target, browser, &frame).await;
+    for _ in 0..ROWS {
+        if result != Err(AdmissionRefusal::Capacity) {
+            break;
+        }
+        result = admit(pic, target, browser, &frame).await;
+    }
+    assert_eq!(
+        result.unwrap().subject,
+        Principal::from_slice(&ROWS.to_le_bytes())
     );
     f.close().await;
 }

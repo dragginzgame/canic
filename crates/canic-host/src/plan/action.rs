@@ -33,25 +33,25 @@ pub struct StoreMaintenance {
 #[serde(tag = "contract", content = "approval", deny_unknown_fields)]
 pub enum PlanAction {
     /// One direct user application update; grants no management authority.
-    #[serde(rename = "canic:application-call.v1")]
+    #[serde(rename = "canic:sparse/application-call.v1")]
     Call(crate::application::Approval),
     /// Configure or revoke one exact Auth grant; grants no installation authority.
-    #[serde(rename = "canic:auth-access.v1")]
+    #[serde(rename = "canic:sparse/auth-access.v1")]
     Auth(Box<crate::AuthApproval>),
     /// Publish immutable artifact bytes through Root; grants no installation authority.
-    #[serde(rename = "canic:artifact-publication.v1")]
+    #[serde(rename = "canic:sparse/artifact-publication.v1")]
     Publish(crate::Publication),
     /// Remove one exact release through Root; no installation or replacement authority.
-    #[serde(rename = "canic:artifact-removal.v1")]
+    #[serde(rename = "canic:sparse/artifact-removal.v1")]
     Remove(crate::PublicationRemoval),
     /// Standalone creation of the selected fleet Root.
-    #[serde(rename = "canic:root-bootstrap.v1")]
+    #[serde(rename = "canic:sparse/root-bootstrap.v1")]
     BootstrapRoot {
         /// Exact creation debit ceiling.
         cycles: u64,
     },
     /// Direct creation and installation, funded by the operator.
-    #[serde(rename = "canic:deployment-create.v1")]
+    #[serde(rename = "canic:sparse/deployment-create.v1")]
     Create {
         /// Bound install and funding policy for a fresh fleet Root.
         bootstrap: Option<canic_management_protocol::stored::RootBootstrap>,
@@ -59,7 +59,7 @@ pub enum PlanAction {
         cycles: u64,
     },
     /// Create/install a Store, then hand sole control to the approved Root.
-    #[serde(rename = "canic:store-bootstrap.v1")]
+    #[serde(rename = "canic:sparse/store-bootstrap.v1")]
     CreateStore {
         /// Exact creation debit ceiling.
         cycles: u64,
@@ -67,7 +67,7 @@ pub enum PlanAction {
         root: UpgradeTarget,
     },
     /// Root replaces its separate Store under one retained maintenance attempt.
-    #[serde(rename = "canic:store-maintenance.v1")]
+    #[serde(rename = "canic:sparse/store-maintenance.v1")]
     UpgradeStore {
         /// Existing Store and its predecessor executable.
         target: UpgradeTarget,
@@ -77,10 +77,10 @@ pub enum PlanAction {
         sequence: u64,
     },
     /// Root creates its permanently assigned child with the protocol's fixed grant.
-    #[serde(rename = "canic:store-child-creation.v1")]
+    #[serde(rename = "canic:sparse/store-child-creation.v1")]
     CreateChild(ManagedOwner),
     /// Root upgrades its existing child.
-    #[serde(rename = "canic:store-child-upgrade.v1")]
+    #[serde(rename = "canic:sparse/store-child-upgrade.v1")]
     UpgradeChild {
         /// Existing child and predecessor code.
         target: UpgradeTarget,
@@ -88,7 +88,7 @@ pub enum PlanAction {
         owner: ManagedOwner,
     },
     /// Upgrade Root while preserving every admitted child's complete custody.
-    #[serde(rename = "canic:service-root-maintenance.v1")]
+    #[serde(rename = "canic:sparse/service-root-maintenance.v1")]
     MaintainRoot {
         /// Existing Root and predecessor code.
         target: UpgradeTarget,
@@ -231,22 +231,22 @@ impl super::Plan {
     }
 }
 
-pub(super) const ROOT_BOOTSTRAP: &str = "canic:root-bootstrap.v1";
+pub(super) const ROOT_BOOTSTRAP: &str = "canic:sparse/root-bootstrap.v1";
 
 impl PlanAction {
     pub(super) const fn contract(&self) -> &'static str {
         match self {
-            Self::Call(_) => "canic:application-call.v1",
-            Self::Auth(_) => "canic:auth-access.v1",
-            Self::Publish(_) => "canic:artifact-publication.v1",
-            Self::Remove(_) => "canic:artifact-removal.v1",
-            Self::Create { .. } => "canic:deployment-create.v1",
+            Self::Call(_) => "canic:sparse/application-call.v1",
+            Self::Auth(_) => "canic:sparse/auth-access.v1",
+            Self::Publish(_) => "canic:sparse/artifact-publication.v1",
+            Self::Remove(_) => "canic:sparse/artifact-removal.v1",
+            Self::Create { .. } => "canic:sparse/deployment-create.v1",
             Self::BootstrapRoot { .. } => ROOT_BOOTSTRAP,
-            Self::CreateStore { .. } => "canic:store-bootstrap.v1",
-            Self::UpgradeStore { .. } => "canic:store-maintenance.v1",
-            Self::CreateChild(_) => "canic:store-child-creation.v1",
-            Self::UpgradeChild { .. } => "canic:store-child-upgrade.v1",
-            Self::MaintainRoot { .. } => "canic:service-root-maintenance.v1",
+            Self::CreateStore { .. } => "canic:sparse/store-bootstrap.v1",
+            Self::UpgradeStore { .. } => "canic:sparse/store-maintenance.v1",
+            Self::CreateChild(_) => "canic:sparse/store-child-creation.v1",
+            Self::UpgradeChild { .. } => "canic:sparse/store-child-upgrade.v1",
+            Self::MaintainRoot { .. } => "canic:sparse/service-root-maintenance.v1",
         }
     }
 }

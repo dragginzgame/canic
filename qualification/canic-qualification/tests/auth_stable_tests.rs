@@ -48,7 +48,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
     let restored = async || {
         let method = ic_wire::method_id("restored");
         let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-        let request = ic_wire::encode(
+        let request = canic::wire::encode(
             &(),
             frame(ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -68,7 +68,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             )
             .await
             .unwrap();
-        ic_wire::decode::<Option<bool>>(
+        canic::wire::decode::<Option<bool>>(
             &bytes,
             frame(ic_wire::Direction::Response),
             canic::method::LIMITS,
@@ -99,7 +99,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
     let application_id = async |caller| {
         let method = ic_wire::method_id("application_user_id");
         let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(),
             frame(ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -109,7 +109,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             .query_call(target, caller, "application_user_id", bytes)
             .await
             .unwrap();
-        ic_wire::decode::<Option<Vec<u8>>>(
+        canic::wire::decode::<Option<Vec<u8>>>(
             &reply,
             frame(ic_wire::Direction::Response),
             canic::method::LIMITS,
@@ -164,7 +164,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         target,
         f.installer,
         fault,
-        ic_wire::encode(
+        canic::wire::encode(
             &true,
             method_frame(fault, ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -234,7 +234,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             target,
             issuer_test::browser(&issue),
             stale,
-            ic_wire::encode(
+            canic::wire::encode(
                 &renewal,
                 method_frame(stale, ic_wire::Direction::Request),
                 canic_auth_witness::CALLBACK_LIMITS,
@@ -244,7 +244,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .await
         .unwrap();
     assert!(
-        ic_wire::decode::<bool>(
+        canic::wire::decode::<bool>(
             &reply,
             method_frame(stale, ic_wire::Direction::Response),
             canic::method::LIMITS
@@ -395,7 +395,7 @@ fn write_frame(direction: ic_wire::Direction) -> ic_wire::Encoding {
 }
 
 fn write_request(gate: Option<CanisterId>) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         &gate,
         write_frame(ic_wire::Direction::Request),
         canic::method::LIMITS,
@@ -404,7 +404,7 @@ fn write_request(gate: Option<CanisterId>) -> Vec<u8> {
 }
 
 fn write_result(bytes: &[u8]) -> Result<(Principal, Principal), SessionReadRefusal> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         write_frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -442,7 +442,7 @@ async fn exercise_project_guard(
             direction,
         };
         let limits = canic::method::LIMITS;
-        let request = ic_wire::encode(&(), frame(ic_wire::Direction::Request), limits).unwrap();
+        let request = canic::wire::encode(&(), frame(ic_wire::Direction::Request), limits).unwrap();
         let reply = if method == "project_count" {
             pic.query_call(target, caller, method, request).await
         } else {
@@ -450,7 +450,7 @@ async fn exercise_project_guard(
                 .await
         }?;
         Ok::<_, ic_testkit::pocket_ic::RejectResponse>(
-            ic_wire::decode::<Result<u32, ProjectError>>(
+            canic::wire::decode::<Result<u32, ProjectError>>(
                 &reply,
                 frame(ic_wire::Direction::Response),
                 limits,

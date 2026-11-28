@@ -88,10 +88,7 @@ fn build_row(label: String, item: &BuiltCanister, mount_width: usize) -> [String
             .expect("built Wasm filename")
             .to_string_lossy()
             .into_owned(),
-        format!(
-            "{:.2} KiB",
-            f64::from(u32::try_from(item.artifact.bytes).expect("bounded Wasm size")) / 1024.0
-        ),
+        wasm_size(item.artifact.bytes),
         endpoints,
         if item.modules.is_empty() {
             item.role
@@ -294,4 +291,11 @@ pub(crate) fn applied(value: &ApplyOutcome, command: &FleetCommand) -> String {
     };
     text.push_str(&next(command, digest, action, Some(identity)));
     text
+}
+
+pub(crate) fn wasm_size(bytes: usize) -> String {
+    format!(
+        "{:.2} KiB",
+        f64::from(u32::try_from(bytes).expect("bounded Wasm size")) / 1024.0
+    )
 }

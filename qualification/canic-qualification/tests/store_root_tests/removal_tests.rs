@@ -1,8 +1,7 @@
 //! Real Root forwarding. The publication harness separately qualifies CLI settlement/resumption.
 use super::{Client, inject, maintain, readiness_tests, store, support};
-use canic_management_protocol::{
-    publication::{self as wire, Command, Error, Removal, RemovalRequest},
-    stored::STORE_LIMITS,
+use canic_management_protocol::publication::{
+    self as wire, Command, Error, Removal, RemovalRequest,
 };
 use ic_testkit::pocket_ic::{CanisterId, CanisterSettings};
 use std::time::Duration;
@@ -22,8 +21,13 @@ async fn request(
 }
 
 async fn remove(root: &Client<'_>, input: &RemovalRequest) -> wire::RemovalReply {
-    root.update("remove_store_artifact", wire::REMOVE, input, STORE_LIMITS)
-        .await
+    root.update(
+        "remove_store_artifact",
+        wire::REMOVE,
+        input,
+        wire::REMOVAL_LIMITS,
+    )
+    .await
 }
 
 async fn publish(root: &Client<'_>, supplier: &Client<'_>, command: Command) -> wire::Reply {
@@ -93,13 +97,13 @@ async fn root_removal_keeps_pins_labels_and_exact_identity_before_expired_author
         remove(&root, &wrong).await,
         Err(Error::Store(store::Error::Conflict))
     );
-    let frame = ic_wire::encode(
+    let frame = canic::wire::encode(
         &input,
         ic_wire::Encoding::Frame {
             method: wire::REMOVE,
             direction: ic_wire::Direction::Request,
         },
-        STORE_LIMITS,
+        wire::REMOVAL_LIMITS,
     )
     .unwrap();
     for (caller, args) in [
@@ -107,13 +111,13 @@ async fn root_removal_keeps_pins_labels_and_exact_identity_before_expired_author
         (root.operator, vec![0]),
         (
             root.operator,
-            ic_wire::encode(
+            canic::wire::encode(
                 &input,
                 ic_wire::Encoding::Frame {
                     method: 60,
                     direction: ic_wire::Direction::Request,
                 },
-                STORE_LIMITS,
+                wire::REMOVAL_LIMITS,
             )
             .unwrap(),
         ),
@@ -147,7 +151,7 @@ async fn root_removal_keeps_pins_labels_and_exact_identity_before_expired_author
                 store: supplier.id.to_text(),
                 expires_at_ns: input.expires_at_ns,
             }),
-            STORE_LIMITS,
+            wire::REMOVAL_LIMITS,
         )
         .await
         .unwrap()
@@ -237,13 +241,13 @@ async fn root_cancellation_preserves_tombstone_and_lost_reply_never_becomes_a_re
     assert_eq!(remove(&root, &input).await, Err(Error::Expired));
     let input = request(&root, &supplier, Removal::Cancel, manifest).await;
     inject(&root, 12).await;
-    let frame = ic_wire::encode(
+    let frame = canic::wire::encode(
         &input,
         ic_wire::Encoding::Frame {
             method: wire::REMOVE,
             direction: ic_wire::Direction::Request,
         },
-        STORE_LIMITS,
+        wire::REMOVAL_LIMITS,
     )
     .unwrap();
     assert!(

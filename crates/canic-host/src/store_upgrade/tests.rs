@@ -77,7 +77,7 @@ fn current_commands_refuse_superseded_store_approval_versions() {
     let domain_digest = |prefix: &[u8]| crate::artifact::digest(&[prefix, &encoded].concat());
     assert_eq!(
         current.digest().unwrap(),
-        domain_digest(b"canic:store-maintenance.v1\0")
+        domain_digest(b"canic:sparse/store-maintenance.v1\0")
     );
     assert_ne!(
         current.digest().unwrap(),
@@ -130,7 +130,7 @@ fn later_sequence_has_distinct_approval_and_observes_the_exact_attempt() {
     let call = observation(&next).unwrap();
     assert_eq!(call.method, "observe_store_maintenance");
     assert_eq!(
-        ic_wire::decode::<Option<wire::Approval>>(
+        canic::wire::decode::<Option<wire::Approval>>(
             &call.args,
             ic_wire::Encoding::Frame {
                 method: wire::READ_ATTEMPT,
@@ -191,7 +191,7 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
         plan.store_upgrade_root().unwrap().canister
     );
     assert_eq!(read.method, "observe_store_maintenance");
-    ic_wire::decode::<Option<wire::Approval>>(
+    canic::wire::decode::<Option<wire::Approval>>(
         &read.args,
         ic_wire::Encoding::Frame {
             method: wire::READ_ATTEMPT,
@@ -202,7 +202,7 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
     .unwrap();
     let recover = recovery(&plan).unwrap();
     assert_eq!(recover.method, "recover_store_maintenance");
-    let retained: wire::Approval = ic_wire::decode(
+    let retained: wire::Approval = canic::wire::decode(
         &recover.args,
         ic_wire::Encoding::Frame {
             method: wire::RECOVER,
@@ -213,7 +213,7 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
     .unwrap();
     assert_eq!(retained, approval(&plan).unwrap());
     assert!(
-        ic_wire::decode::<wire::Approval>(
+        canic::wire::decode::<wire::Approval>(
             &recover.args,
             ic_wire::Encoding::Frame {
                 method: wire::MAINTAIN,

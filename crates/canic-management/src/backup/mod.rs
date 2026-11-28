@@ -31,7 +31,7 @@ enum Key<'a> {
 }
 
 fn encode(value: &impl serde::Serialize) -> Vec<u8> {
-    ic_wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("snapshot row")
+    canic::wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("snapshot row")
 }
 
 pub(crate) struct Ledger {
@@ -47,7 +47,7 @@ impl Ledger {
 
     fn get<T: serde::de::DeserializeOwned>(&self, key: Key<'_>) -> Option<T> {
         self.stable.get(&encode(&key)).map(|bytes| {
-            ic_wire::decode(&bytes, ic_wire::Encoding::Payload, LIMITS)
+            canic::wire::decode(&bytes, ic_wire::Encoding::Payload, LIMITS)
                 .expect("retained snapshot row")
         })
     }

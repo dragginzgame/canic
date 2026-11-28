@@ -55,8 +55,15 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
     jq -e '.echo_id | .mode == "query" and .request == .reply and
         (.request.rust | endswith("::Ulid")) and
         any(.request.schema[]; .k == "array" and .max == 16)' target/store/db-role-wire.json >/dev/null
+    jq -e '.echo_id.request_limits as $default | .echo_cursor |
+        .mode == "query" and .request == .reply and
+        (.request.rust | endswith("::QueryCursor")) and
+        any(.request.schema[]; .k == "bytes" and .max > 0) and
+        .request_limits == ($default | .bytes *= 2) and
+        .reply_limits == .request_limits' target/store/db-role-wire.json >/dev/null
     "$cli" --json artifact endpoints target/store/db-role-schema.wasm |
-        jq -e 'any(.endpoints[]; .name == "echo_id" and .mode == "query")' >/dev/null
+        jq -e '[.endpoints[] | select(.mode == "query").name] |
+            contains(["echo_id", "echo_cursor"])' >/dev/null
     build_hub_example registry-payer
     build db-role-project canic-directory-witness --manifest qualification/Cargo.toml --features funding
     cp -- target/store/registry-payer.wasm target/store/db-role-hub.wasm

@@ -8,22 +8,22 @@ const FRAME: Encoding = Encoding::Frame {
 };
 const LIMITS: Limits = Limits {
     bytes: 128,
-    nodes: 16,
-    allocation: 256,
-    depth: 4,
+    nodes: 32,
+    allocation: 4096,
+    depth: 8,
 };
 
 /// Encode the minimum observed cycle balance for reclaiming this pool's workers.
 /// # Errors
 /// Returns the Wire error if the grant cannot be encoded.
 pub fn reuse_policy(minimum: NonZeroU64) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(&minimum.get(), FRAME, LIMITS)
+    canic::wire::encode(&minimum.get(), FRAME, LIMITS)
 }
 
 /// Recover the approved floor. Unrecognized and historical grants confer no reuse permission.
 #[must_use]
 pub fn minimum_reuse_cycles(bytes: &[u8]) -> Option<NonZeroU64> {
-    NonZeroU64::new(ic_wire::decode(bytes, FRAME, LIMITS).ok()?)
+    NonZeroU64::new(canic::wire::decode(bytes, FRAME, LIMITS).ok()?)
 }
 
 #[cfg(test)]

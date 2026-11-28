@@ -38,9 +38,9 @@ fn maximum_application_history_fits_and_incomplete_effect_custody_refuses() {
         method: CUSTODY,
         direction: ic_wire::Direction::Response,
     };
-    let bytes = ic_wire::encode(&value, encoding, LIMITS).unwrap();
+    let bytes = canic::wire::encode(&value, encoding, LIMITS).unwrap();
     assert_eq!(
-        ic_wire::decode::<Custody>(&bytes, encoding, LIMITS).unwrap(),
+        canic::wire::decode::<Custody>(&bytes, encoding, LIMITS).unwrap(),
         value
     );
     maintenance.requests[3] = None;

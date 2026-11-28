@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.278.0] - 2026-11-28
+
+### 🔎 Fleet inspection
+
+`canic fleet show` displays Wasm size alongside each canister’s verification status. The byte count comes from a retained or configured artifact matching the observed module hash. Selecting a canister in the terminal also shows runtime status, the local artifact path and its request and reply budgets in bytes, allocation, nodes and depth.
+
+```sh
+# Inspect the deployed module on a running fleet using a local Wasm and inspection identity.
+canic fleet show --config "$CONFIG" --fleet "$FLEET" --identity "$PEM" --canister "$ID" --wasm "$WASM"
+```
+
+### 🖥️ Local fleets
+
+Canic can start and stop independent persistent local fleets. Start runs the simulator in the background. Stop checkpoints the fleet and releases the simulator. From the workspace root, fleet discovery includes applications under `apps/` and `apps/examples/`.
+
+```sh
+# With the CLI installed and PocketIC prepared, start the local network and build the Counter.
+canic fleet start --app counter --fleet local
+canic app build --app counter
+canic fleet plan --app counter --fleet local --identity anonymous
+# Apply the returned operation, then inspect the deployed fleet.
+canic fleet apply OPERATION --app counter --fleet local --identity anonymous
+canic fleet show --app counter --fleet local
+canic fleet stop --app counter --fleet local
+```
+
+### 📦 Supplier upgrades
+
+Both workspaces adopt IC Wire 0.33.1, Blob Storage 0.115.0, IC DB and schema macros 0.38.0, Auth 0.54.0 and Auth Wire 0.52.0. Application endpoints retain their Serde request and reply types inside a sparse Wire frame. Start fresh fleets, create new approvals and regenerate clients. The separate Wasm Store 0.13.0 now also uses Wire 0.33.1. Root takes its metadata and chunk frame budgets from the published Store protocol.
+
+```sh
+# Build the published Store locally with its packaged lockfile.
+canic artifact build --package ic-wasm-store
+# With the local simulator prepared, verify the DB cursor schema, Wire budgets and installed roles.
+bash scripts/dev/test-store.sh db-roles
+```
+
+### 🔌 Application endpoints
+
+Application build recipes can declare provider-owned Candid methods alongside Wire endpoints. For the Toko Project, add the following table to its app configuration.
+
+```toml
+[apps.toko.canisters.project.build.candid_exports]
+_immutableObjectStorageCreateCertificate = "update"
+```
+
+```sh
+# From the app checkout, verify the Wasm export names and modes and generate its Wire client.
+canic app export-wire --config apps/toko/canic.toml --app toko --out target/client
+```
+
+### 🔐 Auth
+
+Fresh Roots retain receiver grants and terminal revocations across upgrades. Root maintenance verifies the enrollment records alongside fleet custody.
+
+```sh
+# From a checkout with qualification tools prepared, upgrade a local Root with active and revoked receivers.
+bash scripts/dev/test-auth.sh single_root
+```
+
 ## [0.277.0] - 2026-11-27
 
 ### 🗄️ Database

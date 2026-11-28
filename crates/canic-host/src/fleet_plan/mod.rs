@@ -19,7 +19,7 @@ use crate::{
 pub use cancellation::{Cancellation, cancel_fleet_plan};
 use canic_management_protocol::children::ChildId;
 pub use convergence::FleetPlanning;
-pub(crate) use history::permits_upgrade;
+pub(crate) use history::{completed, permits_upgrade};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -116,7 +116,7 @@ pub struct FleetPlan {
     pub store: FleetStore,
 }
 
-const CONTRACT: &str = "canic:service-fleet-plan.v1";
+const CONTRACT: &str = "canic:sparse/service-fleet-plan.v1";
 const CHILD_WINDOW_NS: u64 = 600_000_000_000;
 
 impl FleetPlan {
@@ -137,7 +137,7 @@ impl FleetPlan {
     /// Rejects invalid authority, output references or unbounded inputs.
     pub fn digest(&self) -> Result<String> {
         self.validate()?;
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             self,
             ic_wire::Encoding::Payload,
             ic_wire::Limits {

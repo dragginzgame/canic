@@ -74,7 +74,7 @@ pub fn decode_refresh_response(bytes: &[u8]) -> Result<Result<(), Error>, Error>
 }
 
 fn encode_request(method: u64, value: &impl Serialize) -> Result<Vec<u8>, Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         Encoding::Frame {
             method,
@@ -86,7 +86,7 @@ fn encode_request(method: u64, value: &impl Serialize) -> Result<Vec<u8>, Error>
 }
 
 fn decode_response<T: DeserializeOwned>(method: u64, bytes: &[u8]) -> Result<T, Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         Encoding::Frame {
             method,
@@ -216,12 +216,13 @@ impl Snapshot {
 
 #[cfg(feature = "auth-enrollment")]
 fn digest(value: &impl Serialize) -> Result<[u8; 32], Error> {
-    let bytes = ic_wire::encode(value, Encoding::Payload, LIMITS).map_err(|_| Error::Invalid)?;
+    let bytes =
+        canic::wire::encode(value, Encoding::Payload, LIMITS).map_err(|_| Error::Invalid)?;
     Ok(Sha256::digest(bytes).into())
 }
 /// Enrollment refusal; none authorizes recreation of lost state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Error {
     /// Original volatile owner is absent or not configured.
     Closed,

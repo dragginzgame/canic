@@ -1,7 +1,16 @@
 use super::{Error, FRESHNESS_NS, Grant, RECEIPT_NS, Request, Snapshot, types::Principal};
 
-/// Volatile projection of one controller-approved grant. The containing Root
-/// owns controller admission and must not recreate this owner after upgrade.
+use sha2::{Digest, Sha256};
+
+const RECORD_LIMITS: ic_wire::Limits = ic_wire::Limits {
+    bytes: 2 * super::LIMITS.bytes + 128,
+    allocation: 2 * super::LIMITS.allocation + 1024,
+    nodes: 2 * super::LIMITS.nodes + 16,
+    depth: super::LIMITS.depth + 2,
+};
+
+/// Retained authority for one receiver, including its last replayable pull.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Authority {
     grant: Grant,
     revision: u64,
@@ -23,6 +32,54 @@ impl Authority {
             observed_at_ns: now_ns,
             last: None,
         })
+    }
+
+    /// Seal the complete receiver row for a compatible Root upgrade.
+    /// # Errors
+    /// Returns an error when the record exceeds its stable budget.
+    pub fn checkpoint(&self) -> Result<Vec<u8>, Error> {
+        let bytes = crate::wire::encode(self, ic_wire::Encoding::Payload, RECORD_LIMITS)
+            .map_err(|_| Error::Invalid)?;
+        let mut sealed = Sha256::digest(&bytes).to_vec();
+        sealed.extend(bytes);
+        Ok(sealed)
+    }
+
+    /// Reopen a sealed row under the original receiver key.
+    /// # Errors
+    /// Refuses a damaged record, a changed receiver, or inconsistent replay state.
+    pub fn reopen(receiver: Principal, bytes: &[u8]) -> Result<Self, Error> {
+        let (hash, payload) = bytes.split_at_checked(32).ok_or(Error::Invalid)?;
+        if payload.len() > RECORD_LIMITS.bytes || hash != &Sha256::digest(payload)[..] {
+            return Err(Error::Invalid);
+        }
+        let row: Self = crate::wire::decode(payload, ic_wire::Encoding::Payload, RECORD_LIMITS)
+            .map_err(|_| Error::Invalid)?;
+        row.grant.validate()?;
+        if row.grant.receiver != receiver || row.observed_at_ns < row.grant.not_before_ns {
+            return Err(Error::Binding);
+        }
+        match &row.last {
+            None if row.revision == 0 => (),
+            Some(s)
+                if s.revision != 0
+                    && s.revision == row.revision
+                    && s.grant == row.grant
+                    && (!s.revoked || row.revoked)
+                    && s.generation == if s.revoked { 2 } else { 1 }
+                    && s.request.challenge != [0; 32]
+                    && s.issued_at_ns >= row.grant.not_before_ns
+                    && s.issued_at_ns < row.grant.expires_at_ns
+                    && s.issued_at_ns <= row.observed_at_ns
+                    && s.request.receipt_deadline_ns > s.issued_at_ns
+                    && s.request.receipt_deadline_ns - s.issued_at_ns <= RECEIPT_NS
+                    && s.expires_at_ns
+                        == s.issued_at_ns
+                            .saturating_add(FRESHNESS_NS)
+                            .min(row.grant.expires_at_ns) => {}
+            _ => return Err(Error::Invalid),
+        }
+        Ok(row)
     }
 
     /// Exact configuration retry never replaces a grant or revives its key.

@@ -13,7 +13,7 @@ use ic_wire::{Direction, Encoding};
 use std::{path::PathBuf, time::Duration};
 
 fn encode(request: &impl serde::Serialize) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         request,
         Encoding::Frame {
             method: METHOD,
@@ -25,7 +25,7 @@ fn encode(request: &impl serde::Serialize) -> Vec<u8> {
 }
 
 async fn readiness(pic: &PocketIc, id: CanisterId) -> readiness::State {
-    let request = ic_wire::encode(
+    let request = canic::wire::encode(
         &(),
         Encoding::Frame {
             method: readiness::METHOD,
@@ -38,7 +38,7 @@ async fn readiness(pic: &PocketIc, id: CanisterId) -> readiness::State {
         .update_call(id, CanisterId::anonymous(), "canic_readiness", request)
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         Encoding::Frame {
             method: readiness::METHOD,
@@ -126,7 +126,7 @@ async fn counter_preserves_value_authority_and_fence_across_upgrade() {
         vec![0; CounterMethod::REQUEST.bytes + 1],
         valid[..valid.len() - 1].to_vec(),
         encode(&(Request::Fence { attempt: 1 }, operator)),
-        ic_wire::encode(
+        canic::wire::encode(
             &Request::Increment,
             Encoding::Frame {
                 method: METHOD + 1,
@@ -135,7 +135,7 @@ async fn counter_preserves_value_authority_and_fence_across_upgrade() {
             CounterMethod::REQUEST,
         )
         .unwrap(),
-        ic_wire::encode(
+        canic::wire::encode(
             &Request::Increment,
             Encoding::Frame {
                 method: METHOD,

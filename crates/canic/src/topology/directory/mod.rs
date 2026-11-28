@@ -75,14 +75,14 @@ impl ServiceInstall {
     /// Refuses invalid names or excessive arguments.
     pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
         self.validate()?;
-        ic_wire::encode(self, Self::FRAME, super::LIMITS).map_err(|_| "service install frame")
+        canic::wire::encode(self, Self::FRAME, super::LIMITS).map_err(|_| "service install frame")
     }
 
     /// Decode and validate this service's method-bound install arguments.
     /// # Errors
     /// Refuses an unrelated frame, invalid names or excessive arguments.
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
-        let service: Self = ic_wire::decode(bytes, Self::FRAME, super::LIMITS)
+        let service: Self = canic::wire::decode(bytes, Self::FRAME, super::LIMITS)
             .map_err(|_| "service install frame")?;
         service.validate()?;
         Ok(service)
@@ -168,7 +168,7 @@ impl Directory {
 
 /// Failure to accept or acknowledge a local topology update
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum DirectoryError {
     /// Unexpected topology sender.
     Unauthorized,
@@ -220,8 +220,7 @@ pub struct Hop {
 
 /// Root's advisory daily capture timing for one installation.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct BackupTiming {
     /// Monotonic assignment revision, independent of directory changes.
     pub revision: u64,
@@ -242,7 +241,7 @@ pub struct Delivery {
 
 /// Root's outcome when replaying a retained directory revision to a named service.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum RedeliveryError {
     /// Root has no ready named services.
     NoReadyServices,
@@ -333,7 +332,7 @@ pub const DIRECTORY_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 64 * 1024,
     allocation: 2 * 1024 * 1024,
     nodes: 65_536,
-    depth: 8,
+    depth: 12,
 };
 
 /// Recipient-local persistence under the application's existing Storage bootstrap.
@@ -419,7 +418,7 @@ pub mod retained {
                 current: None,
                 backup_timing: None,
             };
-            let bytes = ic_wire::encode(&record, INDEX_FRAME, DIRECTORY_LIMITS)
+            let bytes = canic::wire::encode(&record, INDEX_FRAME, DIRECTORY_LIMITS)
                 .expect("encode initial directory");
             let lease = runtime
                 .open_memory(&StableKey::parse(key).expect("index key"))
@@ -439,7 +438,7 @@ pub mod retained {
                 .expect("index lease");
             let rows = StableBTreeMap::<Vec<u8>, Vec<u8>, M>::load(lease);
             let bytes = rows.get(&vec![0]).expect("missing directory header");
-            let record: Record = ic_wire::decode(&bytes, INDEX_FRAME, DIRECTORY_LIMITS)
+            let record: Record = canic::wire::decode(&bytes, INDEX_FRAME, DIRECTORY_LIMITS)
                 .expect("retained service directory");
             assert_eq!(
                 record.publisher.as_slice().last(),
@@ -485,8 +484,9 @@ pub mod retained {
         }
 
         fn decode_child(&self, key: &[u8], bytes: &[u8]) -> Child {
-            let child: Child = ic_wire::decode(bytes, ic_wire::Encoding::Payload, DIRECTORY_LIMITS)
-                .expect("retained directory child");
+            let child: Child =
+                canic::wire::decode(bytes, ic_wire::Encoding::Payload, DIRECTORY_LIMITS)
+                    .expect("retained directory child");
             check_name(&child.hop.role).expect("retained directory child role");
             assert!(
                 key == child_key(child.hop.canister)
@@ -622,7 +622,7 @@ pub mod retained {
         }
 
         fn store_child(&mut self, hop: &Hop, acknowledged: Option<u64>) {
-            let bytes = ic_wire::encode(
+            let bytes = canic::wire::encode(
                 &Child {
                     hop: hop.clone(),
                     acknowledged,
@@ -635,7 +635,7 @@ pub mod retained {
         }
 
         fn save(&mut self, record: Record) -> Result<(), DirectoryError> {
-            let bytes = ic_wire::encode(&record, INDEX_FRAME, DIRECTORY_LIMITS)
+            let bytes = canic::wire::encode(&record, INDEX_FRAME, DIRECTORY_LIMITS)
                 .map_err(|_| DirectoryError::Capacity)?;
             self.rows.insert(vec![0], bytes);
             self.record = record;
@@ -809,14 +809,14 @@ impl DbService {
         if self.nonce == [0; 16] {
             return Err("zero installation nonce");
         }
-        ic_wire::encode(self, Self::FRAME, super::LIMITS).map_err(|_| "DB service frame")
+        canic::wire::encode(self, Self::FRAME, super::LIMITS).map_err(|_| "DB service frame")
     }
     /// Open the exact approved frame.
     /// # Errors
     /// Refuses a malformed frame or zero nonce.
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
-        let value: Self =
-            ic_wire::decode(bytes, Self::FRAME, super::LIMITS).map_err(|_| "DB service frame")?;
+        let value: Self = canic::wire::decode(bytes, Self::FRAME, super::LIMITS)
+            .map_err(|_| "DB service frame")?;
         if value.nonce == [0; 16] {
             return Err("zero installation nonce");
         }

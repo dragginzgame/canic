@@ -62,7 +62,7 @@ pub(super) enum Commands {
 
 #[derive(Args)]
 pub(super) struct ConfigArgs {
-    /// Override the current/direct-child canic.toml catalog.
+    /// Override the workspace canic.toml catalog.
     #[arg(long, value_name = "PATH")]
     pub(super) config: Option<PathBuf>,
 }
@@ -78,7 +78,7 @@ pub(super) struct FleetScope {
     /// Override the journal (default .canic/apps/APP/fleets/FLEET); without config, .canic.
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
-    /// Override the current/direct-child canic.toml catalog.
+    /// Override the workspace canic.toml catalog.
     #[arg(long)]
     pub(super) config: Option<PathBuf>,
     /// Select an app; required when the config has multiple apps.
@@ -291,6 +291,22 @@ pub(super) enum FleetCommand {
         config: ConfigArgs,
         #[command(flatten)]
         network: NetworkArgs,
+    },
+    /// Own the local simulator process until the selected fleet stops.
+    #[command(hide = true)]
+    LocalRuntime {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+    },
+    /// Start or resume this fleet's persistent local simulator in the background.
+    Start {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+    },
+    /// Stop this fleet's simulator and retain its canisters and journal.
+    Stop {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
     },
     /// List configured fleets across apps; use --app to filter. Makes no network calls.
     List {
@@ -681,20 +697,28 @@ pub(super) struct NetworkArgs {
     #[arg(long, value_enum)]
     pub(super) network: Option<NetworkName>,
     /// Local replica URL; --network local requires all four trust inputs.
-    #[arg(long, required_if_eq("network", "local"))]
+    #[arg(long, requires_all = ["root_key", "root_subnet", "routing_canister"])]
     pub(super) url: Option<String>,
     /// Local replica root key as hex.
-    #[arg(long, required_if_eq("network", "local"))]
+    #[arg(long, requires_all = ["url", "root_subnet", "routing_canister"])]
     pub(super) root_key: Option<String>,
     /// Independently obtained local root-subnet principal.
-    #[arg(long, required_if_eq("network", "local"))]
+    #[arg(long, requires_all = ["url", "root_key", "routing_canister"])]
     pub(super) root_subnet: Option<String>,
     /// Local routing canister principal.
-    #[arg(long, required_if_eq("network", "local"))]
+    #[arg(long, requires_all = ["url", "root_key", "root_subnet"])]
     pub(super) routing_canister: Option<String>,
 }
 
 impl NetworkArgs {
+    pub(super) fn is_managed_local(&self) -> bool {
+        matches!(self.network, Some(NetworkName::Local))
+            && self.url.is_none()
+            && self.root_key.is_none()
+            && self.root_subnet.is_none()
+            && self.routing_canister.is_none()
+    }
+
     pub(super) fn into_network(self) -> canic_host::Result<Network> {
         match self.network {
             Some(NetworkName::Ic)
@@ -706,7 +730,10 @@ impl NetworkArgs {
                 Ok(Network::Mainnet)
             }
             Some(NetworkName::Local) => Ok(Network::Local {
-                root_subnet: self.root_subnet,
+                root_subnet: Some(
+                    self.root_subnet
+                        .ok_or_else(|| Error::Invalid("local root subnet required".into()))?,
+                ),
                 url: self
                     .url
                     .ok_or_else(|| Error::Invalid("local URL required".into()))?,

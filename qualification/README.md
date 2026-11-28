@@ -257,9 +257,9 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 ## Storage 0.80 adoption
 
-Both workspaces select Wire 0.31.1 and Storage 0.80.6. Auth 0.51.1, Blob Storage 0.113.1
-and DB 0.36.0 consume leases from the same application bootstrap. The
-separate Wasm Store 0.11.0 uses the same Storage release. Stable Auth
+Both workspaces select Wire 0.33.1 and Storage 0.80.6. Auth 0.54.0, Blob Storage 0.115.0
+and DB 0.38.0 consume leases from the same application bootstrap. The
+separate Wasm Store 0.13.0 uses the same Storage and Wire releases. Qualification uses Wire 0.33.1 throughout. Two refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
 
@@ -288,6 +288,10 @@ suite checks fresh composition, the managed fleet journey and refusal to upgrade
 the populated 0.100.6 catalog. The predecessor retains its stable bytes, management
 report and surviving asset. [Storage decision](https://github.com/dragginzgame/ic-storage/issues/8)
 
+## Persistent local fleets
+
+After `make canic` and `make qualification-setup`, run `bash scripts/dev/test-local-fleets.sh`. Two declared fleets start simultaneously. The counter fleet deploys and increments, stops while its sibling remains running, and reopens its original Root, Store, child and value. The test stops both simulator processes on exit.
+
 ## Qualified baseline
 
 The CLI journey installs and upgrades the stateless greeting witness at the same principal.
@@ -303,6 +307,7 @@ the consumer lockfile stays byte-identical. To run that case on its own after
 from the repository root.
 
 Auth tests exercise distinct receiver grants, enrollment, issuance, recovery and logout.
+Run `bash scripts/dev/test-auth.sh single_root` to upgrade a fresh Root with an active receiver and a revoked receiver. The active session retains its original TTL and the revoked receiver stays revoked. Run `bash scripts/dev/test-store.sh root-maintenance` for Host replacement of a Root holding both a revoked grant and a stopped Store operation.
 Run `bash scripts/dev/test-auth.sh known_login_capacity` for signed admission at
 a configured row limit and checkpoint size and cycle measurements across upgrade.
 The installed browser and Blob suites select `profile-state` for independent readback of
@@ -514,7 +519,7 @@ explicitly and supplies synchronous inspect/query/write handlers to
 `db-store` for the IC DB engine. The passive `db::inspection` contract is versioned independently as
 `method_id("canic.db.status.v1")`. The unit request returns the executable schema fingerprint
 and ordinary admission status, including the incarnation when readable. The application
-obtains both from IC DB. The witness uses IC DB and its schema macros at 0.36.0. Both workspaces resolve one copy of IC DB. The db-roles integration builds a generated schema into the Wasm and checks the Wire description of a DB-owned type.
+obtains both from IC DB. The witness uses IC DB and its schema macros at 0.38.0. Both workspaces resolve one copy of IC DB. The db-roles integration checks the compiled query exports and renders the Wire contracts for DB-owned `Ulid` and `QueryCursor`. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

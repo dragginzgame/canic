@@ -21,9 +21,9 @@ pub const MAX_NAME_BYTES: usize = 128;
 /// Complete Wire frame and decoding ceilings.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 4096,
-    allocation: 16384,
-    nodes: 256,
-    depth: 8,
+    allocation: 32768,
+    nodes: 512,
+    depth: 12,
 };
 
 /// One idempotent revision transition. New registrations use revision zero.

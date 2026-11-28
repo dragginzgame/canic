@@ -17,7 +17,7 @@ fn maximum_retained_evidence_remains_observable() {
             later_work_entered: true,
         };
         for method in [START, STATUS] {
-            let frame = ic_wire::encode(
+            let frame = canic::wire::encode(
                 &state,
                 ic_wire::Encoding::Frame {
                     method,
@@ -26,7 +26,7 @@ fn maximum_retained_evidence_remains_observable() {
                 LIMITS,
             )
             .expect("maximum evidence must fit the declared status budget");
-            let decoded: Status = ic_wire::decode(
+            let decoded: Status = canic::wire::decode(
                 &frame,
                 ic_wire::Encoding::Frame {
                     method,
@@ -62,7 +62,7 @@ fn maximum_funding_evidence_remains_observable() {
             later_work_entered: true,
         };
         for method in [FUND, FUNDING_STATUS] {
-            let frame = ic_wire::encode(
+            let frame = canic::wire::encode(
                 &state,
                 ic_wire::Encoding::Frame {
                     method,
@@ -71,7 +71,7 @@ fn maximum_funding_evidence_remains_observable() {
                 LIMITS,
             )
             .expect("maximum funding evidence must fit the declared budget");
-            let decoded: FundingStatus = ic_wire::decode(
+            let decoded: FundingStatus = canic::wire::decode(
                 &frame,
                 ic_wire::Encoding::Frame {
                     method,

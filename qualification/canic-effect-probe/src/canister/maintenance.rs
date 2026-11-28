@@ -15,7 +15,7 @@ const FUNDING_OFFSET: u64 = LIMITS.bytes as u64 + 4;
     on_error = endpoint_error,
 )]
 fn pre_upgrade((): ()) {
-    let creation = ic_wire::encode(
+    let creation = canic::wire::encode(
         &creation::status(()),
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -24,7 +24,7 @@ fn pre_upgrade((): ()) {
         LIMITS,
     )
     .expect("bounded creation checkpoint");
-    let funding = ic_wire::encode(
+    let funding = canic::wire::encode(
         &funding::funding_status(()),
         ic_wire::Encoding::Frame {
             method: FUNDING_STATUS,
@@ -51,7 +51,7 @@ fn write_frame(offset: u64, bytes: &[u8]) {
 fn decode_upgrade(bytes: &[u8]) -> Result<bool, std::convert::Infallible> {
     Ok({
         assert!(bytes.len() <= LIMITS.bytes, "upgrade argument too large");
-        ic_wire::decode(
+        canic::wire::decode(
             bytes,
             ic_wire::Encoding::Frame {
                 method: UPGRADE,
@@ -76,7 +76,7 @@ fn post_upgrade(trap_after_restore: bool) {
         ic_platform_runtime::raw::stable64_size() > 0,
         "maintenance checkpoint missing"
     );
-    let creation = ic_wire::decode(
+    let creation = canic::wire::decode(
         &read_frame(0),
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -85,7 +85,7 @@ fn post_upgrade(trap_after_restore: bool) {
         LIMITS,
     )
     .expect("valid creation checkpoint");
-    let funding = ic_wire::decode(
+    let funding = canic::wire::decode(
         &read_frame(FUNDING_OFFSET),
         ic_wire::Encoding::Frame {
             method: FUNDING_STATUS,
@@ -117,7 +117,7 @@ fn read_frame(offset: u64) -> Vec<u8> {
 }
 
 fn decode_executable(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: EXECUTABLE,
@@ -128,7 +128,7 @@ fn decode_executable(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 }
 
 fn encode_executable(value: bool) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: EXECUTABLE,

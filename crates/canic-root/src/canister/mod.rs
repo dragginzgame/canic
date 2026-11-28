@@ -22,8 +22,6 @@ fn init(policy: Option<canic_management_protocol::stored::RootBootstrap>) {
         management::bootstrap(policy);
     }
     canic::logging::record(canic::logging::Level::Info, "root", "installed");
-
-    crate::auth::fresh();
 }
 
 // post_upgrade
@@ -39,9 +37,6 @@ fn init(policy: Option<canic_management_protocol::stored::RootBootstrap>) {
 )]
 fn post_upgrade((): ()) {
     management::open(false, readiness());
-    if !management::auth_grant_issued() {
-        crate::auth::fresh();
-    }
     canic::logging::record(
         canic::logging::Level::Info,
         "root",
@@ -118,7 +113,7 @@ async fn observe_child_metrics(request: (u32, canic::metrics::Request)) -> canic
 fn readiness() -> Readiness {
     Readiness {
         method: "canic_readiness",
-        request: ic_wire::encode(
+        request: canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: canic::readiness::METHOD,
@@ -128,7 +123,7 @@ fn readiness() -> Readiness {
         )
         .expect("readiness args"),
         accept: |reply| {
-            let state: canic::readiness::State = ic_wire::decode(
+            let state: canic::readiness::State = canic::wire::decode(
                 reply,
                 ic_wire::Encoding::Frame {
                     method: canic::readiness::METHOD,
@@ -172,7 +167,7 @@ fn bootstrap_decode(
     if bytes.is_empty() {
         return Ok(None);
     }
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Payload,
         canic_management_protocol::LIMITS,

@@ -23,7 +23,7 @@ mod storage;
 mod placement;
 
 #[cfg(feature = "auth")]
-pub use engine::{auth_grant_issued, record_auth_grant};
+pub use engine::auth_grants;
 pub use engine::{bootstrap, configure_snapshot_readers, custody, open};
 #[cfg(feature = "fault-injection")]
 pub use single::inject_fault;

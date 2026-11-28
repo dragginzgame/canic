@@ -6,7 +6,7 @@ mod tests;
 pub use actor::{CallError, admit_request, call, call_unbounded, call_with_cycles};
 
 #[doc(hidden)]
-pub use ic_wire as wire;
+pub use crate::wire;
 
 /// Abort the current endpoint execution on a refused stage.
 /// # Panics
@@ -48,8 +48,7 @@ pub trait Contract {
 
     /// Measure the complete request frame without allocating output or issuing a call.
     /// A borrowed representation must serialize identically to `Self::Input`.
-    /// Wire meters the Rust representation being traversed. Use the actual input
-    /// type for identical allocation checks and refusal reasons.
+    /// Encoding also meters the write pass and can refuse a value after sizing.
     /// # Errors
     /// Propagates the Wire codec refusal.
     fn request_len<T: serde::Serialize + ?Sized>(value: &T) -> Result<usize, wire::Error> {

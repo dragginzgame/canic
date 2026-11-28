@@ -35,10 +35,10 @@ pub(super) enum Key {
 }
 
 fn encode(value: &impl Serialize) -> Vec<u8> {
-    ic_wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("bounded placement row")
+    canic::wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("bounded placement row")
 }
 fn decode<T: DeserializeOwned>(bytes: &[u8]) -> T {
-    ic_wire::decode(bytes, ic_wire::Encoding::Payload, LIMITS).expect("retained placement row")
+    canic::wire::decode(bytes, ic_wire::Encoding::Payload, LIMITS).expect("retained placement row")
 }
 pub(super) fn ordinal(index: usize) -> [u8; 4] {
     u32::try_from(index)

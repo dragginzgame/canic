@@ -21,6 +21,7 @@ fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
     let definition = CanisterDefinition {
         wasm: Some("artifacts/toko.wasm".into()),
         build: Some(BuildInput {
+            candid_exports: BTreeMap::from([("provider_ping".into(), "update".into())]),
             manifest: "Cargo.toml".into(),
             package: "toko-app".into(),
             features: vec!["auth".into()],
@@ -184,6 +185,20 @@ fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
         1
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn workspace_examples_share_selection_and_refuse_ambiguous_app_names() {
+    let dir = directory();
+    let app = dir.join("apps/examples/counter");
+    std::fs::create_dir_all(&app).unwrap();
+    init_app(&app.join("canic.toml"), "counter").unwrap();
+    assert_eq!(
+        resolve_config_path(&dir, None, Some("counter")).unwrap(),
+        app.join("canic.toml")
+    );
+    init_app(&dir.join("canic.toml"), "counter").unwrap();
+    assert!(discover_configs(&dir, None).is_err());
 }
 
 #[test]
@@ -536,7 +551,7 @@ fn direct_approval_binds_its_named_contract() {
     let json = serde_json::to_vec(&plan).unwrap();
     assert_eq!(
         serde_json::to_value(&plan).unwrap()["action"]["contract"],
-        "canic:deployment-create.v1"
+        "canic:sparse/deployment-create.v1"
     );
     let mut legacy = b"canic:deployment-plan:v1\0".to_vec();
     legacy.extend(&json);
@@ -1042,7 +1057,7 @@ principals = ["ryjl3-tyaaa-aaaaa-aaaba-cai", "r7inp-6aaaa-aaaaa-aaabq-cai"]
             .to_string()
             .contains("allow_large_subnet = true")
     );
-    let decoded: stored::StandbyPolicy = ic_wire::decode(
+    let decoded: stored::StandbyPolicy = canic::wire::decode(
         &grant.request,
         ic_wire::Encoding::Frame {
             method: stored::CONFIGURE_STANDBY,
@@ -1595,6 +1610,7 @@ fn adding_first_managed_child_recomputes_both_supplied_recipes() {
             parent: Some("root".into()),
             wasm: Some("artifacts/hub.wasm".into()),
             build: Some(BuildInput {
+                candid_exports: Default::default(),
                 manifest: "../Cargo.toml".into(),
                 package: "hub".into(),
                 features: vec![],

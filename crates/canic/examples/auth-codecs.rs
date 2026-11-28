@@ -21,13 +21,34 @@ fn payload(limits: Limits) -> PayloadLimits {
     }
 }
 
-fn module<Q: Wire, R: Wire>(id: u64, request: Limits, response: Limits) -> String {
-    let mut registry = SchemaRegistry::new(SchemaLimits::default()).unwrap();
-    registry.register::<Q>("Request").unwrap();
-    registry.register::<R>("Response").unwrap();
+fn module<Q: Wire, R: Wire>(id: u64, request: Limits, response: Limits, issuer: bool) -> String {
+    let registry = if issuer {
+        let mut types = std::collections::BTreeMap::new();
+        for (name, root) in [
+            (
+                "Request",
+                canic::inspection::issuer_root::<Q>(&Default::default()).unwrap(),
+            ),
+            (
+                "Response",
+                canic::inspection::issuer_root::<R>(&Default::default()).unwrap(),
+            ),
+        ] {
+            for (key, node) in root.schema.as_object().unwrap() {
+                let name = if key == "Root" { name } else { key };
+                if let Some(old) = types.insert(name.to_owned(), node.clone()) {
+                    assert_eq!(&old, node);
+                }
+            }
+        }
+        typescript::ValidatedRegistry::from_metadata(&types, SchemaLimits::default()).unwrap()
+    } else {
+        let mut registry = SchemaRegistry::new(SchemaLimits::default()).unwrap();
+        registry.register::<Q>("Request").unwrap();
+        registry.register::<R>("Response").unwrap();
+        registry.finish().unwrap()
+    };
     registry
-        .finish()
-        .unwrap()
         .method_module(
             &[Method {
                 export: "codec",
@@ -55,19 +76,19 @@ fn main() -> std::io::Result<()> {
     for (name, source) in [
         (
             "issue",
-            module::<Issue, Result<Status, Refusal>>(issuer::ISSUE, request, response),
+            module::<Issue, Result<Status, Refusal>>(issuer::ISSUE, request, response, true),
         ),
         (
             "renew",
-            module::<Renew, Result<Status, Refusal>>(issuer::RENEW, request, response),
+            module::<Renew, Result<Status, Refusal>>(issuer::RENEW, request, response, true),
         ),
         (
             "reconcile",
-            module::<Lookup, Result<Status, Refusal>>(issuer::RECONCILE, request, response),
+            module::<Lookup, Result<Status, Refusal>>(issuer::RECONCILE, request, response, true),
         ),
         (
             "logout",
-            module::<Logout, Result<Revoked, Refusal>>(issuer::LOGOUT, request, response),
+            module::<Logout, Result<Revoked, Refusal>>(issuer::LOGOUT, request, response, true),
         ),
         (
             "credential",
@@ -75,14 +96,16 @@ fn main() -> std::io::Result<()> {
                 CredentialEnvelope::ID,
                 CredentialEnvelope::REQUEST_LIMITS,
                 CredentialEnvelope::RESPONSE_LIMITS,
+                false,
             ),
         ),
         (
             "receiver-logout",
-            module::<(), LogoutResult>(
+            module::<wire::Message<()>, wire::Message<LogoutResult>>(
                 ReceiverLogout::ID,
                 ReceiverLogout::REQUEST_LIMITS,
                 ReceiverLogout::RESPONSE_LIMITS,
+                false,
             ),
         ),
     ] {
@@ -113,7 +136,7 @@ fn main() -> std::io::Result<()> {
         credential,
         admission_deadline_ns: 900,
     });
-    let request_bytes = wire::encode(
+    let request_bytes = canic::wire::encode(
         &input,
         wire::Encoding::Frame {
             method: issuer::ISSUE,
@@ -122,7 +145,7 @@ fn main() -> std::io::Result<()> {
         request,
     )
     .unwrap();
-    let reply_bytes = wire::encode(
+    let reply_bytes = canic::wire::encode(
         &reply,
         wire::Encoding::Frame {
             method: issuer::ISSUE,

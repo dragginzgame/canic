@@ -12,7 +12,7 @@ fn frame(direction: ic_wire::Direction) -> ic_wire::Encoding {
 }
 
 pub(crate) fn request() -> Result<Vec<u8>> {
-    ic_wire::encode(
+    canic::wire::encode(
         &(),
         frame(ic_wire::Direction::Request),
         canic_management_protocol::LIMITS,
@@ -39,7 +39,7 @@ pub(super) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<
 
 pub(crate) fn decode(reply: &[u8]) -> Result<[u8; 32]> {
     let key: std::result::Result<ic_wire::Bytes<32>, canic::topology::attestation::RoleError> =
-        ic_wire::decode(
+        canic::wire::decode(
             reply,
             frame(ic_wire::Direction::Response),
             canic_management_protocol::LIMITS,

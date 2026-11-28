@@ -22,6 +22,7 @@ ic-platform-types.workspace = true
 ic-timers.workspace = true
 
 [dependencies]
+canic.workspace = true
 ic-wire.workspace = true
 serde.workspace = true
 serde_bytes.workspace = true

@@ -11,6 +11,7 @@ use std::{future::Future, path::Path, time::Duration};
 const INTERVAL: Duration = Duration::from_secs(30);
 
 pub(crate) async fn collect(
+    config_path: &Path,
     root: &Path,
     managers: &[String],
     identity: Option<&canic_host::InspectionSession>,
@@ -24,6 +25,32 @@ pub(crate) async fn collect(
     };
     let mut snapshot =
         canic_host::fleet_with_identity(root, managers, configuration, identity).await?;
+    if let Some(config) = configuration
+        && snapshot
+            .canisters
+            .iter()
+            .any(|c| c.module_hash.is_some() && c.wasm_bytes.is_none())
+    {
+        let base = config_path.parent().unwrap_or(Path::new("."));
+        let paths: std::collections::BTreeSet<_> = config
+            .config
+            .canisters
+            .values()
+            .filter_map(|slot| slot.wasm.as_ref())
+            .collect();
+        let sizes: std::collections::BTreeMap<_, _> = paths
+            .into_iter()
+            .filter_map(|path| canic_host::inspect(&base.join(path)).ok())
+            .map(|artifact| (artifact.sha256, artifact.bytes))
+            .collect();
+        for canister in &mut snapshot.canisters {
+            if canister.wasm_bytes.is_none()
+                && let Some(hash) = &canister.module_hash
+            {
+                canister.wasm_bytes = sizes.get(hash).copied();
+            }
+        }
+    }
     snapshot.wallet = wallet;
     Ok(snapshot)
 }

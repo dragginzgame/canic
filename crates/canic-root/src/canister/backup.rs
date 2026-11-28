@@ -75,7 +75,7 @@ fn inject_snapshot_fault(point: u8) {
 fn decode<T: serde::de::DeserializeOwned, const METHOD: u64>(
     bytes: &[u8],
 ) -> Result<T, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: METHOD,
@@ -86,7 +86,7 @@ fn decode<T: serde::de::DeserializeOwned, const METHOD: u64>(
 }
 
 fn encode<T: serde::Serialize, const METHOD: u64>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: METHOD,

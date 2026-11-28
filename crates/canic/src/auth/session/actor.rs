@@ -25,7 +25,7 @@ pub(super) fn configuration(
             .expect("login lifetime overflow");
     }
     if let Some(max) = input.limits.max_admitted_logins {
-        memory.login.max_admitted_logins = max as usize;
+        memory.login.max_retained_device_slots = max as usize;
     }
     if let Some(max) = input.limits.max_sessions {
         memory.capacity.max_sessions = max as usize;
@@ -112,7 +112,7 @@ impl Authorization {
             return Err(SessionReadRefusal::AuthorityUnavailable);
         }
         authorized(self.caller, api::time(), self.scope, |r| {
-            if (r.issuer, r.subject) == (self.issuer, self.subject) && r.ext == self.user_id {
+            if (r.issuer, r.subject) == (self.issuer, self.subject) && r.ext == self.user_id() {
                 Ok(())
             } else {
                 Err(SessionReadRefusal::AuthorityUnavailable)
@@ -132,7 +132,7 @@ pub fn authorize(scope: &'static str) -> Result<Authorization, SessionReadRefusa
         caller: r.caller,
         issuer: r.issuer,
         subject: r.subject,
-        user_id: r.ext.clone(),
+        user_id: r.ext.map(<[u8]>::to_vec),
         scope,
     })
 }

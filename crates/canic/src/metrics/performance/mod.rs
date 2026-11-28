@@ -11,8 +11,7 @@ use serde::{Deserialize, Serialize};
 /// Instructions consumed inside a named handler since installation or upgrade.
 ///
 
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct Measurement {
     /// IC export name.
@@ -34,8 +33,7 @@ pub struct Measurement {
 /// Bounded observations ordered by exported name.
 ///
 
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct Page {
     /// Up to sixteen observed update handlers.

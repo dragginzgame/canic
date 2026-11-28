@@ -20,7 +20,7 @@ pub struct Schemas(BTreeMap<TypeId, fn() -> Graph>);
 impl Schemas {
     /// Use a separately qualified Wire layout for this exact Rust root.
     pub fn describe_as<T: 'static, Layout: Wire>(&mut self) {
-        self.0.insert(TypeId::of::<T>(), graph::<Layout>);
+        self.0.insert(TypeId::of::<T>(), serde_graph::<Layout>);
     }
 }
 
@@ -35,6 +35,29 @@ fn graph<T: Wire>() -> Graph {
         .and_then(|g| g.metadata_json())
         .map_err(|e| format!("{e:?}"))?;
     serde_json::from_str(&json).map_err(|e| format!("{e:?}"))
+}
+
+fn framed_graph<T: Wire>() -> Graph {
+    let mut schema = graph::<T>()?;
+    let body = schema["Root"].take();
+    schema["Root"] = serde_json::json!({"k":"extension-tuple", "items":[body], "extensions":[]});
+    Ok(schema)
+}
+
+fn serde_graph<T: Wire>() -> Graph {
+    let graph = framed_graph::<T>()?;
+    if graph
+        .as_object()
+        .ok_or("missing schema graph")?
+        .values()
+        .any(|node| node.get("projected") == Some(&Value::Bool(true)))
+    {
+        return Err(format!(
+            "{} needs a fixed Serde layout for inspection; use WireSchema or Schemas::describe_as",
+            type_name::<T>()
+        ));
+    }
+    Ok(graph)
 }
 
 /// One Rust root and its admitted Wire graph rooted at `Root`.
@@ -69,10 +92,13 @@ impl<T: 'static> Describe for &Type<T> {
 }
 
 impl<T: Wire + 'static> Describe for &&Type<T> {
-    fn describe(self, _: &Schemas) -> Result<Root, String> {
+    fn describe(self, schemas: &Schemas) -> Result<Root, String> {
+        if schemas.0.contains_key(&TypeId::of::<T>()) {
+            return (*self).describe(schemas);
+        }
         Ok(Root {
             rust: type_name::<T>(),
-            schema: graph::<T>()?,
+            schema: serde_graph::<T>()?,
         })
     }
 }
@@ -80,10 +106,49 @@ impl<T: Wire + 'static> Describe for &&Type<T> {
 // Auth owns the endpoint types and supplies their Wire schemas.
 #[cfg(feature = "auth")]
 #[doc(hidden)]
-pub fn auth_root<T: Wire>(_: &Schemas) -> Result<Root, String> {
+pub fn auth_root<T, Frame: Wire>(_: &Schemas) -> Result<Root, String> {
     Ok(Root {
         rust: type_name::<T>(),
-        schema: graph::<T>()?,
+        schema: graph::<Frame>()?,
+    })
+}
+
+// The issuer embeds supplier model structs through their Serde implementations.
+// Its pinned models have positional fields and contiguous Serde enum tags.
+#[cfg(feature = "auth")]
+#[doc(hidden)]
+pub fn issuer_root<T: Wire>(_: &Schemas) -> Result<Root, String> {
+    let mut schema = framed_graph::<T>()?;
+    for node in schema
+        .as_object_mut()
+        .ok_or("missing schema graph")?
+        .values_mut()
+    {
+        if node.get("projected") != Some(&Value::Bool(true)) {
+            continue;
+        }
+        let object = node.as_object_mut().ok_or("invalid projected node")?;
+        object.remove("projected");
+        if let Some(extensions) = object.remove("extensions") {
+            if extensions
+                .as_array()
+                .is_none_or(|values| !values.is_empty())
+            {
+                return Err("issuer model needs a qualified fixed Serde layout".into());
+            }
+            let kind = match object["k"].as_str() {
+                Some("extension-record") => "record",
+                Some("extension-tuple") => "tuple",
+                _ => return Err("unexpected issuer model extensions".into()),
+            };
+            object.insert("k".into(), Value::from(kind));
+        } else if object["k"] != "enum" {
+            return Err("unsupported projected issuer model".into());
+        }
+    }
+    Ok(Root {
+        rust: type_name::<T>(),
+        schema,
     })
 }
 

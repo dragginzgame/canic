@@ -775,6 +775,27 @@ async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
     assert!(!root.join(".canic").exists());
     let listed = json(&["fleet", "list", "--config", config, "--app", "hello"]).await;
     assert_eq!(listed["fleets"].as_array().unwrap().len(), 2);
+    let local = json(&[
+        "fleet",
+        "init",
+        "local",
+        "--app",
+        "hello",
+        "--network",
+        "local",
+        "--config",
+        config,
+    ])
+    .await;
+    assert_eq!(local["deployed"], false);
+    assert_eq!(
+        json(&[
+            "fleet", "stop", "--app", "hello", "--fleet", "local", "--config", config
+        ])
+        .await["state"],
+        "stopped"
+    );
+    assert!(!root.join(".canic").exists());
     let before = std::fs::read(&path).unwrap();
     let repeat = Cli::try_parse_from(std::iter::once("canic").chain(args)).unwrap();
     assert!(run(&repeat).await.is_err());
@@ -782,15 +803,6 @@ async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
     for invalid in [
         vec!["fleet", "init", "--network", "ic"],
         vec!["fleet", "init", "missing-network", "--app", "hello"],
-        vec![
-            "fleet",
-            "init",
-            "local",
-            "--app",
-            "hello",
-            "--network",
-            "local",
-        ],
         vec![
             "fleet",
             "init",

@@ -51,7 +51,7 @@ fn initialization() -> app::Installation {
 }
 
 fn frame<T: Serialize>(method: u64, input: &T) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         input,
         ic_wire::Encoding::Frame {
             method,
@@ -66,6 +66,7 @@ struct Client<'a> {
     canister: CanisterId,
     update_method: &'static str,
     management_method: &'static str,
+    retained: bool,
 }
 impl<'a> Client<'a> {
     fn current(pic: &'a PocketIc, canister: CanisterId) -> Self {
@@ -74,7 +75,34 @@ impl<'a> Client<'a> {
             canister,
             update_method: "canic_blob_update",
             management_method: "canic_blob_management",
+            retained: false,
         }
+    }
+
+    fn request<T: Serialize>(&self, id: u64, body: &T) -> Vec<u8> {
+        let encoding = ic_wire::Encoding::Frame {
+            method: id,
+            direction: ic_wire::Direction::Request,
+        };
+        if self.retained {
+            blob::supplier::protocol::frame::encode_retained(body, encoding, RPC_LIMITS)
+        } else {
+            blob::supplier::protocol::frame::encode(body, encoding, RPC_LIMITS)
+        }
+        .unwrap()
+    }
+
+    fn response<T: DeserializeOwned>(&self, id: u64, bytes: &[u8]) -> T {
+        let encoding = ic_wire::Encoding::Frame {
+            method: id,
+            direction: ic_wire::Direction::Response,
+        };
+        if self.retained {
+            blob::supplier::protocol::frame::decode_retained(bytes, encoding, RPC_LIMITS)
+        } else {
+            blob::supplier::protocol::frame::decode(bytes, encoding, RPC_LIMITS)
+        }
+        .unwrap()
     }
 
     async fn update<T: Serialize, R: DeserializeOwned>(
@@ -86,18 +114,15 @@ impl<'a> Client<'a> {
     ) -> R {
         let bytes = self
             .pic
-            .update_call(self.canister, caller, method, frame(method_id, input))
+            .update_call(
+                self.canister,
+                caller,
+                method,
+                self.request(method_id, input),
+            )
             .await
             .unwrap();
-        ic_wire::decode(
-            &bytes,
-            ic_wire::Encoding::Frame {
-                method: method_id,
-                direction: ic_wire::Direction::Response,
-            },
-            RPC_LIMITS,
-        )
-        .unwrap()
+        self.response(method_id, &bytes)
     }
 
     async fn query<T: Serialize, R: DeserializeOwned>(
@@ -109,18 +134,15 @@ impl<'a> Client<'a> {
     ) -> R {
         let bytes = self
             .pic
-            .query_call(self.canister, caller, method, frame(method_id, input))
+            .query_call(
+                self.canister,
+                caller,
+                method,
+                self.request(method_id, input),
+            )
             .await
             .unwrap();
-        ic_wire::decode(
-            &bytes,
-            ic_wire::Encoding::Frame {
-                method: method_id,
-                direction: ic_wire::Direction::Response,
-            },
-            RPC_LIMITS,
-        )
-        .unwrap()
+        self.response(method_id, &bytes)
     }
 
     async fn command(&self, caller: CanisterId, input: Command) -> Result<Outcome, BlobError> {
@@ -238,16 +260,22 @@ async fn registry_blob_refuses_incompatible_populated_predecessor() {
     let (_, binary) = support::inputs();
     let (mut server, owner) = support::instance(&binary).await;
     let pic = owner.client();
-    let client = install_bytes(
-        pic,
-        include_bytes!("../fixtures/blob-catalog-01006.wasm").to_vec(),
-    )
-    .await;
+    let canister = pic
+        .create_canister_with_settings(Some(actor(9)), None)
+        .await;
     let client = Client {
         update_method: "blob_update",
         management_method: "blob_management",
-        ..client
+        retained: true,
+        ..Client::current(pic, canister)
     };
+    pic.install_canister(
+        canister,
+        include_bytes!("../fixtures/blob-catalog-01006.wasm").to_vec(),
+        client.request(app::INIT, &initialization()),
+        Some(actor(9)),
+    )
+    .await;
     first(&client).await;
     client
         .authorize(actor(2), &client.draft(2).await)
@@ -637,7 +665,7 @@ async fn malformed_frames_at_actual_mounts_leave_all_state_unchanged() {
         for bytes in [
             vec![],
             frame(method + 1, &()),
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method,

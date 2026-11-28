@@ -117,13 +117,14 @@ fn inspect_actor(
     )
     .map_err(crate::artifact::cargo_failure)?;
     let methods: BTreeMap<String, Value> = serde_json::from_slice(&bytes).map_err(supplier)?;
-    verify_exports(name, &methods, exports)?;
+    verify_exports(name, &methods, &recipe.candid_exports, exports)?;
     Ok(methods)
 }
 
 pub(super) fn verify_exports(
     name: &str,
     methods: &BTreeMap<String, Value>,
+    candid: &BTreeMap<String, String>,
     exports: &[crate::WasmEndpoint],
 ) -> Result<()> {
     // IC Timers reserves this update for its raw, self-only Once dispatch.
@@ -133,18 +134,39 @@ pub(super) fn verify_exports(
             "{name} declares the reserved IC Timers executor {TIMER_EXECUTOR} as a Wire method"
         )));
     }
+    for method in candid.keys() {
+        if methods.contains_key(method) || method == TIMER_EXECUTOR {
+            return Err(Error::Invalid(format!(
+                "{name} declares conflicting ownership for Candid export {method}"
+            )));
+        }
+    }
+    if let Some(export) = exports.iter().find(|e| {
+        candid.contains_key(&e.name) && (e.argument.is_some() || e.request_limits.is_some())
+    }) {
+        return Err(Error::Invalid(format!(
+            "{name} Candid export {} carries Wire metadata",
+            export.name
+        )));
+    }
     let actual: Vec<_> = exports
         .iter()
         .filter(|e| !(e.name == TIMER_EXECUTOR && e.mode == "update"))
         .map(|e| (e.name.as_str(), Some(e.mode)))
         .collect();
-    let inspected: Vec<_> = methods
+    let mut inspected: Vec<_> = methods
         .iter()
         .map(|(name, m)| (name.as_str(), m["mode"].as_str()))
+        .chain(
+            candid
+                .iter()
+                .map(|(name, mode)| (name.as_str(), Some(mode.as_str()))),
+        )
         .collect();
+    inspected.sort_unstable();
     if methods.is_empty() || inspected != actual {
         return Err(Error::Invalid(format!(
-            "{name} Wire declarations {inspected:?} disagree with Wasm exports {actual:?}"
+            "{name} declared endpoints {inspected:?} disagree with Wasm exports {actual:?}"
         )));
     }
     Ok(())

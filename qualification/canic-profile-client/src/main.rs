@@ -62,7 +62,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         Action::Route => (
             "resolve",
             ROUTE,
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: ROUTE,
@@ -75,7 +75,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         Action::Bind { worker } => (
             "bind",
             BIND,
-            ic_wire::encode(
+            canic::wire::encode(
                 &Route {
                     worker: worker.clone(),
                 },
@@ -90,7 +90,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         Action::Check => (
             "check",
             CHECK,
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: CHECK,
@@ -111,7 +111,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             (
                 "put",
                 PUT,
-                ic_wire::encode(
+                canic::wire::encode(
                     &Put {
                         user_id: *user_id,
                         expected_revision: *revision,
@@ -129,7 +129,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         Action::Get { user_id } => (
             "get",
             GET,
-            ic_wire::encode(
+            canic::wire::encode(
                 user_id,
                 ic_wire::Encoding::Frame {
                     method: GET,
@@ -142,7 +142,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
         Action::Info => (
             "info",
             INFO,
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: INFO,
@@ -159,7 +159,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     ) {
         cli.entry.clone().ok_or("this command requires --entry")?
     } else if let Some(entry) = &cli.entry {
-        let request = ic_wire::encode(
+        let request = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: ROUTE,
@@ -168,7 +168,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             LIMITS,
         )?;
         let reply = invoke(cli, entry, "resolve", &request, false)?;
-        let route = ic_wire::decode::<RouteResult>(
+        let route = canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: ROUTE,
@@ -183,7 +183,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     };
     let reply = invoke(cli, &target, method, &request, query)?;
     let result = match id {
-        INFO => serde_json::to_value(ic_wire::decode::<Info>(
+        INFO => serde_json::to_value(canic::wire::decode::<Info>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: id,
@@ -192,7 +192,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             LIMITS,
         )?)?,
         ROUTE | BIND => serde_json::to_value(
-            ic_wire::decode::<RouteResult>(
+            canic::wire::decode::<RouteResult>(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: id,
@@ -203,7 +203,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             .map_err(|error| format!("entry refused: {error:?}"))?,
         )?,
         CHECK => serde_json::to_value(
-            ic_wire::decode::<CheckResult>(
+            canic::wire::decode::<CheckResult>(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: id,
@@ -214,7 +214,7 @@ fn run(cli: &Cli) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             .map_err(|error| format!("entry check failed: {error:?}; worker health is unknown"))?,
         )?,
         _ => serde_json::to_value(
-            ic_wire::decode::<ProfileResult>(
+            canic::wire::decode::<ProfileResult>(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: id,

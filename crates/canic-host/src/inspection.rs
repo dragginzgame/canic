@@ -142,12 +142,12 @@ impl InspectionClient {
             method: METHOD,
             direction,
         };
-        let request = ic_wire::encode(&(), frame(ic_wire::Direction::Request), REQUEST_LIMITS)
+        let request = canic::wire::encode(&(), frame(ic_wire::Direction::Request), REQUEST_LIMITS)
             .map_err(supplier)?;
         let reply = self
             .query("canic_readiness", &request, Duration::from_secs(3))
             .await?;
-        ic_wire::decode(&reply, frame(ic_wire::Direction::Response), RESPONSE_LIMITS)
+        canic::wire::decode(&reply, frame(ic_wire::Direction::Response), RESPONSE_LIMITS)
             .map_err(supplier)
     }
 

@@ -45,7 +45,7 @@ fn bounded() -> Result<(), String> {
 }
 
 fn decode_put(bytes: &[u8]) -> Result<Put, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: PUT,
@@ -56,7 +56,7 @@ fn decode_put(bytes: &[u8]) -> Result<Put, ic_wire::Error> {
 }
 
 fn decode_get(bytes: &[u8]) -> Result<u64, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: GET,
@@ -67,7 +67,7 @@ fn decode_get(bytes: &[u8]) -> Result<u64, ic_wire::Error> {
 }
 
 fn decode_info(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: INFO,
@@ -79,7 +79,7 @@ fn decode_info(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_put(value: ProfileResult) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: PUT,
@@ -91,7 +91,7 @@ fn encode_put(value: ProfileResult) -> Result<Vec<u8>, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_get(value: ProfileResult) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: GET,
@@ -103,7 +103,7 @@ fn encode_get(value: ProfileResult) -> Result<Vec<u8>, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_info(value: Info) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: INFO,

@@ -43,15 +43,15 @@ fn full_upgrade_history_fits_original_journal_budget() {
         depth: crate::LIMITS.depth + 2,
     };
     let payload = (&creation, &completed, &history);
-    let bytes = ic_wire::encode(&payload, ic_wire::Encoding::Payload, limits).unwrap();
+    let bytes = canic::wire::encode(&payload, ic_wire::Encoding::Payload, limits).unwrap();
     let decoded: (crate::Status, Status, Vec<Status>) =
-        ic_wire::decode(&bytes, ic_wire::Encoding::Payload, limits).unwrap();
+        canic::wire::decode(&bytes, ic_wire::Encoding::Payload, limits).unwrap();
     assert_eq!(decoded.2.len(), 8 - 1);
     let custody = crate::custody::Custody {
         creation,
         upgrades: vec![completed; 8],
     };
-    let response = ic_wire::encode(
+    let response = canic::wire::encode(
         &custody,
         ic_wire::Encoding::Frame {
             method: crate::custody::OBSERVE,
@@ -61,7 +61,7 @@ fn full_upgrade_history_fits_original_journal_budget() {
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<crate::custody::Custody>(
+        canic::wire::decode::<crate::custody::Custody>(
             &response,
             ic_wire::Encoding::Frame {
                 method: crate::custody::OBSERVE,
@@ -127,7 +127,7 @@ fn upgrade_binds_original_child_old_and_new_code_and_time() {
         observed_version: Some(2),
         failure: None,
     };
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &status,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -137,7 +137,7 @@ fn upgrade_binds_original_child_old_and_new_code_and_time() {
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<Status>(
+        canic::wire::decode::<Status>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: STATUS,

@@ -1,4 +1,6 @@
 pub(crate) mod application;
+#[cfg(feature = "auth")]
+pub mod auth_grants;
 #[cfg(feature = "blob")]
 pub(crate) mod blob;
 mod delivery;
@@ -32,7 +34,9 @@ use ic_platform_runtime::{
     system as api,
 };
 use ic_platform_types::Principal;
-use ic_storage::{DefaultMemoryImpl, adapter::StableCell};
+use ic_storage::DefaultMemoryImpl;
+#[cfg(feature = "role-issuer")]
+use ic_storage::adapter::StableCell;
 #[cfg(feature = "fault-injection")]
 use std::collections::BTreeMap;
 use std::{cell::RefCell, collections::BTreeSet};
@@ -165,32 +169,10 @@ pub(crate) struct State {
     #[cfg(feature = "role-issuer")]
     role_key: StableCell<Vec<u8>>,
     #[cfg(feature = "auth")]
-    auth_history: StableCell<Vec<u8>>,
+    auth_history: auth_grants::Rows,
     readiness: Readiness,
     pub(crate) backup: crate::backup::Ledger,
 }
-/// Whether this Root has issued a receiver grant since fresh installation.
-/// # Panics
-/// Requires an opened management state.
-#[cfg(feature = "auth")]
-#[must_use]
-pub fn auth_grant_issued() -> bool {
-    STATE.with_borrow(|s| s.as_ref().expect("open manager").auth_history.get() == &[1])
-}
-
-/// Record the first successful grant in the same message as admission.
-/// # Panics
-/// Requires an opened management state.
-#[cfg(feature = "auth")]
-pub fn record_auth_grant() {
-    STATE.with_borrow_mut(|s| {
-        let history = &mut s.as_mut().expect("open manager").auth_history;
-        if history.get() == &[0] {
-            history.set(vec![1]);
-        }
-    });
-}
-
 impl State {
     fn set_journal(&mut self, slot: ChildId, journal: Journal) {
         let previous = self.journal.rows().get(&slot);
@@ -253,17 +235,7 @@ pub fn open(fresh: bool, readiness: Readiness) {
     #[cfg(feature = "sharding")]
     let worker_history = canic::storage::map(&runtime, crate::storage::WORKER_HISTORY_KEY, fresh);
     #[cfg(feature = "auth")]
-    let auth_history = canic::storage::cell(
-        &runtime,
-        crate::storage::AUTH_HISTORY_KEY,
-        1,
-        fresh.then(|| vec![0]),
-    );
-    #[cfg(feature = "auth")]
-    assert!(
-        matches!(auth_history.get().as_slice(), [0] | [1]),
-        "invalid grant history"
-    );
+    let auth_history = auth_grants::open(&runtime, fresh);
     let state = State {
         open_version: api::canister_version(),
         #[cfg(feature = "auth")]

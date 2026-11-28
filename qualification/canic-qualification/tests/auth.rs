@@ -70,7 +70,7 @@ async fn observe(pic: &PocketIc, target: CanisterId) -> Observation {
         .query_call(target, CanisterId::anonymous(), "observe", vec![])
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: OBSERVE,
@@ -82,7 +82,7 @@ async fn observe(pic: &PocketIc, target: CanisterId) -> Observation {
 }
 
 fn enrollment_request(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         ic_wire::Encoding::Frame {
             method,
@@ -94,7 +94,7 @@ fn enrollment_request(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
 }
 
 fn enrollment_response<T: serde::de::DeserializeOwned>(method: u64, bytes: &[u8]) -> T {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method,
@@ -207,24 +207,7 @@ async fn fixture_with_lifetime(cross_subnet: bool, lifetime: Duration) -> Fixtur
     }
 }
 
-fn grant(target: CanisterId, now: u64) -> enrollment::Grant {
-    enrollment::Grant {
-        receiver: Principal::from_slice(target.as_slice()),
-        audience: canic_auth_witness::protocol::model::AudienceId {
-            canonical_network_id: [0x11; 32],
-            fleet_id: [0x22; 32],
-        },
-        issuer: Principal::from_slice(&[1]),
-        key: KEY,
-        grant: canic_auth_witness::protocol::model::DelegatedRoleGrant {
-            target: auth_wire::Text::new("user".into()).unwrap(),
-            scopes: auth_wire::List::new(vec![auth_wire::Text::new("read".into()).unwrap()])
-                .unwrap(),
-        },
-        not_before_ns: now,
-        expires_at_ns: now + 600 * SECOND,
-    }
-}
+use credential::grant;
 
 #[tokio::test(flavor = "current_thread")]
 async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
@@ -332,7 +315,7 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
     ] {
         let mut malformed = valid.clone();
         malformed.push(0);
-        let wrong_id = ic_wire::encode(
+        let wrong_id = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: id + 99,
@@ -341,7 +324,7 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
             LIMITS,
         )
         .unwrap();
-        let wrong_direction = ic_wire::encode(
+        let wrong_direction = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: id,
@@ -638,9 +621,10 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
         .unwrap();
     assert_eq!(
         enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response),
-        Err(enrollment::Error::Closed)
+        Ok(())
     );
-    assert!(receiver_refresh(pic, target, installer).await.is_err());
+    receiver_refresh(pic, target, installer).await.unwrap();
+    assert!(snapshot(pic, target).await.revoked);
 
     canic_qualification::upgrade_stopped(pic, target, wasm, vec![], Some(installer))
         .await

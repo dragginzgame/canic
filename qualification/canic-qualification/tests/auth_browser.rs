@@ -33,7 +33,7 @@ fn id(principal: Principal) -> CanisterId {
 }
 
 fn frame<T: Serialize>(method: u64, direction: ic_wire::Direction, value: &T) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         ic_wire::Encoding::Frame { method, direction },
         canic_profile_protocol::LIMITS,
@@ -42,7 +42,7 @@ fn frame<T: Serialize>(method: u64, direction: ic_wire::Direction, value: &T) ->
 }
 
 fn observed<T: DeserializeOwned>(bytes: &[u8]) -> T {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: OBSERVE,
@@ -58,7 +58,7 @@ fn enrollment_frame<T: Serialize>(
     direction: ic_wire::Direction,
     value: &T,
 ) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         ic_wire::Encoding::Frame { method, direction },
         enrollment::LIMITS,
@@ -180,7 +180,7 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             .update_call(*root, installer, "grant_auth_access", bytes)
             .await
             .unwrap();
-        let reply: Result<(), enrollment::Error> = ic_wire::decode(
+        let reply: Result<(), enrollment::Error> = canic::wire::decode(
             &result,
             ic_wire::Encoding::Frame {
                 method: enrollment::CONFIGURE,

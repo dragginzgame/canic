@@ -13,22 +13,22 @@ pub const METHOD: u64 = 3;
 /// Empty request: no caller-supplied authority, state or activation attempt.
 pub const REQUEST_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 32,
-    allocation: 256,
-    nodes: 4,
-    depth: 4,
+    allocation: 4096,
+    nodes: 32,
+    depth: 8,
 };
 /// One fixed application state; no arbitrary diagnostic payload.
 pub const RESPONSE_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 32,
-    allocation: 256,
-    nodes: 4,
-    depth: 4,
+    allocation: 4096,
+    nodes: 32,
+    depth: 8,
 };
 
 /// Application-owned state at observation time, not permission or a readiness lease.
 /// Observers must bind the response to their approved target and executable.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum State {
     /// The application has not established its prerequisites for service.
     /// This includes unavailable or unopened state; observation must not initialize it.

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Root role issuance or retirement refusal
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum RoleError {
     /// Controller permission required.
     Unauthorized,
@@ -68,8 +68,7 @@ pub const LIFETIME_NS: u64 = 7_200_000_000_000;
 
 /// Signed allocation identity under its issuing Root.
 #[derive(Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Claim {
     /// Root responsible for this allocation.
     pub root: Principal,

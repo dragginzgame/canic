@@ -1,19 +1,8 @@
-//! Root controllers approve per-receiver grants. Root keeps the grant details in memory.
-use canic::auth::enrollment::{
-    self as enrollment, Authority, Error, Grant, Request, Snapshot, transport,
-};
+//! Root controllers approve per-receiver grants. Root retains each grant on its management backing.
+use canic::auth::enrollment::{self as enrollment, Error, Grant, Request, Snapshot, transport};
+use canic_management::auth_grants;
 use enrollment::types::Principal;
 use ic_platform_runtime::{self as runtime, system as api};
-use std::{cell::RefCell, collections::BTreeMap};
-
-thread_local! {
-    // After upgrade, None fences grants until their history can be recovered.
-    static STATE: RefCell<Option<BTreeMap<Principal, Authority>>> = const { RefCell::new(None) };
-}
-
-pub(crate) fn fresh() {
-    STATE.with_borrow_mut(|state| *state = Some(BTreeMap::new()));
-}
 
 /// Require a current controller of this Root.
 fn controller<const ID: u64>() -> Result<(), String> {
@@ -36,22 +25,9 @@ canic::__canic_inspect!(wire, "grant_auth_access", update, enrollment::CONFIGURE
     encode = transport::encode::<Result<(), Error>, {enrollment::CONFIGURE}>,
 )]
 fn grant_auth_access(grant: Grant) -> Result<(), Error> {
-    STATE.with_borrow_mut(|state| {
-        let grants = state.as_mut().ok_or(Error::Closed)?;
-        if let Some(authority) = grants.get(&grant.receiver) {
-            return authority.matches(&grant);
-        }
-        if !canic_management::sharding::standby::permits_enrollment(grant.receiver) {
-            return Err(Error::Binding);
-        }
-        if grants.len() >= enrollment::MAX_RECEIVERS {
-            return Err(Error::Capacity);
-        }
-        let receiver = grant.receiver;
-        let authority = Authority::new(grant, api::time())?;
-        canic_management::record_auth_grant();
-        grants.insert(receiver, authority);
-        Ok(())
+    let receiver = grant.receiver;
+    auth_grants::configure(grant, api::time(), || {
+        canic_management::sharding::standby::permits_enrollment(receiver)
     })
 }
 
@@ -71,14 +47,7 @@ canic::__canic_inspect!(wire, "revoke_auth_access", update, enrollment::REVOKE, 
 )]
 #[allow(clippy::needless_pass_by_value)]
 fn revoke_auth_access(grant: Grant) -> Result<(), Error> {
-    STATE.with_borrow_mut(|state| {
-        let authority = state
-            .as_mut()
-            .and_then(|g| g.get_mut(&grant.receiver))
-            .ok_or(Error::Closed)?;
-        authority.matches(&grant)?;
-        authority.revoke(api::time())
-    })
+    auth_grants::revoke(&grant, api::time())
 }
 
 // fetch_auth_enrollment
@@ -96,17 +65,7 @@ canic::__canic_inspect!(wire, "fetch_auth_enrollment", update, enrollment::SNAPS
     encode = transport::encode::<Result<Snapshot, Error>, {enrollment::SNAPSHOT}>,
 )]
 fn fetch_auth_enrollment(request: Request) -> Result<Snapshot, Error> {
-    let caller = api::caller();
-    STATE.with_borrow_mut(|state| {
-        let grants = state.as_mut().ok_or(Error::Closed)?;
-        if grants.is_empty() {
-            return Err(Error::Closed);
-        }
-        grants
-            .get_mut(&caller)
-            .ok_or(Error::Binding)?
-            .snapshot(caller, request, api::time())
-    })
+    auth_grants::snapshot(api::caller(), request, api::time())
 }
 
 // refresh_auth_receiver
@@ -124,13 +83,9 @@ canic::__canic_inspect!(wire, "refresh_auth_receiver", update, enrollment::TRIGG
     encode = transport::encode::<Result<(), Error>, {enrollment::TRIGGER_REFRESH}>,
 )]
 async fn refresh_auth_receiver(receiver: Principal) -> Result<(), Error> {
-    STATE.with_borrow(|state| {
-        let grants = state.as_ref().ok_or(Error::Closed)?;
-        grants
-            .contains_key(&receiver)
-            .then_some(())
-            .ok_or(Error::Binding)
-    })?;
+    if !auth_grants::contains(receiver) {
+        return Err(Error::Binding);
+    }
     transport::trigger_refresh(receiver).await
 }
 
@@ -140,8 +95,9 @@ fn endpoint_error(error: impl std::fmt::Debug) -> ! {
 
 /// Check that this worker has no retained receiver authority before recycling it.
 pub(crate) fn require_no_worker_grant(worker: Principal) -> Result<(), String> {
-    STATE.with_borrow(|s| match s {
-        Some(grants) if !grants.contains_key(&worker) => Ok(()),
-        _ => Err("worker Auth grant history is occupied or unavailable".into()),
-    })
+    if auth_grants::contains(worker) {
+        Err("worker has retained Auth grant history".into())
+    } else {
+        Ok(())
+    }
 }

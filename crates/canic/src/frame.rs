@@ -17,7 +17,7 @@ pub(crate) fn decode<T: DeserializeOwned>(
     method: u64,
     limits: Limits,
 ) -> Result<T, Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         Encoding::Frame {
             method,
@@ -32,7 +32,7 @@ pub(crate) fn encode<T: Serialize>(
     method: u64,
     limits: Limits,
 ) -> Result<Vec<u8>, Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         Encoding::Frame {
             method,

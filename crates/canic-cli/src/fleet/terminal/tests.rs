@@ -70,6 +70,7 @@ fn child_reports_keep_slots_names_and_ambiguity_distinct() {
         network_id: "a".into(),
         network: "local".into(),
         canister: None,
+        approved_bytes: 1024,
         approved_module: String::new(),
         approved_controller: "root".into(),
         effects: BTreeMap::new(),
@@ -199,6 +200,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
             network: "same URL".into(),
             canister: "same-principal".into(),
             observed_at_ns: 0,
+            wasm_bytes: known.then_some(1280),
             module_hash: known.then(|| "module-hash".into()),
             controllers: known.then(Vec::new),
             observation_error: (!known).then(|| "provider\u{1b}[2J\nforged line".into()),
@@ -214,6 +216,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
         network_id: "trust-b".into(),
         network: "same URL".into(),
         canister: None,
+        approved_bytes: 1024,
         approved_module: "approved".into(),
         approved_controller: "controller".into(),
         effects: BTreeMap::from([(
@@ -233,6 +236,9 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
         2
     );
     for expected in [
+        "WASM SIZE",
+        "STATUS",
+        "1.25 KiB",
         "Network identity (diagnostic): trust-a",
         "Network identity (diagnostic): trust-b",
         "verified",
@@ -373,6 +379,7 @@ fn roles_follow_observed_authority_without_inventing_root_or_crossing_networks()
             network: "same URL".into(),
             canister: id.into(),
             observed_at_ns: 0,
+            wasm_bytes: None,
             module_hash: Some("full-module-hash".into()),
             controllers: Some(controllers.into_iter().map(String::from).collect()),
             observation_error: None,
@@ -483,6 +490,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
             network: "ic / mainnet".into(),
             canister: id.into(),
             observed_at_ns: 0,
+            wasm_bytes: None,
             module_hash: Some("full-module-hash".into()),
             controllers: Some(vec![
                 if name == "managed-worker" {

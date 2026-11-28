@@ -218,9 +218,9 @@ current journeys and remaining gates; do not substitute sibling working trees.
   reply rollback. Mounts grant no enrollment, storage or timer authority. Lost
   volatile replay/revocation state stays closed; fresh enrollment is not recovery.
   A receiver grant allows application upgrades. Stateful receivers reopen their
-  stable checkpoint and require a fresh Root refresh. Root records first grant use durably.
-  A never-used Root reopens with empty grant history. After any grant has been
-  issued, volatile history loss fences worker reset, retirement and standby pool imports.
+  stable checkpoint and require a fresh Root refresh. Fresh Roots retain and validate each receiver grant and its replay history on reopen.
+  Grant history, including terminal revocation, fences recycling of that receiver.
+  A missing or invalid enrollment store prevents Root from reopening.
 - Issuers own intents/renewal/results/pruning; reconciliation is lookup-only.
   Local signers do not qualify production keys or external signing recovery.
   Logout passes the captured caller; account fields are selectors. Browser code

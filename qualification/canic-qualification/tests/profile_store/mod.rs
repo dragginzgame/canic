@@ -40,7 +40,7 @@ async fn get(pic: &PocketIc, child: CanisterId, caller: CanisterId, user: u64) -
             child,
             caller,
             "get",
-            ic_wire::encode(
+            canic::wire::encode(
                 &user,
                 ic_wire::Encoding::Frame {
                     method: GET,
@@ -52,7 +52,7 @@ async fn get(pic: &PocketIc, child: CanisterId, caller: CanisterId, user: u64) -
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: GET,
@@ -69,7 +69,7 @@ async fn put(pic: &PocketIc, child: CanisterId, caller: CanisterId, input: &Put)
             child,
             caller,
             "put",
-            ic_wire::encode(
+            canic::wire::encode(
                 input,
                 ic_wire::Encoding::Frame {
                     method: PUT,
@@ -81,7 +81,7 @@ async fn put(pic: &PocketIc, child: CanisterId, caller: CanisterId, input: &Put)
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: PUT,
@@ -129,7 +129,7 @@ async fn info(pic: &PocketIc, child: CanisterId) -> Info {
             child,
             CanisterId::anonymous(),
             "info",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: INFO,
@@ -141,7 +141,7 @@ async fn info(pic: &PocketIc, child: CanisterId) -> Info {
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: INFO,
@@ -159,7 +159,7 @@ async fn upgrade_status(pic: &PocketIc, root: CanisterId) -> upgrade::Status {
             root,
             CanisterId::anonymous(),
             "child_status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &children::StatusRequest::Upgrade(children::Request {
                     slot: children::ChildId::FIRST,
                     value: None::<upgrade::Approval>,
@@ -174,7 +174,7 @@ async fn upgrade_status(pic: &PocketIc, root: CanisterId) -> upgrade::Status {
         )
         .await
         .unwrap();
-    let children::ObservedStatus::Upgrade(status) = ic_wire::decode(
+    let children::ObservedStatus::Upgrade(status) = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: children::READ_STATUS,
@@ -279,7 +279,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
         root,
         CanisterId::from_text(&controller).unwrap(),
         "inject_fault",
-        ic_wire::encode(
+        canic::wire::encode(
             &8_u8,
             ic_wire::Encoding::Frame {
                 method: canic_management_protocol::INJECT,

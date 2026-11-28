@@ -105,7 +105,7 @@ impl State {
                 users: input.users,
                 entries: vec![],
             };
-            let bytes = ic_wire::encode(&catalog, ic_wire::Encoding::Payload, RPC_LIMITS)
+            let bytes = canic::wire::encode(&catalog, ic_wire::Encoding::Payload, RPC_LIMITS)
                 .expect("initial catalog");
             let cell = StableCell::create(catalog_memory, bytes);
             let blob = canic::blob::open_service(
@@ -132,7 +132,7 @@ impl State {
                 .expect("bounded catalog");
             let cell = StableCell::<Vec<u8>>::load(catalog_memory).expect("existing catalog");
             let catalog: Catalog =
-                ic_wire::decode(cell.get(), ic_wire::Encoding::Payload, RPC_LIMITS)
+                canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, RPC_LIMITS)
                     .expect("catalog record");
             assert!(blob.is_drained(), "reopen retains closed admission");
             Self {
@@ -226,7 +226,7 @@ impl State {
         } else {
             RPC_LIMITS
         };
-        let bytes = ic_wire::encode(&self.catalog, ic_wire::Encoding::Payload, limits)
+        let bytes = canic::wire::encode(&self.catalog, ic_wire::Encoding::Payload, limits)
             .expect("catalog persistence encoding");
         self.cell.set(bytes);
     }

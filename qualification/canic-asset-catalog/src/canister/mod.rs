@@ -242,7 +242,7 @@ fn encode<T: serde::Serialize, const ID: u64>(
         } else {
             RPC_LIMITS
         };
-        ic_wire::encode(
+        canic::wire::encode(
             &value,
             ic_wire::Encoding::Frame {
                 method: ID,

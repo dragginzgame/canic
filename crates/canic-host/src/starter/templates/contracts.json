@@ -7,8 +7,14 @@
         "rust": "canic::logging::Page",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Page_bbd84f8e9bc234f9"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Page_bbd84f8e9bc234f9"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Entry_bc462ee24be4289a": {
             "fields": [
@@ -121,8 +127,14 @@
         "rust": "core::option::Option<u64>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Option_8177596c9bc78c33"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_8177596c9bc78c33"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_8177596c9bc78c33": {
             "item": {
@@ -151,8 +163,14 @@
         "rust": "canic::metrics::protocol::Report",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Report_b83d16feaf56ae0c"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Report_b83d16feaf56ae0c"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_BlobCommand_cc180c13d5f1cd92": {
             "fields": [
@@ -398,6 +416,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -484,6 +503,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -542,6 +562,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -579,6 +600,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -602,6 +624,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               }
@@ -730,15 +753,21 @@
       "reply_limits": {
         "allocation": 131072,
         "bytes": 4096,
-        "depth": 8,
+        "depth": 12,
         "nodes": 4096
       },
       "request": {
         "rust": "canic::metrics::protocol::Request",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Request_4e015b36a225cf13"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Request_4e015b36a225cf13"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_55484f6a31fd52df": {
             "item": {
@@ -810,7 +839,7 @@
       "request_limits": {
         "allocation": 16384,
         "bytes": 512,
-        "depth": 8,
+        "depth": 12,
         "nodes": 256
       }
     },
@@ -821,8 +850,14 @@
         "rust": "canic::readiness::State",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_State_5225ede4bbc26fc0"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_State_5225ede4bbc26fc0"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_State_5225ede4bbc26fc0": {
             "k": "enum",
@@ -853,17 +888,23 @@
         }
       },
       "reply_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       },
       "request": {
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -871,10 +912,10 @@
         }
       },
       "request_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       }
     },
     "greet": {
@@ -884,8 +925,14 @@
         "rust": "starter_app::Greeting",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Greeting_2b10626c7d38918b"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Greeting_2b10626c7d38918b"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Greeting_2b10626c7d38918b": {
             "fields": [
@@ -915,8 +962,14 @@
         "rust": "alloc::string::String",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_String_76e26e9121e02e46"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String_76e26e9121e02e46"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_String_76e26e9121e02e46": {
             "k": "text"
@@ -937,8 +990,14 @@
         "rust": "starter_app::Greeting",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Greeting_2b10626c7d38918b"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Greeting_2b10626c7d38918b"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Greeting_2b10626c7d38918b": {
             "fields": [
@@ -968,8 +1027,14 @@
         "rust": "alloc::string::String",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_String_76e26e9121e02e46"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String_76e26e9121e02e46"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_String_76e26e9121e02e46": {
             "k": "text"

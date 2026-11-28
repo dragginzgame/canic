@@ -46,7 +46,7 @@ async fn retained(
             root,
             operator,
             "observe_store_maintenance",
-            ic_wire::encode(
+            canic::wire::encode(
                 &None::<wire::Approval>,
                 ic_wire::Encoding::Frame {
                     method: wire::READ_ATTEMPT,
@@ -58,7 +58,7 @@ async fn retained(
         )
         .await
         .unwrap();
-    ic_wire::decode::<Option<wire::Status>>(
+    canic::wire::decode::<Option<wire::Status>>(
         &reply,
         ic_wire::Encoding::Frame {
             method: wire::READ_ATTEMPT,
@@ -80,7 +80,7 @@ async fn inject(
         root,
         operator,
         "inject_child_fault",
-        ic_wire::encode(
+        canic::wire::encode(
             &children::Request {
                 slot: children::ChildId::FIRST,
                 value: point,
@@ -102,7 +102,7 @@ fn pause(dir: &Path, signer: &Path, name: &str, request: &wire::Request) -> Path
     let blocked = dir.join(format!("{name}.bin"));
     std::fs::write(
         &blocked,
-        ic_wire::encode(
+        canic::wire::encode(
             request,
             ic_wire::Encoding::Frame {
                 method: wire::MAINTAIN,

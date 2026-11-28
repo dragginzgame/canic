@@ -53,7 +53,7 @@ impl<A: Serialize> Stage<A> {
     /// Traps if the input exceeds the admitted metadata envelope.
     #[must_use]
     pub fn pin(&self, method: u64, slot: ChildId) -> ic_wasm_store_protocol::Pin {
-        let bytes = ic_wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
+        let bytes = canic::wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
             .expect("bounded application approval");
         ic_wasm_store_protocol::Pin {
             operation: crate::digest(&bytes),
@@ -83,7 +83,7 @@ impl Upgrade {
     /// Traps if the bounded metadata cannot encode.
     #[must_use]
     pub fn pin(&self, slot: ChildId) -> ic_wasm_store_protocol::Pin {
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(STAGE_UPGRADE, slot, self),
             ic_wire::Encoding::Payload,
             LIMITS,
@@ -208,7 +208,7 @@ pub const RECONCILE_CHILD_UPGRADE: u64 =
     ic_wire::method_id("canic.root.reconcile_child_upgrade.v1");
 
 /// Controller observation of a single indexed piece of Root maintenance custody.
-pub const CUSTODY_PAGE: u64 = ic_wire::method_id("canic.root.maintenance_custody_page.v1");
+pub const CUSTODY_PAGE: u64 = ic_wire::method_id("canic.root.enrollment_maintenance_page.v1");
 
 /// The inventory and per-child counts determine exactly which pages Host must verify.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -260,6 +260,8 @@ pub enum CustodyItem {
 /// All pages in one observation must have the same Root incarnation and mutation count.
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CustodyPage {
+    /// Complete retained receiver authority digest on an Auth Root's inventory page.
+    pub enrollment: Option<[u8; 32]>,
     /// Root open version and in-memory custody write sequence.
     pub revision: (u64, u64),
     /// Exact page being returned.

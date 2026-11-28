@@ -7,7 +7,6 @@ pub(super) async fn second_terminal(
     root: CanisterId,
     operator: CanisterId,
     store: CanisterId,
-    project: CanisterId,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let pem = dir.path().join("fixture.pem");
@@ -71,10 +70,27 @@ pub(super) async fn second_terminal(
         );
         String::from_utf8(output.stdout).unwrap()
     };
+    // Find the project through the live ledger's parent binding in an empty operator journal.
+    let inventory: serde_json::Value = serde_json::from_str(&call(&["--json"])).unwrap();
+    let rows = inventory["canisters"].as_array().unwrap();
+    let live_project = rows
+        .iter()
+        .find_map(|row| {
+            (row["installation"]["role"] == "project_ledger")
+                .then(|| row["installation"]["parent"].as_str())
+                .flatten()
+                .filter(|parent| {
+                    rows.iter().any(|candidate| {
+                        candidate["canister"] == *parent
+                            && candidate["installation"]["role"] == "project"
+                    })
+                })
+        })
+        .expect("live project and ledger");
     let selected: serde_json::Value = serde_json::from_str(&call(&[
         "--json",
         "--canister",
-        &project.to_text(),
+        live_project,
         "--wasm",
         artifacts().join("directory.wasm").to_str().unwrap(),
     ]))
@@ -92,12 +108,35 @@ pub(super) async fn second_terminal(
         "{selected}"
     );
     assert!(selected["diagnostics"]["logs"]["observation_error"].is_string());
+    let wasm = artifacts().join("directory.wasm");
+    let terminal = call(&["--canister", live_project, "--wasm", wasm.to_str().unwrap()]);
+    assert!(terminal.contains(&format!("Artifact: {}", wasm.display())));
+    assert!(
+        selected["canister"]["availability"]["responding"].is_object(),
+        "{selected}"
+    );
+    assert!(
+        terminal.contains("Runtime:") && terminal.contains("responding"),
+        "{terminal}"
+    );
+    let budget = selected["endpoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|method| method["request_limits"].as_object())
+        .unwrap();
+    let limits = format!(
+        "{}/{}/{}/{}",
+        budget["bytes"], budget["allocation"], budget["nodes"], budget["depth"]
+    );
+    assert!(terminal.contains(&limits), "{terminal}");
     let root_details: serde_json::Value =
         serde_json::from_str(&call(&["--json", "--canister", &root.to_text()])).unwrap();
     assert!(
         root_details["diagnostics"]["logs"]["reported"]["entries"].is_array(),
         "{root_details}"
     );
+    let project = CanisterId::from_text(live_project).unwrap();
     pic.stop_canister(project, Some(root)).await.unwrap();
     let output = call(&["--json"]);
     let snapshot: serde_json::Value = serde_json::from_str(&output).unwrap();

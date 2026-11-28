@@ -25,7 +25,7 @@ async fn put(
             worker,
             sender,
             "put",
-            ic_wire::encode(
+            canic::wire::encode(
                 request,
                 ic_wire::Encoding::Frame {
                     method: PUT,
@@ -37,7 +37,7 @@ async fn put(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: PUT,
@@ -54,7 +54,7 @@ async fn get(pic: &PocketIc, worker: CanisterId, sender: CanisterId, id: u64) ->
             worker,
             sender,
             "get",
-            ic_wire::encode(
+            canic::wire::encode(
                 &id,
                 ic_wire::Encoding::Frame {
                     method: GET,
@@ -66,7 +66,7 @@ async fn get(pic: &PocketIc, worker: CanisterId, sender: CanisterId, id: u64) ->
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: GET,
@@ -83,7 +83,7 @@ async fn info(pic: &PocketIc, worker: CanisterId) -> Info {
             worker,
             CanisterId::anonymous(),
             "info",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: INFO,
@@ -95,7 +95,7 @@ async fn info(pic: &PocketIc, worker: CanisterId) -> Info {
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: INFO,
@@ -119,7 +119,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
             entry,
             CanisterId::anonymous(),
             "protocol_version",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 Frame {
                     method,
@@ -133,7 +133,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
         .unwrap();
     assert_eq!(
         version,
-        ic_wire::encode(
+        canic::wire::encode(
             &1u8,
             Frame {
                 method,
@@ -144,7 +144,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
         .unwrap()
     );
     let user = CanisterId::from_slice(&[42, 2]);
-    let get = ic_wire::encode(
+    let get = canic::wire::encode(
         &(),
         Frame {
             method: 20,
@@ -155,7 +155,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
     .unwrap();
     let read = || pic.query_call(entry, user, "get_me", get.clone());
     let reply = |profile: Option<Profile>| {
-        ic_wire::encode(
+        canic::wire::encode(
             &profile,
             Frame {
                 method: 20,
@@ -167,7 +167,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
     };
     assert_eq!(read().await.unwrap(), reply(None));
     let set = |name: &str, method, direction| {
-        ic_wire::encode(&name, Frame { method, direction }, LIMITS).unwrap()
+        canic::wire::encode(&name, Frame { method, direction }, LIMITS).unwrap()
     };
     let write = |bytes| pic.update_call(entry, user, "set_display_name", bytes);
     let profile = Profile {
@@ -178,7 +178,7 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
     };
     assert_eq!(
         write(set("Ada", 21, Request)).await.unwrap(),
-        ic_wire::encode(
+        canic::wire::encode(
             &profile,
             Frame {
                 method: 21,
@@ -238,7 +238,7 @@ async fn entry_journey(
     let entry_text = entry.to_text();
     named_profile(pic, entry).await;
     let outsider = CanisterId::self_authenticating(b"entry outsider");
-    let resolve = ic_wire::encode(
+    let resolve = canic::wire::encode(
         &(),
         ic_wire::Encoding::Frame {
             method: ROUTE,
@@ -247,7 +247,7 @@ async fn entry_journey(
         LIMITS,
     )
     .unwrap();
-    let check = ic_wire::encode(
+    let check = canic::wire::encode(
         &(),
         ic_wire::Encoding::Frame {
             method: CHECK,
@@ -261,7 +261,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(
+        canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: ROUTE,
@@ -275,7 +275,7 @@ async fn entry_journey(
     let route = Route {
         worker: worker.to_text(),
     };
-    let bind = ic_wire::encode(
+    let bind = canic::wire::encode(
         &route,
         ic_wire::Encoding::Frame {
             method: BIND,
@@ -289,7 +289,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(
+        canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: BIND,
@@ -306,7 +306,7 @@ async fn entry_journey(
         "aaaaa-aa".into(),
         entry_text.clone(),
     ] {
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &Route { worker: invalid },
             ic_wire::Encoding::Frame {
                 method: BIND,
@@ -320,7 +320,7 @@ async fn entry_journey(
             .await
             .unwrap();
         assert_eq!(
-            ic_wire::decode::<RouteResult>(
+            canic::wire::decode::<RouteResult>(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: BIND,
@@ -343,7 +343,7 @@ async fn entry_journey(
             .await
             .unwrap();
         assert_eq!(
-            ic_wire::decode::<RouteResult>(
+            canic::wire::decode::<RouteResult>(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: BIND,
@@ -356,7 +356,7 @@ async fn entry_journey(
             route
         );
     }
-    let replacement = ic_wire::encode(
+    let replacement = canic::wire::encode(
         &Route {
             worker: outsider.to_text(),
         },
@@ -372,7 +372,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(
+        canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: BIND,
@@ -388,7 +388,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<CheckResult>(
+        canic::wire::decode::<CheckResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: CHECK,
@@ -403,7 +403,7 @@ async fn entry_journey(
         .update_call(entry, CanisterId::anonymous(), "check", check.clone())
         .await
         .unwrap();
-    let observation = ic_wire::decode::<CheckResult>(
+    let observation = canic::wire::decode::<CheckResult>(
         &reply,
         ic_wire::Encoding::Frame {
             method: CHECK,
@@ -466,7 +466,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(
+        canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: ROUTE,
@@ -483,7 +483,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(
+        canic::wire::decode::<RouteResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: BIND,
@@ -503,7 +503,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert_eq!(
-        ic_wire::decode::<CheckResult>(
+        canic::wire::decode::<CheckResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: CHECK,
@@ -520,7 +520,7 @@ async fn entry_journey(
             entry,
             CanisterId::anonymous(),
             "check",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: CHECK,
@@ -533,7 +533,7 @@ async fn entry_journey(
         .await
         .unwrap();
     assert!(
-        ic_wire::decode::<CheckResult>(
+        canic::wire::decode::<CheckResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: CHECK,
@@ -574,10 +574,10 @@ async fn malformed_probe_replies(pic: &PocketIc, artifacts: &Path) {
         ..info.clone()
     };
     let replies = [
-        ic_wire::encode(&info, frame(INFO + 1, Direction::Response), LIMITS).unwrap(),
-        ic_wire::encode(&info, frame(INFO, Direction::Request), LIMITS).unwrap(),
+        canic::wire::encode(&info, frame(INFO + 1, Direction::Response), LIMITS).unwrap(),
+        canic::wire::encode(&info, frame(INFO, Direction::Request), LIMITS).unwrap(),
         vec![0xff],
-        ic_wire::encode(
+        canic::wire::encode(
             &large,
             frame(INFO, Direction::Response),
             ic_wire::Limits {
@@ -624,13 +624,14 @@ async fn malformed_probe_replies(pic: &PocketIc, artifacts: &Path) {
     let route = Route {
         worker: target.to_text(),
     };
-    let bind = ic_wire::encode(&route, frame(BIND, Direction::Request), LIMITS).unwrap();
+    let bind = canic::wire::encode(&route, frame(BIND, Direction::Request), LIMITS).unwrap();
     let reply = pic.update_call(entry, caller, "bind", bind).await.unwrap();
     assert_eq!(
-        ic_wire::decode::<RouteResult>(&reply, frame(BIND, Direction::Response), LIMITS).unwrap(),
+        canic::wire::decode::<RouteResult>(&reply, frame(BIND, Direction::Response), LIMITS)
+            .unwrap(),
         Ok(route)
     );
-    let check = ic_wire::encode(&(), frame(CHECK, Direction::Request), LIMITS).unwrap();
+    let check = canic::wire::encode(&(), frame(CHECK, Direction::Request), LIMITS).unwrap();
     for slot in 0..slots.len() {
         let call = pic
             .submit_call(entry, caller, "check", check.clone())
@@ -649,7 +650,7 @@ async fn malformed_probe_replies(pic: &PocketIc, artifacts: &Path) {
         held.release(pic, &pending[0]).await.unwrap();
         let reply = pic.await_call(call).await.unwrap();
         assert_eq!(
-            ic_wire::decode::<CheckResult>(&reply, frame(CHECK, Direction::Response), LIMITS)
+            canic::wire::decode::<CheckResult>(&reply, frame(CHECK, Direction::Response), LIMITS)
                 .unwrap(),
             Err(RouteError::InvalidReply)
         );

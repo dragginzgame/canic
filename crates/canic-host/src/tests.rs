@@ -187,7 +187,7 @@ pub(crate) fn wire_fixture(name: &str) -> Vec<u8> {
 }
 
 #[test]
-fn wire_comparison_excludes_only_the_exact_timer_update() {
+fn wire_comparison_checks_provider_modes_ownership_and_the_timer_update() {
     use crate::{WasmEndpoint, app_wire::verify_exports};
     let method = |name: &str, mode| WasmEndpoint {
         request_limits: None,
@@ -209,17 +209,42 @@ fn wire_comparison_excludes_only_the_exact_timer_update() {
             verify_exports(
                 "app",
                 &declared,
+                &Default::default(),
                 &[method(name, mode), method("greet", "query")]
             )
             .is_err()
         );
     }
-    assert!(verify_exports("app", &declared, &[method(timer, "update")]).is_err());
-    assert!(verify_exports("app", &declared, &[method("greet", "update")]).is_err());
+    assert!(
+        verify_exports(
+            "app",
+            &declared,
+            &Default::default(),
+            &[method(timer, "update")]
+        )
+        .is_err()
+    );
+    assert!(
+        verify_exports(
+            "app",
+            &declared,
+            &Default::default(),
+            &[method("greet", "update")]
+        )
+        .is_err()
+    );
     let mixed = [method(timer, "update"), method("greet", "query")];
-    verify_exports("app", &declared, &mixed).unwrap();
+    verify_exports("app", &declared, &Default::default(), &mixed).unwrap();
+    let provider = std::collections::BTreeMap::from([("provider".into(), "update".into())]);
+    let surface = [method("greet", "query"), method("provider", "update")];
+    verify_exports("app", &declared, &provider, &surface).unwrap();
+    assert!(verify_exports("app", &declared, &provider, &surface[..1]).is_err());
+    let wrong_mode = [method("greet", "query"), method("provider", "query")];
+    assert!(verify_exports("app", &declared, &provider, &wrong_mode).is_err());
+    let overlap = std::collections::BTreeMap::from([("greet".into(), "query".into())]);
+    assert!(verify_exports("app", &declared, &overlap, &surface).is_err());
     declared.insert(timer.into(), serde_json::json!({"mode": "update"}));
-    assert!(verify_exports("app", &declared, &mixed).is_err());
+    assert!(verify_exports("app", &declared, &Default::default(), &mixed).is_err());
 }
 
 pub(crate) fn stored_source(name: &str, bytes: &[u8]) -> crate::StoredArtifact {

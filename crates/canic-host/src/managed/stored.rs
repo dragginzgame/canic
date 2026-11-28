@@ -163,7 +163,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
     let slot = slot(plan)?;
     let configured = plan.management().is_some_and(|m| m.arguments.is_some());
     match method {
-        application::ACTIVATE => ic_wire::encode(
+        application::ACTIVATE => canic::wire::encode(
             &Request {
                 slot,
                 value: application_upgrade(plan)?,
@@ -172,7 +172,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             application::LIMITS,
         )
         .map_err(supplier),
-        application::CUSTODY | application::CHILD_EVIDENCE => ic_wire::encode(
+        application::CUSTODY | application::CHILD_EVIDENCE => canic::wire::encode(
             &Some(application::DeploymentSelector {
                 slot,
                 value: if plan.target().is_some() {
@@ -192,7 +192,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             } else {
                 Stored(stage(plan, approval)?)
             };
-            ic_wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
+            canic::wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
         }
         application::STAGE_CHILD_UPGRADE | application::RECONCILE_CHILD_UPGRADE => {
             let value: application::Replacement = if configured {
@@ -200,7 +200,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             } else {
                 Stored(stage(plan, super::upgrade::approval(plan)?)?)
             };
-            ic_wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
+            canic::wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
         }
         _ => Err(invalid()),
     }

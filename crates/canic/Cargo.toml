@@ -13,7 +13,7 @@ ignored = ["toko-tooling"]
 
 [features]
 auth = ["endpoints", "dep:ic-auth-protocol-types", "dep:ic-auth-wire"]
-auth-browser = ["auth", "ic-auth-wire/typescript"]
+auth-browser = ["auth", "inspection", "ic-auth-wire/typescript"]
 auth-enrollment = [
     "auth",
     "ic-auth/receiver-stable",
@@ -29,7 +29,7 @@ entropy = ["endpoints", "dep:ic-entropy", "raw-rand"]
 inspection = [
     "dep:inventory",
     "dep:serde_json",
-    "ic-wire/derive",
+    "ic-wire/typescript",
     "ic-wire/platform-types",
     "ic-auth-wire?/typescript",
     "ic-blob-storage?/inspection",

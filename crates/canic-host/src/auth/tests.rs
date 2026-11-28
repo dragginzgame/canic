@@ -68,7 +68,7 @@ fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
         canister: root,
         effective: root,
         method,
-        args: ic_wire::encode(
+        args: canic::wire::encode(
             &approval.grant,
             ic_wire::Encoding::Frame {
                 method: wire::CONFIGURE,
@@ -87,7 +87,7 @@ fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
     .unwrap();
     std::fs::write(
         path.join("reply.bin"),
-        ic_wire::encode(
+        canic::wire::encode(
             &Ok::<(), wire::Error>(()),
             ic_wire::Encoding::Frame {
                 method: wire::CONFIGURE,
@@ -229,6 +229,16 @@ fn auth_receipts_require_exact_retained_call_and_revocation_does_not_consume_mut
     assert!(serde_json::from_value::<Plan>(serde_json::to_value(legacy).unwrap()).is_err());
     let path = retained_reply(&dir, &plan, "grant_auth_access");
     assert!(execution::receipt(&dir.join(&id), &plan).unwrap().is_some());
+    let mut upgrade = plan.clone();
+    upgrade.action = crate::maintenance::tests::action();
+    if let PlanAction::MaintainRoot { target, .. } = &mut upgrade.action {
+        *target = plan.auth().unwrap().root.clone();
+    }
+    permit_upgrade(&dir, &upgrade).unwrap();
+    if let PlanAction::MaintainRoot { target, .. } = &mut upgrade.action {
+        target.module = "ef".repeat(32);
+    }
+    assert!(permit_upgrade(&dir, &upgrade).is_err());
     selected.config.auth.first_mut().unwrap().issuer = "ryjl3-tyaaa-aaaaa-aaaba-cai".into();
     let (revoked, revocation) = create_auth_revocation(&dir, &id, &selected).unwrap();
     assert_eq!(revocation.auth().unwrap().grant, plan.auth().unwrap().grant);
@@ -247,6 +257,50 @@ fn auth_receipts_require_exact_retained_call_and_revocation_does_not_consume_mut
     assert!(execution::receipt(&dir.join(&id), &plan).unwrap().is_none());
     assert!(create_auth_revocation(&dir, &id, &selected).is_err());
     assert_eq!(std::fs::read(path.join("signed.json")).unwrap(), signed);
+}
+
+#[test]
+fn revocation_binds_the_completed_successor_without_changing_the_original_grant() {
+    let (dir, selected) = fixture();
+    let (id, grant) = create_auth_plan(
+        &dir,
+        &dir.join("canic.toml"),
+        &selected,
+        &crate::signed::tests::controller(),
+    )
+    .unwrap();
+    retained_reply(&dir, &grant, "grant_auth_access");
+    let bytes = b"\0asm\x01\0\0\0\0\x02\x01x";
+    let wasm = dir.join("successor.wasm");
+    std::fs::write(&wasm, bytes).unwrap();
+    let mut upgrade = grant.clone();
+    upgrade.artifact = artifact::inspect(&wasm).unwrap();
+    upgrade.created_at_ns += 1;
+    upgrade.action = crate::maintenance::tests::action();
+    if let PlanAction::MaintainRoot { target, .. } = &mut upgrade.action {
+        *target = grant.auth().unwrap().root.clone();
+    }
+    let (uid, upgrade) =
+        plan::publish_locked(&store::Store::open(&dir).unwrap(), upgrade, bytes).unwrap();
+    assert!(create_auth_revocation(&dir, &id, &selected).is_err());
+    for side in ["custody-before", "custody-after"] {
+        crate::maintenance::tests::save_grant_pages(&dir.join(&uid), &upgrade, side, Some([9; 32]));
+    }
+    store::put_json(
+        &dir.join(&uid).join("receipt.json"),
+        &crate::Receipt {
+            operation: uid,
+            canister: upgrade.target().unwrap().clone(),
+            module_hash: upgrade.artifact.sha256.clone(),
+            controller: upgrade.controller.clone(),
+        },
+    )
+    .unwrap();
+    let (rid, revoke) = create_auth_revocation(&dir, &id, &selected).unwrap();
+    assert_eq!(revoke.auth().unwrap().root.module, upgrade.artifact.sha256);
+    assert_eq!(revoke.auth().unwrap().grant, grant.auth().unwrap().grant);
+    assert_eq!(plan::load(&dir.join(&id), &id).unwrap().0, grant);
+    assert_eq!(plan::load(&dir.join(&rid), &rid).unwrap().1, bytes);
 }
 
 #[test]

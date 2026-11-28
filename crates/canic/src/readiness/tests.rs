@@ -12,13 +12,13 @@ fn bounded_states_remain_distinct_and_are_not_requests() {
         direction: Direction::Request,
     };
     for state in [State::Unavailable, State::Fenced, State::Ready] {
-        let bytes = ic_wire::encode(&state, response, RESPONSE_LIMITS).unwrap();
+        let bytes = canic::wire::encode(&state, response, RESPONSE_LIMITS).unwrap();
         assert_eq!(
-            ic_wire::decode::<State>(&bytes, response, RESPONSE_LIMITS).unwrap(),
+            canic::wire::decode::<State>(&bytes, response, RESPONSE_LIMITS).unwrap(),
             state
         );
-        assert!(ic_wire::decode::<State>(&bytes, request, RESPONSE_LIMITS).is_err());
-        let claimed = ic_wire::encode(&state, request, REQUEST_LIMITS).unwrap();
-        assert!(ic_wire::decode::<()>(&claimed, request, REQUEST_LIMITS).is_err());
+        assert!(canic::wire::decode::<State>(&bytes, request, RESPONSE_LIMITS).is_err());
+        let claimed = canic::wire::encode(&state, request, REQUEST_LIMITS).unwrap();
+        assert!(canic::wire::decode::<()>(&claimed, request, REQUEST_LIMITS).is_err());
     }
 }

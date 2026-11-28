@@ -103,6 +103,8 @@ pub struct FleetOperation {
     pub canister: Option<String>,
     /// Approved module hash, not a claim about the current installation.
     pub approved_module: String,
+    /// Byte length of the retained artifact with this hash.
+    pub approved_bytes: usize,
     /// Approved sole controller, not a current controller observation.
     pub approved_controller: String,
     /// Exact local effect evidence classes from the status command.
@@ -169,6 +171,8 @@ pub struct FleetCanister {
     pub observed_at_ns: u64,
     /// Certified module hash when both metadata reads succeed.
     pub module_hash: Option<String>,
+    /// Wasm byte length from an artifact matching the certified module hash.
+    pub wasm_bytes: Option<usize>,
     /// Certified controllers when both metadata reads succeed; absent means unknown.
     pub controllers: Option<Vec<String>>,
     /// Observation failure or budget exhaustion, never evidence of canister failure.
@@ -271,6 +275,7 @@ fn local_operation_status(
             network: label(&plan.network),
             canister,
             approved_module: plan.artifact.sha256,
+            approved_bytes: plan.artifact.bytes,
             approved_controller,
             effects,
             receipt_retained: receipt.is_some(),
@@ -461,14 +466,14 @@ async fn query_status<I: serde::Serialize, O: serde::de::DeserializeOwned>(
     input: &I,
 ) -> Result<O> {
     let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-    let args = ic_wire::encode(
+    let args = canic::wire::encode(
         input,
         frame(ic_wire::Direction::Request),
         canic_management_protocol::LIMITS,
     )
     .map_err(supplier)?;
     let reply = network::query(client, network::principal(manager)?, name, &args).await?;
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         frame(ic_wire::Direction::Response),
         canic_management_protocol::LIMITS,
@@ -913,6 +918,10 @@ pub async fn fleet_with_identity(
             });
         }
     }
+    let sizes: BTreeMap<_, _> = operations
+        .iter()
+        .map(|op| (op.approved_module.as_str(), op.approved_bytes))
+        .collect();
     let mut canisters = Vec::new();
     let stores = stores::collect(&operations, &targets, deadline).await?;
     for ((network_id, canister), network) in targets {
@@ -948,6 +957,9 @@ pub async fn fleet_with_identity(
             network: label(&network),
             canister,
             observed_at_ns: crate::now()?,
+            wasm_bytes: module_hash
+                .as_deref()
+                .and_then(|hash| sizes.get(hash).copied()),
             module_hash,
             controllers,
             observation_error,

@@ -297,7 +297,7 @@ fn fleet_upgrade_requires_completion_and_never_reopens_or_substitutes_authority(
     std::fs::create_dir_all(path.join("child-1/observe/0")).unwrap();
     store::put(
         &path.join("child-1/observe/0/reply.bin"),
-        &ic_wire::encode(
+        &canic::wire::encode(
             &ready,
             ic_wire::Encoding::Frame {
                 method: STATUS,
@@ -753,6 +753,9 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
     let mut retired = serde_json::to_value(&fleet).unwrap();
     retired["contract"] = "canic:fleet-plan.v1".into();
     assert!(serde_json::from_value::<FleetPlan>(retired).is_err());
+    let mut positional = serde_json::to_value(&fleet).unwrap();
+    positional["contract"] = "canic:service-fleet-plan.v1".into();
+    assert!(serde_json::from_value::<FleetPlan>(positional).is_err());
     let original = Owned {
         contract: CONTRACT.into(),
         version: fleet.version,
@@ -770,10 +773,10 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
         nodes: 65_536,
         depth: 16,
     };
-    let wire = ic_wire::encode(&original, ic_wire::Encoding::Payload, limits).unwrap();
+    let wire = canic::wire::encode(&original, ic_wire::Encoding::Payload, limits).unwrap();
     assert_eq!(
         wire,
-        ic_wire::encode(&fleet, ic_wire::Encoding::Payload, limits).unwrap()
+        canic::wire::encode(&fleet, ic_wire::Encoding::Payload, limits).unwrap()
     );
     let mut bytes = CONTRACT.as_bytes().to_vec();
     bytes.push(0);

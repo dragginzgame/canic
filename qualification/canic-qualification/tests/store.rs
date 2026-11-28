@@ -20,13 +20,14 @@ impl Client<'_> {
             direction,
         };
         let bytes =
-            ic_wire::encode(request, encoding(ic_wire::Direction::Request), STORE_LIMITS).unwrap();
+            canic::wire::encode(request, encoding(ic_wire::Direction::Request), STORE_LIMITS)
+                .unwrap();
         let reply = self
             .pic
             .query_call(self.id, self.operator, "inspect", bytes)
             .await
             .unwrap();
-        ic_wire::decode::<Result<store::Inspection, store::Error>>(
+        canic::wire::decode::<Result<store::Inspection, store::Error>>(
             &reply,
             encoding(ic_wire::Direction::Response),
             STORE_LIMITS,
@@ -151,7 +152,7 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
             id,
             CanisterId::anonymous(),
             "prepare_cache",
-            ic_wire::encode(
+            canic::wire::encode(
                 &request,
                 ic_wire::Encoding::Frame {
                     method: store::PREPARE_CACHE,
@@ -266,7 +267,7 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
             target,
             CanisterId::anonymous(),
             "greet",
-            ic_wire::encode(
+            canic::wire::encode(
                 &"Store",
                 ic_wire::Encoding::Frame {
                     method: canic_greeting_witness::GREET,
@@ -278,7 +279,7 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
         )
         .await
         .unwrap();
-    let greeting: canic_greeting_witness::Greeting = ic_wire::decode(
+    let greeting: canic_greeting_witness::Greeting = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: canic_greeting_witness::GREET,

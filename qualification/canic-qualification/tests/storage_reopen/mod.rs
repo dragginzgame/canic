@@ -77,7 +77,7 @@ async fn old_and_invalid_backings_refuse_without_initialization() {
         fresh,
         CanisterId::anonymous(),
         "inject_child_fault",
-        ic_wire::encode(
+        canic::wire::encode(
             &canic_management_protocol::children::Request {
                 slot: canic_management_protocol::children::ChildId::FIRST,
                 value: 9_u8,
@@ -189,7 +189,7 @@ pub(super) async fn historical_status(pic: &PocketIc, root: CanisterId) -> Statu
             root,
             CanisterId::anonymous(),
             "status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: STATUS,
@@ -202,7 +202,7 @@ pub(super) async fn historical_status(pic: &PocketIc, root: CanisterId) -> Statu
         .await
         .unwrap();
     // The pinned executables append the historical maintenance-build flag to Status.
-    ic_wire::decode::<(Status, bool)>(
+    canic::wire::decode::<(Status, bool)>(
         &reply,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -224,7 +224,7 @@ pub(super) async fn historical_stage(
             root,
             CanisterId::anonymous(),
             "stage",
-            ic_wire::encode(
+            canic::wire::encode(
                 input,
                 ic_wire::Encoding::Frame {
                     method: 20,
@@ -241,7 +241,7 @@ pub(super) async fn historical_stage(
         )
         .await
         .unwrap();
-    ic_wire::decode::<Result<(Status, bool), Refusal>>(
+    canic::wire::decode::<Result<(Status, bool), Refusal>>(
         &reply,
         ic_wire::Encoding::Frame {
             method: 20,

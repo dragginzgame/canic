@@ -17,8 +17,7 @@ use std::{
 /// Operator-visible row from the current incarnation.
 ///
 
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct Entry {
     /// Sequence within this incarnation.
@@ -40,8 +39,7 @@ pub struct Entry {
 /// Newest-first slice of the current heap log.
 ///
 
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub struct Page {
     /// Canister version at initialization. Restart pagination if this changes.

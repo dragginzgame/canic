@@ -99,7 +99,7 @@ fn progress(phase: Phase) -> u8 {
 }
 
 fn stage_reply(plan: &Plan, bytes: &[u8]) -> Result<Status> {
-    let reply: std::result::Result<Status, Refusal> = ic_wire::decode(
+    let reply: std::result::Result<Status, Refusal> = canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: Method::StageUpgrade.id(plan),
@@ -139,7 +139,7 @@ pub(crate) fn evidence_with_source(
                 super::stored::upgrade_evidence(plan, bytes)
             } else {
                 Ok((
-                    ic_wire::decode(
+                    canic::wire::decode(
                         bytes,
                         ic_wire::Encoding::Frame {
                             method,

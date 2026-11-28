@@ -33,7 +33,7 @@ async fn admission_fences_an_in_flight_cache_repair_without_losing_pins() {
             supplier.id,
             supplier.operator,
             "prepare_cache",
-            ic_wire::encode(
+            canic::wire::encode(
                 &input,
                 ic_wire::Encoding::Frame {
                     method: store::PREPARE_CACHE,
@@ -63,7 +63,7 @@ async fn admission_fences_an_in_flight_cache_repair_without_losing_pins() {
             .unwrap();
     }
     let bytes = pic.await_call(message).await.unwrap();
-    let reply: Result<store::CacheReady, store::CacheError> = ic_wire::decode(
+    let reply: Result<store::CacheReady, store::CacheError> = canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: store::PREPARE_CACHE,
@@ -107,7 +107,7 @@ async fn send(root: &Client<'_>, input: &AdmissionRequest) -> publication::Admis
         "change_store_admission",
         publication::ADMISSION,
         input,
-        STORE_LIMITS,
+        publication::RESPONSE_LIMITS,
     )
     .await
 }
@@ -170,7 +170,7 @@ async fn closed_store_survives_upgrade_and_requires_its_exact_owner_attempt() {
                 "observe_store",
                 publication::OBSERVATION,
                 &read,
-                STORE_LIMITS,
+                publication::RESPONSE_LIMITS,
             )
             .await
             .unwrap();
@@ -181,16 +181,16 @@ async fn closed_store_survives_upgrade_and_requires_its_exact_owner_attempt() {
     };
     assert_eq!(observe().await, None);
     let close = request(&root, &supplier, AdmissionChange::Close(first.clone())).await;
-    let frame = ic_wire::encode(
+    let frame = canic::wire::encode(
         &close,
         ic_wire::Encoding::Frame {
             method: publication::ADMISSION,
             direction: ic_wire::Direction::Request,
         },
-        STORE_LIMITS,
+        publication::RESPONSE_LIMITS,
     )
     .unwrap();
-    let old = ic_wire::encode(
+    let old = canic::wire::encode(
         &(
             close.store.clone(),
             close.expires_at_ns,
@@ -200,7 +200,7 @@ async fn closed_store_survives_upgrade_and_requires_its_exact_owner_attempt() {
             method: 49,
             direction: ic_wire::Direction::Request,
         },
-        STORE_LIMITS,
+        publication::RESPONSE_LIMITS,
     )
     .unwrap();
     assert!(

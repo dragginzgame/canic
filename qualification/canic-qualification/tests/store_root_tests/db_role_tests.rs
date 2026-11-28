@@ -373,7 +373,7 @@ async fn installed_roles(journey: Journey) {
         issuer: policy.issuer,
         subject: ic_auth_protocol_types::Principal::from_slice(&[9, 2]),
     };
-    let unsigned = ic_wire::encode(
+    let unsigned = canic::wire::encode(
         &account,
         ic_wire::Encoding::Frame {
             method: ic_wire::method_id("reserve_project"),
@@ -487,7 +487,7 @@ async fn installed_roles(journey: Journey) {
             project,
             browser,
             "find_my_shard",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -520,7 +520,7 @@ async fn installed_roles(journey: Journey) {
     ));
     held.release(pic, &token).await.unwrap();
     let bytes = pic.await_call(ingress).await.unwrap();
-    let refusal: Result<Option<ic_auth_protocol_types::Principal>, String> = ic_wire::decode(
+    let refusal: Result<Option<ic_auth_protocol_types::Principal>, String> = canic::wire::decode(
         &bytes,
         frame(ic_wire::Direction::Response),
         canic::method::LIMITS,

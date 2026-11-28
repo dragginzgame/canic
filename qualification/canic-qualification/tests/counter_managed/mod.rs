@@ -16,7 +16,7 @@ async fn custody(
             root,
             CanisterId::anonymous(),
             "observe_root_custody",
-            ic_wire::encode(
+            canic::wire::encode(
                 &None::<canic_management_protocol::application::DeploymentSelector>,
                 Encoding::Frame {
                     method: canic_management_protocol::application::CUSTODY,
@@ -28,7 +28,7 @@ async fn custody(
         )
         .await
         .unwrap();
-    ic_wire::decode::<canic_management_protocol::application::Custody>(
+    canic::wire::decode::<canic_management_protocol::application::Custody>(
         &reply,
         Encoding::Frame {
             method: canic_management_protocol::application::CUSTODY,

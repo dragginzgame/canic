@@ -127,19 +127,30 @@ pub(super) fn render(
                     "UNKNOWN"
                 }
                 .into(),
+                target
+                    .wasm_bytes
+                    .map_or_else(|| "—".into(), crate::progress::wasm_size),
             ]
         })
         .collect();
     let table = plain_table(
         &[
-            "CANISTER (DECLARED TREE)",
+            "CANISTER",
             "PRINCIPAL",
             "ROLE",
             "CONTROLLERS",
-            "CODE / CONTROL",
+            "STATUS",
+            "WASM SIZE",
         ],
         &rows,
-        &[Alignment::Left; 5],
+        &[
+            Alignment::Left,
+            Alignment::Left,
+            Alignment::Left,
+            Alignment::Left,
+            Alignment::Left,
+            Alignment::Right,
+        ],
     );
     // IC Host owns escaping and alignment. Apply colour only after it has rendered rows.
     for (index, line) in table.lines().enumerate() {

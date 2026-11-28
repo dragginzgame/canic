@@ -8,7 +8,7 @@ client or a production deployment recipe.
 
 With `canic/inspection` and `canic/blob` enabled, the supplier describes the request and reply schemas for all three mounted Blob endpoints. The default native schema registry can inspect them directly.
 
-The published 0.113.1 Service accepts the application’s Storage 0.80 lease.
+The published 0.115.0 Service accepts the application’s Storage 0.80 lease.
 Use `canic::blob::open_service` on install and reopen to attach the
 Canic metrics store and log sink. Custom lifecycle hooks call
 `canic::lifecycle::initialize_diagnostics()` first.
@@ -188,7 +188,7 @@ the same registry archive in both locks, and records library hashes and consumer
 before/after each installed run. Release evidence is recorded in the
 [qualification history](../qualification/history.md).
 
-Canic and Blob use Wire 0.31.1. `canic::blob::RPC_LIMITS` re-exports the
+Canic and Blob use Wire 0.33.1. `canic::blob::RPC_LIMITS` re-exports the
 supplier's protocol constant. Blob owns its persistence codec.
 The older input hashes below describe their dated run.
 

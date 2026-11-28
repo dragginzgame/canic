@@ -5,7 +5,9 @@ mod tests;
 
 mod discovery;
 mod edit;
-pub use edit::{add_app_canister, bind_canister, init_app, init_config, init_fleet};
+pub use edit::{
+    add_app_canister, bind_canister, init_app, init_config, init_fleet, init_local_fleet,
+};
 mod funding;
 mod snapshots;
 pub use snapshots::SnapshotConfig;
@@ -69,6 +71,9 @@ pub struct CanisterDefinition {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildInput {
+    /// Provider-owned Candid exports keyed by exact IC method name, with their export modes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub candid_exports: BTreeMap<String, String>,
     /// Workspace manifest, relative to the config file unless absolute.
     pub manifest: PathBuf,
     /// Cargo package producing one Wasm library.
@@ -252,7 +257,7 @@ pub(crate) fn positive_count<T: Copy + Ord + std::fmt::Display + From<u8>>(
     Ok(())
 }
 
-fn name(value: &str) -> Result<()> {
+pub(crate) fn name(value: &str) -> Result<()> {
     if value.is_empty()
         || value.len() > 64
         || !value
@@ -288,6 +293,15 @@ impl Config {
             for (slot, canister) in &definition.canisters {
                 if let Some(build) = &canister.build {
                     name(&build.package)?;
+                    for (method, mode) in &build.candid_exports {
+                        if method.is_empty()
+                            || !matches!(mode.as_str(), "query" | "composite_query" | "update")
+                        {
+                            return Err(Error::Invalid(format!(
+                                "apps.{app}.canisters.{slot}.build.candid_exports[{method:?}] = {mode:?}; expected a nonempty method name and query, composite_query or update"
+                            )));
+                        }
+                    }
                     for feature in &build.features {
                         if let Some((dependency, feature)) = feature.split_once('/') {
                             name(dependency)?;
@@ -466,7 +480,7 @@ impl AppConfig {
     fn resolve(&self, fleet: &FleetDeclaration) -> Result<FleetConfig> {
         let FleetNetwork::Bound(network) = &fleet.network else {
             return Err(Error::Invalid(
-                "local fleet requires its simulator URL, trust anchor and routing binding".into(),
+                "local fleet requires its simulator URL, trust anchor and routing binding; use canic fleet start for a managed local fleet".into(),
             ));
         };
         let mut config = FleetConfig {
@@ -784,6 +798,20 @@ fn validate_canisters(canisters: &BTreeMap<String, CanisterConfig>) -> Result<()
     }
     Ok(())
 }
+pub(crate) fn journal_path(path: &Path, app: &str, fleet: &str, journal: Option<&Path>) -> PathBuf {
+    path.parent()
+        .unwrap_or(Path::new("."))
+        .join(journal.map_or_else(
+            || {
+                PathBuf::from(".canic/apps")
+                    .join(app)
+                    .join("fleets")
+                    .join(fleet)
+            },
+            Path::to_owned,
+        ))
+}
+
 impl SelectedFleet {
     /// Resolve a named canister's app-owned Wasm input beside the config file.
     ///
@@ -827,13 +855,11 @@ impl SelectedFleet {
     /// Resolve the journal beside the config, isolated by both app and fleet name.
     #[must_use]
     pub fn journal_path(&self, config_path: &Path) -> PathBuf {
-        config_path.parent().unwrap_or_else(|| Path::new(".")).join(
-            self.config.journal.clone().unwrap_or_else(|| {
-                PathBuf::from(".canic/apps")
-                    .join(&self.app)
-                    .join("fleets")
-                    .join(&self.fleet)
-            }),
+        journal_path(
+            config_path,
+            &self.app,
+            &self.fleet,
+            self.config.journal.as_deref(),
         )
     }
 
@@ -942,6 +968,13 @@ impl SelectedFleet {
 /// # Errors
 /// Refuses missing, malformed, unsupported or oversized configuration files.
 pub fn load_config(path: &Path) -> Result<Config> {
+    let mut config = load_declarations(path)?;
+    crate::local_fleet::bind(path, &mut config)?;
+    config.validate()?;
+    Ok(config)
+}
+
+pub(crate) fn load_declarations(path: &Path) -> Result<Config> {
     let config = Config::try_from(read_source(path)?)?;
     config.validate()?;
     Ok(config)

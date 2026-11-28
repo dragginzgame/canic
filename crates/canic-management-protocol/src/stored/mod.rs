@@ -48,7 +48,7 @@ impl<A: Serialize> Stage<A> {
     /// Panics if the caller supplies metadata outside the bounded contract.
     #[must_use]
     pub fn pin(&self, method: u64, slot: children::ChildId) -> Pin {
-        let bytes = ic_wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
+        let bytes = canic::wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
             .expect("bounded Store operation");
         Pin {
             operation: crate::digest(&bytes),
@@ -346,7 +346,19 @@ pub enum IncreasePoolLimit {
 /// Increase one pool count without renewing funding or time.
 pub const INCREASE_POOL_LIMIT: u64 = ic_wire::method_id("canic.placement.increase_pool_limit.v1");
 
-pub use ic_wasm_store_protocol::{CHUNK_LIMITS as STORE_CHUNK_LIMITS, LIMITS as STORE_LIMITS};
+/// Store metadata frame budget from the published protocol.
+pub const STORE_LIMITS: ic_wire::Limits = wire_limits(ic_wasm_store_protocol::LIMITS);
+/// Store chunk transfer frame budget from the published protocol.
+pub const STORE_CHUNK_LIMITS: ic_wire::Limits = wire_limits(ic_wasm_store_protocol::CHUNK_LIMITS);
+
+const fn wire_limits(budget: ic_wasm_store_protocol::FrameBudget) -> ic_wire::Limits {
+    ic_wire::Limits {
+        bytes: budget.bytes,
+        allocation: budget.allocation,
+        nodes: budget.nodes,
+        depth: budget.depth,
+    }
+}
 
 /// Controller approval for destructive retirement under an immutable Store release.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

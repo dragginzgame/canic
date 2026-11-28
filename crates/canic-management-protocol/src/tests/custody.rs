@@ -113,7 +113,7 @@ fn complete_root_custody_fits_combined_budget() {
         },
         store_operation: Some(operation.clone()),
     };
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: custody::ROOT,
@@ -123,7 +123,7 @@ fn complete_root_custody_fits_combined_budget() {
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<custody::Root>(
+        canic::wire::decode::<custody::Root>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: custody::ROOT,
@@ -138,14 +138,14 @@ fn complete_root_custody_fits_combined_budget() {
         current: value,
         store_history: vec![operation; 8 - 1],
     };
-    let bytes_history = ic_wire::encode(
+    let bytes_history = canic::wire::encode(
         &history,
         ic_wire::Encoding::Payload,
         custody::ROOT_HISTORY_LIMITS,
     )
     .unwrap();
     assert_eq!(
-        ic_wire::decode::<custody::RootHistory>(
+        canic::wire::decode::<custody::RootHistory>(
             &bytes_history,
             ic_wire::Encoding::Payload,
             custody::ROOT_HISTORY_LIMITS
@@ -172,18 +172,18 @@ fn complete_root_custody_fits_combined_budget() {
         depth: crate::LIMITS.depth + 5,
     };
     let journal_bytes =
-        ic_wire::encode(&journal, ic_wire::Encoding::Payload, stable_limits).unwrap();
+        canic::wire::encode(&journal, ic_wire::Encoding::Payload, stable_limits).unwrap();
     assert!(journal_bytes.len() + 4 <= 16_384);
     type ChildJournal = (crate::Status, upgrade::Status, Vec<upgrade::Status>);
     let decoded: (
         Vec<(u8, ChildJournal)>,
         Option<maintenance::Status>,
         Vec<maintenance::Status>,
-    ) = ic_wire::decode(&journal_bytes, ic_wire::Encoding::Payload, stable_limits).unwrap();
+    ) = canic::wire::decode(&journal_bytes, ic_wire::Encoding::Payload, stable_limits).unwrap();
     assert_eq!(decoded.1, history.current.store_operation);
     assert_eq!(decoded.2, history.store_history);
     assert!(
-        ic_wire::decode::<stored::Custody>(
+        canic::wire::decode::<stored::Custody>(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: stored::CUSTODY,

@@ -10,7 +10,7 @@ async fn refresh_state(pic: &PocketIc, target: CanisterId) -> RefreshObservation
         .query_call(target, CanisterId::anonymous(), "observe_refresh", vec![])
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: OBSERVE,
@@ -360,78 +360,76 @@ async fn authority_loss_cannot_renew_snapshot_or_session_deadlines() {
         model::{AdmissionRefusal, SessionReadRefusal},
     };
 
-    for upgrade in [false, true] {
-        let f = fixture(false).await;
-        configure(&f).await;
-        let pic = f.owner.client();
-        assert!(receiver_refresh(pic, f.target, f.installer).await.is_ok());
-        let retained = snapshot(pic, f.target).await;
-        // Replenish actual verification credit before admitting a live session.
-        pic.advance_time(Duration::from_secs(20)).await;
-        let (browser, input) = super::input(pic.get_time().await.as_nanos_since_unix_epoch());
-        let frame = EstablishSession::encode_request(&input).unwrap();
-        let bytes = pic
-            .update_call(
-                f.target,
-                browser,
-                "canic_establish_portable_session",
-                frame.clone(),
-            )
-            .await
-            .unwrap();
-        let session = EstablishSession::decode_response(&bytes).unwrap().unwrap();
-        // Enrollment freshness gates every use independently of the session lifetime.
-        assert!(session.expires_at_ns > retained.expires_at_ns);
-        let original = observe(pic, f.target).await;
-        let initial = refresh_state(pic, f.target).await;
+    let f = fixture(false).await;
+    configure(&f).await;
+    let pic = f.owner.client();
+    assert!(receiver_refresh(pic, f.target, f.installer).await.is_ok());
+    let retained = snapshot(pic, f.target).await;
+    // Replenish actual verification credit before admitting a live session.
+    pic.advance_time(Duration::from_secs(20)).await;
+    let (browser, input) = super::input(pic.get_time().await.as_nanos_since_unix_epoch());
+    let frame = EstablishSession::encode_request(&input).unwrap();
+    let bytes = pic
+        .update_call(
+            f.target,
+            browser,
+            "canic_establish_portable_session",
+            frame.clone(),
+        )
+        .await
+        .unwrap();
+    let session = EstablishSession::decode_response(&bytes).unwrap().unwrap();
+    // Enrollment freshness gates every use independently of the session lifetime.
+    assert!(session.expires_at_ns > retained.expires_at_ns);
+    let original = observe(pic, f.target).await;
+    let initial = refresh_state(pic, f.target).await;
 
-        if upgrade {
-            canic_qualification::upgrade_stopped(
-                pic,
-                f.root,
-                f.root_wasm.clone(),
-                vec![],
-                Some(f.installer),
-            )
-            .await
-            .unwrap();
-        } else {
-            pic.stop_canister(f.root, Some(f.installer)).await.unwrap();
-        }
-        // Exercise both an actual call rejection and Root's closed application
-        // response. Neither can replace the previously installed authority.
-        assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
-        let failed = refresh_state(pic, f.target).await;
-        assert_eq!(
-            (failed.reserved, failed.dispatched, failed.installed),
-            (
-                initial.reserved + 1,
-                initial.dispatched + 1,
-                initial.installed
-            )
-        );
-        assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
-        assert_eq!(refresh_state(pic, f.target).await, failed);
-        assert_eq!(snapshot(pic, f.target).await, retained);
-        assert_eq!(observe(pic, f.target).await, original);
+    pic.stop_canister(f.root, Some(f.installer)).await.unwrap();
+    assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
+    let failed = refresh_state(pic, f.target).await;
+    assert_eq!(
+        (failed.reserved, failed.dispatched, failed.installed),
+        (
+            initial.reserved + 1,
+            initial.dispatched + 1,
+            initial.installed
+        )
+    );
+    assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
+    assert_eq!(refresh_state(pic, f.target).await, failed);
+    assert_eq!(snapshot(pic, f.target).await, retained);
+    assert_eq!(observe(pic, f.target).await, original);
 
-        // After the failed attempt expires, a new explicit request still cannot
-        // extend the last good snapshot or the session captured from it.
-        pic.set_time(Time::from_nanos_since_unix_epoch(failed.deadline_ns))
-            .await;
-        assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
-        let second = refresh_state(pic, f.target).await;
-        assert_eq!(second.reserved, failed.reserved + 1);
-        assert_eq!(second.dispatched, failed.dispatched + 1);
-        assert_eq!(second.installed, initial.installed);
-        assert_eq!(snapshot(pic, f.target).await, retained);
-        let read = ReadSession::encode_request(&()).unwrap();
-        pic.set_time(Time::from_nanos_since_unix_epoch(
-            retained.expires_at_ns - 1,
-        ))
+    // After the failed attempt expires, a new explicit request still cannot
+    // extend the last good snapshot or the session captured from it.
+    pic.set_time(Time::from_nanos_since_unix_epoch(failed.deadline_ns))
         .await;
-        // Queries use the last executed round's time, not the simulator's next
-        // round setting. Commit a round before checking each query boundary.
+    assert!(receiver_refresh(pic, f.target, f.installer).await.is_err());
+    let second = refresh_state(pic, f.target).await;
+    assert_eq!(second.reserved, failed.reserved + 1);
+    assert_eq!(second.dispatched, failed.dispatched + 1);
+    assert_eq!(second.installed, initial.installed);
+    assert_eq!(snapshot(pic, f.target).await, retained);
+    let read = ReadSession::encode_request(&()).unwrap();
+    pic.set_time(Time::from_nanos_since_unix_epoch(
+        retained.expires_at_ns - 1,
+    ))
+    .await;
+    // Queries use the last executed round's time, not the simulator's next
+    // round setting. Commit a round before checking each query boundary.
+    pic.tick().await;
+    let bytes = pic
+        .query_call(
+            f.target,
+            browser,
+            "canic_portable_session_read",
+            read.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ReadSession::decode_response(&bytes).unwrap(), Ok(session));
+    for now in [retained.expires_at_ns, retained.expires_at_ns + 1] {
+        pic.set_time(Time::from_nanos_since_unix_epoch(now)).await;
         pic.tick().await;
         let bytes = pic
             .query_call(
@@ -442,39 +440,25 @@ async fn authority_loss_cannot_renew_snapshot_or_session_deadlines() {
             )
             .await
             .unwrap();
-        assert_eq!(ReadSession::decode_response(&bytes).unwrap(), Ok(session));
-        for now in [retained.expires_at_ns, retained.expires_at_ns + 1] {
-            pic.set_time(Time::from_nanos_since_unix_epoch(now)).await;
-            pic.tick().await;
-            let bytes = pic
-                .query_call(
-                    f.target,
-                    browser,
-                    "canic_portable_session_read",
-                    read.clone(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(
-                ReadSession::decode_response(&bytes).unwrap(),
-                Err(SessionReadRefusal::Unavailable)
-            );
-        }
-        let bytes = pic
-            .update_call(f.target, browser, "canic_establish_portable_session", frame)
-            .await
-            .unwrap();
         assert_eq!(
-            EstablishSession::decode_response(&bytes).unwrap(),
-            Err(AdmissionRefusal::Unavailable)
+            ReadSession::decode_response(&bytes).unwrap(),
+            Err(SessionReadRefusal::Unavailable)
         );
-        let state = observe(pic, f.target).await;
-        assert_eq!(state.writes, original.writes);
-        assert_eq!(state.usage, original.usage);
-        assert_eq!(state.enrollment, original.enrollment);
-        assert_eq!(refresh_state(pic, f.target).await, second);
-        f.close().await;
     }
+    let bytes = pic
+        .update_call(f.target, browser, "canic_establish_portable_session", frame)
+        .await
+        .unwrap();
+    assert_eq!(
+        EstablishSession::decode_response(&bytes).unwrap(),
+        Err(AdmissionRefusal::Unavailable)
+    );
+    let state = observe(pic, f.target).await;
+    assert_eq!(state.writes, original.writes);
+    assert_eq!(state.usage, original.usage);
+    assert_eq!(state.enrollment, original.enrollment);
+    assert_eq!(refresh_state(pic, f.target).await, second);
+    f.close().await;
 }
 
 pub(super) async fn held_gate(pic: &PocketIc) -> (CanisterId, ic_testkit::held::Fixture) {

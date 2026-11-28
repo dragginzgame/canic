@@ -7,6 +7,55 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Wasm Store 0.13.0 on Wire 0.33.1 — 2026-11-28
+
+The product and qualification workspaces select the published Wasm Store runtime and protocol at 0.13.0. The runtime's packaged lockfile and Canic select Wire 0.33.1. The frozen predecessor tests use Wire 0.32 to call their original Wasms.
+
+All 71 installed Root and Store tests and all seven CLI publication tests passed. They cover fleet bootstrap, retained publication after interruption, Store replacement, child upgrade and refusal of unsupported Root upgrades.
+
+## Fresh-fleet Wire frame cut — 2026-11-28
+
+Canic keeps Serde endpoint DTOs and frames their positional body with IC Wire 0.33.1. The old positional frame is refused in both directions. Auth receiver calls use Auth Wire 0.52.0, and the separately published Wasm Store 0.12.0 still uses Wire 0.32.0. Host approval domains distinguish fresh requests from pre-cut journal entries.
+
+Both workspaces resolve Blob Storage 0.115.0, DB and schema macros 0.38.0, and Auth 0.54.0. All ten installed Blob cases and all seven DB role cases passed, including catalog rollback, schema inspection, managed receiver installation and upgrade. The downstream starter generated its TypeScript client and detected intentional schema and Wasm export drift. Seven adapter tests checked issuer bytes and behavior, and eleven installed Chromium scenarios exercised the pinned Auth client on PocketIC. All 71 installed Root and Store tests passed, including both frozen-predecessor refusal cases and 10,000-key shard rollover. The three dedicated DB adapter tests passed, including recovery after a lost install callback. All 22 installed Auth tests passed. The 10,000-login case reopened its 1,667,046-byte checkpoint and preserved the capacity refusal until expired slots could be pruned.
+
+## IC Wire 0.33.0 compatibility check — 2026-11-28
+
+Both workspaces were tried with Wire 0.33.0. Replacing its removed `derive` feature with `typescript` allowed dependency resolution. The build then exposed two separate migration requirements.
+
+- Canic’s Serde-based message helpers and Auth install and checkpoint records do not meet the new public encoder and decoder’s `Evolving` bound. The schema inspector also rejects existing `#[wire(fixed)]` declarations. Changing the record encoding requires reviewing installed message contracts and retained bytes.
+- Blob Storage 0.114.0 passes Wire 0.32 limits to Canic’s frame functions. The Wasm build rejected these values at the request header, decoder and encoder boundaries. IC DB 0.37.0 and Auth Wire 0.51.0 publish schema implementations against 0.32, and Wasm Store protocol 0.12.0 also selects 0.32. These were the current registry releases during the check.
+
+Both workspaces retain Wire 0.32.0. The schema-role exporter and installed DB role tests exercise the public cursor and endpoint budgets on that selection.
+
+A second check used the published IC DB 0.38.0 and matching macros. DB now provides the Wire 0.33 cursor schema. With Canic also on 0.33, its Blob Wasm build still rejected the supplier’s 0.32 limits, and the schema-role and User Directory inspectors failed in Canic’s codec and derive declarations. With only DB upgraded, the schema-role inspector compiled but refused to render the `echo_cursor` request because its Wire 0.32 registry had no schema for the DB 0.38 cursor. The qualified pair remains IC DB 0.37.0 and Wire 0.32.0.
+
+The next retry selected Wire 0.33.1, Blob Storage 0.115.0, DB 0.38.0, Auth 0.54.0 and Auth Wire 0.52.0 in both workspace graphs. Blob’s limits now match. The Blob Wasm build and both native inspectors (schema role and User Directory hub) still failed in Canic. Its generic endpoint codecs accept Serde bodies, its inspection declarations use the retired `wire(fixed)` attribute, and its saved Auth install and receiver checkpoint records lack the new message encoding. Store protocol 0.12.0 still uses Wire 0.32. Qualify its existing packet format separately when changing Canic’s own codecs.
+
+## Blob, DB and Auth on IC Wire 0.32.0 — 2026-11-28
+
+Both workspaces resolve a single Wire 0.32.0. The separate Wasm Store 0.12.0 build also selects it from the supplier’s packaged lockfile.
+
+- Blob Storage 0.114.0 passed all ten installed catalog tests. The registry archive and both consumer locks matched before and after the run.
+- IC DB 0.37.0 and its schema macros passed all seven installed DB role tests. Native inspection exported the DB-owned `Ulid` request and reply for `echo_id`.
+- The User Directory hub inspector compiled with Auth Wire 0.51.0, and the downstream Wire starter passed its schema, Wasm export and client checks.
+- All 22 installed Auth cases passed across the suite and the corrected capacity rerun. With Auth 0.53.0, 10,000 protected device slots survived checkpoint and reopen. The next distinct account received a capacity refusal until the protection period elapsed and bounded pruning reclaimed space.
+- Both installed Store dispatch cases passed with Root and the registry-built Store 0.12.0.
+
+## IC Wire 0.32.0 compatibility check — 2026-11-28
+
+Selecting Wire 0.32.0 in both workspaces produced three failures with the latest published suppliers checked that day.
+
+| Check | Result |
+| --- | --- |
+| Product workspace build with Blob Storage 0.113.2 | The Blob frame decoder, encoder and admission guard receive Wire 0.31.2 limits from the supplier. Their Wire 0.32.0 parameters have a distinct Rust type. |
+| User Directory hub inspection with Auth Wire 0.50.1 | The schema trait bound failed for supplier types including `SessionInput`, `SessionView` and `AdmissionRefusal`. |
+| Schema role export with IC DB 0.36.0 | The exporter compiled, then failed to resolve the DB-owned `ic_db::ulid::Ulid` request for `echo_id`. |
+
+Both workspace manifests now require at least Wire 0.31.2 on the 0.31 line, matching their existing locks. Retry 0.32 when the published suppliers expose compatible limits and schemas.
+
+A second run used Auth 0.52.0, Auth Wire 0.51.0 and Wasm Store 0.12.0 with Wire 0.32.0. The User Directory hub inspector compiled after mapping the configured receiver row ceiling to Auth’s renamed `LoginLimits::max_retained_device_slots` field. Host and the passive Store integration compiled, and the Canic artifact builder produced the Store Wasm from its published archive and packaged lockfile. The Blob Wasm build still rejected the supplier’s frame limits. The DB inspector still refused the `echo_id` request. Recheck with Wire 0.32-compatible Blob and DB releases.
+
 ## Root child admission instruction profile — 2026-11-27
 
 Two local PocketIC runs per instrumented Root build staged 1,025 sequential

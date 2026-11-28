@@ -15,7 +15,7 @@ async fn status(pic: &PocketIc, executor: CanisterId, operator: CanisterId) -> S
             executor,
             operator,
             "status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: STATUS,
@@ -27,7 +27,7 @@ async fn status(pic: &PocketIc, executor: CanisterId, operator: CanisterId) -> S
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -49,7 +49,7 @@ async fn stage(
             executor,
             operator,
             "stage",
-            ic_wire::encode(
+            canic::wire::encode(
                 approval,
                 ic_wire::Encoding::Frame {
                     method: STAGE,
@@ -61,7 +61,7 @@ async fn stage(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: STAGE,
@@ -121,7 +121,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 executor,
                 CanisterId::anonymous(),
                 "stage",
-                ic_wire::encode(
+                canic::wire::encode(
                     &approval,
                     ic_wire::Encoding::Frame {
                         method: STAGE,
@@ -170,7 +170,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
             .upgrade_canister(
                 executor,
                 candidate.clone(),
-                ic_wire::encode(
+                canic::wire::encode(
                     &true,
                     ic_wire::Encoding::Frame {
                         method: UPGRADE,
@@ -197,7 +197,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         pic.upgrade_canister(
             executor,
             candidate.clone(),
-            ic_wire::encode(
+            canic::wire::encode(
                 &false,
                 ic_wire::Encoding::Frame {
                     method: UPGRADE,
@@ -272,7 +272,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                     worker,
                     CanisterId::anonymous(),
                     "greet",
-                    ic_wire::encode(
+                    canic::wire::encode(
                         &"team",
                         ic_wire::Encoding::Frame {
                             method: canic_greeting_witness::GREET,
@@ -284,7 +284,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 )
                 .await
                 .unwrap();
-            let greeting: canic_greeting_witness::Greeting = ic_wire::decode(
+            let greeting: canic_greeting_witness::Greeting = canic::wire::decode(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: canic_greeting_witness::GREET,
@@ -299,7 +299,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
             "{fault:?}, occupied={occupied}: artifact_bytes={}, stable_pages={}, upload_bytes={}, executor_cycle_decrease={}, worker_cycle_decrease={}, phase={:?}",
             worker_wasm.len(),
             maintained.stable_pages,
-            ic_wire::encode(
+            canic::wire::encode(
                 &approval,
                 ic_wire::Encoding::Frame {
                     method: STAGE,
@@ -328,7 +328,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         pic.upgrade_canister(
             executor,
             original.clone(),
-            ic_wire::encode(
+            canic::wire::encode(
                 &false,
                 ic_wire::Encoding::Frame {
                     method: UPGRADE,
@@ -358,7 +358,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 executor,
                 operator,
                 "reconcile",
-                ic_wire::encode(
+                canic::wire::encode(
                     &(),
                     ic_wire::Encoding::Frame {
                         method: RECONCILE,
@@ -372,7 +372,7 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         if occupied || fault == Fault::AfterUploadWrite {
             assert!(reconciliation.is_err());
         } else {
-            let reconciled: Status = ic_wire::decode(
+            let reconciled: Status = canic::wire::decode(
                 &reconciliation.unwrap(),
                 ic_wire::Encoding::Frame {
                     method: RECONCILE,

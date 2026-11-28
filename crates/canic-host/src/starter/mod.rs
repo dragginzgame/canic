@@ -40,6 +40,7 @@ fn files(app: &str, source: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
                         parent: Some("root".into()),
                         wasm: Some("artifacts/app.wasm".into()),
                         build: Some(crate::BuildInput {
+                            candid_exports: Default::default(),
                             manifest: "Cargo.toml".into(),
                             package: "starter-app".into(),
                             features: Vec::new(),

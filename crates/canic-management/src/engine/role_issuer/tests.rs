@@ -14,7 +14,7 @@ fn complete_issuer_record_fits_storage_budget() {
         closed: List::new(entries.to_vec()).unwrap(),
     };
     let bytes = issuer.bytes();
-    let reopened: Issuer = ic_wire::decode(&bytes, Encoding::Payload, STORAGE_LIMITS).unwrap();
+    let reopened: Issuer = canic::wire::decode(&bytes, Encoding::Payload, STORAGE_LIMITS).unwrap();
     assert_eq!(reopened.seed, issuer.seed);
     assert_eq!(reopened.closed.as_slice(), entries);
 }

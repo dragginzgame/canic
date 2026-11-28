@@ -66,7 +66,7 @@ fn init(authority: Principal) {
             login: LoginLimits {
                 max_device_slots: 8,
                 max_login_ttl_ns: 300 * SECOND,
-                max_admitted_logins: if cfg!(feature = "profile") { 4 } else { 2 },
+                max_retained_device_slots: if cfg!(feature = "profile") { 4 } else { 2 },
             },
             capacity: SessionCapacity {
                 max_sessions: if cfg!(feature = "profile") { 4 } else { 2 },

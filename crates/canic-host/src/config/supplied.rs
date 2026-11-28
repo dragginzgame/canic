@@ -44,6 +44,7 @@ fn supply_root(app: &mut AppConfig) {
             parent: None,
             wasm: Some("artifacts/root.wasm".into()),
             build: Some(BuildInput {
+                candid_exports: Default::default(),
                 manifest,
                 package: "canic-root".into(),
                 features: Vec::new(),
@@ -87,6 +88,7 @@ impl TryFrom<SourceConfig> for Config {
                 parent: Some(parent),
                 wasm: Some("artifacts/wasm_store.wasm".into()),
                 build: Some(BuildInput {
+                    candid_exports: Default::default(),
                     manifest,
                     package: "ic-wasm-store".into(),
                     features: Vec::new(),

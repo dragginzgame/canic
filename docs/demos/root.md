@@ -252,6 +252,14 @@ The installed discovery witness admits nine services, retries the ninth after a 
 from an empty Host journal. The fleet view checks every permanent slot within
 its observation budget and reports unavailable observations.
 
+### Two children with immutable peer bindings
+
+In Canic 0.277.0, two canister definitions can select the same Wasm. Each managed child receives its own principal when Root's approved creation call completes. The fleet plan binds child install arguments before Root creates that child. Root then advances the same operation through installation. The operator has no supported pause between reserving both principals and supplying the two install payloads.
+
+This matters for the IC Relay counter. Its init payload for A must already contain B's principal, and B's must contain A's. Declaring two roles or binding existing IDs for observation cannot supply those future principals. A retry resumes the original child approval and preserves its arguments. It cannot amend the first child's peer after the second is created.
+
+Managed provisioning of this pair remains open in [#122](https://github.com/dragginzgame/canic/issues/122). The managed upgrade witness in [#123](https://github.com/dragginzgame/canic/issues/123) also needs a pinned Relay fixture with its install codec and delivery assertions.
+
 ## Inspect the starter inputs
 
 To inspect/build the inputs yourself:
@@ -302,6 +310,14 @@ The two steps share one approval digest in fleet views. Original single-canister
 journals remain readable. This first fleet path refuses pre-bound IDs, larger
 trees and unrelated single-canister plans. Existing-fleet adoption is not
 implemented; its own completed child can receive successive upgrades below. Preserve the complete journal and resume the same operation.
+
+### Pooled child upgrades on 0.277.0
+
+Before scheduling downtime, check the child's retained install arguments and whether it owns a Blob lease. In 0.277.0 the ordinary Store upgrade route refuses a recorded application lifecycle. The application route expects a Blob maintenance attempt and a nonempty upgrade payload, and refuses occupied placement pools. An Auth-wrapped service on a pooled fleet can therefore lack a supported upgrade route even when its executable accepts empty post-upgrade arguments.
+
+The installed growth test covers two ways a child can be left stopped. In the expiry case, Root stopped the child but never issued the install. In the rejected-install case, Root issued the install and the new module trapped during post-upgrade. In both cases PocketIC reported the previous module and the stopped state. A simulator controller restarted it to verify the retained application data. The product restart approval remains open.
+
+For an already issued stop or install, preserve the original operation and inspect both its journal and the child's IC status. An expired deadline alone cannot establish which module is installed. The maintainer selected a fresh operator approval for restart after a definitive failure. It must bind the failed operation, child and verified previous module. An uncertain install remains observation-only. [Managed upgrade and recovery issue](https://github.com/dragginzgame/canic/issues/126)
 
 ## Recovery and cleanup
 

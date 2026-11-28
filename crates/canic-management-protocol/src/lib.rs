@@ -34,8 +34,8 @@ pub const CREATION_CYCLES: u64 = 1_000_000_000_000;
 pub const RESERVE_CYCLES: u64 = 500_000_000_000;
 /// Bounded operation evidence includes five hashes and two principal strings.
 pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
-    allocation: 65_536,
-    nodes: 1024,
+    allocation: 131_072,
+    nodes: 2048,
     depth: 12,
     bytes: 4096,
 };

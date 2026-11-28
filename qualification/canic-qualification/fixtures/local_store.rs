@@ -43,7 +43,7 @@ impl Client<'_> {
                 self.id,
                 self.operator,
                 method,
-                ic_wire::encode(
+                canic::wire::encode(
                     input,
                     ic_wire::Encoding::Frame {
                         method: id,
@@ -55,7 +55,7 @@ impl Client<'_> {
             )
             .await
             .unwrap_or_else(|e| panic!("{method} on {}: {e:?}", self.id));
-        ic_wire::decode(
+        canic::wire::decode(
             &reply,
             ic_wire::Encoding::Frame {
                 method: id,

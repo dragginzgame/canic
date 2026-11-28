@@ -33,11 +33,11 @@ impl Issuer {
     }
 
     fn bytes(&self) -> Vec<u8> {
-        ic_wire::encode(self, Encoding::Payload, STORAGE_LIMITS).expect("encode issuer")
+        canic::wire::encode(self, Encoding::Payload, STORAGE_LIMITS).expect("encode issuer")
     }
 
     fn load(cell: &StableCell<Vec<u8>>) -> Self {
-        ic_wire::decode(cell.get(), Encoding::Payload, STORAGE_LIMITS).expect("open issuer")
+        canic::wire::decode(cell.get(), Encoding::Payload, STORAGE_LIMITS).expect("open issuer")
     }
 }
 

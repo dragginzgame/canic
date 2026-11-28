@@ -63,7 +63,7 @@ async fn queued_children_survive_upgrade_and_advance_while_other_pins_are_held()
         .frame(method, ChildId::FIRST, &original.approval, &original.wasm)
         .await;
     let mut stage: Request<application::Creation> =
-        ic_wire::decode(&bytes, request, application::LIMITS).unwrap();
+        canic::wire::decode(&bytes, request, application::LIMITS).unwrap();
     let application::Creation::Stored(source) = &stage.value else {
         unreachable!()
     };
@@ -81,13 +81,13 @@ async fn queued_children_survive_upgrade_and_advance_while_other_pins_are_held()
         if index >= 5 {
             source.approval.expires_at_ns = now + 16_000_000_000;
         }
-        let bytes = ic_wire::encode(&stage, request, application::LIMITS).unwrap();
+        let bytes = canic::wire::encode(&stage, request, application::LIMITS).unwrap();
         let reply = pic
             .update_call(root, CanisterId::anonymous(), "stage_child_creation", bytes)
             .await
             .unwrap();
         let value: Result<Status, Refusal> =
-            ic_wire::decode(&reply, frame(ic_wire::Direction::Response), LIMITS).unwrap();
+            canic::wire::decode(&reply, frame(ic_wire::Direction::Response), LIMITS).unwrap();
         assert_eq!(value.unwrap().phase, Phase::Scheduled);
     }
     canic_qualification::upgrade_stopped(pic, root, wasm, vec![], None)

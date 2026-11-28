@@ -16,7 +16,7 @@ async fn read(pic: &PocketIc, root: CanisterId) -> children::Custody {
             root,
             CanisterId::anonymous(),
             "observe_root_custody",
-            ic_wire::encode(
+            canic::wire::encode(
                 &None::<canic_management_protocol::application::DeploymentSelector>,
                 ic_wire::Encoding::Frame {
                     method: canic_management_protocol::application::CUSTODY,
@@ -28,7 +28,7 @@ async fn read(pic: &PocketIc, root: CanisterId) -> children::Custody {
         )
         .await
         .unwrap();
-    ic_wire::decode::<canic_management_protocol::application::Custody>(
+    canic::wire::decode::<canic_management_protocol::application::Custody>(
         &reply,
         ic_wire::Encoding::Frame {
             method: canic_management_protocol::application::CUSTODY,
@@ -66,7 +66,7 @@ pub(super) async fn admit(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: application::STAGE_CHILD_CREATION,
@@ -162,7 +162,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
             )
             .await
             .unwrap();
-        let admitted: Result<upgrade::Status, Refusal> = ic_wire::decode(
+        let admitted: Result<upgrade::Status, Refusal> = canic::wire::decode(
             &reply,
             ic_wire::Encoding::Frame {
                 method: application::STAGE_CHILD_UPGRADE,
@@ -193,11 +193,12 @@ async fn two_children_preserve_history_and_upgrade_independently() {
                 root,
                 CanisterId::anonymous(),
                 "observe_child_status",
-                ic_wire::encode(&request, frame(ic_wire::Direction::Request), LIMITS).unwrap(),
+                canic::wire::encode(&request, frame(ic_wire::Direction::Request), LIMITS).unwrap(),
             )
             .await
             .unwrap();
-        let record = ic_wire::decode(&reply, frame(ic_wire::Direction::Response), LIMITS).unwrap();
+        let record =
+            canic::wire::decode(&reply, frame(ic_wire::Direction::Response), LIMITS).unwrap();
         assert!(matches!(record, children::ObservedStatus::Upgrade(status) if status == *expected));
     }
     // Latest and historical reads must still distinguish two completed approvals.
@@ -212,7 +213,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
             method: children::READ_STATUS,
             direction,
         };
-        let args = ic_wire::encode(
+        let args = canic::wire::encode(
             &children::StatusRequest::Upgrade(Request {
                 slot: ChildId::FIRST,
                 value: selector.cloned(),
@@ -226,7 +227,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
             .await
             .unwrap();
         let children::ObservedStatus::Upgrade(status) =
-            ic_wire::decode(&bytes, frame(ic_wire::Direction::Response), LIMITS).unwrap()
+            canic::wire::decode(&bytes, frame(ic_wire::Direction::Response), LIMITS).unwrap()
         else {
             panic!("expected upgrade status")
         };
@@ -251,7 +252,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
     for (method, frame) in [
         (
             "observe_root_custody",
-            ic_wire::encode(
+            canic::wire::encode(
                 &None::<canic_management_protocol::application::DeploymentSelector>,
                 ic_wire::Encoding::Frame {
                     method: canic_management_protocol::application::CUSTODY,
@@ -289,7 +290,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
             root,
             CanisterId::anonymous(),
             "observe_custody",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: custody::OBSERVE,
@@ -358,7 +359,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
             )
             .await
             .unwrap();
-        let admitted: Result<upgrade::Status, Refusal> = ic_wire::decode(
+        let admitted: Result<upgrade::Status, Refusal> = canic::wire::decode(
             &reply,
             ic_wire::Encoding::Frame {
                 method: application::STAGE_CHILD_UPGRADE,
@@ -428,7 +429,7 @@ async fn two_children_preserve_history_and_upgrade_independently() {
                 )
                 .await
                 .unwrap();
-            let admitted: Result<upgrade::Status, Refusal> = ic_wire::decode(
+            let admitted: Result<upgrade::Status, Refusal> = canic::wire::decode(
                 &reply,
                 ic_wire::Encoding::Frame {
                     method: application::STAGE_CHILD_UPGRADE,
@@ -516,7 +517,7 @@ async fn lost_creation_callback_does_not_block_sibling() {
         root,
         CanisterId::anonymous(),
         "inject_child_fault",
-        ic_wire::encode(
+        canic::wire::encode(
             &Request {
                 slot: ChildId::FIRST,
                 value: 2_u8,
@@ -550,7 +551,7 @@ async fn lost_creation_callback_does_not_block_sibling() {
         root,
         CanisterId::anonymous(),
         "inject_child_fault",
-        ic_wire::encode(
+        canic::wire::encode(
             &Request {
                 slot: ChildId::SECOND,
                 value: 8_u8,
@@ -594,7 +595,7 @@ async fn lost_creation_callback_does_not_block_sibling() {
         )
         .await
         .unwrap();
-    let admitted: Result<upgrade::Status, Refusal> = ic_wire::decode(
+    let admitted: Result<upgrade::Status, Refusal> = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: application::STAGE_CHILD_UPGRADE,

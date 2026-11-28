@@ -208,9 +208,10 @@ async fn a_superseded_or_substituted_contract_cannot_start_an_attempt() {
     };
     let path = directory.join(&id);
     for (version, contract) in [
-        (3, Some("canic:artifact-publication.v1")),
+        (3, Some("canic:sparse/artifact-publication.v1")),
+        (1, Some("canic:artifact-publication.v1")),
         (1, None),
-        (1, Some("canic:artifact-removal.v1")),
+        (1, Some("canic:sparse/artifact-removal.v1")),
     ] {
         let mut record = serde_json::to_value(&plan).unwrap();
         record["version"] = version.into();

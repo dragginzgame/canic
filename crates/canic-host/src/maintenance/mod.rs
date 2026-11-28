@@ -98,7 +98,7 @@ fn observation_args(plan: &Plan, method: &str) -> Result<Vec<u8>> {
     if method != "observe_root_custody" {
         return Err(invalid());
     }
-    ic_wire::encode(
+    canic::wire::encode(
         &(),
         ic_wire::Encoding::Frame {
             method: application::CUSTODY,
@@ -178,12 +178,11 @@ fn retained_at(dir: &Path, plan: &Plan, after: bool) -> Result<bool> {
         if !path.try_exists().map_err(supplier)? {
             return Ok(false);
         }
-        check_page(
-            &expected,
-            key,
-            &store::read(&path, application::LIMITS.bytes)?,
-            &mut revision,
-        )?;
+        let bytes = store::read(&path, application::LIMITS.bytes)?;
+        check_page(&expected, key, &bytes, &mut revision)?;
+        if after && i == 0 {
+            verify_enrollment(dir, &bytes)?;
+        }
     }
     Ok(true)
 }
@@ -196,13 +195,8 @@ fn page_path(base: &Path, i: usize) -> std::path::PathBuf {
     }
 }
 
-fn check_page(
-    expected: &application::Custody,
-    key: application::CustodyKey,
-    bytes: &[u8],
-    revision: &mut Option<(u64, u64)>,
-) -> Result<()> {
-    let page: application::CustodyPage = ic_wire::decode(
+fn decode_page(bytes: &[u8]) -> Result<application::CustodyPage> {
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: application::CUSTODY_PAGE,
@@ -210,7 +204,29 @@ fn check_page(
         },
         application::LIMITS,
     )
-    .map_err(supplier)?;
+    .map_err(supplier)
+}
+
+fn verify_enrollment(dir: &Path, after: &[u8]) -> Result<()> {
+    let before = store::read(
+        &dir.join(BEFORE).join("reply.bin"),
+        application::LIMITS.bytes,
+    )?;
+    if decode_page(&before)?.enrollment != decode_page(after)?.enrollment {
+        return Err(Error::Blocked(
+            "Root enrollment history changed during maintenance".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn check_page(
+    expected: &application::Custody,
+    key: application::CustodyKey,
+    bytes: &[u8],
+    revision: &mut Option<(u64, u64)>,
+) -> Result<()> {
+    let page = decode_page(bytes)?;
     if page.key != key
         || revision.is_some_and(|r| r != page.revision)
         || page.item != expected.item(key)
@@ -237,6 +253,19 @@ pub(crate) fn require_before(dir: &Path, plan: &Plan) -> Result<()> {
             "maintenance install lacks its retained preflight custody; preserve this operation"
                 .into(),
         ));
+    }
+    if plan.maintenance().is_some() {
+        let before = store::read(
+            &dir.join(BEFORE).join("reply.bin"),
+            application::LIMITS.bytes,
+        )?;
+        if decode_page(&before)?.enrollment.is_none()
+            && crate::auth::has_grants(dir.parent().ok_or_else(invalid)?, plan)?
+        {
+            return Err(Error::Blocked(
+                "Root custody omits approved enrollment history".into(),
+            ));
+        }
     }
     Ok(())
 }
@@ -280,6 +309,9 @@ pub(crate) async fn observe(
         )
         .await?;
         check_page(&full, key, &bytes, &mut revision)?;
+        if after && i == 0 {
+            verify_enrollment(dir, &bytes)?;
+        }
     }
     for expected in expected {
         // The child's live identity, code and controller also remain fixed by this window.

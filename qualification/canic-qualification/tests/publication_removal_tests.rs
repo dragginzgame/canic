@@ -90,7 +90,7 @@ async fn update<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     id: u64,
     value: &T,
 ) -> R {
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         value,
         ic_wire::Encoding::Frame {
             method: id,
@@ -103,7 +103,7 @@ async fn update<T: serde::Serialize, R: serde::de::DeserializeOwned>(
         .update_call(canister, CanisterId::anonymous(), method, bytes)
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: id,
@@ -323,7 +323,7 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
         before
     );
     // Even a fresh ingress replay of the old content-bound payload is expired.
-    let request: wire::RemovalRequest = ic_wire::decode(
+    let request: wire::RemovalRequest = canic::wire::decode(
         &std::fs::read(path.join("arguments.bin")).unwrap(),
         ic_wire::Encoding::Frame {
             method: wire::REMOVE,
@@ -350,7 +350,7 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
             supplier,
             root,
             "pin",
-            ic_wire::encode(
+            canic::wire::encode(
                 &pin,
                 ic_wire::Encoding::Frame {
                     method: store::PIN,
@@ -362,7 +362,7 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
         )
         .await
         .unwrap();
-    let pinned: Result<store::PinReceipt, store::Error> = ic_wire::decode(
+    let pinned: Result<store::PinReceipt, store::Error> = canic::wire::decode(
         &pinned,
         ic_wire::Encoding::Frame {
             method: store::PIN,

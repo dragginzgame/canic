@@ -16,7 +16,7 @@ async fn view(pic: &PocketIc, target: CanisterId) -> (CanisterId, Option<u64>) {
             target,
             CanisterId::anonymous(),
             "directory_status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 frame("directory_status", ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -25,7 +25,7 @@ async fn view(pic: &PocketIc, target: CanisterId) -> (CanisterId, Option<u64>) {
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         frame("directory_status", ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -133,7 +133,7 @@ async fn directory_recipients_retain_the_installing_root() {
         )
         .await
         .unwrap();
-    ic_wire::decode::<Result<upgrade::Status, Refusal>>(
+    canic::wire::decode::<Result<upgrade::Status, Refusal>>(
         &reply,
         ic_wire::Encoding::Frame {
             method: application::STAGE_CHILD_UPGRADE,

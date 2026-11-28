@@ -188,6 +188,14 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
             }
             html.push_str("<strong>Deployment target</strong></div>");
         }
+        if let Some(bytes) = canister.wasm_bytes {
+            write!(
+                html,
+                "<span class=label>Wasm size</span><code>{}</code>",
+                crate::progress::wasm_size(bytes)
+            )
+            .expect("writing to String");
+        }
         if let Some(module) = &canister.module_hash {
             write!(
                 html,

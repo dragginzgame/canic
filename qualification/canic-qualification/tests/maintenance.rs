@@ -20,7 +20,7 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: STATUS,
@@ -37,7 +37,7 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "funding_status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: FUNDING_STATUS,
@@ -50,7 +50,7 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
         .await
         .unwrap();
     Checkpoint {
-        creation: ic_wire::decode(
+        creation: canic::wire::decode(
             &creation,
             ic_wire::Encoding::Frame {
                 method: STATUS,
@@ -59,7 +59,7 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             LIMITS,
         )
         .unwrap(),
-        funding: ic_wire::decode(
+        funding: canic::wire::decode(
             &funding,
             ic_wire::Encoding::Frame {
                 method: FUNDING_STATUS,
@@ -77,7 +77,7 @@ async fn executable(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "executable",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: EXECUTABLE,
@@ -89,7 +89,7 @@ async fn executable(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: EXECUTABLE,
@@ -141,7 +141,7 @@ async fn maintenance_preserves_effect_custody() {
             pic.stop_canister(recipient, None).await.unwrap();
             pic.delete_canister(recipient, None).await.unwrap();
         }
-        let creation = ic_wire::encode(
+        let creation = canic::wire::encode(
             &fault,
             ic_wire::Encoding::Frame {
                 method: START,
@@ -150,7 +150,7 @@ async fn maintenance_preserves_effect_custody() {
             LIMITS,
         )
         .unwrap();
-        let funding = ic_wire::encode(
+        let funding = canic::wire::encode(
             &FundingRequest {
                 target: recipient.as_slice().to_vec(),
                 cycles: MAX_FUNDING_CYCLES,
@@ -218,7 +218,7 @@ async fn maintenance_preserves_effect_custody() {
             Fault::BeforeResultWrite => unreachable!(),
         }
 
-        let upgrade = ic_wire::encode(
+        let upgrade = canic::wire::encode(
             &false,
             ic_wire::Encoding::Frame {
                 method: UPGRADE,
@@ -253,7 +253,7 @@ async fn maintenance_preserves_effect_custody() {
                     } else {
                         candidate.clone()
                     },
-                    ic_wire::encode(
+                    canic::wire::encode(
                         &true,
                         ic_wire::Encoding::Frame {
                             method: UPGRADE,
@@ -327,7 +327,7 @@ async fn maintenance_preserves_effect_custody() {
             assert!(created.is_err());
             assert!(funded.is_err());
         } else {
-            let creation: Status = ic_wire::decode(
+            let creation: Status = canic::wire::decode(
                 &created.unwrap(),
                 ic_wire::Encoding::Frame {
                     method: START,
@@ -336,7 +336,7 @@ async fn maintenance_preserves_effect_custody() {
                 LIMITS,
             )
             .unwrap();
-            let funding: FundingStatus = ic_wire::decode(
+            let funding: FundingStatus = canic::wire::decode(
                 &funded.unwrap(),
                 ic_wire::Encoding::Frame {
                     method: FUND,

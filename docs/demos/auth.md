@@ -81,8 +81,15 @@ and host entry replacement in the same callback. Snapshot freshness is at most
 existing session. Remote clock differences can cause conservative refusal.
 
 The installed witness now uses this actual Root path, replacing its earlier
-fixed-enrollment shortcut. After a grant, upgrading Root closes its grant authority. Root management custody still reopens independently;
-its ordinary maintenance receipt does not claim Auth preservation. Granting receiver authority requires explicit operator approval.
+fixed-enrollment shortcut. On a fresh fleet, Root reopens its retained receiver authority after upgrade. Granting receiver authority requires explicit operator approval.
+
+### Fresh installation and subsequent upgrades
+
+Provision a fresh fleet for this cut. Version 0.277.0 retained only a first-use flag. Its receiver bindings, revocations, revisions, last accepted requests and clock observations disappeared with heap memory. The operator journal does not contain receiver pulls. Every 0.277.0 Root requires fresh provisioning, including those with an unused enrollment authority.
+
+New Roots allocate a named stable map at installation. Each grant keeps its receiver, revision, revocation, last observed time and exact replay receipt across compatible upgrades. A missing or inconsistent record prevents reopening.
+
+For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness needs two enrolled receivers, one active session and one terminal revocation. Check the next revision and the retained response to a duplicate request across upgrade. Include a refused pull with a later timestamp. Root must remember that time without consuming a revision. The legacy Root refusal regression exercises this last case. [Legacy test at 377fbceb](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-auth/src/ops/enrollment/tests/root_refusal/mod.rs)
 
 ## Approve a fleet grant
 
@@ -140,9 +147,7 @@ can resume an unexpired session after reopening and refreshing its Root grant.
 An upgrade approval grants no new Auth authority. Existing approvals and
 revocations keep their original code and controller bindings.
 
-The journal still blocks a Root upgrade when it holds grant authority, including
-terminal revocations. A previously approved Root upgrade also blocks a new grant
-configuration. Qualifying preservation of those records will lift that restriction.
+Host requires completed grant operations before admitting managed Root maintenance. A pending Root upgrade blocks a new grant. After maintenance completes, new approvals bind the verified successor module.
 
 ## Issuer endpoints
 
@@ -363,7 +368,7 @@ max_admitted_logins = 10_000
 `roles` selects app canister roles. The singular `role` selects the credential
 role they accept. Receivers inherit the IC Auth starting profile. Set
 `limits.max_sessions` for physical sessions and `limits.max_admitted_logins`
-for retained (issuer, account, device slot) rows. The supplier defaults are 20,000 sessions and 65,536 device slots. Expiry and logout retain the device-generation fence. A full
+for retained (issuer, account, device slot) rows. The supplier defaults are 100,000 sessions and 125,000 retained device slots. Session expiry and logout retain the device-generation fence until its protection deadline. Auth can then reclaim the slot. A full
 login table refuses a new slot even when the receiver has spare session capacity.
 One issuer with 10,000 accounts using one device slot each needs 10,000 rows.
 Eight used slots per account would need 80,000. The installed test qualified
@@ -371,11 +376,10 @@ Eight used slots per account would need 80,000. The installed test qualified
 [0.51 checkpoint measurement](../qualification/history.md#ic-auth-051-stable-receivers--2026-11-26)
 before choosing a larger limit.
 
-A stable upgrade reopens the policy saved at installation. Editing fleet TOML only changes
-future installs. Enlarging an existing stable receiver requires a migration
-that preserves every generation fence and revocation. IC Auth currently
-requires exact checkpoint configuration equality. Keep the original receiver
-and policy until such a migration is qualified.
+Canic reopens the receiver with its saved install policy. Editing fleet TOML
+changes future installs. IC Auth 0.53 supports raising selected capacity limits
+when reopening a checkpoint, but Canic exposes no operation to resize an
+installed receiver.
 
 Use the lower-level handler mounts for custom subject admission.
 
@@ -583,9 +587,9 @@ let bytes = ic_wire::encode(
 ```
 
 The historical single-grant Root lacked this trigger. Use a fresh installation
-for the current Auth contract. Root records first grant use durably and keeps
-detailed grant history in memory. Once it has issued a grant, losing that
-history closes enrollment, including attempts to replay an earlier approval.
+for the current Auth contract. Root retains one stable record per receiver, including its grant, revision,
+last request and reply, and terminal revocation. Root validates those records
+on every reopen. A damaged record prevents reopening.
 
 For a direct profile read, Toko's existing `user_shard::get_me` already looks
 up the verified issuer and subject. Keep its input free of account selectors.
@@ -635,8 +639,8 @@ A separate same-receiver case uses the bounded Testkit clock operation described
 above and releases the expired continuation before or after the newer revoked
 snapshot. This is controlled callback ordering, not arbitrary network scheduling.
 
-The authority-loss case stops or upgrades a still-active Root after a real
-session is admitted. Both a transport rejection and Root's closed response leave
+The authority-loss case stops a still-active Root after a real
+session is admitted. A transport rejection leaves
 the previous snapshot and session deadlines intact. Failed refreshes retain their
 original busy window; a later explicit retry cannot extend the old authority.
 Queries admit the original session immediately before freshness expires and refuse
@@ -656,16 +660,17 @@ to mainnet. The qualification-only canister is a separate application artifact,
 not another shipped adapter package or default Canic dependency.
 
 A Root that never issued a grant reopens its empty grant history after upgrade.
-After its first grant, an upgrade closes enrollment, worker reset, released-child
-retirement and standby imports because the detailed grant history was volatile.
+After a grant, the same receiver stays ineligible for recycling even after
+revocation or upgrade. A managed Root upgrade compares the grant history before
+and after installation. Schedule it while refreshes and grant changes are quiet.
 
 ## Inputs and limits
 
 Fresh stateful Auth installations use stable leases exclusively. Existing 0.50 owners require their original executables. A receiver upgrade seals the checkpoint and the next executable reopens it before an authenticated Root refresh.
 
-Both lockfiles select registry engine `ic-auth` 0.51.1, `ic-auth-wire` 0.50.0 and
+Both lockfiles select registry engine `ic-auth` 0.54.0, `ic-auth-wire` 0.52.0 and
 `ic-auth-protocol-types` 0.44.2. The private browser client is packed from the
-independently qualified supplier revision `8c7abf8243cd5fc9c6bf72bd2dd248087b805e01`. Session
+independently qualified supplier revision `831d6051d73837041cffb5bdbff5ced47516a505`. Session
 admission and read replies carry the verified optional `ext` field (up to
 4096 bytes). In a scoped endpoint, `auth.user_id()` returns these verified bytes
 as `Option<&[u8]>`. Pre-registration sessions may have no binding. Toko can
@@ -717,8 +722,8 @@ Production key custody and certified proofs require separate qualification.
 
 Auth is optional. A fleet selecting `receiver_policy` always gets a stable
 receiver. Remove the former `storage` field from the table. Install fresh
-roles built for IC Auth 0.51. Older installation frames and checkpoints are
-refused. Existing 0.50 installations require their original executables.
+roles built for IC Auth 0.53. The installed upgrade tests cover receivers
+created with this release. Keep earlier fleets on their original executables.
 
 The receiver seals the supplier checkpoint and its own configuration and
 challenge sequence. Reopen requires the successor canister version, matching
@@ -727,14 +732,12 @@ controller or a Root-controlled shard through `refresh_auth_receiver`.
 Applications using `canic/auth-enrollment` mount
 `mount_auth_lifecycle!(storage = open)`. Their bootstrap supplies
 `session::stable::{ENGINE_KEY, HOST_KEY}` alongside application leases.
-The `storage` macro argument is the bootstrap function. A change to retained
-policy, including the login ceiling, is refused on reopen.
+The `storage` macro argument is the bootstrap function. The installed qualification checks that changing the maximum login lifetime
+in the successor executable causes reopen to fail.
 
 Issuers select `canic/auth-issuer-stable`, pass a dedicated lease to
 `auth::issuer::StableIssuer`, and seal their signing policy with the engine.
 Root retains its own grant and revocation obligations. The installed witness
 uses local Ed25519 signing and checks unresolved operations across restart.
 
-Managed Root upgrades with live or revoked grants remain a roadmap item. The
-release gate is an installed Root transition that preserves all authority entries,
-original request bindings, snapshot revisions and terminal revocations.
+The installed Root upgrade witness exercises active and revoked receivers. Host compares the retained enrollment commitment across managed maintenance.

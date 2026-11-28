@@ -33,7 +33,7 @@ fn request() -> Request {
 #[test]
 fn full_extent_fits_wire_and_preserves_exact_platform_bytes() {
     let request = request();
-    let encoded = ic_wire::encode(
+    let encoded = canic::wire::encode(
         &request,
         ic_wire::Encoding::Frame {
             method: EXECUTE,
@@ -43,7 +43,7 @@ fn full_extent_fits_wire_and_preserves_exact_platform_bytes() {
     )
     .unwrap();
     assert!(encoded.len() < 2 * 1_048_576);
-    let decoded: Request = ic_wire::decode(
+    let decoded: Request = canic::wire::decode(
         &encoded,
         ic_wire::Encoding::Frame {
             method: EXECUTE,
@@ -79,7 +79,7 @@ fn changed_bytes_target_kind_and_bounds_refuse_before_dispatch() {
 fn only_original_in_budget_inner_results_are_importable() {
     let (binding, _) = request().prepare().unwrap();
     let encode = |record: &Record| {
-        ic_wire::encode(
+        canic::wire::encode(
             &Ok::<_, Error>(record),
             ic_wire::Encoding::Frame {
                 method: EXECUTE,

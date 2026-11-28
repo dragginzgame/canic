@@ -29,8 +29,8 @@ struct HubConfig {
 
 const CONFIG_LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 512,
-    allocation: 16384,
-    nodes: 512,
+    allocation: 32768,
+    nodes: 1024,
     depth: 8,
 };
 
@@ -157,12 +157,13 @@ pub fn open_hub(
         },
     );
     let bytes = initial.as_ref().map(|config| {
-        ic_wire::encode(config, ic_wire::Encoding::Payload, CONFIG_LIMITS)
+        canic::wire::encode(config, ic_wire::Encoding::Payload, CONFIG_LIMITS)
             .expect("encode hub config")
     });
     let cell = storage::cell(&host, config_key, CONFIG_LIMITS.bytes, bytes);
-    let config: HubConfig = ic_wire::decode(cell.get(), ic_wire::Encoding::Payload, CONFIG_LIMITS)
-        .expect("retained hub configuration");
+    let config: HubConfig =
+        canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, CONFIG_LIMITS)
+            .expect("retained hub configuration");
     config.validate().expect("validate retained hub");
     #[cfg(feature = "role-attestation")]
     {

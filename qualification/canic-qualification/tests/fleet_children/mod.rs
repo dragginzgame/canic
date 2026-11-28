@@ -559,15 +559,16 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
         )
         .await
         .unwrap();
-    let admitted: Result<canic_management_protocol::upgrade::Status, Refusal> = ic_wire::decode(
-        &reply,
-        ic_wire::Encoding::Frame {
-            method: application::STAGE_CHILD_UPGRADE,
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .unwrap();
+    let admitted: Result<canic_management_protocol::upgrade::Status, Refusal> =
+        canic::wire::decode(
+            &reply,
+            ic_wire::Encoding::Frame {
+                method: application::STAGE_CHILD_UPGRADE,
+                direction: ic_wire::Direction::Response,
+            },
+            LIMITS,
+        )
+        .unwrap();
     admitted.unwrap();
     assert_eq!(
         rejected(

@@ -3,11 +3,11 @@
 #[doc(hidden)]
 pub use canic::__canic_inspect as inspect;
 #[doc(hidden)]
+pub use canic::wire;
+#[doc(hidden)]
 pub use canic_management_protocol as protocol;
 #[doc(hidden)]
 pub use ic_platform_runtime as runtime;
-#[doc(hidden)]
-pub use ic_wire as wire;
 
 /// Admission before Platform copies arguments. Authorization deliberately comes first.
 ///

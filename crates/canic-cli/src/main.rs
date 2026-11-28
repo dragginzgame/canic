@@ -134,6 +134,7 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
                         wasm: wasm.clone(),
                         build: manifest.as_ref().zip(package.as_ref()).map(
                             |(manifest, package)| canic_host::BuildInput {
+                                candid_exports: Default::default(),
                                 manifest: manifest.clone(),
                                 package: package.clone(),
                                 features: features.clone(),
@@ -332,6 +333,15 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             let path = config.path(app.as_deref())?;
             let declaration = canic_host::load_config(&path)?;
             let (app, _) = declaration.select_app(app.as_deref())?;
+            if network.is_managed_local() {
+                canic_host::init_local_fleet(&path, app, name)?;
+                let result = serde_json::json!({"app":app,"fleet":name,"config_path":path,"state":"not started","deployed":false});
+                return Ok(if cli.json {
+                    Output::Json(result)
+                } else {
+                    Output::Text(format!("Initialized local fleet {app}/{name}\n"))
+                });
+            }
             let selected =
                 canic_host::init_fleet(&path, app, name, network.clone().into_network()?)?;
             if !cli.json {
@@ -341,6 +351,32 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 )));
             }
             Ok(serde_json::json!({"config_path":path,"configuration":selected,"deployed":false}))
+        }
+        FleetCommand::LocalRuntime { selection } => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            canic_host::local_fleet::serve(
+                &path,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+            )
+            .await?;
+            Ok(serde_json::Value::Null)
+        }
+        action @ (FleetCommand::Start { selection } | FleetCommand::Stop { selection }) => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            let result = canic_host::local_fleet::set_running(
+                &path,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+                matches!(action, FleetCommand::Start { .. }),
+            )?;
+            if !cli.json {
+                return Ok(Output::Text(format!(
+                    "{}/{} {}\n",
+                    result.app, result.fleet, result.state
+                )));
+            }
+            Ok(serde_json::json!(result))
         }
         FleetCommand::List { config, app } => {
             return catalog::list(config.config.as_deref(), app.as_deref(), false, cli.json);
@@ -593,6 +629,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             let session = canic_host::InspectionSession::new(identity.as_deref())?;
             let collect = || {
                 fleet::collect(
+                    &config_path,
                     &state_dir,
                     manager,
                     identity.as_ref().map(|_| &session),

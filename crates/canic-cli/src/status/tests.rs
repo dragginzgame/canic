@@ -181,7 +181,7 @@ fn state() -> serde_json::Value {
 
 fn store_state() -> serde_json::Value {
     let mut state = state();
-    state["plan"]["action"] = serde_json::json!({"contract":"canic:store-maintenance.v1","approval":{
+    state["plan"]["action"] = serde_json::json!({"contract":"canic:sparse/store-maintenance.v1","approval":{
         "sequence":1, "target":{"canister":"ryjl3-tyaaa-aaaaa-aaaba-cai","module":"22".repeat(32)},
         "root":{"canister":"rrkah-fqaaa-aaaaa-aaaaq-cai","module":"11".repeat(32)}
     }});
@@ -505,9 +505,9 @@ fn managed_state(upgrade: bool) -> serde_json::Value {
         "execute_at_ns":1_500_000_000_u64, "slot":canic_management_protocol::children::ChildId::FIRST, "source":{
             "store":{"canister":"aaaaa-aa","module":"f".repeat(64)}, "manifest":{"release":{"name":"worker","version":"v1"},"hash":([1;32]),"bytes":8,"chunks":[([1;32])]}}});
     value["plan"]["action"] = if upgrade {
-        serde_json::json!({"contract":"canic:store-child-upgrade.v1","approval":{"owner":owner,"target":{"canister":"ryjl3-tyaaa-aaaaa-aaaba-cai","module":"c".repeat(64)}}})
+        serde_json::json!({"contract":"canic:sparse/store-child-upgrade.v1","approval":{"owner":owner,"target":{"canister":"ryjl3-tyaaa-aaaaa-aaaba-cai","module":"c".repeat(64)}}})
     } else {
-        serde_json::json!({"contract":"canic:store-child-creation.v1","approval":owner})
+        serde_json::json!({"contract":"canic:sparse/store-child-creation.v1","approval":owner})
     };
     value["effects"] = serde_json::json!({"stage":"reply_retained"});
     value

@@ -22,7 +22,7 @@ thread_local! {
 }
 
 fn decode_start(bytes: &[u8]) -> Result<Fault, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: START,
@@ -34,7 +34,7 @@ fn decode_start(bytes: &[u8]) -> Result<Fault, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_start(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: START,
@@ -45,7 +45,7 @@ fn encode_start(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -57,7 +57,7 @@ fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -68,7 +68,7 @@ fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_later(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: LATER_WORK,
@@ -170,7 +170,7 @@ async fn start(fault: Fault) -> Status {
     if fault == Fault::LaterWork {
         // This actual inter-canister call commits the result before the later
         // execution can trap. A Rust-only await would not establish this boundary.
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: LATER_WORK,

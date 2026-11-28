@@ -16,7 +16,7 @@ pub use actor::{attach_parent, parent, role};
 
 /// Local lookup of an acknowledged child by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum SingletonLookupError {
     /// The application has not opened its directory.
     DirectoryUnavailable,
@@ -102,7 +102,7 @@ impl Install {
     /// Refuses invalid bindings or excessive application bytes.
     pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
         self.validate()?;
-        ic_wire::encode(self, FRAME, LIMITS).map_err(|_| "shard install frame")
+        canic::wire::encode(self, FRAME, LIMITS).map_err(|_| "shard install frame")
     }
 
     /// Decode and check the context required by an opted-in shard.
@@ -110,7 +110,7 @@ impl Install {
     /// Refuses absent or malformed bindings.
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         let input: Self =
-            ic_wire::decode(bytes, FRAME, LIMITS).map_err(|_| "shard install frame")?;
+            canic::wire::decode(bytes, FRAME, LIMITS).map_err(|_| "shard install frame")?;
         input.validate()?;
         Ok(input)
     }
@@ -184,12 +184,12 @@ mod actor {
                 parent: input.installing_parent(),
                 role: input.role.clone(),
             };
-            ic_wire::encode(&identity, ic_wire::Encoding::Payload, super::LIMITS)
+            canic::wire::encode(&identity, ic_wire::Encoding::Payload, super::LIMITS)
                 .expect("parent and role")
         });
         let cell = crate::storage::cell(host, key, 128, initial);
         let retained: Identity =
-            ic_wire::decode(cell.get(), ic_wire::Encoding::Payload, super::LIMITS)
+            canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, super::LIMITS)
                 .expect("retained parent and role");
         super::directory::check_name(&retained.role).expect("invalid retained role");
         assert_eq!(

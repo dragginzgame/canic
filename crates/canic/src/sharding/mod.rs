@@ -13,7 +13,7 @@ pub mod standby;
 
 /// Refusal or unresolved outcome of shard inspection and drain
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum ShardError {
     /// Shard operation requires its authorized caller.
     Unauthorized,
@@ -59,8 +59,7 @@ pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
 
 /// Identity scoped to the addressed Root and its immutable pool approval.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Allocation {
     /// Permanent child slot.
     pub slot: u32,
@@ -70,8 +69,7 @@ pub struct Allocation {
 
 /// Exact original destination of a placement under the addressed Root.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct ShardTarget {
     /// Original slot and creation generation.
     pub allocation: Allocation,
@@ -81,8 +79,7 @@ pub struct ShardTarget {
 
 /// Operator observation of one installed shard allocation.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
-#[cfg_attr(feature = "inspection", wire(fixed))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct ShardStatus {
     /// Target to bind into a subsequent drain decision.
     pub target: ShardTarget,
@@ -221,7 +218,7 @@ impl crate::method::Contract for ReleaseChildAllocation {
 
 /// Refusal to record a parent's release.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum ReleaseError {
     /// Child or generation differs from Root's retained creation.
     UnknownAllocation,

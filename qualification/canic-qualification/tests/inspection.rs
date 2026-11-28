@@ -97,20 +97,20 @@ enum Legacy {
     Last,
 }
 
-#[derive(ic_wire::typescript::Wire)]
+#[derive(ic_wire::WireSchema)]
 enum Revised {
     First,
     Inserted,
     Last,
 }
 
-#[derive(ic_wire::typescript::Wire)]
+#[derive(ic_wire::WireSchema)]
 enum Original {
     First,
     Last,
 }
 
-#[derive(serde::Deserialize, serde::Serialize, ic_wire::typescript::Wire)]
+#[derive(serde::Deserialize, serde::Serialize, ic_wire::WireSchema)]
 enum Filter {
     All,
     Any(Vec<Filter>),
@@ -269,4 +269,50 @@ mod role_layout {
         assert_eq!(inline.5.bytes, 2048);
         assert_eq!(inline, declared("explicit_lookup"));
     }
+}
+
+#[test]
+fn serde_endpoint_rejects_a_native_projection_until_a_fixed_layout_is_supplied() {
+    use canic::inspection::{Describe, Type};
+    use std::marker::PhantomData;
+
+    #[derive(serde::Serialize, ic_wire::Wire)]
+    struct Projected {
+        value: u64,
+    }
+
+    #[derive(serde::Serialize, ic_wire::WireSchema)]
+    struct Positional {
+        value: u64,
+    }
+
+    let root = Type::<Option<Projected>>(PhantomData);
+    let mut schemas = Schemas::default();
+    assert!(
+        (&&root)
+            .describe(&schemas)
+            .err()
+            .unwrap()
+            .contains("fixed Serde layout")
+    );
+    schemas.describe_as::<Option<Projected>, Option<Positional>>();
+    let schema = (&&root).describe(&schemas).unwrap().schema;
+    assert_eq!(schema["Root"]["k"], "extension-tuple");
+    assert_eq!(schema["Root"]["items"].as_array().unwrap().len(), 1);
+    let encoding = ic_wire::Encoding::Payload;
+    let limits = canic::method::LIMITS;
+    let actual = Some(Projected { value: 17 });
+    let layout = Some(Positional { value: 17 });
+    assert_eq!(
+        canic::wire::encode(&actual, encoding, limits).unwrap(),
+        [1, 17, 0]
+    );
+    assert_eq!(
+        canic::wire::encode(&layout, encoding, limits).unwrap(),
+        [1, 17, 0]
+    );
+    assert_eq!(
+        ic_wire::encode(&ic_wire::Message(actual), encoding, limits).unwrap(),
+        [1, 17, 0, 0]
+    );
 }

@@ -14,8 +14,8 @@ fn default_contract_accepts_a_full_frame_in_each_direction() {
             (16_384, 393_216, 4_096, 16)
         );
     }
-    // The frame header takes 11 bytes and this string's length takes two.
-    let mut text = "x".repeat(16_384 - 13);
+    // The frame header takes 11 bytes and this string's length takes two. The empty root block takes one.
+    let mut text = "x".repeat(16_384 - 14);
     let request = echo::encode_request(&text).unwrap();
     let reply = echo::encode_reply(&echo::decode_request(&request).unwrap()).unwrap();
     assert_eq!(request.len(), 16_384);
@@ -25,6 +25,42 @@ fn default_contract_accepts_a_full_frame_in_each_direction() {
     text.push('x');
     assert!(echo::encode_request(&text).is_err());
     assert!(echo::encode_reply(&text).is_err());
+}
+
+#[test]
+fn serde_body_uses_the_sparse_root_in_both_directions() {
+    for direction in [wire::Direction::Request, wire::Direction::Response] {
+        let frame = wire::Encoding::Frame {
+            method: 42,
+            direction,
+        };
+        let mut positional = vec![
+            b'I',
+            b'W',
+            42,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            u8::from(direction == wire::Direction::Response),
+            2,
+            b'o',
+            b'k',
+        ];
+        assert!(canic::wire::decode::<String>(&positional, frame, LIMITS).is_err());
+        positional.push(0);
+        assert_eq!(
+            canic::wire::encode("ok", frame, LIMITS).unwrap(),
+            positional
+        );
+        assert_eq!(
+            canic::wire::decode::<String>(&positional, frame, LIMITS).unwrap(),
+            "ok"
+        );
+    }
 }
 
 struct Example;
@@ -49,17 +85,7 @@ fn borrowed_preflight_matches_request_encoding_on_the_host() {
         let encoded = M::encode_request(text).map(|frame| frame.len());
         assert_eq!(M::request_len(text), encoded);
         let borrowed = M::request_len(text.as_str());
-        if text.len() == 16_384 {
-            // Wire meters the inline size of str during traversal. String holds a
-            // fixed-size header, so its traversal reaches the frame byte check.
-            assert_eq!(
-                borrowed,
-                Err(wire::Error::Limit(wire::LimitKind::Allocation))
-            );
-            assert_eq!(encoded, Err(wire::Error::Limit(wire::LimitKind::Bytes)));
-        } else {
-            assert_eq!(borrowed, encoded);
-        }
+        assert_eq!(borrowed, encoded);
     }
 
     for size in [1, 64, 16_384] {

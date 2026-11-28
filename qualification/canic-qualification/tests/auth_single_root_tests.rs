@@ -192,6 +192,42 @@ async fn journey(revoke_shard: bool) {
         read(pic, retired, browser).await,
         Err(SessionReadRefusal::AuthorityUnavailable)
     );
+    let active_revision = snapshot(pic, other).await.revision;
+    let retired_revision = snapshot(pic, retired).await.revision;
+    canic_qualification::upgrade_stopped(
+        pic,
+        f.root,
+        f.root_wasm.clone(),
+        vec![],
+        Some(f.installer),
+    )
+    .await
+    .unwrap();
+    let reply = pic
+        .update_call(
+            f.root,
+            f.installer,
+            "grant_auth_access",
+            enrollment_request(enrollment::CONFIGURE, &revoked),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply),
+        Ok(())
+    );
+    for (receiver, revision) in [(other, active_revision), (retired, retired_revision)] {
+        refresh(pic, f.installer, f.root, receiver, receiver == shard)
+            .await
+            .unwrap();
+        let authority = snapshot(pic, receiver).await;
+        assert!(authority.revision > revision);
+        assert_eq!(authority.revoked, receiver == retired);
+    }
+    assert_eq!(
+        read(pic, retired, browser).await,
+        Err(SessionReadRefusal::AuthorityUnavailable)
+    );
     let (new_browser, new_credential) = input_for_device(now, 12, 1);
     let fresh_frame = EstablishSession::encode_request(&new_credential).unwrap();
     assert_eq!(

@@ -315,7 +315,7 @@ fn call(plan: &Plan, bytes: &[u8], deadline: u64) -> Result<signed::Call<'static
         canister: root,
         effective: root,
         method: "remove_store_artifact",
-        args: ic_wire::encode(
+        args: canic::wire::encode(
             &wire::RemovalRequest {
                 store: value.publication.store.canister.clone(),
                 expires_at_ns: deadline,
@@ -333,7 +333,7 @@ fn call(plan: &Plan, bytes: &[u8], deadline: u64) -> Result<signed::Call<'static
 }
 
 fn decode(reply: &[u8], expected: &ic_wasm_store_protocol::Manifest) -> Result<()> {
-    let reply: wire::RemovalReply = ic_wire::decode(
+    let reply: wire::RemovalReply = canic::wire::decode(
         reply,
         ic_wire::Encoding::Frame {
             method: wire::REMOVE,

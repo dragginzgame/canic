@@ -56,7 +56,7 @@ pub use config::{
     FleetPolicy, PoolGrant, RegistryConfig, SelectedFleet, ShardPoolConfig, SingletonConfig,
     SnapshotConfig, StandbyImports, StandbyPoolConfig, UnboundLocal, WorkerPoolConfig,
     add_app_canister, bind_canister, create_configured_plan, discover_configs, init_app,
-    init_config, init_fleet, load_config, resolve_config_path,
+    init_config, init_fleet, init_local_fleet, load_config, resolve_config_path,
 };
 pub use fleet::{
     Availability, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
@@ -70,6 +70,7 @@ pub use fleet_plan::{
 pub use inspection::{Diagnostics, InspectionClient, InspectionSession, Observation};
 pub use managed::{activate, create_managed_plan, stored::StoredArtifact};
 pub use network::Network;
+pub mod local_fleet;
 pub use operation::{
     ApplyOutcome, CanisterStatus, ChildOutcome, FleetChildStatus, FleetStatus, FleetStepStatus,
     ManagementStatus, OperationStatus, Receipt, StatusDetail, apply, reconcile, status,

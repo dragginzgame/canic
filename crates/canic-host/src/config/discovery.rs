@@ -15,7 +15,7 @@ pub struct DiscoveredConfig {
     pub config: Config,
 }
 
-/// Read explicit configuration, or current and direct-child `canic.toml` files.
+/// Read explicit configuration, or workspace app and example `canic.toml` files.
 /// Automatic discovery skips symlinked directories and generated/hidden trees.
 /// # Errors
 /// Refuses malformed configs, duplicate app identities and more than 1024 entries or 64 configs.
@@ -36,34 +36,14 @@ pub fn discover_configs(
         } else {
             directory
         };
-        for (count, entry) in std::fs::read_dir(scan).map_err(supplier)?.enumerate() {
-            if count >= 1024 {
-                return Err(Error::Invalid(
-                    "app discovery exceeds 1024 entries; select --config".into(),
-                ));
-            }
-            let entry = entry.map_err(supplier)?;
-            let file_name = entry.file_name();
-            let Some(child) = file_name.to_str() else {
-                continue;
-            };
-            if name(child).is_err()
-                || matches!(child, "target" | "node_modules" | "vendor")
-                || !entry.file_type().map_err(supplier)?.is_dir()
-            {
-                continue;
-            }
-            let path = directory.join(child).join("canic.toml");
-            match std::fs::symlink_metadata(&path) {
-                Ok(metadata) if metadata.is_file() => paths.push(path),
-                Ok(_) => continue,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(supplier(error)),
-            }
-            if paths.len() > 64 {
-                return Err(Error::Invalid(
-                    "app discovery exceeds 64 configs; select --config".into(),
-                ));
+        let mut visited = 0;
+        scan_children(scan, &mut paths, &mut visited)?;
+        let apps = scan.join("apps");
+        if real_directory(&apps)? {
+            scan_children(&apps, &mut paths, &mut visited)?;
+            let examples = apps.join("examples");
+            if real_directory(&examples)? {
+                scan_children(&examples, &mut paths, &mut visited)?;
             }
         }
         paths.sort();
@@ -82,6 +62,53 @@ pub fn discover_configs(
         configs.push(DiscoveredConfig { path, config });
     }
     Ok(configs)
+}
+
+fn real_directory(path: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(meta.is_dir()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(supplier(e)),
+    }
+}
+
+fn scan_children(scan: &Path, paths: &mut Vec<PathBuf>, visited: &mut usize) -> Result<()> {
+    for entry in std::fs::read_dir(scan).map_err(supplier)? {
+        *visited += 1;
+        if *visited > 1024 {
+            return Err(Error::Invalid(
+                "app discovery exceeds 1024 entries; select --config".into(),
+            ));
+        }
+        let entry = entry.map_err(supplier)?;
+        let file_name = entry.file_name();
+        let Some(child) = file_name.to_str() else {
+            continue;
+        };
+        if name(child).is_err()
+            || matches!(child, "target" | "node_modules" | "vendor")
+            || !entry.file_type().map_err(supplier)?.is_dir()
+        {
+            continue;
+        }
+        let path = scan
+            .strip_prefix(".")
+            .unwrap_or(scan)
+            .join(child)
+            .join("canic.toml");
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => paths.push(path),
+            Ok(_) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(supplier(error)),
+        }
+        if paths.len() > 64 {
+            return Err(Error::Invalid(
+                "app discovery exceeds 64 configs; select --config".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Locate an app using the same catalog as listings. Explicit paths always win.

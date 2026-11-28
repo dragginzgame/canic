@@ -4,7 +4,9 @@ import { LoginJournal, SessionCoordinator, retrieveCredential, establishSession,
 import { Ed25519KeyIdentity } from '@tokostudios/ic-platform/identity';
 import { Principal } from '@tokostudios/ic-platform/principal';
 import { httpIssuerAdapter } from '../../../crates/canic/browser/src/issuer.ts';
-import { codec as logoutCodec } from '../../../crates/canic/browser/src/generated/receiver-logout.ts';
+import { codec as logoutFrame } from '../../../crates/canic/browser/src/generated/receiver-logout.ts';
+import { bodyCodec } from '../../../crates/canic/browser/src/body-codec.ts';
+const logoutCodec = bodyCodec(logoutFrame);
 
 const key = seed => Ed25519KeyIdentity.generate(new Uint8Array(32).fill(seed));
 const nowNs = () => BigInt(Date.now()) * 1_000_000n;

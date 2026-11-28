@@ -39,8 +39,8 @@ pub const RESPONSE_LIMITS: Limits = Limits {
 /// Untrusted initial intent. No account, policy, issuer key or deadline is accepted.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
-    wire(crate = "ic_auth_wire::wire", fixed)
+    derive(wire::WireSchema),
+    wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Issue {
@@ -60,8 +60,8 @@ pub struct Issue {
 /// Browser-authenticated selection. Naming an account grants no account authority.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
-    wire(crate = "ic_auth_wire::wire", fixed)
+    derive(wire::WireSchema),
+    wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Renew {
@@ -79,8 +79,8 @@ pub struct Renew {
 /// Select the original login. Only the captured caller authenticates its browser.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
-    wire(crate = "ic_auth_wire::wire", fixed)
+    derive(wire::WireSchema),
+    wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Logout {
@@ -94,8 +94,8 @@ pub struct Logout {
 /// Local issuer revocation only. Other receivers still need explicit cleanup.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
-    wire(crate = "ic_auth_wire::wire", fixed)
+    derive(wire::WireSchema),
+    wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Revoked {
@@ -105,7 +105,7 @@ pub struct Revoked {
 /// Select lookup under the original signer role; never fall back to issuance.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
+    derive(wire::WireSchema),
     wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -123,10 +123,14 @@ pub enum Lookup {
 /// Retained evidence, not permission to issue or extend any lifetime.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
+    derive(wire::WireSchema),
     wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the public issuer DTO and supplier credential type."
+)]
 pub enum Status {
     /// Missing, pruned, pending or uncertain evidence; never proven no effect.
     Unresolved,
@@ -141,7 +145,7 @@ pub enum Status {
 /// Bounded transport refusals; ordinary refusals retain applicable work charges.
 #[cfg_attr(
     any(feature = "auth-browser", feature = "inspection"),
-    derive(wire::typescript::Wire),
+    derive(wire::WireSchema),
     wire(crate = "ic_auth_wire::wire")
 )]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -185,7 +189,7 @@ macro_rules! mount_auth_issuer_endpoints {
             };
 
             $crate::__canic_builtin! {
-                auth, ISSUE, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_issue_portable_credential", (
+                issuer, ISSUE, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_issue_portable_credential", (
                     runtime = runtime,
                     guard = endpoint::admit::<ISSUE>,
                     decode = endpoint::decode::<Issue, ISSUE>,
@@ -207,7 +211,7 @@ macro_rules! mount_auth_issuer_endpoints {
             };
 
             $crate::__canic_builtin! {
-                auth, RENEW, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_renew_portable_credential", (
+                issuer, RENEW, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_renew_portable_credential", (
                     runtime = runtime,
                     guard = endpoint::admit::<RENEW>,
                     decode = endpoint::decode::<Renew, RENEW>,
@@ -229,7 +233,7 @@ macro_rules! mount_auth_issuer_endpoints {
             };
 
             $crate::__canic_builtin! {
-                auth, RECONCILE, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_reconcile_portable_credential", (
+                issuer, RECONCILE, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_reconcile_portable_credential", (
                     runtime = runtime,
                     guard = endpoint::admit::<RECONCILE>,
                     decode = endpoint::decode::<Lookup, RECONCILE>,
@@ -251,7 +255,7 @@ macro_rules! mount_auth_issuer_endpoints {
             };
 
             $crate::__canic_builtin! {
-                auth, LOGOUT, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_revoke_portable_login", (
+                issuer, LOGOUT, ($crate::auth::issuer::REQUEST_LIMITS, $crate::auth::issuer::RESPONSE_LIMITS), runtime::update, "canic_revoke_portable_login", (
                     runtime = runtime,
                     guard = endpoint::admit::<LOGOUT>,
                     decode = endpoint::decode::<Logout, LOGOUT>,

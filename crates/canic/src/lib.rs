@@ -57,6 +57,8 @@ pub mod readiness;
 
 pub mod recovery;
 
+pub mod wire;
+
 /// Actor composition for Auth-enrolled stateful hubs and shards.
 #[cfg(feature = "receiver-role")]
 pub mod role;
@@ -103,14 +105,23 @@ pub mod inspection;
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __canic_inspect {
-    (@root wire, $ty:ty) => {
+    (@root wire, $side:ident, $ty:ty) => {
         |schemas| {
             use $crate::inspection::Describe as _;
             (&&$crate::inspection::Type::<$ty>(::core::marker::PhantomData)).describe(schemas)
         }
     };
-    (@root auth, $ty:ty) => {
-        $crate::inspection::auth_root::<$ty>
+    (@root issuer, $side:ident, $ty:ty) => {
+        $crate::inspection::issuer_root::<$ty>
+    };
+    (@root auth, request, $ty:ty) => {
+        $crate::inspection::auth_root::<$ty, $ty>
+    };
+    (@root auth, reply, $ty:ty) => {
+        $crate::inspection::auth_root::<$ty, $crate::wire::Message<$ty>>
+    };
+    (@root auth_unit, $side:ident, $ty:ty) => {
+        $crate::inspection::auth_root::<$ty, $crate::wire::Message<$ty>>
     };
     (@limits $value:expr) => {{
         let limits = $value;
@@ -127,8 +138,8 @@ macro_rules! __canic_inspect {
                 module: module_path!(), name: $name, mode: stringify!($mode), id: $id,
                 request_limits: $crate::__canic_inspect!(@limits $request),
                 reply_limits: $crate::__canic_inspect!(@limits $reply),
-                request: $crate::__canic_inspect!(@root $source, $input),
-                reply: $crate::__canic_inspect!(@root $source, $output),
+                request: $crate::__canic_inspect!(@root $source, request, $input),
+                reply: $crate::__canic_inspect!(@root $source, reply, $output),
             }
         }
     };

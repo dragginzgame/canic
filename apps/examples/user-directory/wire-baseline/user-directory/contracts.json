@@ -7,8 +7,14 @@
         "rust": "core::result::Result<u32, canic::sharding::ShardError>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_721b5089bcd6ad8a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_721b5089bcd6ad8a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Result_721b5089bcd6ad8a": {
             "err": {
@@ -77,8 +83,14 @@
         "rust": "canic::sharding::ShardTarget",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_ShardTarget_0faa5d1d3bc98256"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_ShardTarget_0faa5d1d3bc98256"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Allocation_36c53f69779f0c6f": {
             "fields": [
@@ -160,8 +172,14 @@
         "rust": "core::result::Result<(), canic::sharding::ShardError>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_6b63a4ca7625eb33"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_6b63a4ca7625eb33"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Result_6b63a4ca7625eb33": {
             "err": {
@@ -229,8 +247,14 @@
         "rust": "(alloc::string::String, u32)",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_String__u32__b87f5511f8d3c341"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String__u32__b87f5511f8d3c341"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_String_76e26e9121e02e46": {
             "k": "text"
@@ -262,17 +286,18 @@
       }
     },
     "canic_establish_portable_session": {
-      "id": "0x0000415554480012",
+      "id": "0x0000415554480112",
       "mode": "update",
       "reply": {
         "rust": "core::result::Result<ic_auth_wire::model::SessionView, ic_auth_wire::model::AdmissionRefusal>",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_Result_1863c47b0e9cf3b4"
+            "name": "Wire_Message_da227b7f0aa4f9b1"
           },
           "Wire_AdmissionRefusal_3851fab250e1d64a": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -361,6 +386,17 @@
             "k": "bytes",
             "max": 4096
           },
+          "Wire_Message_da227b7f0aa4f9b1": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_1863c47b0e9cf3b4"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
+          },
           "Wire_Option_a6592b9dcb478bd1": {
             "item": {
               "k": "ref",
@@ -384,6 +420,7 @@
             }
           },
           "Wire_SessionView_d83548b41b1a7e2a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "caller",
@@ -421,8 +458,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
@@ -431,7 +468,7 @@
         }
       },
       "reply_limits": {
-        "allocation": 65536,
+        "allocation": 131072,
         "bytes": 8192,
         "depth": 8,
         "nodes": 128
@@ -444,6 +481,7 @@
             "name": "Wire_SessionInput_137958e57484ead0"
           },
           "Wire_AudienceId_8bc0869c74aa09df": {
+            "extensions": [],
             "fields": [
               {
                 "name": "canonical_network_id",
@@ -460,12 +498,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
-          },
-          "Wire_Box_a1fbf0d4f9e63efd": {
-            "k": "ref",
-            "name": "Wire_CertifiedProof_cb152bc3b4d909a5"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_Bytes_2710d3471b0c3eff": {
             "k": "bytes",
@@ -492,6 +526,7 @@
             "max": 64
           },
           "Wire_CertifiedProof_cb152bc3b4d909a5": {
+            "extensions": [],
             "fields": [
               {
                 "name": "delegation",
@@ -508,11 +543,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyAlgorithm_fdf5366e13224129": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -524,6 +560,7 @@
             ]
           },
           "Wire_ChainKeyBatchHeaderV1_890d40df66ef9aac": {
+            "extensions": [],
             "fields": [
               {
                 "name": "schema_version",
@@ -617,11 +654,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyBatchWitnessStepV1_97703821142072f8": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -642,6 +680,7 @@
             ]
           },
           "Wire_ChainKeyBatchWitnessV1_fb79323bfd2eb396": {
+            "extensions": [],
             "fields": [
               {
                 "name": "steps",
@@ -651,10 +690,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyDelegationCertV1_18b7b19e40f7af45": {
+            "extensions": [],
             "fields": [
               {
                 "name": "root_canister_id",
@@ -748,10 +788,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyKeyId_f6b46c2384ff67e6": {
+            "extensions": [],
             "fields": [
               {
                 "name": "name",
@@ -761,10 +802,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyRootSignatureV1_346836fc3be657c3": {
+            "extensions": [],
             "fields": [
               {
                 "name": "algorithm",
@@ -802,10 +844,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegatedRoleGrant_c99b5891c7e6eb29": {
+            "extensions": [],
             "fields": [
               {
                 "name": "target",
@@ -822,11 +865,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegationAudience_0d4dcf94cc0737b0": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -839,6 +883,7 @@
             ]
           },
           "Wire_DelegationCert_d2ca0c4475a5aef4": {
+            "extensions": [],
             "fields": [
               {
                 "name": "root_pid",
@@ -918,10 +963,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegationProof_d277fb44d3d3cee4": {
+            "extensions": [],
             "fields": [
               {
                 "name": "cert",
@@ -938,10 +984,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IcCanisterSignatureProofV1_fb2c8c3cba723804": {
+            "extensions": [],
             "fields": [
               {
                 "name": "signature_cbor",
@@ -958,10 +1005,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IcChainKeyBatchSignatureProofV1_4325affd9c98c289": {
+            "extensions": [],
             "fields": [
               {
                 "name": "header",
@@ -992,11 +1040,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IssuerProofAlgorithm_d7884866b5fb688c": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -1009,6 +1058,7 @@
           },
           "Wire_IssuerProofBinding_9fbd1ad54af544a0": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -1068,6 +1118,7 @@
             "k": "option"
           },
           "Wire_PortableCredential_67340e188f64605a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "claims",
@@ -1084,18 +1135,19 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_PortableProof_2968b956605d919b": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
                 "name": "Certified",
                 "value": {
                   "k": "ref",
-                  "name": "Wire_Box_a1fbf0d4f9e63efd"
+                  "name": "Wire_CertifiedProof_cb152bc3b4d909a5"
                 }
               },
               {
@@ -1114,6 +1166,7 @@
           },
           "Wire_RootProof_7e06807663ae99ca": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -1126,6 +1179,7 @@
             ]
           },
           "Wire_SessionInput_137958e57484ead0": {
+            "extensions": [],
             "fields": [
               {
                 "name": "credential",
@@ -1149,8 +1203,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_Text_4419a861e8a2bb65": {
             "k": "text",
@@ -1190,17 +1244,18 @@
       }
     },
     "canic_logout_portable_session": {
-      "id": "0x0000415554480014",
+      "id": "0x0000415554480114",
       "mode": "update",
       "reply": {
         "rust": "ic_auth_wire::model::LogoutResult",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_LogoutResult_983ac2b3d5afb6ea"
+            "name": "Wire_Message_f3cef0b603e3440f"
           },
           "Wire_LogoutResult_983ac2b3d5afb6ea": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -1237,6 +1292,7 @@
           },
           "Wire_LogoutUnavailable_6f86044fa22ff487": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -1268,6 +1324,17 @@
               }
             ]
           },
+          "Wire_Message_f3cef0b603e3440f": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_LogoutResult_983ac2b3d5afb6ea"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
+          },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
             "k": "u"
@@ -1285,7 +1352,18 @@
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "name": "Wire_Message_9c9260c865802609"
+          },
+          "Wire_Message_9c9260c865802609": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -1293,10 +1371,10 @@
         }
       },
       "request_limits": {
-        "allocation": 128,
-        "bytes": 11,
-        "depth": 4,
-        "nodes": 8
+        "allocation": 8192,
+        "bytes": 12,
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_logs": {
@@ -1306,8 +1384,14 @@
         "rust": "canic::logging::Page",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Page_bbd84f8e9bc234f9"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Page_bbd84f8e9bc234f9"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Entry_bc462ee24be4289a": {
             "fields": [
@@ -1420,8 +1504,14 @@
         "rust": "core::option::Option<u64>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Option_8177596c9bc78c33"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_8177596c9bc78c33"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_8177596c9bc78c33": {
             "item": {
@@ -1450,8 +1540,14 @@
         "rust": "canic::metrics::protocol::Report",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Report_b83d16feaf56ae0c"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Report_b83d16feaf56ae0c"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_BlobCommand_cc180c13d5f1cd92": {
             "fields": [
@@ -1697,6 +1793,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -1783,6 +1880,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -1841,6 +1939,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -1878,6 +1977,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -1901,6 +2001,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               }
@@ -2029,15 +2130,21 @@
       "reply_limits": {
         "allocation": 131072,
         "bytes": 4096,
-        "depth": 8,
+        "depth": 12,
         "nodes": 4096
       },
       "request": {
         "rust": "canic::metrics::protocol::Request",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Request_4e015b36a225cf13"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Request_4e015b36a225cf13"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_55484f6a31fd52df": {
             "item": {
@@ -2109,7 +2216,7 @@
       "request_limits": {
         "allocation": 16384,
         "bytes": 512,
-        "depth": 8,
+        "depth": 12,
         "nodes": 256
       }
     },
@@ -2120,8 +2227,14 @@
         "rust": "core::result::Result<canic::sharding::ShardStatus, canic::sharding::ShardError>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_77cf87318f946d1c"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_77cf87318f946d1c"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Allocation_36c53f69779f0c6f": {
             "fields": [
@@ -2280,8 +2393,14 @@
         "rust": "ic_platform_types::principal::Principal",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Principal_f14095eb1cc0831f"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Principal_f14095eb1cc0831f"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Bytes_ceafa818703233a0": {
             "k": "bytes",
@@ -2301,14 +2420,14 @@
       }
     },
     "canic_portable_session_read": {
-      "id": "0x0000415554480013",
+      "id": "0x0000415554480113",
       "mode": "query",
       "reply": {
         "rust": "core::result::Result<ic_auth_wire::model::SessionView, ic_auth_wire::model::SessionReadRefusal>",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_Result_0baf68399fc58319"
+            "name": "Wire_Message_d8a0d750cb1f410e"
           },
           "Wire_Bytes_ceafa818703233a0": {
             "k": "bytes",
@@ -2317,6 +2436,17 @@
           "Wire_Bytes_f48f109af4454406": {
             "k": "bytes",
             "max": 4096
+          },
+          "Wire_Message_d8a0d750cb1f410e": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_0baf68399fc58319"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire_Option_a6592b9dcb478bd1": {
             "item": {
@@ -2342,6 +2472,7 @@
           },
           "Wire_SessionReadRefusal_d23da472920bc5e5": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -2381,6 +2512,7 @@
             ]
           },
           "Wire_SessionView_d83548b41b1a7e2a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "caller",
@@ -2418,8 +2550,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
@@ -2428,7 +2560,7 @@
         }
       },
       "reply_limits": {
-        "allocation": 65536,
+        "allocation": 131072,
         "bytes": 8192,
         "depth": 8,
         "nodes": 128
@@ -2438,7 +2570,18 @@
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "name": "Wire_Message_9c9260c865802609"
+          },
+          "Wire_Message_9c9260c865802609": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -2446,10 +2589,10 @@
         }
       },
       "request_limits": {
-        "allocation": 128,
-        "bytes": 11,
-        "depth": 4,
-        "nodes": 8
+        "allocation": 8192,
+        "bytes": 12,
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_readiness": {
@@ -2459,8 +2602,14 @@
         "rust": "canic::readiness::State",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_State_5225ede4bbc26fc0"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_State_5225ede4bbc26fc0"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_State_5225ede4bbc26fc0": {
             "k": "enum",
@@ -2491,17 +2640,23 @@
         }
       },
       "reply_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       },
       "request": {
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -2509,10 +2664,10 @@
         }
       },
       "request_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_refresh_auth": {
@@ -2522,8 +2677,14 @@
         "rust": "core::result::Result<(), canic::auth::enrollment::Error>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_5824804541328377"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_5824804541328377"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Error_e19012fe2e51d84f": {
             "k": "enum",
@@ -2619,8 +2780,14 @@
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -2641,8 +2808,14 @@
         "rust": "core::option::Option<ic_platform_types::principal::Principal>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Option_bf68a6e7a54dd5ec"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_bf68a6e7a54dd5ec"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Bytes_ceafa818703233a0": {
             "k": "bytes",
@@ -2671,8 +2844,14 @@
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -2693,8 +2872,14 @@
         "rust": "core::result::Result<canic::sharding::provisioning::Progress, user_directory_schema::ProvisionRefusal>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_2b0ec85aa48fa9de"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_2b0ec85aa48fa9de"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Progress_cdb589d2265e1677": {
             "k": "enum",
@@ -2778,8 +2963,14 @@
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -2796,17 +2987,18 @@
   },
   "shard": {
     "canic_establish_portable_session": {
-      "id": "0x0000415554480012",
+      "id": "0x0000415554480112",
       "mode": "update",
       "reply": {
         "rust": "core::result::Result<ic_auth_wire::model::SessionView, ic_auth_wire::model::AdmissionRefusal>",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_Result_1863c47b0e9cf3b4"
+            "name": "Wire_Message_da227b7f0aa4f9b1"
           },
           "Wire_AdmissionRefusal_3851fab250e1d64a": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -2895,6 +3087,17 @@
             "k": "bytes",
             "max": 4096
           },
+          "Wire_Message_da227b7f0aa4f9b1": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_1863c47b0e9cf3b4"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
+          },
           "Wire_Option_a6592b9dcb478bd1": {
             "item": {
               "k": "ref",
@@ -2918,6 +3121,7 @@
             }
           },
           "Wire_SessionView_d83548b41b1a7e2a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "caller",
@@ -2955,8 +3159,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
@@ -2965,7 +3169,7 @@
         }
       },
       "reply_limits": {
-        "allocation": 65536,
+        "allocation": 131072,
         "bytes": 8192,
         "depth": 8,
         "nodes": 128
@@ -2978,6 +3182,7 @@
             "name": "Wire_SessionInput_137958e57484ead0"
           },
           "Wire_AudienceId_8bc0869c74aa09df": {
+            "extensions": [],
             "fields": [
               {
                 "name": "canonical_network_id",
@@ -2994,12 +3199,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
-          },
-          "Wire_Box_a1fbf0d4f9e63efd": {
-            "k": "ref",
-            "name": "Wire_CertifiedProof_cb152bc3b4d909a5"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_Bytes_2710d3471b0c3eff": {
             "k": "bytes",
@@ -3026,6 +3227,7 @@
             "max": 64
           },
           "Wire_CertifiedProof_cb152bc3b4d909a5": {
+            "extensions": [],
             "fields": [
               {
                 "name": "delegation",
@@ -3042,11 +3244,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyAlgorithm_fdf5366e13224129": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3058,6 +3261,7 @@
             ]
           },
           "Wire_ChainKeyBatchHeaderV1_890d40df66ef9aac": {
+            "extensions": [],
             "fields": [
               {
                 "name": "schema_version",
@@ -3151,11 +3355,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyBatchWitnessStepV1_97703821142072f8": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3176,6 +3381,7 @@
             ]
           },
           "Wire_ChainKeyBatchWitnessV1_fb79323bfd2eb396": {
+            "extensions": [],
             "fields": [
               {
                 "name": "steps",
@@ -3185,10 +3391,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyDelegationCertV1_18b7b19e40f7af45": {
+            "extensions": [],
             "fields": [
               {
                 "name": "root_canister_id",
@@ -3282,10 +3489,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyKeyId_f6b46c2384ff67e6": {
+            "extensions": [],
             "fields": [
               {
                 "name": "name",
@@ -3295,10 +3503,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_ChainKeyRootSignatureV1_346836fc3be657c3": {
+            "extensions": [],
             "fields": [
               {
                 "name": "algorithm",
@@ -3336,10 +3545,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegatedRoleGrant_c99b5891c7e6eb29": {
+            "extensions": [],
             "fields": [
               {
                 "name": "target",
@@ -3356,11 +3566,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegationAudience_0d4dcf94cc0737b0": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3373,6 +3584,7 @@
             ]
           },
           "Wire_DelegationCert_d2ca0c4475a5aef4": {
+            "extensions": [],
             "fields": [
               {
                 "name": "root_pid",
@@ -3452,10 +3664,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_DelegationProof_d277fb44d3d3cee4": {
+            "extensions": [],
             "fields": [
               {
                 "name": "cert",
@@ -3472,10 +3685,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IcCanisterSignatureProofV1_fb2c8c3cba723804": {
+            "extensions": [],
             "fields": [
               {
                 "name": "signature_cbor",
@@ -3492,10 +3706,11 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IcChainKeyBatchSignatureProofV1_4325affd9c98c289": {
+            "extensions": [],
             "fields": [
               {
                 "name": "header",
@@ -3526,11 +3741,12 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_IssuerProofAlgorithm_d7884866b5fb688c": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3543,6 +3759,7 @@
           },
           "Wire_IssuerProofBinding_9fbd1ad54af544a0": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3602,6 +3819,7 @@
             "k": "option"
           },
           "Wire_PortableCredential_67340e188f64605a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "claims",
@@ -3618,18 +3836,19 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_PortableProof_2968b956605d919b": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
                 "name": "Certified",
                 "value": {
                   "k": "ref",
-                  "name": "Wire_Box_a1fbf0d4f9e63efd"
+                  "name": "Wire_CertifiedProof_cb152bc3b4d909a5"
                 }
               },
               {
@@ -3648,6 +3867,7 @@
           },
           "Wire_RootProof_7e06807663ae99ca": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3660,6 +3880,7 @@
             ]
           },
           "Wire_SessionInput_137958e57484ead0": {
+            "extensions": [],
             "fields": [
               {
                 "name": "credential",
@@ -3683,8 +3904,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_Text_4419a861e8a2bb65": {
             "k": "text",
@@ -3724,17 +3945,18 @@
       }
     },
     "canic_logout_portable_session": {
-      "id": "0x0000415554480014",
+      "id": "0x0000415554480114",
       "mode": "update",
       "reply": {
         "rust": "ic_auth_wire::model::LogoutResult",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_LogoutResult_983ac2b3d5afb6ea"
+            "name": "Wire_Message_f3cef0b603e3440f"
           },
           "Wire_LogoutResult_983ac2b3d5afb6ea": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3771,6 +3993,7 @@
           },
           "Wire_LogoutUnavailable_6f86044fa22ff487": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -3802,6 +4025,17 @@
               }
             ]
           },
+          "Wire_Message_f3cef0b603e3440f": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_LogoutResult_983ac2b3d5afb6ea"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
+          },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
             "k": "u"
@@ -3819,7 +4053,18 @@
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "name": "Wire_Message_9c9260c865802609"
+          },
+          "Wire_Message_9c9260c865802609": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -3827,10 +4072,10 @@
         }
       },
       "request_limits": {
-        "allocation": 128,
-        "bytes": 11,
-        "depth": 4,
-        "nodes": 8
+        "allocation": 8192,
+        "bytes": 12,
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_logs": {
@@ -3840,8 +4085,14 @@
         "rust": "canic::logging::Page",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Page_bbd84f8e9bc234f9"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Page_bbd84f8e9bc234f9"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Entry_bc462ee24be4289a": {
             "fields": [
@@ -3954,8 +4205,14 @@
         "rust": "core::option::Option<u64>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Option_8177596c9bc78c33"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_8177596c9bc78c33"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_8177596c9bc78c33": {
             "item": {
@@ -3984,8 +4241,14 @@
         "rust": "canic::metrics::protocol::Report",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Report_b83d16feaf56ae0c"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Report_b83d16feaf56ae0c"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_BlobCommand_cc180c13d5f1cd92": {
             "fields": [
@@ -4231,6 +4494,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -4317,6 +4581,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -4375,6 +4640,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -4412,6 +4678,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               },
@@ -4435,6 +4702,7 @@
                       }
                     }
                   ],
+                  "fixed": true,
                   "k": "record"
                 }
               }
@@ -4563,15 +4831,21 @@
       "reply_limits": {
         "allocation": 131072,
         "bytes": 4096,
-        "depth": 8,
+        "depth": 12,
         "nodes": 4096
       },
       "request": {
         "rust": "canic::metrics::protocol::Request",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Request_4e015b36a225cf13"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Request_4e015b36a225cf13"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_55484f6a31fd52df": {
             "item": {
@@ -4643,19 +4917,19 @@
       "request_limits": {
         "allocation": 16384,
         "bytes": 512,
-        "depth": 8,
+        "depth": 12,
         "nodes": 256
       }
     },
     "canic_portable_session_read": {
-      "id": "0x0000415554480013",
+      "id": "0x0000415554480113",
       "mode": "query",
       "reply": {
         "rust": "core::result::Result<ic_auth_wire::model::SessionView, ic_auth_wire::model::SessionReadRefusal>",
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire_Result_0baf68399fc58319"
+            "name": "Wire_Message_d8a0d750cb1f410e"
           },
           "Wire_Bytes_ceafa818703233a0": {
             "k": "bytes",
@@ -4664,6 +4938,17 @@
           "Wire_Bytes_f48f109af4454406": {
             "k": "bytes",
             "max": 4096
+          },
+          "Wire_Message_d8a0d750cb1f410e": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_0baf68399fc58319"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire_Option_a6592b9dcb478bd1": {
             "item": {
@@ -4689,6 +4974,7 @@
           },
           "Wire_SessionReadRefusal_d23da472920bc5e5": {
             "k": "enum",
+            "projected": true,
             "variants": [
               {
                 "id": 0,
@@ -4728,6 +5014,7 @@
             ]
           },
           "Wire_SessionView_d83548b41b1a7e2a": {
+            "extensions": [],
             "fields": [
               {
                 "name": "caller",
@@ -4765,8 +5052,8 @@
                 }
               }
             ],
-            "fixed": true,
-            "k": "record"
+            "k": "extension-record",
+            "projected": true
           },
           "Wire_u64_4d35d3193e8d66f2": {
             "bits": 64,
@@ -4775,7 +5062,7 @@
         }
       },
       "reply_limits": {
-        "allocation": 65536,
+        "allocation": 131072,
         "bytes": 8192,
         "depth": 8,
         "nodes": 128
@@ -4785,7 +5072,18 @@
         "schema": {
           "Root": {
             "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "name": "Wire_Message_9c9260c865802609"
+          },
+          "Wire_Message_9c9260c865802609": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple",
+            "projected": true
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -4793,10 +5091,10 @@
         }
       },
       "request_limits": {
-        "allocation": 128,
-        "bytes": 11,
-        "depth": 4,
-        "nodes": 8
+        "allocation": 8192,
+        "bytes": 12,
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_readiness": {
@@ -4806,8 +5104,14 @@
         "rust": "canic::readiness::State",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_State_5225ede4bbc26fc0"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_State_5225ede4bbc26fc0"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_State_5225ede4bbc26fc0": {
             "k": "enum",
@@ -4838,17 +5142,23 @@
         }
       },
       "reply_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       },
       "request": {
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -4856,10 +5166,10 @@
         }
       },
       "request_limits": {
-        "allocation": 256,
+        "allocation": 4096,
         "bytes": 32,
-        "depth": 4,
-        "nodes": 4
+        "depth": 8,
+        "nodes": 32
       }
     },
     "canic_refresh_auth": {
@@ -4869,8 +5179,14 @@
         "rust": "core::result::Result<(), canic::auth::enrollment::Error>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_5824804541328377"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_5824804541328377"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Error_e19012fe2e51d84f": {
             "k": "enum",
@@ -4966,8 +5282,14 @@
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -4988,8 +5310,14 @@
         "rust": "core::option::Option<[u8; 16]>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Option_e2e6947d909a04cd"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_e2e6947d909a04cd"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_Option_e2e6947d909a04cd": {
             "item": {
@@ -5022,8 +5350,14 @@
         "rust": "()",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire____07e11f07b4a6665a"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
@@ -5044,8 +5378,14 @@
         "rust": "core::result::Result<canic::sharding::provisioning::Binding<[u8; 16]>, user_directory_schema::ProvisionRefusal>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Result_0ad28f554b6b8dfd"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_0ad28f554b6b8dfd"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_AuthSubject_3b4e612d0672d89e": {
             "fields": [
@@ -5156,8 +5496,14 @@
         "rust": "canic::sharding::provisioning::Request<[u8; 16], ()>",
         "schema": {
           "Root": {
-            "k": "ref",
-            "name": "Wire_Request_cf3565a8e245508f"
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Request_cf3565a8e245508f"
+              }
+            ],
+            "k": "extension-tuple"
           },
           "Wire_AuthSubject_3b4e612d0672d89e": {
             "fields": [

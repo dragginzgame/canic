@@ -21,7 +21,7 @@ thread_local! {
 }
 
 fn decode_fund(bytes: &[u8]) -> Result<FundingRequest, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: FUND,
@@ -33,7 +33,7 @@ fn decode_fund(bytes: &[u8]) -> Result<FundingRequest, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_fund(value: FundingStatus) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: FUND,
@@ -44,7 +44,7 @@ fn encode_fund(value: FundingStatus) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: FUNDING_STATUS,
@@ -56,7 +56,7 @@ fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_status(value: FundingStatus) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: FUNDING_STATUS,
@@ -67,7 +67,7 @@ fn encode_status(value: FundingStatus) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_later(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: FUNDING_LATER,
@@ -189,7 +189,7 @@ async fn fund(intent: FundingRequest) -> FundingStatus {
         api::trap("injected trap after result write");
     }
     if intent.fault == Fault::LaterWork {
-        let bytes = ic_wire::encode(
+        let bytes = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: FUNDING_LATER,

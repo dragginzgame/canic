@@ -454,7 +454,7 @@ fn creation_grant<T: Clone>(
 }
 
 fn grant<T: Serialize>(approval: T, method: u64) -> Result<PoolGrant<T>> {
-    let request = ic_wire::encode(
+    let request = canic::wire::encode(
         &approval,
         ic_wire::Encoding::Frame {
             method,

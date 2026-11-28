@@ -2,7 +2,7 @@
 use ic_testkit::pocket_ic::{CanisterId, nonblocking::PocketIc};
 
 pub async fn call(pic: &PocketIc, canister: CanisterId, name: &str) -> String {
-    let request = ic_wire::encode(
+    let request = canic::wire::encode(
         &name,
         ic_wire::Encoding::Frame {
             method: canic_greeting_witness::GREET,
@@ -15,7 +15,7 @@ pub async fn call(pic: &PocketIc, canister: CanisterId, name: &str) -> String {
         .query_call(canister, CanisterId::anonymous(), "greet", request)
         .await
         .unwrap();
-    let greeting: canic_greeting_witness::Greeting = ic_wire::decode(
+    let greeting: canic_greeting_witness::Greeting = canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: canic_greeting_witness::GREET,

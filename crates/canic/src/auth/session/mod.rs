@@ -221,14 +221,16 @@ pub fn read_scope(
     now: u64,
     scope: &str,
 ) -> Result<SessionView, SessionReadRefusal> {
-    authorized(caller, now, scope, |receipt| view(receipt.clone()))
+    authorized(caller, now, scope, |receipt| {
+        view(receipt.clone().into_owned())
+    })
 }
 
 fn authorized<R>(
     caller: Principal,
     now: u64,
     scope: &str,
-    project: impl FnOnce(&SessionReceipt) -> R,
+    project: impl FnOnce(&SessionReceipt<&[u8]>) -> R,
 ) -> Result<R, SessionReadRefusal> {
     STATE.with_borrow_mut(|state| {
         let s = state.as_mut().ok_or(SessionReadRefusal::Unavailable)?;

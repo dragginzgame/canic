@@ -70,13 +70,13 @@ impl Install {
     /// # Errors
     /// Refuses an envelope exceeding the install budget.
     pub fn encode(&self) -> Result<Vec<u8>, ic_wire::Error> {
-        ic_wire::encode(self, FRAME, LIMITS)
+        canic::wire::encode(self, FRAME, LIMITS)
     }
 
     /// Decode only this versioned install frame.
     /// # Errors
     /// Refuses wrong directions, identities, malformed or oversized payloads.
     pub fn decode(bytes: &[u8]) -> Result<Self, ic_wire::Error> {
-        ic_wire::decode(bytes, FRAME, LIMITS)
+        canic::wire::decode(bytes, FRAME, LIMITS)
     }
 }

@@ -12,7 +12,8 @@ use std::cell::RefCell;
 const KEY: &str = "pool.round.v3";
 const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 4096,
-    nodes: 1024,
+    allocation: 65_536,
+    nodes: 2048,
     ..canic::sharding::LIMITS
 };
 const MAX_WORKERS: u8 = 4;
@@ -53,11 +54,12 @@ struct Pool {
 
 impl Pool {
     fn encode(&self) -> Vec<u8> {
-        ic_wire::encode(self, ic_wire::Encoding::Payload, LIMITS).expect("bounded pool record")
+        canic::wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
+            .unwrap_or_else(|error| system::trap(&format!("encode pool record: {error}")))
     }
     fn read() -> Self {
         CELL.with_borrow(|c| {
-            ic_wire::decode(
+            canic::wire::decode(
                 c.as_ref().expect("pool open").get(),
                 ic_wire::Encoding::Payload,
                 LIMITS,

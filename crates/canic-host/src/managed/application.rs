@@ -59,7 +59,7 @@ pub async fn activate(
     let bytes =
         signed::execute(&dir.join("activate"), &plan, &call, identity, icp, &client).await?;
     let result: std::result::Result<application::Maintenance, canic_management_protocol::Failure> =
-        ic_wire::decode(
+        canic::wire::decode(
             &bytes,
             ic_wire::Encoding::Frame {
                 method: application::ACTIVATE,

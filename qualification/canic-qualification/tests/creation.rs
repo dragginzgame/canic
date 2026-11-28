@@ -14,7 +14,7 @@ async fn count(pic: &PocketIc, executor: ic_testkit::pocket_ic::CanisterId) -> u
 }
 
 async fn status(pic: &PocketIc, executor: ic_testkit::pocket_ic::CanisterId) -> Status {
-    let bytes = ic_wire::encode(
+    let bytes = canic::wire::encode(
         &(),
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -32,7 +32,7 @@ async fn status(pic: &PocketIc, executor: ic_testkit::pocket_ic::CanisterId) -> 
         )
         .await
         .expect("status remains readable");
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -61,7 +61,7 @@ async fn creation_commit_boundaries() {
             .await;
         let before_count = count(pic, executor).await;
         let before_balance = pic.cycle_balance(executor).await;
-        let command = ic_wire::encode(
+        let command = canic::wire::encode(
             &fault,
             ic_wire::Encoding::Frame {
                 method: START,
@@ -152,7 +152,7 @@ async fn creation_commit_boundaries() {
                     )
                     .await
                     .unwrap();
-                let replay: Status = ic_wire::decode(
+                let replay: Status = canic::wire::decode(
                     &replay,
                     ic_wire::Encoding::Frame {
                         method: START,

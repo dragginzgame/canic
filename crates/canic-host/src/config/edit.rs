@@ -96,9 +96,25 @@ pub fn init_app(path: &Path, app: &str) -> Result<Config> {
 /// inputs and lock contention. A publication sync failure can leave the complete
 /// updated file visible; inspect the config before retrying.
 pub fn init_fleet(path: &Path, app: &str, fleet: &str, network: Network) -> Result<SelectedFleet> {
+    network.validate()?;
+    add_fleet(path, app, fleet, FleetNetwork::Bound(network))?.select(Some(app), Some(fleet))
+}
+
+/// Declare a fleet whose persistent local simulator is managed by Canic.
+/// # Errors
+/// Refuses duplicate fleets and invalid configuration.
+pub fn init_local_fleet(path: &Path, app: &str, fleet: &str) -> Result<Config> {
+    add_fleet(
+        path,
+        app,
+        fleet,
+        FleetNetwork::Unbound(super::UnboundLocal::Local {}),
+    )
+}
+
+fn add_fleet(path: &Path, app: &str, fleet: &str, network: FleetNetwork) -> Result<Config> {
     name(app)?;
     name(fleet)?;
-    network.validate()?;
     edit_config(
         path,
         |config, _| {
@@ -121,14 +137,14 @@ pub fn init_fleet(path: &Path, app: &str, fleet: &str, network: Network) -> Resu
                     standby_pool: None,
 
                     auth: Vec::new(),
-                    network: FleetNetwork::Bound(network),
+                    network,
                     journal: None,
                     canisters: BTreeMap::new(),
                 },
             );
             Ok(())
         },
-        |config| config.select(Some(app), Some(fleet)),
+        Ok,
     )
 }
 

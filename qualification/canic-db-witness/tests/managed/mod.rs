@@ -47,7 +47,7 @@ async fn status(pic: &PocketIc, root: Principal) -> upgrade::Status {
         )
         .await
         .unwrap();
-    let children::ObservedStatus::Upgrade(status) = ic_wire::decode(
+    let children::ObservedStatus::Upgrade(status) = canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: children::READ_STATUS,

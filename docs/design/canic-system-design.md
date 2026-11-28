@@ -510,6 +510,10 @@ supplier's syntax-aware editing rather than legacy line-oriented mutation.
 Regression coverage preserves malformed-input refusal, existing-source integrity,
 duplicate identities, symlink exclusion and unchanged retained authority.
 
+Workspace-local development fleets have independent persistent simulators. Discovery includes app declarations immediately under `apps/` and `apps/examples/`. The maintainer selected workspace scope and independent stop/restart with retained principals and state. A detached Canic process owns one verified PocketIC server per fleet. Each fleet owns one replica state directory, stable loopback port and retained local trust binding. ICP CLI 1.6 deletes its managed state directory on start, which precludes using its network launcher for persistent fleets. Stop releases its process; restart must reopen its state and match its original binding. External bound networks and disposable qualification runs keep their existing owners. Starting a simulator grants no installation or controller authority. The ordinary fleet plan, apply, show and call paths consume the same resolved fleet.
+
+Legacy review at `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` included `crates/canic-cli/src/network/{mod.rs,tests.rs}`: explicit trust enrollment bound its confirmed fingerprint. Preserve the local binding across restart. The discovery revision and regressions above cover configuration identity and duplicate refusal.
+
 Repository declarations are converted in place beside their former JSON files,
 then the JSON source files are removed. Other workspaces must convert their
 source declarations before using the new CLI; changing only the suffix is not
@@ -1874,6 +1878,8 @@ that exact `parent_storage_key`. The approved install context supplies the
 parent principal and role. Upgrades between role-aware executables strictly reopen the same cell.
 
 ### Endpoint ownership and actor composition
+
+Fresh fleets use IC Wire 0.33 sparse frames. Application handlers keep their Serde request and reply types. Canic writes their positional body followed by an empty root extension block. The native inspector describes that body as the sole element of the generated message tuple. A custom Serde layout needs its own qualified schema. Rebuild clients and create new Host approvals for this format. The existing legacy research at revision `377fbce` informs endpoint ownership. Auth receiver methods and the separate Wasm Store retain their supplier-defined codecs.
 
 Canic-supplied mounts export `canic_*` names. Applications choose names for
 their own handlers, including handlers declared with `#[canic::query]` or

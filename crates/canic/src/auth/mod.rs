@@ -57,15 +57,19 @@ macro_rules! mount_auth_endpoints {
                 protocol::{EstablishSession, SessionInput, SessionView, model::AdmissionRefusal},
             };
             const ID: u64 = EstablishSession::ID;
+            #[allow(clippy::needless_pass_by_value)]
+            fn encode_reply(value: Result<SessionView, AdmissionRefusal>) -> Result<Vec<u8>, $crate::auth::protocol::wire::Error> {
+                EstablishSession::encode_response(&value)
+            }
 
             $crate::__canic_builtin! {
                 auth, ID, (EstablishSession::REQUEST_LIMITS, EstablishSession::RESPONSE_LIMITS), runtime::update, "canic_establish_portable_session", (
                     runtime = runtime,
                     guard = endpoint::admit::<ID>,
-                    decode = endpoint::decode::<SessionInput, ID>,
+                    decode = EstablishSession::decode_request,
                     max_bytes = 2097152,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<Result<SessionView, AdmissionRefusal>, ID>,
+                    encode = encode_reply,
                 ),
                 [] fn __canic_establish_portable_session(
                     input: SessionInput,
@@ -82,15 +86,19 @@ macro_rules! mount_auth_endpoints {
                 protocol::{ReadSession, SessionView, model::SessionReadRefusal},
             };
             const ID: u64 = ReadSession::ID;
+            #[allow(clippy::needless_pass_by_value)]
+            fn encode_reply(value: Result<SessionView, SessionReadRefusal>) -> Result<Vec<u8>, $crate::auth::protocol::wire::Error> {
+                ReadSession::encode_response(&value)
+            }
 
             $crate::__canic_builtin! {
-                auth, ID, (ReadSession::REQUEST_LIMITS, ReadSession::RESPONSE_LIMITS), runtime::query, "canic_portable_session_read", (
+                auth_unit, ID, (ReadSession::REQUEST_LIMITS, ReadSession::RESPONSE_LIMITS), runtime::query, "canic_portable_session_read", (
                     runtime = runtime,
                     guard = endpoint::admit::<ID>,
-                    decode = endpoint::decode::<(), ID>,
+                    decode = ReadSession::decode_request,
                     max_bytes = 2097152,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<Result<SessionView, SessionReadRefusal>, ID>,
+                    encode = encode_reply,
                 ),
                 [] fn __canic_portable_session_read((): ()) -> Result<SessionView, SessionReadRefusal> {
                     $read(api::caller(), api::time())
@@ -105,15 +113,19 @@ macro_rules! mount_auth_endpoints {
                 protocol::{Logout, model::LogoutResult},
             };
             const ID: u64 = Logout::ID;
+            #[allow(clippy::needless_pass_by_value)]
+            fn encode_reply(value: LogoutResult) -> Result<Vec<u8>, $crate::auth::protocol::wire::Error> {
+                Logout::encode_response(&value)
+            }
 
             $crate::__canic_builtin! {
-                auth, ID, (Logout::REQUEST_LIMITS, Logout::RESPONSE_LIMITS), runtime::update, "canic_logout_portable_session", (
+                auth_unit, ID, (Logout::REQUEST_LIMITS, Logout::RESPONSE_LIMITS), runtime::update, "canic_logout_portable_session", (
                     runtime = runtime,
                     guard = endpoint::admit::<ID>,
-                    decode = endpoint::decode::<(), ID>,
+                    decode = Logout::decode_request,
                     max_bytes = 2097152,
                     on_error = endpoint::fail,
-                    encode = endpoint::encode::<LogoutResult, ID>,
+                    encode = encode_reply,
                 ),
                 [] fn __canic_logout_portable_session((): ()) -> LogoutResult {
                     $logout(api::caller(), api::time())

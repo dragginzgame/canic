@@ -61,7 +61,7 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
     let mut recovery = Recovery::Live;
     run_prompt("notebook", seconds, async |line: &str| {
         if let Some(text) = line.strip_prefix("edit ") {
-            let args = ic_wire::encode(&text, frame("edit", Direction::Request), LIMITS)?;
+            let args = canic::wire::encode(&text, frame("edit", Direction::Request), LIMITS)?;
             let bytes = pic
                 .update_call(id, visitor, "edit", args)
                 .await
@@ -72,7 +72,7 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
                     ),
                     _ => reject.reject_message,
                 })?;
-            ic_wire::decode::<()>(&bytes, frame("edit", Direction::Response), LIMITS)?;
+            canic::wire::decode::<()>(&bytes, frame("edit", Direction::Response), LIMITS)?;
             return Ok("Saved.".into());
         }
         match line {
@@ -82,11 +82,11 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
                         id,
                         visitor,
                         "read",
-                        ic_wire::encode(&(), frame("read", Direction::Request), LIMITS)?,
+                        canic::wire::encode(&(), frame("read", Direction::Request), LIMITS)?,
                     )
                     .await
                     .map_err(|reject| reject.reject_message)?;
-                Ok(ic_wire::decode(
+                Ok(canic::wire::decode(
                     &bytes,
                     frame("read", Direction::Response),
                     LIMITS,

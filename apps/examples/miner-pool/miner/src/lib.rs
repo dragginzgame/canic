@@ -30,11 +30,11 @@ struct Work {
 
 impl Work {
     fn encode(&self) -> Vec<u8> {
-        ic_wire::encode(self, ic_wire::Encoding::Payload, WORK_LIMITS).expect("encode work")
+        canic::wire::encode(self, ic_wire::Encoding::Payload, WORK_LIMITS).expect("encode work")
     }
 
     fn decode(cell: &StableCell<Vec<u8>>) -> Self {
-        ic_wire::decode(cell.get(), ic_wire::Encoding::Payload, WORK_LIMITS).expect("open work")
+        canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, WORK_LIMITS).expect("open work")
     }
 }
 

@@ -81,12 +81,36 @@ async fn host_root_maintenance_preserves_stopped_store_operation_and_signed_inst
             expected.store_operation.as_ref().unwrap().phase,
             maintenance::Phase::Stopped
         );
+        // Include a terminal grant in the actual Host replacement's custody inventory.
+        let worker = expected.stored.children[0]
+            .creation
+            .worker
+            .as_ref()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let grant =
+            crate::credential::grant(worker, pic.get_time().await.as_nanos_since_unix_epoch());
+        use canic::auth::enrollment;
+        for (name, method) in [
+            ("grant_auth_access", enrollment::CONFIGURE),
+            ("revoke_auth_access", enrollment::REVOKE),
+        ] {
+            root.update::<_, Result<(), enrollment::Error>>(
+                name,
+                method,
+                &grant,
+                enrollment::LIMITS,
+            )
+            .await
+            .unwrap();
+        }
         let root_bytes = pic.get_stable_memory(root.id).await;
         let store_bytes = pic.get_stable_memory(supplier.id).await;
         for (caller, frame) in [
             (
                 CanisterId::anonymous(),
-                ic_wire::encode(
+                canic::wire::encode(
                     &(),
                     ic_wire::Encoding::Frame {
                         method: custody::ROOT,
@@ -110,7 +134,7 @@ async fn host_root_maintenance_preserves_stopped_store_operation_and_signed_inst
                 root.id,
                 root.operator,
                 "observe_stored_children",
-                ic_wire::encode(
+                canic::wire::encode(
                     &(),
                     ic_wire::Encoding::Frame {
                         method: management::stored::CUSTODY,

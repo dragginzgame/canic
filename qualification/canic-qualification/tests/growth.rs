@@ -47,7 +47,7 @@ async fn managed_call<A: serde::Serialize, R: serde::de::DeserializeOwned>(
         .update_call(manager, CanisterId::anonymous(), method, frame)
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: id,
@@ -64,7 +64,7 @@ async fn status(pic: &PocketIc, manager: CanisterId) -> Status {
             manager,
             CanisterId::anonymous(),
             "status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: STATUS,
@@ -76,7 +76,7 @@ async fn status(pic: &PocketIc, manager: CanisterId) -> Status {
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -221,7 +221,7 @@ async fn autonomous_growth_and_commit_boundaries() {
     assert_eq!(pic.get_controllers(worker).await, vec![manager]);
     assert_eq!(pic.get_subnet(worker).await, pic.get_subnet(manager).await);
     let alice = CanisterId::self_authenticating(b"managed profile alice");
-    let request = ic_wire::encode(
+    let request = canic::wire::encode(
         &Put {
             user_id: 7,
             expected_revision: 0,
@@ -238,7 +238,7 @@ async fn autonomous_growth_and_commit_boundaries() {
         .update_call(worker, alice, "put", request)
         .await
         .unwrap();
-    let profile = ic_wire::decode::<ProfileResult>(
+    let profile = canic::wire::decode::<ProfileResult>(
         &reply,
         ic_wire::Encoding::Frame {
             method: PUT,
@@ -312,7 +312,7 @@ async fn autonomous_growth_and_commit_boundaries() {
             manager,
             CanisterId::anonymous(),
             "inject_fault",
-            ic_wire::encode(
+            canic::wire::encode(
                 &fault,
                 ic_wire::Encoding::Frame {
                     method: INJECT,
@@ -469,7 +469,7 @@ async fn upgrade_status(
             manager,
             CanisterId::anonymous(),
             "upgrade_status",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 ic_wire::Encoding::Frame {
                     method: canic_management_protocol::upgrade::STATUS,
@@ -481,7 +481,7 @@ async fn upgrade_status(
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: canic_management_protocol::upgrade::STATUS,
@@ -532,7 +532,7 @@ async fn profile_get(pic: &PocketIc, worker: CanisterId, caller: CanisterId) -> 
             worker,
             caller,
             "get",
-            ic_wire::encode(
+            canic::wire::encode(
                 &7_u64,
                 ic_wire::Encoding::Frame {
                     method: canic_profile_protocol::GET,
@@ -544,7 +544,7 @@ async fn profile_get(pic: &PocketIc, worker: CanisterId, caller: CanisterId) -> 
         )
         .await
         .unwrap();
-    ic_wire::decode(
+    canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: canic_profile_protocol::GET,
@@ -593,7 +593,11 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
     let bob = CanisterId::self_authenticating(b"upgrade outsider");
     // Normal, upload callback loss, pre-dispatch trap, install callback loss,
     // and a real application post_upgrade rejection use the same admitted path.
-    for case in [0_u8, 6, 7, 8, 9, 24, 25] {
+    for (case, expire_after_upload) in [0_u8, 6, 7, 8, 9, 24, 25]
+        .map(|case| (case, false))
+        .into_iter()
+        .chain([(7, true)])
+    {
         let manager = pic.create_canister().await;
         pic.add_cycles(manager, 3_000_000_000_000).await;
         pic.install_canister(manager, manager_wasm.clone(), vec![], None)
@@ -620,7 +624,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 worker,
                 alice,
                 "put",
-                ic_wire::encode(
+                canic::wire::encode(
                     &put,
                     ic_wire::Encoding::Frame {
                         method: PUT,
@@ -632,7 +636,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             )
             .await
             .unwrap();
-        let profile = ic_wire::decode::<ProfileResult>(
+        let profile = canic::wire::decode::<ProfileResult>(
             &reply,
             ic_wire::Encoding::Frame {
                 method: PUT,
@@ -690,7 +694,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 manager,
                 CanisterId::anonymous(),
                 "inject_fault",
-                ic_wire::encode(
+                canic::wire::encode(
                     &case,
                     ic_wire::Encoding::Frame {
                         method: INJECT,
@@ -738,6 +742,10 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             stage_upgrade(pic, manager, &supplier, &invalid).await,
             Err(Refusal::Occupied)
         );
+        if expire_after_upload {
+            // The pre-install trap retained the upload. Expiry cannot issue installation.
+            pic.advance_time(Duration::from_secs(121)).await;
+        }
         canic_qualification::upgrade_stopped(pic, manager, maintenance.clone(), vec![], None)
             .await
             .unwrap();
@@ -745,7 +753,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
         settle(pic).await;
         let complete = upgrade_status(pic, manager).await;
         assert_eq!(complete.approval, Some(input.approval.clone()));
-        assert_eq!(complete.attempts, [1, 1]);
+        assert_eq!(complete.attempts, [1, u8::from(!expire_after_upload)]);
         if interrupted.requests[0].is_some() {
             assert_eq!(complete.requests[0], interrupted.requests[0]);
         }
@@ -755,16 +763,17 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
         if interrupted.previous_version.is_some() {
             assert_eq!(complete.previous_version, interrupted.previous_version);
         }
-        if case == 9 {
-            assert_eq!(complete.phase, upgrade::Phase::InstallIssued);
-            assert!(complete.failure.is_some());
-            assert_eq!(
-                pic.canister_status(worker, Some(manager))
-                    .await
-                    .unwrap()
-                    .module_hash,
-                Some(digest(&original).to_vec())
-            );
+        if case == 9 || expire_after_upload {
+            if expire_after_upload {
+                assert_eq!(complete.phase, upgrade::Phase::Expired);
+                assert!(complete.requests[1].is_none());
+            } else {
+                assert_eq!(complete.phase, upgrade::Phase::InstallIssued);
+                assert!(complete.failure.is_some());
+            }
+            let observed = pic.canister_status(worker, Some(manager)).await.unwrap();
+            assert_eq!(serde_json::to_value(observed.status).unwrap(), "stopped");
+            assert_eq!(observed.module_hash, Some(digest(&original).to_vec()));
         } else {
             assert_eq!(
                 complete.phase,
@@ -783,9 +792,9 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 Some(digest(&replacement).to_vec())
             );
         }
-        if case == 9 {
+        if case == 9 || expire_after_upload {
             assert!(pic.query_call(worker, alice, "get", vec![]).await.is_err());
-            // Explicit fixture operator recovery; rejected installation remains fenced.
+            // Simulator controller restart verifies the original profile data. Managed recovery is separate.
             pic.start_canister(worker, Some(manager)).await.unwrap();
         }
         assert_eq!(profile_get(pic, worker, alice).await.unwrap(), profile);
@@ -827,7 +836,7 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 profile_get(pic, worker, bob).await,
                 Err(canic_profile_protocol::ProfileError::Forbidden)
             );
-        } else if case == 9 {
+        } else if case == 9 || expire_after_upload {
             let mut successor = input.clone();
             successor.approval.execute_at_ns += 1;
             assert_eq!(

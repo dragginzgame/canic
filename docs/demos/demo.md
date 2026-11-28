@@ -118,6 +118,32 @@ bash scripts/dev/test-publication.sh counter_managed::
 
 The installed witness also runs the real named commands, loses a local increment reply, refuses a replacement command and recovers the original request without incrementing twice.
 
+## Persistent local fleets from the workspace
+
+Prepare the simulator once with `make qualification-setup` and install the CLI with `make canic`. The CLI locates the prepared server under the workspace’s `target/qualification/server/prepared`. In a different workspace, set `IC_TESTKIT_SERVER_DIRECTORY` to that directory.
+
+```sh
+canic fleet list
+canic fleet start --app counter --fleet local
+canic app build --app counter
+canic fleet plan --app counter --fleet local --identity anonymous
+canic fleet apply OPERATION --app counter --fleet local --identity anonymous
+canic fleet show --app counter --fleet local
+```
+
+Use the operation ID printed by plan. If apply reports a pending child, apply the same operation again after Root completes it. The simulator runs with synthetic cycles and survives closing the terminal. The example uses the anonymous identity on its loopback network.
+
+```sh
+# Start a second network for the same app and keep the first one running.
+canic fleet init second --app counter --network local
+canic fleet start --app counter --fleet second
+canic fleet list --app counter
+canic fleet stop --app counter --fleet local
+canic fleet start --app counter --fleet local
+```
+
+Each local fleet retains its replica state under `.canic/local/APP/FLEET` beside its configuration. Keep that directory together with the deployment journal. A clean restart checks the original network binding and routing canister. If the background process dies before checkpoint completion, the CLI reports `interrupted` and preserves the files for investigation. The interactive demo below uses its own disposable network.
+
 ## Local edit, call and upgrade session
 
 From the repository root:

@@ -127,7 +127,7 @@ async fn maintenance_observation_cannot_sign_another_root_or_effect() {
         } else {
             "observe_custody"
         };
-        call.args = ic_wire::encode(
+        call.args = canic::wire::encode(
             &(),
             ic_wire::Encoding::Frame {
                 method: canic_management_protocol::custody::OBSERVE,

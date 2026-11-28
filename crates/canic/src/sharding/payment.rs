@@ -39,7 +39,7 @@ pub enum Payment {
 
 /// Root's refusal of a funded placement attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Refusal {
     /// The Root requires an explicit capacity approval.
     MissingCapacity,

@@ -7,7 +7,7 @@ fn status_requires_a_complete_v1_response() {
         admission: protocol::Admission::Maintenance,
     };
     let frame = |method, direction| {
-        ic_wire::encode(&response, Encoding::Frame { method, direction }, RPC_LIMITS).unwrap()
+        canic::wire::encode(&response, Encoding::Frame { method, direction }, RPC_LIMITS).unwrap()
     };
     let bytes = frame(
         ic_wire::method_id("canic.db.status.v1"),

@@ -186,7 +186,7 @@ pub(crate) fn observation(
         method: wire::OBSERVATION,
         direction: ic_wire::Direction::Request,
     };
-    let args = ic_wire::encode(
+    let args = canic::wire::encode(
         &wire::ObservationRequest::Info(request),
         frame,
         canic_management_protocol::LIMITS,
@@ -213,7 +213,7 @@ fn decode(bytes: &[u8]) -> Result<Info> {
         direction: ic_wire::Direction::Response,
     };
     let result: wire::InfoReply =
-        ic_wire::decode::<wire::ObservationReply>(bytes, frame, wire::RESPONSE_LIMITS)
+        canic::wire::decode::<wire::ObservationReply>(bytes, frame, wire::RESPONSE_LIMITS)
             .map_err(supplier)?
             .and_then(|v| match v {
                 wire::Observation::Info(info) => Ok(info),

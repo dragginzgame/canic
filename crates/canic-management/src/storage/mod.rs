@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 thread_local! { static REVISION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+pub(crate) fn changed() {
+    REVISION.set(revision().checked_add(1).expect("custody revision"));
+}
 pub(crate) fn revision() -> u64 {
     REVISION.get()
 }
@@ -33,7 +36,7 @@ pub(super) const SHARDS_KEY: &str = "manager.placement_rows.v1";
 #[cfg(feature = "sharding")]
 pub(super) const WORKER_HISTORY_KEY: &str = "manager.worker_history.v1";
 #[cfg(feature = "auth")]
-pub(super) const AUTH_HISTORY_KEY: &str = "manager.auth_history.v1";
+pub(super) const AUTH_HISTORY_KEY: &str = "manager.receiver_grants.v1";
 pub(super) const KEYS: &[&str] = &[
     #[cfg(feature = "role-issuer")]
     super::role_issuer::KEY,
@@ -121,7 +124,7 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
         if !self.valid() {
             return Err("invalid management record");
         }
-        let payload = ic_wire::encode(self, ic_wire::Encoding::Payload, Self::LIMITS)
+        let payload = canic::wire::encode(self, ic_wire::Encoding::Payload, Self::LIMITS)
             .map_err(|_| "management record budget")?;
         let mut bytes = Self::TAG.to_vec();
         bytes.extend(payload);
@@ -132,7 +135,7 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
         let payload = bytes
             .strip_prefix(Self::TAG)
             .ok_or("unsupported management record format")?;
-        let value: Self = ic_wire::decode(payload, ic_wire::Encoding::Payload, Self::LIMITS)
+        let value: Self = canic::wire::decode(payload, ic_wire::Encoding::Payload, Self::LIMITS)
             .map_err(|_| "invalid management record encoding")?;
         if !value.valid() {
             return Err("invalid management record");
@@ -223,7 +226,7 @@ impl<T: Paged> ChildRows<T> {
         let old_len = self.rows.get(&slot).map_or(0, Paged::len);
         write_pages(&mut self.stable, slot.index() as u32, old_len, &value)?;
         self.rows.insert(slot, value);
-        REVISION.set(revision().checked_add(1).expect("custody revision"));
+        changed();
         Ok(())
     }
 }

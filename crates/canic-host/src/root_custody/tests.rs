@@ -62,7 +62,7 @@ fn operation(sequence: u64) -> store_maintenance::Status {
 }
 
 fn frame(value: &impl serde::Serialize, method: u64) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         value,
         ic_wire::Encoding::Frame {
             method,

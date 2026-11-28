@@ -327,7 +327,7 @@ async fn gate(approval: &Approval, command: store::AdmissionCommand) -> Result<(
 }
 
 fn admission_frame(command: &store::AdmissionCommand) -> Vec<u8> {
-    ic_wire::encode(
+    canic::wire::encode(
         command,
         ic_wire::Encoding::Frame {
             method: store::ADMISSION,
@@ -350,7 +350,7 @@ async fn admission(
         .await
         .map_err(super::failure)
         .and_then(super::response)?;
-    let result: Result<Option<store::Admission>, store::Error> = ic_wire::decode(
+    let result: Result<Option<store::Admission>, store::Error> = canic::wire::decode(
         &reply,
         ic_wire::Encoding::Frame {
             method: store::ADMISSION,

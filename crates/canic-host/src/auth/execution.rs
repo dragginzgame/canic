@@ -15,7 +15,7 @@ fn call(plan: &Plan) -> Result<signed::Call<'static>> {
         } else {
             "grant_auth_access"
         },
-        args: ic_wire::encode(
+        args: canic::wire::encode(
             &approval.grant,
             ic_wire::Encoding::Frame {
                 method: if approval.revoke {
@@ -38,7 +38,7 @@ pub(super) fn receipt(dir: &Path, plan: &Plan) -> Result<Option<AuthReceipt>> {
     }
     signed::validate_retained(&path, plan, &call(plan)?)?;
     let revoked = plan.auth().expect("Auth caller").revoke;
-    let reply: std::result::Result<(), wire::Error> = ic_wire::decode(
+    let reply: std::result::Result<(), wire::Error> = canic::wire::decode(
         &store::read(&path.join("reply.bin"), wire::LIMITS.bytes)?,
         ic_wire::Encoding::Frame {
             method: if revoked {

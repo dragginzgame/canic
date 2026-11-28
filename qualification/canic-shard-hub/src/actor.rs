@@ -138,9 +138,11 @@ pub(super) fn user() -> Result<(), &'static str> {
 }
 
 fn principal(raw: &[u8]) -> Result<(Principal, Option<Principal>), &'static str> {
-    if let Ok((root, operator)) =
-        ic_wire::decode::<(Principal, Principal)>(raw, ic_wire::Encoding::Payload, sharding::LIMITS)
-    {
+    if let Ok((root, operator)) = canic::wire::decode::<(Principal, Principal)>(
+        raw,
+        ic_wire::Encoding::Payload,
+        sharding::LIMITS,
+    ) {
         Ok((root, Some(operator)))
     } else {
         Principal::try_from_slice(raw)
@@ -157,7 +159,7 @@ fn empty(raw: &[u8]) -> Result<(), &'static str> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn reply(value: Placement) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(&value, ic_wire::Encoding::Payload, sharding::LIMITS)
+    canic::wire::encode(&value, ic_wire::Encoding::Payload, sharding::LIMITS)
 }
 
 fn fail(error: impl std::fmt::Debug) -> ! {

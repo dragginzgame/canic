@@ -9,7 +9,7 @@ pub const ACQUISITION_CYCLES: u128 = 1_000_000_000_000;
 
 /// Select an existing allocation under the calling hub's grant.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "inspection", derive(ic_wire::typescript::Wire))]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Lookup {
     /// Dedicated registry claim.
     Instance([u8; 32]),

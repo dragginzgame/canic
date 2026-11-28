@@ -149,12 +149,12 @@ pub(super) async fn exercise(
         method: ic_wire::method_id("retained_role"),
         direction,
     };
-    let proof: Option<Proof> = ic_wire::decode(
+    let proof: Option<Proof> = canic::wire::decode(
         &pic.query_call(
             child.id,
             root.id,
             "retained_role",
-            ic_wire::encode(
+            canic::wire::encode(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -250,7 +250,7 @@ pub(super) async fn exercise(
                 user,
                 alice,
                 name,
-                ic_wire::encode(&arguments, frame, canic::sharding::LIMITS).unwrap(),
+                canic::wire::encode(&arguments, frame, canic::sharding::LIMITS).unwrap(),
             )
             .await
             .unwrap();
@@ -262,14 +262,14 @@ pub(super) async fn exercise(
                 method: ic_wire::method_id(name),
                 direction,
             };
-            let input = ic_wire::encode(
+            let input = canic::wire::encode(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
             )
             .unwrap();
             let output = pic.query_call(shard_id, alice, name, input).await.unwrap();
-            ic_wire::decode::<Option<u64>>(
+            canic::wire::decode::<Option<u64>>(
                 &output,
                 frame(ic_wire::Direction::Response),
                 canic::method::LIMITS,

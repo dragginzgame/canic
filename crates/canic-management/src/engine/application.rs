@@ -484,6 +484,11 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
             }
         })();
         application::CustodyPage {
+            #[cfg(feature = "auth")]
+            enrollment: (key == Key::Inventory)
+                .then(|| super::auth_grants::commitment(&state.auth_history)),
+            #[cfg(not(feature = "auth"))]
+            enrollment: None,
             revision: (state.open_version, crate::storage::revision()),
             key,
             item,

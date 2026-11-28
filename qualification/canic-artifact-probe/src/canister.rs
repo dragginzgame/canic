@@ -106,7 +106,7 @@ fn uploader() -> Result<(), String> {
 }
 
 fn decode_stage(bytes: &[u8]) -> Result<Approval, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: STAGE,
@@ -118,7 +118,7 @@ fn decode_stage(bytes: &[u8]) -> Result<Approval, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_stage(value: Result<Status, AdmissionError>) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: STAGE,
@@ -160,7 +160,7 @@ fn stage(approval: Approval) -> Result<Status, AdmissionError> {
 }
 
 fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -172,7 +172,7 @@ fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: STATUS,
@@ -341,7 +341,7 @@ async fn verify_target() {
 }
 
 fn decode_reconcile(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    ic_wire::decode::<()>(
+    canic::wire::decode::<()>(
         bytes,
         ic_wire::Encoding::Frame {
             method: RECONCILE,
@@ -353,7 +353,7 @@ fn decode_reconcile(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_reconcile(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    ic_wire::encode(
+    canic::wire::encode(
         &value,
         ic_wire::Encoding::Frame {
             method: RECONCILE,
@@ -389,7 +389,7 @@ async fn reconcile((): ()) -> Status {
 fn pre_upgrade((): ()) {
     let bytes = JOURNAL
         .with_borrow(|state| {
-            ic_wire::encode(
+            canic::wire::encode(
                 state,
                 ic_wire::Encoding::Frame {
                     method: CHECKPOINT,
@@ -414,7 +414,7 @@ fn pre_upgrade((): ()) {
 }
 
 fn decode_upgrade(bytes: &[u8]) -> Result<bool, ic_wire::Error> {
-    ic_wire::decode(
+    canic::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: UPGRADE,
@@ -446,7 +446,7 @@ fn post_upgrade(trap_after_restore: bool) {
     );
     let mut bytes = vec![0; length];
     stable::stable64_read(4, &mut bytes);
-    let state: Retained = ic_wire::decode(
+    let state: Retained = canic::wire::decode(
         &bytes,
         ic_wire::Encoding::Frame {
             method: CHECKPOINT,
