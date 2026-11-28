@@ -34,13 +34,13 @@ fn maximum_application_history_fits_and_incomplete_effect_custody_refuses() {
         store_operation: None,
         store_history: vec![],
     };
-    let encoding = ic_wire::Encoding::Frame {
+    let encoding = canic::method::Frame {
         method: CUSTODY,
         direction: ic_wire::Direction::Response,
     };
-    let bytes = canic::wire::encode(&value, encoding, LIMITS).unwrap();
+    let bytes = canic::method::encode_frame(&value, encoding, LIMITS).unwrap();
     assert_eq!(
-        canic::wire::decode::<Custody>(&bytes, encoding, LIMITS).unwrap(),
+        canic::method::decode_frame::<Custody>(&bytes, encoding, LIMITS).unwrap(),
         value
     );
     maintenance.requests[3] = None;
@@ -89,7 +89,7 @@ fn upgrade_pin_binds_arguments_attempt_and_permanent_slot() {
     value.source.source.reference.upgrade_hooks = false;
     assert_ne!(original, value.pin(ChildId::FIRST));
     value.source.source.reference.upgrade_hooks = true;
-    let old_frame = ic_wire::Encoding::Frame {
+    let old_frame = canic::method::Frame {
         method: ic_wire::method_id("canic.root.stage_child_upgrade.v1"),
         direction: ic_wire::Direction::Request,
     };
@@ -97,11 +97,11 @@ fn upgrade_pin_binds_arguments_attempt_and_permanent_slot() {
         slot: ChildId::FIRST,
         value: Replacement::Application(value.clone()),
     };
-    let bytes = canic::wire::encode(&input, old_frame, LIMITS).unwrap();
+    let bytes = canic::method::encode_frame(&input, old_frame, LIMITS).unwrap();
     assert!(
-        canic::wire::decode::<crate::children::Request<Replacement>>(
+        canic::method::decode_frame::<crate::children::Request<Replacement>>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STAGE_CHILD_UPGRADE,
                 direction: ic_wire::Direction::Request
             },

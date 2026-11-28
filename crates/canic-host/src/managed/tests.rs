@@ -105,9 +105,9 @@ fn recovery_evidence_survives_before_observation_and_rejects_later_regression() 
     };
     store::put(
         &slot.join("reconcile/reply.bin"),
-        &canic::wire::encode(
+        &canic::method::encode_frame(
             &retained,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::RECONCILE_CHILD_CREATION,
                 direction: ic_wire::Direction::Response,
             },
@@ -131,9 +131,9 @@ fn recovery_evidence_survives_before_observation_and_rejects_later_regression() 
     crate::output_publication::prepare(&next, 0o700).unwrap();
     store::put(
         &next.join("reply.bin"),
-        &canic::wire::encode(
+        &canic::method::encode_frame(
             &earlier,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::RECONCILE_CHILD_CREATION,
                 direction: ic_wire::Direction::Response,
             },
@@ -335,9 +335,9 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
     crate::output_publication::prepare(&created_dir.join("stage"), 0o700).unwrap();
     store::put(
         &created_dir.join("stage/reply.bin"),
-        &canic::wire::encode(
+        &canic::method::encode_frame(
             &Ok::<_, Refusal>(ready),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::STAGE_CHILD_CREATION,
                 direction: ic_wire::Direction::Response,
             },
@@ -519,9 +519,9 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
     let call = Method::Stage.call(&plan).unwrap();
     assert_eq!(call.method, "stage_child_creation");
     let request: children::Request<canic_management_protocol::application::Creation> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             &call.args,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::STAGE_CHILD_CREATION,
                 direction: ic_wire::Direction::Request,
             },
@@ -536,14 +536,16 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
         value,
     };
     assert_eq!(request.slot, children::ChildId::FIRST);
-    let request_frame = |method| ic_wire::Encoding::Frame {
+    let request_frame = |method| canic::method::Frame {
         method,
         direction: ic_wire::Direction::Request,
     };
     let old_frame =
-        canic::wire::encode(&request, request_frame(wire::STAGE), wire::LIMITS).unwrap();
+        canic::method::encode_frame(&request, request_frame(wire::STAGE), wire::LIMITS).unwrap();
     assert!(
-        canic::wire::decode::<children::Request<canic_management_protocol::application::Creation>>(
+        canic::method::decode_frame::<
+            children::Request<canic_management_protocol::application::Creation>,
+        >(
             &old_frame,
             request_frame(canic_management_protocol::application::STAGE_CHILD_CREATION),
             wire::LIMITS,
@@ -553,9 +555,9 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
     assert_eq!(request.value.reference.manifest, source.manifest);
     let recovery = recovery::call(&plan).unwrap();
     let recovered: children::Request<canic_management_protocol::application::Creation> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             &recovery.args,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::RECONCILE_CHILD_CREATION,
                 direction: ic_wire::Direction::Request,
             },
@@ -777,9 +779,9 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
     plan.validate().unwrap();
     let call = Method::StageUpgrade.call(&plan).unwrap();
     let expected: children::Request<canic_management_protocol::application::Replacement> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             &call.args,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::STAGE_CHILD_UPGRADE,
                 direction: ic_wire::Direction::Request,
             },
@@ -851,9 +853,9 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
         },
         vec![None; custody.children.len()],
     );
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &child_evidence,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_management_protocol::application::CHILD_EVIDENCE,
             direction: ic_wire::Direction::Response,
         },
@@ -919,15 +921,16 @@ fn assert_application_arguments(
     );
     let call = Method::Stage.call(&plan).unwrap();
     assert_eq!(call.method, "stage_child_creation");
-    let request: Request<canic_management_protocol::application::Creation> = canic::wire::decode(
-        &call.args,
-        ic_wire::Encoding::Frame {
-            method: canic_management_protocol::application::STAGE_CHILD_CREATION,
-            direction: ic_wire::Direction::Request,
-        },
-        application::LIMITS,
-    )
-    .unwrap();
+    let request: Request<canic_management_protocol::application::Creation> =
+        canic::method::decode_frame(
+            &call.args,
+            canic::method::Frame {
+                method: canic_management_protocol::application::STAGE_CHILD_CREATION,
+                direction: ic_wire::Direction::Request,
+            },
+            application::LIMITS,
+        )
+        .unwrap();
     let canic_management_protocol::application::Deployment::Application(value) = request.value
     else {
         panic!("expected Application input")
@@ -951,9 +954,9 @@ fn assert_application_arguments(
     let pinned: Request<(
         String,
         application::Stage<canic_management_protocol::Approval>,
-    )> = canic::wire::decode(
+    )> = canic::method::decode_frame(
         &call.args,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::STAGE_RESERVED,
             direction: ic_wire::Direction::Request,
         },
@@ -991,9 +994,9 @@ fn assert_application_arguments(
         .pin(application::STAGE, request.slot)
         .operation;
     let encode = |value: &application::Custody| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             value,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: application::CUSTODY,
                 direction: ic_wire::Direction::Response,
             },
@@ -1094,9 +1097,9 @@ fn assert_delivery_history(plan: &Plan, mut custody: canic_management_protocol::
         status.attempts = [1, 0];
         status.requests = [Some([1; 32]), None];
         status.previous_version = Some(1);
-        canic::wire::encode(
+        canic::method::encode_frame(
             status,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::RECONCILE_CHILD_UPGRADE,
                 direction: ic_wire::Direction::Response,
             },
@@ -1109,9 +1112,9 @@ fn assert_delivery_history(plan: &Plan, mut custody: canic_management_protocol::
         status.worker = Some("r7inp-6aaaa-aaaaa-aaabq-cai".into());
         status.attempts = [1, 1, 0];
         status.requests = [Some([1; 32]), Some([2; 32]), None];
-        canic::wire::encode(
+        canic::method::encode_frame(
             status,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::application::RECONCILE_CHILD_CREATION,
                 direction: ic_wire::Direction::Response,
             },

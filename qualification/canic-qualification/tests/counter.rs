@@ -9,13 +9,13 @@ use ic_testkit::{
     },
     server::{Limits, PreparedServer, Server},
 };
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 use std::{path::PathBuf, time::Duration};
 
 fn encode(request: &impl serde::Serialize) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         request,
-        Encoding::Frame {
+        canic::method::Frame {
             method: METHOD,
             direction: Direction::Request,
         },
@@ -25,9 +25,9 @@ fn encode(request: &impl serde::Serialize) -> Vec<u8> {
 }
 
 async fn readiness(pic: &PocketIc, id: CanisterId) -> readiness::State {
-    let request = canic::wire::encode(
+    let request = canic::method::encode_frame(
         &(),
-        Encoding::Frame {
+        canic::method::Frame {
             method: readiness::METHOD,
             direction: Direction::Request,
         },
@@ -38,9 +38,9 @@ async fn readiness(pic: &PocketIc, id: CanisterId) -> readiness::State {
         .update_call(id, CanisterId::anonymous(), "canic_readiness", request)
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        Encoding::Frame {
+        canic::method::Frame {
             method: readiness::METHOD,
             direction: Direction::Response,
         },
@@ -126,18 +126,18 @@ async fn counter_preserves_value_authority_and_fence_across_upgrade() {
         vec![0; CounterMethod::REQUEST.bytes + 1],
         valid[..valid.len() - 1].to_vec(),
         encode(&(Request::Fence { attempt: 1 }, operator)),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &Request::Increment,
-            Encoding::Frame {
+            canic::method::Frame {
                 method: METHOD + 1,
                 direction: Direction::Request,
             },
             CounterMethod::REQUEST,
         )
         .unwrap(),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &Request::Increment,
-            Encoding::Frame {
+            canic::method::Frame {
                 method: METHOD,
                 direction: Direction::Response,
             },

@@ -50,8 +50,12 @@ impl<A: Serialize> Stage<A> {
     /// Panics if the caller supplies metadata outside the bounded contract.
     #[must_use]
     pub fn pin(&self, method: u64, slot: children::ChildId) -> Pin {
-        let bytes = canic::wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
-            .expect("bounded Store operation");
+        let bytes = ic_wire::evolution::encode_closed_core(
+            &(method, slot, self),
+            ic_wire::Encoding::Payload,
+            LIMITS,
+        )
+        .expect("bounded Store operation");
         Pin {
             operation: crate::digest(&bytes),
             manifest: self.reference.manifest.clone(),

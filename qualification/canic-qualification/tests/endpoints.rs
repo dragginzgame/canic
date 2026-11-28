@@ -40,9 +40,9 @@ async fn status(pic: &PocketIc, target: CanisterId) -> Status {
             target,
             CanisterId::anonymous(),
             "status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -52,9 +52,9 @@ async fn status(pic: &PocketIc, target: CanisterId) -> Status {
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -69,9 +69,9 @@ async fn inject(pic: &PocketIc, target: CanisterId, point: u8) {
             target,
             CanisterId::anonymous(),
             "inject_fault",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &point,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: INJECT,
                     direction: ic_wire::Direction::Request,
                 },
@@ -81,9 +81,9 @@ async fn inject(pic: &PocketIc, target: CanisterId, point: u8) {
         )
         .await
         .unwrap();
-    canic::wire::decode::<()>(
+    canic::method::decode_frame::<()>(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: INJECT,
             direction: ic_wire::Direction::Response,
         },
@@ -155,11 +155,11 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         )
         .await;
         let root_status = async |slot: children::ChildId| {
-            let encoding = |direction| ic_wire::Encoding::Frame {
+            let encoding = |direction| canic::method::Frame {
                 method: children::READ_STATUS,
                 direction,
             };
-            let request = canic::wire::encode(
+            let request = canic::method::encode_frame(
                 &children::StatusRequest::Creation(slot),
                 encoding(ic_wire::Direction::Request),
                 LIMITS,
@@ -170,7 +170,7 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 .await
                 .unwrap();
             let children::ObservedStatus::Creation(status) =
-                canic::wire::decode(&reply, encoding(ic_wire::Direction::Response), LIMITS)
+                canic::method::decode_frame(&reply, encoding(ic_wire::Direction::Response), LIMITS)
                     .unwrap()
             else {
                 panic!("expected creation status")
@@ -309,18 +309,18 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         for (method, query, private, id, limits) in methods {
             for frame in [
                 vec![],
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: u64::MAX,
                         direction: ic_wire::Direction::Request,
                     },
                     LIMITS,
                 )
                 .unwrap(),
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: id,
                         direction: ic_wire::Direction::Response,
                     },
@@ -380,9 +380,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                     reader,
                     method,
                     query,
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &(),
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: id,
                             direction: ic_wire::Direction::Request,
                         },
@@ -392,15 +392,16 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 )
                 .await
                 .unwrap();
-                let value: canic_management_protocol::custody::Custody = canic::wire::decode(
-                    &reply,
-                    ic_wire::Encoding::Frame {
-                        method: id,
-                        direction: ic_wire::Direction::Response,
-                    },
-                    canic_management_protocol::custody::LIMITS,
-                )
-                .unwrap();
+                let value: canic_management_protocol::custody::Custody =
+                    canic::method::decode_frame(
+                        &reply,
+                        canic::method::Frame {
+                            method: id,
+                            direction: ic_wire::Direction::Response,
+                        },
+                        canic_management_protocol::custody::LIMITS,
+                    )
+                    .unwrap();
                 assert_eq!(value.creation, Status::default());
                 assert!(value.upgrades.is_empty());
             } else if id == STATUS {
@@ -410,9 +411,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                     reader,
                     method,
                     query,
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &(),
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: id,
                             direction: ic_wire::Direction::Request,
                         },
@@ -422,9 +423,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 )
                 .await
                 .unwrap();
-                let value: Status = canic::wire::decode(
+                let value: Status = canic::method::decode_frame(
                     &reply,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: id,
                         direction: ic_wire::Direction::Response,
                     },
@@ -439,9 +440,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                     reader,
                     method,
                     query,
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &(),
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: id,
                             direction: ic_wire::Direction::Request,
                         },
@@ -451,9 +452,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 )
                 .await
                 .unwrap();
-                let value: upgrade::Status = canic::wire::decode(
+                let value: upgrade::Status = canic::method::decode_frame(
                     &reply,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: id,
                         direction: ic_wire::Direction::Response,
                     },
@@ -476,9 +477,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                     reader,
                     method,
                     query,
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &expected,
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: id,
                             direction: ic_wire::Direction::Request,
                         },
@@ -489,9 +490,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 .await
                 .unwrap();
                 assert_eq!(
-                    canic::wire::decode::<upgrade::Status>(
+                    canic::method::decode_frame::<upgrade::Status>(
                         &reply,
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: id,
                             direction: ic_wire::Direction::Response
                         },
@@ -508,9 +509,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                         reader,
                         method,
                         query,
-                        canic::wire::encode(
+                        canic::method::encode_frame(
                             &(),
-                            ic_wire::Encoding::Frame {
+                            canic::method::Frame {
                                 method: upgrade::STATUS,
                                 direction: ic_wire::Direction::Request
                             },
@@ -528,8 +529,8 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
             // reconciliation and matching approvals across multiple installed slots.
             for slot in [children::ChildId::FIRST, children::ChildId::SECOND] {
                 assert_eq!(root_status(slot).await, initial);
-                let frame = |method, direction| ic_wire::Encoding::Frame { method, direction };
-                let request = canic::wire::encode(
+                let frame = |method, direction| canic::method::Frame { method, direction };
+                let request = canic::method::encode_frame(
                     &children::ObserveStatus::Creation(slot),
                     frame(children::OBSERVE_STATUS, ic_wire::Direction::Request),
                     LIMITS,
@@ -539,7 +540,7 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                     .update_call(target, controller, "observe_child_status", request)
                     .await
                     .unwrap();
-                let observed = canic::wire::decode(
+                let observed = canic::method::decode_frame(
                     &reply,
                     frame(children::OBSERVE_STATUS, ic_wire::Direction::Response),
                     LIMITS,
@@ -548,7 +549,7 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 assert!(
                     matches!(observed, children::ObservedStatus::Creation(status) if status == initial)
                 );
-                let old_frame = canic::wire::encode(
+                let old_frame = canic::method::encode_frame(
                     &slot,
                     frame(children::STATUS, ic_wire::Direction::Request),
                     LIMITS,
@@ -589,9 +590,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
             .update_call(target, controller, "stage_child_creation", frame)
             .await
             .unwrap();
-        let refusal: Result<Status, Refusal> = canic::wire::decode(
+        let refusal: Result<Status, Refusal> = canic::method::decode_frame(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STAGE,
                 direction: ic_wire::Direction::Response,
             },
@@ -626,9 +627,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
             )
             .await
             .unwrap();
-        let refusal: Result<upgrade::Status, Refusal> = canic::wire::decode(
+        let refusal: Result<upgrade::Status, Refusal> = canic::method::decode_frame(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STAGE_CHILD_UPGRADE,
                 direction: ic_wire::Direction::Response,
             },
@@ -712,9 +713,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         )
         .await
         .unwrap();
-    let admitted: Result<Status, Refusal> = canic::wire::decode(
+    let admitted: Result<Status, Refusal> = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STAGE,
             direction: ic_wire::Direction::Response,
         },
@@ -729,18 +730,18 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         store
             .frame(RECONCILE, children::ChildId::FIRST, &other, &input.wasm)
             .await,
-        canic::wire::encode(
+        canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: 22,
                 direction: ic_wire::Direction::Request,
             },
             LIMITS,
         )
         .unwrap(),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: RECONCILE,
                 direction: ic_wire::Direction::Request,
             },
@@ -825,9 +826,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         )
         .await
         .unwrap();
-    let resumed: Status = canic::wire::decode(
+    let resumed: Status = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: RECONCILE,
             direction: ic_wire::Direction::Response,
         },
@@ -851,9 +852,9 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
         )
         .await
         .unwrap();
-    let replay: Result<Status, Refusal> = canic::wire::decode(
+    let replay: Result<Status, Refusal> = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STAGE,
             direction: ic_wire::Direction::Response,
         },

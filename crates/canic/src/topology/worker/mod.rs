@@ -17,13 +17,13 @@ const LIMITS: Limits = Limits {
 /// # Errors
 /// Returns the Wire error if the grant cannot be encoded.
 pub fn reuse_policy(minimum: NonZeroU64) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(&minimum.get(), FRAME, LIMITS)
+    crate::wire::encode(&minimum.get(), FRAME, LIMITS)
 }
 
 /// Recover the approved floor. Unrecognized and historical grants confer no reuse permission.
 #[must_use]
 pub fn minimum_reuse_cycles(bytes: &[u8]) -> Option<NonZeroU64> {
-    NonZeroU64::new(canic::wire::decode(bytes, FRAME, LIMITS).ok()?)
+    NonZeroU64::new(crate::wire::decode(bytes, FRAME, LIMITS).ok()?)
 }
 
 #[cfg(test)]

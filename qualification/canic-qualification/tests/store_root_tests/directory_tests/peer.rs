@@ -56,9 +56,9 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
     assert_eq!(sync().await, Ok(1));
 
     let request = |name, input: &()| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             input,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: ic_wire::method_id(name),
                 direction: ic_wire::Direction::Request,
             },
@@ -154,7 +154,7 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
     pic.add_cycles(gate, 1_000_000_000_000).await;
     pic.install_canister(gate, held.wasm().to_vec(), vec![], None)
         .await;
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id("send_sync"),
         direction,
     };
@@ -163,7 +163,7 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
             project,
             root.id,
             "send_sync",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &Some(gate),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -190,7 +190,7 @@ pub(super) async fn exercise(root: &Client<'_>, accounts: CanisterId, project: C
     held.release(pic, &token).await.unwrap();
     let reply = pic.await_call(msg).await.unwrap();
     assert_eq!(
-        canic::wire::decode::<Result<u64, String>>(
+        canic::method::decode_frame::<Result<u64, String>>(
             &reply,
             frame(ic_wire::Direction::Response),
             canic::method::LIMITS
@@ -227,11 +227,11 @@ async fn verify_wait_modes(sender: &Client<'_>) {
     let pic = sender.pic;
     let target = pic.create_canister().await;
     pic.add_cycles(target, 1_000_000_000_000).await;
-    let frame = ic_wire::Encoding::Frame {
+    let frame = canic::method::Frame {
         method: 0x4341_4e49_4300_0067,
         direction: ic_wire::Direction::Response,
     };
-    let reply = |value| canic::wire::encode(&value, frame, canic::method::LIMITS).unwrap();
+    let reply = |value| canic::method::encode_frame(&value, frame, canic::method::LIMITS).unwrap();
     let bounded = reply(true);
     let unbounded = reply(false);
     let bytes = |frame: &[u8]| {

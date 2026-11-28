@@ -54,9 +54,9 @@ fn initialization() -> app::Installation {
 }
 
 fn frame<T: Serialize>(method: u64, input: &T) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Request,
         },
@@ -666,9 +666,9 @@ async fn malformed_frames_at_actual_mounts_leave_all_state_unchanged() {
         for bytes in [
             vec![],
             frame(method + 1, &()),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method,
                     direction: ic_wire::Direction::Response,
                 },

@@ -15,9 +15,9 @@ async fn status(pic: &PocketIc, executor: CanisterId, operator: CanisterId) -> S
             executor,
             operator,
             "status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -27,9 +27,9 @@ async fn status(pic: &PocketIc, executor: CanisterId, operator: CanisterId) -> S
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -49,9 +49,9 @@ async fn stage(
             executor,
             operator,
             "stage",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 approval,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STAGE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -61,9 +61,9 @@ async fn stage(
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STAGE,
             direction: ic_wire::Direction::Response,
         },
@@ -121,9 +121,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 executor,
                 CanisterId::anonymous(),
                 "stage",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &approval,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: STAGE,
                         direction: ic_wire::Direction::Request
                     },
@@ -170,9 +170,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
             .upgrade_canister(
                 executor,
                 candidate.clone(),
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &true,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: UPGRADE,
                         direction: ic_wire::Direction::Request,
                     },
@@ -197,9 +197,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         pic.upgrade_canister(
             executor,
             candidate.clone(),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &false,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: UPGRADE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -272,9 +272,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                     worker,
                     CanisterId::anonymous(),
                     "greet",
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &"team",
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: canic_greeting_witness::GREET,
                             direction: ic_wire::Direction::Request,
                         },
@@ -284,9 +284,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 )
                 .await
                 .unwrap();
-            let greeting: canic_greeting_witness::Greeting = canic::wire::decode(
+            let greeting: canic_greeting_witness::Greeting = canic::method::decode_frame(
                 &reply,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_greeting_witness::GREET,
                     direction: ic_wire::Direction::Response,
                 },
@@ -299,9 +299,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
             "{fault:?}, occupied={occupied}: artifact_bytes={}, stable_pages={}, upload_bytes={}, executor_cycle_decrease={}, worker_cycle_decrease={}, phase={:?}",
             worker_wasm.len(),
             maintained.stable_pages,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &approval,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STAGE,
                     direction: ic_wire::Direction::Request
                 },
@@ -328,9 +328,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         pic.upgrade_canister(
             executor,
             original.clone(),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &false,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: UPGRADE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -358,9 +358,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
                 executor,
                 operator,
                 "reconcile",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: RECONCILE,
                         direction: ic_wire::Direction::Request,
                     },
@@ -372,9 +372,9 @@ async fn retained_artifact_installs_without_operator_and_survives_maintenance() 
         if occupied || fault == Fault::AfterUploadWrite {
             assert!(reconciliation.is_err());
         } else {
-            let reconciled: Status = canic::wire::decode(
+            let reconciled: Status = canic::method::decode_frame(
                 &reconciliation.unwrap(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: RECONCILE,
                     direction: ic_wire::Direction::Response,
                 },

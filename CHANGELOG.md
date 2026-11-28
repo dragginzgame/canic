@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.281.0] - 2026-11-28
+
+### 🔧 Endpoint API
+
+Canic exposes typed endpoint frames, bounded DTO types and schema derives through `canic::method`. Direct callers of `canic::wire` and `canic::method::wire` must update their imports. Use a contract’s `encode_request`, `decode_request`, `encode_reply` and `decode_reply` for named endpoints. Existing endpoint frames and stored bytes keep their encoding. [Endpoint and storage guidance](docs/wire-ci.md#endpoint-frames-and-stored-values)
+
+```sh
+# Verify the notebook's v1 record and typed endpoint frames locally.
+cargo test --locked -p example-notebook --lib
+cargo test --locked -p canic --features endpoints --test named_contract
+```
+
+### 📦 Dependencies
+
+The product workspace, qualification workspace and starter endpoint test now select IC Platform Runtime 0.23.29. Both lockfiles select its matching macros and runtime guard.
+
 ## [0.280.0] - 2026-11-28
 
 ### 🔧 Child storage and fleet management

@@ -182,11 +182,11 @@ pub(crate) fn observation(
         store: canister.to_text(),
         expires_at_ns: deadline,
     };
-    let frame = ic_wire::Encoding::Frame {
+    let frame = canic::method::Frame {
         method: wire::OBSERVATION,
         direction: ic_wire::Direction::Request,
     };
-    let args = canic::wire::encode(
+    let args = canic::method::encode_frame(
         &wire::ObservationRequest::Info(request),
         frame,
         canic_management_protocol::LIMITS,
@@ -208,12 +208,12 @@ struct Readiness {
 }
 
 fn decode(bytes: &[u8]) -> Result<Info> {
-    let frame = ic_wire::Encoding::Frame {
+    let frame = canic::method::Frame {
         method: wire::OBSERVATION,
         direction: ic_wire::Direction::Response,
     };
     let result: wire::InfoReply =
-        canic::wire::decode::<wire::ObservationReply>(bytes, frame, wire::RESPONSE_LIMITS)
+        canic::method::decode_frame::<wire::ObservationReply>(bytes, frame, wire::RESPONSE_LIMITS)
             .map_err(supplier)?
             .and_then(|v| match v {
                 wire::Observation::Info(info) => Ok(info),

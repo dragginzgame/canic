@@ -136,18 +136,18 @@ fn main() -> std::io::Result<()> {
         credential,
         admission_deadline_ns: 900,
     });
-    let request_bytes = canic::wire::encode(
+    let request_bytes = canic::method::encode_frame(
         &input,
-        wire::Encoding::Frame {
+        canic::method::Frame {
             method: issuer::ISSUE,
             direction: wire::Direction::Request,
         },
         request,
     )
     .unwrap();
-    let reply_bytes = canic::wire::encode(
+    let reply_bytes = canic::method::encode_frame(
         &reply,
-        wire::Encoding::Frame {
+        canic::method::Frame {
             method: issuer::ISSUE,
             direction: wire::Direction::Response,
         },

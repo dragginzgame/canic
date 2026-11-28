@@ -93,12 +93,12 @@ async fn old_and_invalid_backings_refuse_without_initialization() {
         fresh,
         CanisterId::anonymous(),
         "inject_child_fault",
-        canic::wire::encode(
+        canic::method::encode_frame(
             &canic_management_protocol::children::Request {
                 slot: canic_management_protocol::children::ChildId::FIRST,
                 value: 9_u8,
             },
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::children::INJECT,
                 direction: ic_wire::Direction::Request,
             },

@@ -15,18 +15,18 @@ const FUNDING_OFFSET: u64 = LIMITS.bytes as u64 + 4;
     on_error = endpoint_error,
 )]
 fn pre_upgrade((): ()) {
-    let creation = canic::wire::encode(
+    let creation = canic::method::encode_frame(
         &creation::status(()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
         LIMITS,
     )
     .expect("bounded creation checkpoint");
-    let funding = canic::wire::encode(
+    let funding = canic::method::encode_frame(
         &funding::funding_status(()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: FUNDING_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -51,9 +51,9 @@ fn write_frame(offset: u64, bytes: &[u8]) {
 fn decode_upgrade(bytes: &[u8]) -> Result<bool, std::convert::Infallible> {
     Ok({
         assert!(bytes.len() <= LIMITS.bytes, "upgrade argument too large");
-        canic::wire::decode(
+        canic::method::decode_frame(
             bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: UPGRADE,
                 direction: ic_wire::Direction::Request,
             },
@@ -76,18 +76,18 @@ fn post_upgrade(trap_after_restore: bool) {
         ic_platform_runtime::raw::stable64_size() > 0,
         "maintenance checkpoint missing"
     );
-    let creation = canic::wire::decode(
+    let creation = canic::method::decode_frame(
         &read_frame(0),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
         LIMITS,
     )
     .expect("valid creation checkpoint");
-    let funding = canic::wire::decode(
+    let funding = canic::method::decode_frame(
         &read_frame(FUNDING_OFFSET),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: FUNDING_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -117,9 +117,9 @@ fn read_frame(offset: u64) -> Vec<u8> {
 }
 
 fn decode_executable(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    canic::wire::decode::<()>(
+    canic::method::decode_frame::<()>(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: EXECUTABLE,
             direction: ic_wire::Direction::Request,
         },
@@ -128,9 +128,9 @@ fn decode_executable(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 }
 
 fn encode_executable(value: bool) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: EXECUTABLE,
             direction: ic_wire::Direction::Response,
         },

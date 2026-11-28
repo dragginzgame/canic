@@ -52,13 +52,14 @@ async fn deferred_visits(receiver: &Client<'_>, caller: CanisterId, proof: &Proo
     pic.add_cycles(gate, 1_000_000_000_000).await;
     pic.install_canister(gate, held.wasm().to_vec(), vec![], None)
         .await;
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id("deferred_visit"),
         direction,
     };
     let limits = canic::method::LIMITS;
     let request =
-        canic::wire::encode(&(proof, gate), frame(ic_wire::Direction::Request), limits).unwrap();
+        canic::method::encode_frame(&(proof, gate), frame(ic_wire::Direction::Request), limits)
+            .unwrap();
     let refusal = pic
         .update_call(
             receiver.id,
@@ -96,7 +97,7 @@ async fn deferred_visits(receiver: &Client<'_>, caller: CanisterId, proof: &Proo
         }
         held.release(pic, &token).await.unwrap();
         let reply = pic.await_call(msg).await.unwrap();
-        let result = canic::wire::decode::<Result<u64, String>>(
+        let result = canic::method::decode_frame::<Result<u64, String>>(
             &reply,
             frame(ic_wire::Direction::Response),
             limits,
@@ -161,7 +162,7 @@ pub(super) async fn exercise(
             )
             .await
     };
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: id("retained_role"),
         direction,
     };
@@ -171,14 +172,19 @@ pub(super) async fn exercise(
                 subject,
                 issuer.id,
                 "retained_role",
-                canic::wire::encode(&(), frame(ic_wire::Direction::Request), limits).unwrap(),
+                canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), limits)
+                    .unwrap(),
             )
             .await
             .unwrap();
 
-        canic::wire::decode::<Option<Proof>>(&reply, frame(ic_wire::Direction::Response), limits)
-            .unwrap()
-            .unwrap()
+        canic::method::decode_frame::<Option<Proof>>(
+            &reply,
+            frame(ic_wire::Direction::Response),
+            limits,
+        )
+        .unwrap()
+        .unwrap()
     };
     let registry = Client {
         pic,
@@ -260,9 +266,9 @@ pub(super) async fn exercise(
             .update::<_, Result<u64, String>>("visit_hub", id("visit_hub"), &(), limits)
             .await
     };
-    let bare = canic::wire::encode(
+    let bare = canic::method::encode_frame(
         &(),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id("visit"),
             direction: ic_wire::Direction::Request,
         },
@@ -286,9 +292,9 @@ pub(super) async fn exercise(
             receiver.id,
             sender,
             method,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(proof, ()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: id(method),
                     direction: ic_wire::Direction::Request,
                 },
@@ -406,9 +412,9 @@ pub(super) async fn exercise(
         Err(canic::topology::attestation::RoleError::GenerationChanged)
     );
     let request = |method, input: &(CanisterId, ic_wire::Bytes<32>)| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             input,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Request,
             },
@@ -426,9 +432,9 @@ pub(super) async fn exercise(
             .is_err()
     );
     assert!(renew(&child).await.is_ok());
-    let custody = canic::wire::encode(
+    let custody = canic::method::encode_frame(
         &None::<canic_management_protocol::application::DeploymentSelector>,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_management_protocol::application::CUSTODY,
             direction: ic_wire::Direction::Request,
         },
@@ -573,9 +579,9 @@ pub(super) async fn exercise(
             )
             .await
             .unwrap();
-        canic::wire::decode::<Result<(u64, u32), canic::topology::attestation::RoleError>>(
+        canic::method::decode_frame::<Result<(u64, u32), canic::topology::attestation::RoleError>>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id("retirement_status"),
                 direction: ic_wire::Direction::Response,
             },

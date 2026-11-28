@@ -166,12 +166,12 @@ pub fn open_hub(
         None,
     );
     let bytes = initial.as_ref().map(|config| {
-        canic::wire::encode(config, ic_wire::Encoding::Payload, CONFIG_LIMITS)
+        crate::wire::encode(config, ic_wire::Encoding::Payload, CONFIG_LIMITS)
             .expect("encode hub config")
     });
     let cell = storage::cell(&host, config_key, CONFIG_LIMITS.bytes, bytes);
     let config: HubConfig =
-        canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, CONFIG_LIMITS)
+        crate::wire::decode(cell.get(), ic_wire::Encoding::Payload, CONFIG_LIMITS)
             .expect("retained hub configuration");
     config.validate().expect("validate retained hub");
     #[cfg(feature = "role-attestation")]

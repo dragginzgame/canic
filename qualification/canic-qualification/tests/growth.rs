@@ -47,9 +47,9 @@ async fn managed_call<A: serde::Serialize, R: serde::de::DeserializeOwned>(
         .update_call(manager, CanisterId::anonymous(), method, frame)
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Response,
         },
@@ -64,9 +64,9 @@ async fn status(pic: &PocketIc, manager: CanisterId) -> Status {
             manager,
             CanisterId::anonymous(),
             "status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -76,9 +76,9 @@ async fn status(pic: &PocketIc, manager: CanisterId) -> Status {
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -221,13 +221,13 @@ async fn autonomous_growth_and_commit_boundaries() {
     assert_eq!(pic.get_controllers(worker).await, vec![manager]);
     assert_eq!(pic.get_subnet(worker).await, pic.get_subnet(manager).await);
     let alice = CanisterId::self_authenticating(b"managed profile alice");
-    let request = canic::wire::encode(
+    let request = canic::method::encode_frame(
         &Put {
             user_id: 7,
             expected_revision: 0,
             display_name: "Created without host".into(),
         },
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: PUT,
             direction: ic_wire::Direction::Request,
         },
@@ -238,9 +238,9 @@ async fn autonomous_growth_and_commit_boundaries() {
         .update_call(worker, alice, "put", request)
         .await
         .unwrap();
-    let profile = canic::wire::decode::<ProfileResult>(
+    let profile = canic::method::decode_frame::<ProfileResult>(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: PUT,
             direction: ic_wire::Direction::Response,
         },
@@ -312,9 +312,9 @@ async fn autonomous_growth_and_commit_boundaries() {
             manager,
             CanisterId::anonymous(),
             "inject_fault",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &fault,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: INJECT,
                     direction: ic_wire::Direction::Request,
                 },
@@ -469,9 +469,9 @@ async fn upgrade_status(
             manager,
             CanisterId::anonymous(),
             "upgrade_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_management_protocol::upgrade::STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -481,9 +481,9 @@ async fn upgrade_status(
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_management_protocol::upgrade::STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -532,9 +532,9 @@ async fn profile_get(pic: &PocketIc, worker: CanisterId, caller: CanisterId) -> 
             worker,
             caller,
             "get",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &7_u64,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_profile_protocol::GET,
                     direction: ic_wire::Direction::Request,
                 },
@@ -544,9 +544,9 @@ async fn profile_get(pic: &PocketIc, worker: CanisterId, caller: CanisterId) -> 
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_profile_protocol::GET,
             direction: ic_wire::Direction::Response,
         },
@@ -624,9 +624,9 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 worker,
                 alice,
                 "put",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &put,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: PUT,
                         direction: ic_wire::Direction::Request,
                     },
@@ -636,9 +636,9 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             )
             .await
             .unwrap();
-        let profile = canic::wire::decode::<ProfileResult>(
+        let profile = canic::method::decode_frame::<ProfileResult>(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: PUT,
                 direction: ic_wire::Direction::Response,
             },
@@ -694,9 +694,9 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 manager,
                 CanisterId::anonymous(),
                 "inject_fault",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &case,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: INJECT,
                         direction: ic_wire::Direction::Request,
                     },

@@ -6,7 +6,7 @@ use ic_platform_runtime::raw;
 /// # Errors
 /// Refuses malformed or over-budget requests; Platform traps the refusal.
 pub fn decode(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    canic::wire::decode(
+    crate::wire::decode(
         bytes,
         ic_wire::Encoding::Frame {
             method: METHOD,
@@ -20,7 +20,7 @@ pub fn decode(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 /// # Errors
 /// Refuses an unencodable response; Platform traps within the same message.
 pub fn encode(state: State) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    crate::wire::encode(
         &state,
         ic_wire::Encoding::Frame {
             method: METHOD,

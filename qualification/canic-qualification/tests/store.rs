@@ -17,19 +17,22 @@ use local_store::Client;
 
 impl Client<'_> {
     async fn inspect(&self, request: &store::Inspect) -> store::Inspection {
-        let encoding = |direction| ic_wire::Encoding::Frame {
+        let encoding = |direction| canic::method::Frame {
             method: store::INSPECT,
             direction,
         };
-        let bytes =
-            canic::wire::encode(request, encoding(ic_wire::Direction::Request), STORE_LIMITS)
-                .unwrap();
+        let bytes = canic::method::encode_frame(
+            request,
+            encoding(ic_wire::Direction::Request),
+            STORE_LIMITS,
+        )
+        .unwrap();
         let reply = self
             .pic
             .query_call(self.id, self.operator, "inspect", bytes)
             .await
             .unwrap();
-        canic::wire::decode::<Result<store::Inspection, store::Error>>(
+        canic::method::decode_frame::<Result<store::Inspection, store::Error>>(
             &reply,
             encoding(ic_wire::Direction::Response),
             STORE_LIMITS,
@@ -154,9 +157,9 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
             id,
             CanisterId::anonymous(),
             "prepare_cache",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &request,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PREPARE_CACHE,
                     direction: ic_wire::Direction::Request
                 },
@@ -269,9 +272,9 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
             target,
             CanisterId::anonymous(),
             "greet",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &"Store",
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_greeting_witness::GREET,
                     direction: ic_wire::Direction::Request,
                 },
@@ -281,9 +284,9 @@ async fn pins_survive_maintenance_and_cache_reconstruction_supports_install_and_
         )
         .await
         .unwrap();
-    let greeting: canic_greeting_witness::Greeting = canic::wire::decode(
+    let greeting: canic_greeting_witness::Greeting = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_greeting_witness::GREET,
             direction: ic_wire::Direction::Response,
         },

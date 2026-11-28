@@ -102,7 +102,7 @@ impl Install {
     /// Refuses invalid bindings or excessive application bytes.
     pub fn encode(&self) -> Result<Vec<u8>, &'static str> {
         self.validate()?;
-        canic::wire::encode(self, FRAME, LIMITS).map_err(|_| "shard install frame")
+        crate::wire::encode(self, FRAME, LIMITS).map_err(|_| "shard install frame")
     }
 
     /// Decode and check the context required by an opted-in shard.
@@ -110,7 +110,7 @@ impl Install {
     /// Refuses absent or malformed bindings.
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         let input: Self =
-            canic::wire::decode(bytes, FRAME, LIMITS).map_err(|_| "shard install frame")?;
+            crate::wire::decode(bytes, FRAME, LIMITS).map_err(|_| "shard install frame")?;
         input.validate()?;
         Ok(input)
     }
@@ -184,12 +184,12 @@ mod actor {
                 parent: input.installing_parent(),
                 role: input.role.clone(),
             };
-            canic::wire::encode(&identity, ic_wire::Encoding::Payload, super::LIMITS)
+            crate::wire::encode(&identity, ic_wire::Encoding::Payload, super::LIMITS)
                 .expect("parent and role")
         });
         let cell = crate::storage::cell(host, key, 128, initial);
         let retained: Identity =
-            canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, super::LIMITS)
+            crate::wire::decode(cell.get(), ic_wire::Encoding::Payload, super::LIMITS)
                 .expect("retained parent and role");
         super::directory::check_name(&retained.role).expect("invalid retained role");
         assert_eq!(

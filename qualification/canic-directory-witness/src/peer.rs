@@ -1,7 +1,7 @@
 //! Endpoint-owned project sync policy on a directory-backed accounts hub.
 use super::{DIRECTORY, Principal};
 use canic::guard::require_canister;
-use canic::method::{Contract, wire};
+use canic::method::Contract;
 use ic_platform_runtime::call;
 use std::cell::Cell;
 
@@ -37,7 +37,7 @@ pub(super) async fn hold(barrier: Principal) -> Result<(), &'static str> {
 struct ProjectSync;
 impl Contract for ProjectSync {
     const NAME: &'static str = "project_sync";
-    const ID: u64 = wire::method_id(Self::NAME);
+    const ID: u64 = canic::method::method_id(Self::NAME);
     type Input = Option<Principal>;
     type Output = Result<u64, String>;
 }
@@ -81,7 +81,7 @@ async fn send_sync(barrier: Option<Principal>) -> Result<u64, String> {
 struct CertificateAvailable;
 impl Contract for CertificateAvailable {
     const NAME: &'static str = "certificate_available";
-    const ID: u64 = wire::method_id(Self::NAME);
+    const ID: u64 = canic::method::method_id(Self::NAME);
     type Input = ();
     type Output = bool;
 }

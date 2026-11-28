@@ -26,9 +26,9 @@ pub async fn execute(input: Request) -> Reply {
         Command::Prepare(value) => (
             "prepare",
             store::PREPARE,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 value,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PREPARE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -39,9 +39,9 @@ pub async fn execute(input: Request) -> Reply {
         Command::Put(value) => (
             "put",
             store::PUT,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 value,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PUT,
                     direction: ic_wire::Direction::Request,
                 },
@@ -52,9 +52,9 @@ pub async fn execute(input: Request) -> Reply {
         Command::Publish(value) => (
             "publish",
             store::PUBLISH,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 value,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PUBLISH,
                     direction: ic_wire::Direction::Request,
                 },
@@ -74,9 +74,9 @@ pub async fn execute(input: Request) -> Reply {
         ic_platform_runtime::call::Outcome::Reply(bytes) => bytes,
         _ => return Err(Error::Uncertain),
     };
-    let reply: Result<store::Status, store::Error> = canic::wire::decode(
+    let reply: Result<store::Status, store::Error> = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Response,
         },
@@ -286,9 +286,9 @@ async fn store_call<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     input: &T,
     wait: Wait,
 ) -> Result<R, Error> {
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Request,
         },
@@ -304,9 +304,9 @@ async fn store_call<T: serde::Serialize, R: serde::de::DeserializeOwned>(
         ic_platform_runtime::call::Outcome::Reply(bytes) => bytes,
         _ => return Err(Error::Uncertain),
     };
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Response,
         },

@@ -60,7 +60,7 @@ fn pre_cut_receiver_frames_are_refused() {
             method,
             direction: ic_wire::Direction::Request,
         };
-        let bytes = canic::wire::encode(
+        let bytes = crate::wire::encode(
             &(
                 1_u8,
                 grant.receiver,

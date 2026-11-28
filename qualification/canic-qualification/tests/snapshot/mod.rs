@@ -52,9 +52,9 @@ async fn call<T: serde::Serialize>(
     id: u64,
     value: &T,
 ) -> Vec<u8> {
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Request,
         },
@@ -74,9 +74,9 @@ async fn execute(pic: &PocketIc, root: CanisterId, r: &Request) -> Result<Record
             .unwrap(),
         Err(_) => {
             // Deliberately malformed requests have no valid expected binding.
-            let result: Result<Record, Error> = canic::wire::decode(
+            let result: Result<Record, Error> = canic::method::decode_frame(
                 &bytes,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: protocol::EXECUTE,
                     direction: ic_wire::Direction::Response,
                 },
@@ -202,9 +202,9 @@ async fn original_snapshot_results_survive_duplicates_upgrade_and_callback_failu
     assert_eq!(lookup(pic, root, &stop).await, Err(Error::Missing));
     // Outsiders cannot even invoke observation; controller and application permission remain separate.
     let outsider = CanisterId::self_authenticating(b"snapshot outsider");
-    let encoded = canic::wire::encode(
+    let encoded = canic::method::encode_frame(
         &stop,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: protocol::EXECUTE,
             direction: ic_wire::Direction::Request,
         },
@@ -273,9 +273,9 @@ async fn original_snapshot_results_survive_duplicates_upgrade_and_callback_failu
         .await
         .unwrap();
     let binding = take.prepare().unwrap().0;
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &binding,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: protocol::LOOKUP,
             direction: ic_wire::Direction::Request,
         },
@@ -296,9 +296,9 @@ async fn original_snapshot_results_survive_duplicates_upgrade_and_callback_failu
         .update_call(root, outsider, "lookup_snapshot_step", bytes)
         .await
         .unwrap();
-    let observed: Result<Record, Error> = canic::wire::decode(
+    let observed: Result<Record, Error> = canic::method::decode_frame(
         &observed,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: protocol::LOOKUP,
             direction: ic_wire::Direction::Response,
         },
@@ -567,9 +567,9 @@ async fn original_snapshot_results_survive_duplicates_upgrade_and_callback_failu
             );
         }
         let ack = call(pic, broken, "inject_snapshot_fault", 82, &point).await;
-        canic::wire::decode::<()>(
+        canic::method::decode_frame::<()>(
             &ack,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: 82,
                 direction: ic_wire::Direction::Response,
             },
@@ -599,9 +599,9 @@ async fn original_snapshot_results_survive_duplicates_upgrade_and_callback_failu
                 expiry,
             )
         };
-        let bytes = canic::wire::encode(
+        let bytes = canic::method::encode_frame(
             &lost,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: protocol::EXECUTE,
                 direction: ic_wire::Direction::Request,
             },

@@ -1883,6 +1883,8 @@ parent principal and role. Upgrades between role-aware executables strictly reop
 
 Fresh fleets use IC Wire 0.33 sparse frames. Application handlers keep their Serde request and reply types. Canic writes their positional body followed by an empty root extension block. The native inspector describes that body as the sole element of the generated message tuple. A custom Serde layout needs its own qualified schema. Rebuild clients and create new Host approvals for this format. The existing legacy research at revision `377fbce` informs endpoint ownership. Auth receiver methods and the separate Wasm Store retain their supplier-defined codecs.
 
+Applications use `canic::method::Contract` for typed request and reply frames. The same module supplies bounded endpoint types and schema derives. Each storage owner chooses its record encoding independently.
+
 Canic-supplied mounts export `canic_*` names. Applications choose names for
 their own handlers, including handlers declared with `#[canic::query]` or
 `#[canic::update]`. Each Canic mount emits a Wasm marker for its exported

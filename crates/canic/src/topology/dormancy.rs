@@ -40,7 +40,7 @@ impl Receipt {
     /// # Errors
     /// Returns any bounded encoding error.
     pub fn encode(&self) -> Result<Vec<u8>, ic_wire::Error> {
-        canic::wire::encode(self, Self::FRAME, Self::LIMITS)
+        crate::wire::encode(self, Self::FRAME, Self::LIMITS)
     }
 
     /// Decode the exact versioned retirement binding.
@@ -48,7 +48,7 @@ impl Receipt {
     /// # Errors
     /// Refuses malformed or oversized installation arguments.
     pub fn decode(bytes: &[u8]) -> Result<Self, ic_wire::Error> {
-        canic::wire::decode(bytes, Self::FRAME, Self::LIMITS)
+        crate::wire::decode(bytes, Self::FRAME, Self::LIMITS)
     }
 }
 

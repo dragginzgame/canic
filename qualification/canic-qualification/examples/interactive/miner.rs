@@ -61,9 +61,9 @@ pub(super) async fn session(owner: &mut Instance, artifacts: &Path, seconds: u64
             .update_call(fleet.root.id, fleet.root.operator, name, request.clone())
             .await
             .map_err(|reject| reject.reject_message)?;
-        let approved: std::result::Result<(), management::Refusal> = canic::wire::decode(
+        let approved: std::result::Result<(), management::Refusal> = canic::method::decode_frame(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },

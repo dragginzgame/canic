@@ -342,7 +342,7 @@ fn published_account_key_and_flat_provisioning_frame_remain_compatible() {
         method: ic_wire::method_id("provision_user"),
         direction: ic_wire::Direction::Request,
     };
-    let bytes = canic::wire::encode(&old, frame, crate::method::LIMITS).unwrap();
+    let bytes = crate::wire::encode(&old, frame, crate::method::LIMITS).unwrap();
     let decoded = Provision::<Users>::decode_request(&bytes).unwrap();
     assert_eq!(
         decoded.binding,

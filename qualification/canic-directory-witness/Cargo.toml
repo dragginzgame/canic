@@ -31,6 +31,7 @@ ic-platform-runtime.workspace = true
 ic-platform-types.workspace = true
 ic-storage.workspace = true
 ic-timers = { workspace = true, optional = true }
+ic-wire.workspace = true
 
 [dev-dependencies]
 toko-tooling.workspace = true

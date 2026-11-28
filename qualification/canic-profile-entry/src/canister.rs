@@ -19,7 +19,7 @@ impl Storable for Binding {
     };
 
     fn to_bytes(&self) -> Cow<'_, [u8]> {
-        canic::wire::encode(&self.0, ic_wire::Encoding::Payload, LIMITS)
+        ic_wire::evolution::encode_closed_core(&self.0, ic_wire::Encoding::Payload, LIMITS)
             .map(Cow::Owned)
             .expect("entry binding")
     }
@@ -29,8 +29,18 @@ impl Storable for Binding {
     }
 
     fn from_bytes(bytes: Cow<'_, [u8]>) -> Self {
-        let value: Option<String> =
-            canic::wire::decode(&bytes, ic_wire::Encoding::Payload, LIMITS).expect("entry binding");
+        let value: Option<String> = ic_wire::evolution::decode_projected(
+            &bytes,
+            ic_wire::Encoding::Payload,
+            LIMITS,
+            |record, context| {
+                record
+                    .extensions
+                    .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                Ok(record.core)
+            },
+        )
+        .expect("entry binding");
         if let Some(worker) = &value {
             valid_worker(worker).expect("worker identity");
         }

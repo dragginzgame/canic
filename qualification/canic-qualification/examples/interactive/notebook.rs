@@ -5,7 +5,7 @@ use canic::{
     recovery::Command,
 };
 use ic_testkit::pocket_ic::{CanisterId, nonblocking::PocketIc};
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,8 +16,8 @@ enum Recovery {
     Reopened,
 }
 
-fn frame(name: &str, direction: Direction) -> Encoding {
-    Encoding::Frame {
+fn frame(name: &str, direction: Direction) -> canic::method::Frame {
+    canic::method::Frame {
         method: ic_wire::method_id(name),
         direction,
     }
@@ -61,7 +61,8 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
     let mut recovery = Recovery::Live;
     run_prompt("notebook", seconds, async |line: &str| {
         if let Some(text) = line.strip_prefix("edit ") {
-            let args = canic::wire::encode(&text, frame("edit", Direction::Request), LIMITS)?;
+            let args =
+                canic::method::encode_frame(&text, frame("edit", Direction::Request), LIMITS)?;
             let bytes = pic
                 .update_call(id, visitor, "edit", args)
                 .await
@@ -72,7 +73,7 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
                     ),
                     _ => reject.reject_message,
                 })?;
-            canic::wire::decode::<()>(&bytes, frame("edit", Direction::Response), LIMITS)?;
+            canic::method::decode_frame::<()>(&bytes, frame("edit", Direction::Response), LIMITS)?;
             return Ok("Saved.".into());
         }
         match line {
@@ -82,11 +83,15 @@ pub(super) async fn session(pic: &PocketIc, wasm: &Path, seconds: u64) -> Result
                         id,
                         visitor,
                         "read",
-                        canic::wire::encode(&(), frame("read", Direction::Request), LIMITS)?,
+                        canic::method::encode_frame(
+                            &(),
+                            frame("read", Direction::Request),
+                            LIMITS,
+                        )?,
                     )
                     .await
                     .map_err(|reject| reject.reject_message)?;
-                Ok(canic::wire::decode(
+                Ok(canic::method::decode_frame(
                     &bytes,
                     frame("read", Direction::Response),
                     LIMITS,

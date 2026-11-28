@@ -130,9 +130,9 @@ fn later_sequence_has_distinct_approval_and_observes_the_exact_attempt() {
     let call = observation(&next).unwrap();
     assert_eq!(call.method, "observe_store_maintenance");
     assert_eq!(
-        canic::wire::decode::<Option<wire::Approval>>(
+        canic::method::decode_frame::<Option<wire::Approval>>(
             &call.args,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::READ_ATTEMPT,
                 direction: ic_wire::Direction::Request,
             },
@@ -191,9 +191,9 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
         plan.store_upgrade_root().unwrap().canister
     );
     assert_eq!(read.method, "observe_store_maintenance");
-    canic::wire::decode::<Option<wire::Approval>>(
+    canic::method::decode_frame::<Option<wire::Approval>>(
         &read.args,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::READ_ATTEMPT,
             direction: ic_wire::Direction::Request,
         },
@@ -202,9 +202,9 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
     .unwrap();
     let recover = recovery(&plan).unwrap();
     assert_eq!(recover.method, "recover_store_maintenance");
-    let retained: wire::Approval = canic::wire::decode(
+    let retained: wire::Approval = canic::method::decode_frame(
         &recover.args,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::RECOVER,
             direction: ic_wire::Direction::Request,
         },
@@ -213,9 +213,9 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
     .unwrap();
     assert_eq!(retained, approval(&plan).unwrap());
     assert!(
-        canic::wire::decode::<wire::Approval>(
+        canic::method::decode_frame::<wire::Approval>(
             &recover.args,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::MAINTAIN,
                 direction: ic_wire::Direction::Request
             },

@@ -748,7 +748,7 @@ pub async fn restart_failed_child(
         return Err(Refusal::Binding);
     }
     let id = digest(
-        &canic::wire::encode(
+        &ic_wire::evolution::encode_closed_core(
             &(RESTART, slot, operator, &approval),
             ic_wire::Encoding::Payload,
             canic_management_protocol::LIMITS,

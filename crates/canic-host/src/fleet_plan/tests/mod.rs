@@ -297,9 +297,9 @@ fn fleet_upgrade_requires_completion_and_never_reopens_or_substitutes_authority(
     std::fs::create_dir_all(path.join("child-1/observe/0")).unwrap();
     store::put(
         &path.join("child-1/observe/0/reply.bin"),
-        &canic::wire::encode(
+        &canic::method::encode_frame(
             &ready,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STATUS,
                 direction: ic_wire::Direction::Response,
             },
@@ -773,10 +773,12 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
         nodes: 65_536,
         depth: 16,
     };
-    let wire = canic::wire::encode(&original, ic_wire::Encoding::Payload, limits).unwrap();
+    let wire =
+        ic_wire::evolution::encode_closed_core(&original, ic_wire::Encoding::Payload, limits)
+            .unwrap();
     assert_eq!(
         wire,
-        canic::wire::encode(&fleet, ic_wire::Encoding::Payload, limits).unwrap()
+        ic_wire::evolution::encode_closed_core(&fleet, ic_wire::Encoding::Payload, limits).unwrap()
     );
     let mut bytes = CONTRACT.as_bytes().to_vec();
     bytes.push(0);

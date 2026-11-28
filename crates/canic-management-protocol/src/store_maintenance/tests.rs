@@ -51,18 +51,18 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         approval: status.approval.clone(),
         wasm: vec![255; MAX_MODULE_BYTES],
     });
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: MAINTAIN,
             direction: ic_wire::Direction::Request,
         },
         INSTALL_LIMITS,
     )
     .unwrap();
-    let Request::Install(decoded) = canic::wire::decode::<Request>(
+    let Request::Install(decoded) = canic::method::decode_frame::<Request>(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: MAINTAIN,
             direction: ic_wire::Direction::Request,
         },
@@ -72,9 +72,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         panic!("expected installation")
     };
     assert_eq!(decoded.wasm, vec![255; MAX_MODULE_BYTES]);
-    let old_install = canic::wire::encode(
+    let old_install = canic::method::encode_frame(
         &decoded,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: 53,
             direction: ic_wire::Direction::Request,
         },
@@ -82,9 +82,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert!(
-        canic::wire::decode::<Request>(
+        canic::method::decode_frame::<Request>(
             &old_install,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: MAINTAIN,
                 direction: ic_wire::Direction::Request
             },
@@ -93,9 +93,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         .is_err()
     );
     for retired in [50, 51, 54] {
-        let original = canic::wire::encode(
+        let original = canic::method::encode_frame(
             &status.approval,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: retired,
                 direction: ic_wire::Direction::Request,
             },
@@ -103,9 +103,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         )
         .unwrap();
         assert!(
-            canic::wire::decode::<Request>(
+            canic::method::decode_frame::<Request>(
                 &original,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: MAINTAIN,
                     direction: ic_wire::Direction::Request
                 },
@@ -115,9 +115,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         );
     }
     assert!(
-        canic::wire::decode::<Request>(
+        canic::method::decode_frame::<Request>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: MAINTAIN,
                 direction: ic_wire::Direction::Request
             },
@@ -126,9 +126,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         .is_err()
     );
     let reply = Ok::<_, crate::Refusal>(status.clone());
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: MAINTAIN,
             direction: ic_wire::Direction::Response,
         },
@@ -136,9 +136,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<Result<Status, crate::Refusal>>(
+        canic::method::decode_frame::<Result<Status, crate::Refusal>>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: MAINTAIN,
                 direction: ic_wire::Direction::Response
             },
@@ -148,9 +148,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         reply
     );
     for method in [READ_ATTEMPT, STATUS] {
-        let bytes = canic::wire::encode(
+        let bytes = canic::method::encode_frame(
             &Some(status.clone()),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Response,
             },
@@ -158,9 +158,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
         )
         .unwrap();
         assert_eq!(
-            canic::wire::decode::<Option<Status>>(
+            canic::method::decode_frame::<Option<Status>>(
                 &bytes,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method,
                     direction: ic_wire::Direction::Response
                 },
@@ -170,9 +170,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
             Some(status.clone())
         );
     }
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &status,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: RECOVER,
             direction: ic_wire::Direction::Response,
         },
@@ -180,9 +180,9 @@ fn store_maintenance_evidence_fits_its_scoped_metadata_budget() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<Status>(
+        canic::method::decode_frame::<Status>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: RECOVER,
                 direction: ic_wire::Direction::Response
             },

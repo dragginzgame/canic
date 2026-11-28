@@ -3,7 +3,7 @@
 #[doc(hidden)]
 pub use canic::__canic_inspect as inspect;
 #[doc(hidden)]
-pub use canic::wire;
+pub use canic::method as wire;
 #[doc(hidden)]
 pub use canic_management_protocol as protocol;
 #[doc(hidden)]

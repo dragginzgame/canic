@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "canic-host",
@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "canic-dormant"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "clap",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "example-metrics"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "clap",
@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "clap",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-miner"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "example-notebook"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "example-template"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "serde",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "clap",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "ic-db",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.280.0"
+version = "0.281.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1625,9 +1625,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-macros"
-version = "0.23.28"
+version = "0.23.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b383f7936bcc264a763f207d3cc74ee59418417fe32e232a928870d1b5ce85d"
+checksum = "12d10d250b16fa9d86e04ae1d92e1ca342d7b02b1d91f42a4ef1ce813c99baec"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1649,9 +1649,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-runtime"
-version = "0.23.28"
+version = "0.23.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "551f3e159be2a705e5582a9f16fa097b836d3537972ab310e797d633a693c47d"
+checksum = "c189d24f34216d93c5acf8bcd3c28dc7dc6046d704bf538b461c19569450d2f7"
 dependencies = [
  "ic-platform-macros",
  "ic-platform-protocol",
@@ -1661,9 +1661,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-runtime-guard"
-version = "0.23.28"
+version = "0.23.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36b681d1078a9cd00a34a7573a7535864acdc38cf3c956e94f6575d58f987121"
+checksum = "0ae1ae4f87f7c5aaf42ec2272cf37f2a00c037d965662a89db498a797106466a"
 
 [[package]]
 name = "ic-platform-types"

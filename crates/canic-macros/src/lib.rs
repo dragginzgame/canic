@@ -299,7 +299,7 @@ fn expand_endpoint(
             #vis enum #handler {}
             #(#conditions)*
             const _: () = {
-                use ::canic::method::wire;
+                use ::canic::method as wire;
                 const __CANIC_REQUEST: wire::Limits = #request_budget;
                 impl ::canic::method::Contract for #handler {
                     const NAME: &'static str = #export;
@@ -391,7 +391,7 @@ fn expand_endpoint(
 
         #(#cfg)*
         const _: () = {
-            use ::canic::method::wire;
+            use ::canic::method as wire;
 
             #marker
             #signature_check
@@ -404,12 +404,12 @@ fn expand_endpoint(
             ::canic::__canic_inspect!(wire, #export, #kind, __CANIC_ID, #inspected_input, #output, __CANIC_REQUEST, __CANIC_REPLY);
 
             fn __canic_decode(bytes: &[u8]) -> Result<#admitted_type, wire::Error> {
-                wire::decode(bytes, wire::Encoding::Frame { method: __CANIC_ID, direction: wire::Direction::Request }, __CANIC_REQUEST)
+                wire::decode_frame(bytes, wire::Frame { method: __CANIC_ID, direction: wire::Direction::Request }, __CANIC_REQUEST)
             }
 
             #[allow(clippy::needless_pass_by_value)]
             fn __canic_encode(value: #reply) -> Result<Vec<u8>, wire::Error> {
-                wire::encode(&value, wire::Encoding::Frame { method: __CANIC_ID, direction: wire::Direction::Response }, __CANIC_REPLY)
+                wire::encode_frame(&value, wire::Frame { method: __CANIC_ID, direction: wire::Direction::Response }, __CANIC_REPLY)
             }
 
             {

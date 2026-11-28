@@ -13,15 +13,14 @@ fn encode<T: serde::Serialize>(
     value: &T,
     limits: ic_wire::Limits,
 ) -> Result<Vec<u8>, &'static str> {
-    canic::wire::encode(value, ic_wire::Encoding::Payload, limits)
+    ic_wire::evolution::encode_closed_core(value, ic_wire::Encoding::Payload, limits)
         .map_err(|_| "upgrade record budget")
 }
 fn decode<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
     limits: ic_wire::Limits,
 ) -> Result<T, &'static str> {
-    canic::wire::decode(bytes, ic_wire::Encoding::Payload, limits)
-        .map_err(|_| "invalid upgrade record")
+    crate::storage::decode_payload(bytes, limits).map_err(|_| "invalid upgrade record")
 }
 
 impl Paged for Journal {

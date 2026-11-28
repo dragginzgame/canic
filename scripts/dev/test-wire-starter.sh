@@ -25,7 +25,7 @@ check
 # Link a real retained Once and prove its private update stays out of the client.
 sed -i.bak '/^\[dependencies\]$/a\
 ic-timers = "0.46.13"\
-ic-platform-runtime = "0.23.27"
+ic-platform-runtime = "0.23.29"
 ' starter-app/Cargo.toml
 echo 'mod lifecycle;' >>starter-app/src/lib.rs
 cat >starter-app/src/lifecycle.rs <<'RS'

@@ -109,9 +109,9 @@ async fn observe_child_metrics(request: (u32, canic::metrics::Request)) -> canic
 fn readiness() -> Readiness {
     Readiness {
         method: "canic_readiness",
-        request: canic::wire::encode(
+        request: canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic::readiness::METHOD,
                 direction: ic_wire::Direction::Request,
             },
@@ -119,9 +119,9 @@ fn readiness() -> Readiness {
         )
         .expect("readiness args"),
         accept: |reply| {
-            let state: canic::readiness::State = canic::wire::decode(
+            let state: canic::readiness::State = canic::method::decode_frame(
                 reply,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic::readiness::METHOD,
                     direction: ic_wire::Direction::Response,
                 },
@@ -163,10 +163,16 @@ fn bootstrap_decode(
     if bytes.is_empty() {
         return Ok(None);
     }
-    canic::wire::decode(
+    ic_wire::evolution::decode_projected(
         bytes,
         ic_wire::Encoding::Payload,
         canic_management_protocol::LIMITS,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
     )
     .map(Some)
 }

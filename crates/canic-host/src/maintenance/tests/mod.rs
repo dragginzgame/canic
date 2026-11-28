@@ -23,9 +23,9 @@ pub(crate) fn save_grant_pages(dir: &Path, plan: &Plan, side: &str, enrollment: 
             key,
             item: full.item(key),
         };
-        let bytes = canic::wire::encode(
+        let bytes = canic::method::encode_frame(
             &page,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: application::CUSTODY_PAGE,
                 direction: ic_wire::Direction::Response,
             },
@@ -44,9 +44,9 @@ fn maintenance_requires_the_same_enrollment_commitment_and_current_wire_domain()
     let mut page = decode_page(&before).unwrap();
     page.enrollment = Some([42; 32]);
     let encode = |method| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &page,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Response,
             },
@@ -211,11 +211,11 @@ fn store_maintenance_preserves_exact_pins_sources_and_empty_slots() {
         )
     };
     assert!(matches_plan(&plan, "observe_root_custody", &frame(&observed)).unwrap());
-    let frame_domain = |direction| ic_wire::Encoding::Frame {
+    let frame_domain = |direction| canic::method::Frame {
         method: application::CUSTODY,
         direction,
     };
-    let mut unexpected: application::Custody = canic::wire::decode(
+    let mut unexpected: application::Custody = canic::method::decode_frame(
         &frame(&observed),
         frame_domain(ic_wire::Direction::Response),
         application::LIMITS,
@@ -226,7 +226,7 @@ fn store_maintenance_preserves_exact_pins_sources_and_empty_slots() {
         creation: application::Arguments::new(vec![42]).unwrap(),
         upgrades: vec![],
     });
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &unexpected,
         frame_domain(ic_wire::Direction::Response),
         application::LIMITS,

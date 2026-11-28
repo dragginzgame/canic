@@ -6,7 +6,7 @@ use canic::{method::Contract, readiness::State};
 canic::mount_readiness_endpoint!(readiness);
 
 /// UTF-8 payload accepted by a measured ping.
-pub type Payload = canic::method::wire::Text<256>;
+pub type Payload = canic::method::Text<256>;
 
 // ping
 // Return the length in bytes of up to 256 UTF-8 bytes.
@@ -35,7 +35,7 @@ pub struct Ping;
 
 impl Contract for Ping {
     const NAME: &'static str = "ping";
-    const ID: u64 = canic::method::wire::method_id(Self::NAME);
+    const ID: u64 = canic::method::method_id(Self::NAME);
     type Input = Payload;
     type Output = u32;
 }
@@ -49,7 +49,7 @@ pub struct Checksum;
 
 impl Contract for Checksum {
     const NAME: &'static str = "checksum";
-    const ID: u64 = canic::method::wire::method_id(Self::NAME);
+    const ID: u64 = canic::method::method_id(Self::NAME);
     type Input = Payload;
     type Output = u32;
 }

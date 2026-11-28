@@ -41,7 +41,7 @@ pub struct ReserveProject;
 #[cfg(feature = "role-service")]
 impl canic::method::Contract for ReserveProject {
     const NAME: &'static str = "reserve_project";
-    const ID: u64 = canic::method::wire::method_id(Self::NAME);
+    const ID: u64 = canic::method::method_id(Self::NAME);
     type Input = canic::sharding::provisioning::AuthSubject;
     type Output = [u8; 16];
 }

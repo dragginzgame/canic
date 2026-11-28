@@ -1057,9 +1057,9 @@ principals = ["ryjl3-tyaaa-aaaaa-aaaba-cai", "r7inp-6aaaa-aaaaa-aaabq-cai"]
             .to_string()
             .contains("allow_large_subnet = true")
     );
-    let decoded: stored::StandbyPolicy = canic::wire::decode(
+    let decoded: stored::StandbyPolicy = canic::method::decode_frame(
         &grant.request,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: stored::CONFIGURE_STANDBY,
             direction: ic_wire::Direction::Request,
         },

@@ -57,9 +57,9 @@ fn store_report_distinguishes_empty_from_malformed_and_foreign_attempts() {
         preservation: None,
         installation: None,
     };
-    let reply = canic::wire::encode(
+    let reply = canic::method::encode_frame(
         &Some(report.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -68,9 +68,9 @@ fn store_report_distinguishes_empty_from_malformed_and_foreign_attempts() {
     .unwrap();
     assert_eq!(decode(STORE, &reply).unwrap(), Some(report));
     assert!(decode("rrkah-fqaaa-aaaaa-aaaaq-cai", &reply).is_err());
-    let empty = canic::wire::encode(
+    let empty = canic::method::encode_frame(
         &None::<wire::Status>,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -79,9 +79,9 @@ fn store_report_distinguishes_empty_from_malformed_and_foreign_attempts() {
     .unwrap();
     assert_eq!(decode(STORE, &empty).unwrap(), None);
     assert!(decode(STORE, b"malformed").is_err());
-    let wrong_method = canic::wire::encode(
+    let wrong_method = canic::method::encode_frame(
         &None::<wire::Status>,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::READ_ATTEMPT,
             direction: ic_wire::Direction::Response,
         },

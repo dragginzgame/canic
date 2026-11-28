@@ -138,16 +138,17 @@ impl InspectionClient {
 
     async fn readiness(&self) -> Result<canic::readiness::State> {
         use canic::readiness::{METHOD, REQUEST_LIMITS, RESPONSE_LIMITS};
-        let frame = |direction| ic_wire::Encoding::Frame {
+        let frame = |direction| canic::method::Frame {
             method: METHOD,
             direction,
         };
-        let request = canic::wire::encode(&(), frame(ic_wire::Direction::Request), REQUEST_LIMITS)
-            .map_err(supplier)?;
+        let request =
+            canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), REQUEST_LIMITS)
+                .map_err(supplier)?;
         let reply = self
             .query("canic_readiness", &request, Duration::from_secs(3))
             .await?;
-        canic::wire::decode(&reply, frame(ic_wire::Direction::Response), RESPONSE_LIMITS)
+        canic::method::decode_frame(&reply, frame(ic_wire::Direction::Response), RESPONSE_LIMITS)
             .map_err(supplier)
     }
 

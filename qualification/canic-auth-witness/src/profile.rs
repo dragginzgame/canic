@@ -49,9 +49,9 @@ fn reopen((): ()) {
 }
 
 fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire::Error> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: ID,
             direction: ic_wire::Direction::Request,
         },
@@ -60,14 +60,14 @@ fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire
 }
 
 fn encode<T: Serialize, const ID: u64>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    let frame = ic_wire::Encoding::Frame {
+    let frame = canic::method::Frame {
         method: ID,
         direction: ic_wire::Direction::Response,
     };
     if crate::canister::profile_fault() {
-        canic::wire::encode(&crate::frames::Unencodable, frame, LIMITS)
+        canic::method::encode_frame(&crate::frames::Unencodable, frame, LIMITS)
     } else {
-        canic::wire::encode(&value, frame, LIMITS)
+        canic::method::encode_frame(&value, frame, LIMITS)
     }
 }
 

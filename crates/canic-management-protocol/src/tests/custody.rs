@@ -114,9 +114,9 @@ fn complete_root_custody_fits_combined_budget() {
         },
         store_operation: Some(operation.clone()),
     };
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: custody::ROOT,
             direction: ic_wire::Direction::Response,
         },
@@ -124,9 +124,9 @@ fn complete_root_custody_fits_combined_budget() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<custody::Root>(
+        canic::method::decode_frame::<custody::Root>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: custody::ROOT,
                 direction: ic_wire::Direction::Response
             },
@@ -139,16 +139,15 @@ fn complete_root_custody_fits_combined_budget() {
         current: value,
         store_history: vec![operation; 8 - 1],
     };
-    let bytes_history = canic::wire::encode(
+    let bytes_history = ic_wire::evolution::encode_closed_core(
         &history,
         ic_wire::Encoding::Payload,
         custody::ROOT_HISTORY_LIMITS,
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<custody::RootHistory>(
+        crate::tests::decode_payload::<custody::RootHistory>(
             &bytes_history,
-            ic_wire::Encoding::Payload,
             custody::ROOT_HISTORY_LIMITS
         )
         .unwrap(),
@@ -173,20 +172,21 @@ fn complete_root_custody_fits_combined_budget() {
         depth: crate::LIMITS.depth + 5,
     };
     let journal_bytes =
-        canic::wire::encode(&journal, ic_wire::Encoding::Payload, stable_limits).unwrap();
+        ic_wire::evolution::encode_closed_core(&journal, ic_wire::Encoding::Payload, stable_limits)
+            .unwrap();
     assert!(journal_bytes.len() + 4 <= 16_384);
     type ChildJournal = (crate::Status, upgrade::Status, Vec<upgrade::Status>);
     let decoded: (
         Vec<(u8, ChildJournal)>,
         Option<maintenance::Status>,
         Vec<maintenance::Status>,
-    ) = canic::wire::decode(&journal_bytes, ic_wire::Encoding::Payload, stable_limits).unwrap();
+    ) = crate::tests::decode_payload(&journal_bytes, stable_limits).unwrap();
     assert_eq!(decoded.1, history.current.store_operation);
     assert_eq!(decoded.2, history.store_history);
     assert!(
-        canic::wire::decode::<stored::Custody>(
+        canic::method::decode_frame::<stored::Custody>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: stored::CUSTODY,
                 direction: ic_wire::Direction::Response
             },

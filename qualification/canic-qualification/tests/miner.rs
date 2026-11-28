@@ -4,7 +4,7 @@ use ic_testkit::{
     pocket_ic::{CanisterId, PocketIcBuilder},
     server::{Deletion, Limits, PreparedServer, Server},
 };
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 use std::{path::Path, time::Duration};
 
 #[tokio::test(flavor = "current_thread")]
@@ -48,24 +48,26 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
 
     let ready = async || {
         use canic::readiness::{METHOD, REQUEST_LIMITS, RESPONSE_LIMITS, State};
-        let frame = |direction| Encoding::Frame {
+        let frame = |direction| canic::method::Frame {
             method: METHOD,
             direction,
         };
-        let bytes = canic::wire::encode(&(), frame(Direction::Request), REQUEST_LIMITS).unwrap();
+        let bytes =
+            canic::method::encode_frame(&(), frame(Direction::Request), REQUEST_LIMITS).unwrap();
         let reply = pic
             .update_call(miner, CanisterId::anonymous(), "canic_readiness", bytes)
             .await
             .unwrap();
-        canic::wire::decode::<State>(&reply, frame(Direction::Response), RESPONSE_LIMITS).unwrap()
+        canic::method::decode_frame::<State>(&reply, frame(Direction::Response), RESPONSE_LIMITS)
+            .unwrap()
     };
     assert_eq!(ready().await, canic::readiness::State::Ready);
-    let frame = |direction| Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id("mine"),
         direction,
     };
     let encode = |round: u64, ordinal: u8| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &(
                 ic_wire::Bytes::<32>::new(vec![3; 32]).unwrap(),
                 round,
@@ -80,8 +82,12 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
         pic.update_call(miner, caller, "mine", encode(round, ordinal))
             .await
             .map(|bytes| {
-                canic::wire::decode::<(u64, bool)>(&bytes, frame(Direction::Response), LIMITS)
-                    .unwrap()
+                canic::method::decode_frame::<(u64, bool)>(
+                    &bytes,
+                    frame(Direction::Response),
+                    LIMITS,
+                )
+                .unwrap()
             })
     };
     let receipt = |attempt, round: u64, ordinal: u8| {
@@ -93,7 +99,7 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
             .finalize();
         (attempt, hash[0] < 64)
     };
-    let stale = canic::wire::encode(
+    let stale = canic::method::encode_frame(
         &(ic_wire::Bytes::<32>::new(vec![2; 32]).unwrap(), 1u64, 1u8),
         frame(Direction::Request),
         LIMITS,
@@ -133,7 +139,7 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
     pic.install_canister(miner, wasm, next.encode().unwrap(), Some(root))
         .await;
     assert!(mine(pool, 1, 1).await.is_err());
-    let fresh = canic::wire::encode(
+    let fresh = canic::method::encode_frame(
         &(ic_wire::Bytes::<32>::new(vec![4; 32]).unwrap(), 1u64, 1u8),
         frame(Direction::Request),
         LIMITS,
@@ -141,7 +147,8 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
     .unwrap();
     let bytes = pic.update_call(miner, pool, "mine", fresh).await.unwrap();
     assert_eq!(
-        canic::wire::decode::<(u64, bool)>(&bytes, frame(Direction::Response), LIMITS).unwrap(),
+        canic::method::decode_frame::<(u64, bool)>(&bytes, frame(Direction::Response), LIMITS)
+            .unwrap(),
         receipt(1, 1, 1)
     );
     assert_eq!(

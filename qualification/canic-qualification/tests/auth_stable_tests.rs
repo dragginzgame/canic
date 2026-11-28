@@ -47,8 +47,8 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .await;
     let restored = async || {
         let method = ic_wire::method_id("restored");
-        let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-        let request = canic::wire::encode(
+        let frame = |direction| canic::method::Frame { method, direction };
+        let request = canic::method::encode_frame(
             &(),
             frame(ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -68,7 +68,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             )
             .await
             .unwrap();
-        canic::wire::decode::<Option<bool>>(
+        canic::method::decode_frame::<Option<bool>>(
             &bytes,
             frame(ic_wire::Direction::Response),
             canic::method::LIMITS,
@@ -98,8 +98,8 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
     );
     let application_id = async |caller| {
         let method = ic_wire::method_id("application_user_id");
-        let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-        let bytes = canic::wire::encode(
+        let frame = |direction| canic::method::Frame { method, direction };
+        let bytes = canic::method::encode_frame(
             &(),
             frame(ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -109,7 +109,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             .query_call(target, caller, "application_user_id", bytes)
             .await
             .unwrap();
-        canic::wire::decode::<Option<Vec<u8>>>(
+        canic::method::decode_frame::<Option<Vec<u8>>>(
             &reply,
             frame(ic_wire::Direction::Response),
             canic::method::LIMITS,
@@ -155,7 +155,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .await
         .unwrap();
     let renewal = issuer_test::renew(&issue, 1);
-    let method_frame = |method: &str, direction| ic_wire::Encoding::Frame {
+    let method_frame = |method: &str, direction| canic::method::Frame {
         method: ic_wire::method_id(method),
         direction,
     };
@@ -164,7 +164,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         target,
         f.installer,
         fault,
-        canic::wire::encode(
+        canic::method::encode_frame(
             &true,
             method_frame(fault, ic_wire::Direction::Request),
             canic::method::LIMITS,
@@ -234,7 +234,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
             target,
             issuer_test::browser(&issue),
             stale,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &renewal,
                 method_frame(stale, ic_wire::Direction::Request),
                 canic_auth_witness::CALLBACK_LIMITS,
@@ -244,7 +244,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .await
         .unwrap();
     assert!(
-        canic::wire::decode::<bool>(
+        canic::method::decode_frame::<bool>(
             &reply,
             method_frame(stale, ic_wire::Direction::Response),
             canic::method::LIMITS
@@ -387,15 +387,15 @@ async fn exercise_coordinator(
     ));
 }
 
-fn write_frame(direction: ic_wire::Direction) -> ic_wire::Encoding {
-    ic_wire::Encoding::Frame {
+fn write_frame(direction: ic_wire::Direction) -> canic::method::Frame {
+    canic::method::Frame {
         method: ic_wire::method_id("coordinate_write"),
         direction,
     }
 }
 
 fn write_request(gate: Option<CanisterId>) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &gate,
         write_frame(ic_wire::Direction::Request),
         canic::method::LIMITS,
@@ -404,7 +404,7 @@ fn write_request(gate: Option<CanisterId>) -> Vec<u8> {
 }
 
 fn write_result(bytes: &[u8]) -> Result<(Principal, Principal), SessionReadRefusal> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
         write_frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -437,12 +437,13 @@ async fn exercise_project_guard(
 ) {
     use canic_auth_witness::ProjectError;
     let invoke = async |caller, method: &str| {
-        let frame = |direction| ic_wire::Encoding::Frame {
+        let frame = |direction| canic::method::Frame {
             method: ic_wire::method_id(method),
             direction,
         };
         let limits = canic::method::LIMITS;
-        let request = canic::wire::encode(&(), frame(ic_wire::Direction::Request), limits).unwrap();
+        let request =
+            canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), limits).unwrap();
         let reply = if method == "project_count" {
             pic.query_call(target, caller, method, request).await
         } else {
@@ -450,7 +451,7 @@ async fn exercise_project_guard(
                 .await
         }?;
         Ok::<_, ic_testkit::pocket_ic::RejectResponse>(
-            canic::wire::decode::<Result<u32, ProjectError>>(
+            canic::method::decode_frame::<Result<u32, ProjectError>>(
                 &reply,
                 frame(ic_wire::Direction::Response),
                 limits,

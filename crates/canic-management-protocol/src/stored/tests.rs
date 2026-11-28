@@ -91,9 +91,9 @@ fn complete_store_custody_fits_and_operation_identity_binds_source_slot_and_acti
         children: vec![journal; 3],
         sources: vec![Some(sources); 3],
     };
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &custody,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: CUSTODY,
             direction: ic_wire::Direction::Response,
         },
@@ -101,9 +101,9 @@ fn complete_store_custody_fits_and_operation_identity_binds_source_slot_and_acti
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<Custody>(
+        canic::method::decode_frame::<Custody>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: CUSTODY,
                 direction: ic_wire::Direction::Response
             },

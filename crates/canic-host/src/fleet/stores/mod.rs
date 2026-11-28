@@ -46,9 +46,9 @@ fn selected(
 }
 
 fn decode(store: &str, response: &[u8]) -> Result<Option<wire::Status>> {
-    let report: Option<wire::Status> = canic::wire::decode(
+    let report: Option<wire::Status> = canic::method::decode_frame(
         response,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -83,9 +83,9 @@ pub(super) async fn collect(
             "Store maintenance observation timed out",
             async {
                 network::principal(&root)?;
-                let args = canic::wire::encode(
+                let args = canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: wire::STATUS,
                         direction: ic_wire::Direction::Request,
                     },

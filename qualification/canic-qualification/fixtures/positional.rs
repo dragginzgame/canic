@@ -1,11 +1,11 @@
 //! Historical Wasms use the current header and positional body without a sparse block.
-use canic::wire::{self, Direction, Encoding, Limits};
+use ic_wire::{Direction, Limits};
 use serde::{Serialize, de::DeserializeOwned};
 
 pub(crate) fn request<T: Serialize>(input: &T, method: u64, limits: Limits) -> Vec<u8> {
-    let mut bytes = wire::encode(
+    let mut bytes = canic::method::encode_frame(
         input,
-        Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: Direction::Request,
         },
@@ -18,9 +18,9 @@ pub(crate) fn request<T: Serialize>(input: &T, method: u64, limits: Limits) -> V
 
 pub(crate) fn reply<T: DeserializeOwned>(mut bytes: Vec<u8>, method: u64, limits: Limits) -> T {
     bytes.push(0);
-    wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: Direction::Response,
         },

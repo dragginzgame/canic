@@ -154,7 +154,7 @@ fn slot(plan: &Plan) -> Result<ChildId> {
 
 pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
     use application::Deployment::{Application, Stored};
-    let frame = ic_wire::Encoding::Frame {
+    let frame = canic::method::Frame {
         method,
         direction: ic_wire::Direction::Request,
     };
@@ -163,7 +163,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
         .management()
         .is_some_and(|m| m.arguments.is_some() || m.upgrade_hooks);
     match method {
-        application::CUSTODY | application::CHILD_EVIDENCE => canic::wire::encode(
+        application::CUSTODY | application::CHILD_EVIDENCE => canic::method::encode_frame(
             &Some(application::DeploymentSelector {
                 slot,
                 value: if plan.target().is_some() {
@@ -182,7 +182,7 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
                 .and_then(|m| m.reserved_child.as_ref())
                 .ok_or_else(invalid)?;
             let input = application_stage(plan, super::approval(plan)?)?;
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &Request {
                     slot,
                     value: (principal, input),
@@ -199,7 +199,8 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             } else {
                 Stored(stage(plan, approval)?)
             };
-            canic::wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
+            canic::method::encode_frame(&Request { slot, value }, frame, wire::LIMITS)
+                .map_err(supplier)
         }
         application::STAGE_CHILD_UPGRADE | application::RECONCILE_CHILD_UPGRADE => {
             let value: application::Replacement = if configured {
@@ -207,7 +208,8 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             } else {
                 Stored(stage(plan, super::upgrade::approval(plan)?)?)
             };
-            canic::wire::encode(&Request { slot, value }, frame, wire::LIMITS).map_err(supplier)
+            canic::method::encode_frame(&Request { slot, value }, frame, wire::LIMITS)
+                .map_err(supplier)
         }
         _ => Err(invalid()),
     }

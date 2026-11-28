@@ -147,8 +147,18 @@ impl Record {
 }
 
 fn decode_record(bytes: &[u8]) -> Record {
-    let record: Record = canic::wire::decode(bytes, ic_wire::Encoding::Payload, RECORD_LIMITS)
-        .expect("counter record");
+    let record: Record = ic_wire::evolution::decode_projected(
+        bytes,
+        ic_wire::Encoding::Payload,
+        RECORD_LIMITS,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
+    )
+    .expect("counter record");
     assert!(record.owner != Principal::anonymous(), "counter authority");
     assert!(
         record
@@ -191,7 +201,7 @@ fn open(fresh: bool) {
             fence: cfg!(feature = "initially-fenced").then_some(1),
         };
 
-        canic::wire::encode(&initial, ic_wire::Encoding::Payload, RECORD_LIMITS)
+        ic_wire::evolution::encode_closed_core(&initial, ic_wire::Encoding::Payload, RECORD_LIMITS)
             .expect("initial counter")
     });
     let cell = canic::storage::cell(&runtime, KEY, RECORD_LIMITS.bytes, initial);
@@ -204,8 +214,9 @@ fn read() -> Record {
 }
 
 fn write(record: &Record) {
-    let bytes = canic::wire::encode(record, ic_wire::Encoding::Payload, RECORD_LIMITS)
-        .expect("encode counter");
+    let bytes =
+        ic_wire::evolution::encode_closed_core(record, ic_wire::Encoding::Payload, RECORD_LIMITS)
+            .expect("encode counter");
     COUNTER.with_borrow_mut(|state| {
         state.as_mut().expect("counter open").set(bytes);
     });

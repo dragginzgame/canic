@@ -33,11 +33,12 @@ impl Issuer {
     }
 
     fn bytes(&self) -> Vec<u8> {
-        canic::wire::encode(self, Encoding::Payload, STORAGE_LIMITS).expect("encode issuer")
+        ic_wire::evolution::encode_closed_core(self, Encoding::Payload, STORAGE_LIMITS)
+            .expect("encode issuer")
     }
 
     fn load(cell: &StableCell<Vec<u8>>) -> Self {
-        canic::wire::decode(cell.get(), Encoding::Payload, STORAGE_LIMITS).expect("open issuer")
+        crate::storage::decode_payload(cell.get(), STORAGE_LIMITS).expect("open issuer")
     }
 }
 

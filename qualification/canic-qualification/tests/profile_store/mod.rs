@@ -40,9 +40,9 @@ async fn get(pic: &PocketIc, child: CanisterId, caller: CanisterId, user: u64) -
             child,
             caller,
             "get",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &user,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: GET,
                     direction: ic_wire::Direction::Request,
                 },
@@ -52,9 +52,9 @@ async fn get(pic: &PocketIc, child: CanisterId, caller: CanisterId, user: u64) -
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: GET,
             direction: ic_wire::Direction::Response,
         },
@@ -69,9 +69,9 @@ async fn put(pic: &PocketIc, child: CanisterId, caller: CanisterId, input: &Put)
             child,
             caller,
             "put",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 input,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: PUT,
                     direction: ic_wire::Direction::Request,
                 },
@@ -81,9 +81,9 @@ async fn put(pic: &PocketIc, child: CanisterId, caller: CanisterId, input: &Put)
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: PUT,
             direction: ic_wire::Direction::Response,
         },
@@ -129,9 +129,9 @@ async fn info(pic: &PocketIc, child: CanisterId) -> Info {
             child,
             CanisterId::anonymous(),
             "info",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: INFO,
                     direction: ic_wire::Direction::Request,
                 },
@@ -141,9 +141,9 @@ async fn info(pic: &PocketIc, child: CanisterId) -> Info {
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: INFO,
             direction: ic_wire::Direction::Response,
         },
@@ -159,12 +159,12 @@ async fn upgrade_status(pic: &PocketIc, root: CanisterId) -> upgrade::Status {
             root,
             CanisterId::anonymous(),
             "child_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &children::StatusRequest::Upgrade(children::Request {
                     slot: children::ChildId::FIRST,
                     value: None::<upgrade::Approval>,
                 }),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: children::READ_STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -174,9 +174,9 @@ async fn upgrade_status(pic: &PocketIc, root: CanisterId) -> upgrade::Status {
         )
         .await
         .unwrap();
-    let children::ObservedStatus::Upgrade(status) = canic::wire::decode(
+    let children::ObservedStatus::Upgrade(status) = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: children::READ_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -279,9 +279,9 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
         root,
         CanisterId::from_text(&controller).unwrap(),
         "inject_fault",
-        canic::wire::encode(
+        canic::method::encode_frame(
             &8_u8,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_management_protocol::INJECT,
                 direction: ic_wire::Direction::Request,
             },

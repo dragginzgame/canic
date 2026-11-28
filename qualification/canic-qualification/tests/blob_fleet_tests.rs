@@ -295,15 +295,16 @@ async fn catalog_journey(reject_install: bool) {
     assert_eq!(status.settings.controllers, vec![root]);
     use canic_management_protocol::{application, children::Request, stored};
     let operation = dir.join("journal").join(id);
-    let request: Request<canic_management_protocol::application::Creation> = canic::wire::decode(
-        &std::fs::read(operation.join("stage/arguments.bin")).unwrap(),
-        ic_wire::Encoding::Frame {
-            method: application::STAGE_CHILD_CREATION,
-            direction: ic_wire::Direction::Request,
-        },
-        application::LIMITS,
-    )
-    .unwrap();
+    let request: Request<canic_management_protocol::application::Creation> =
+        canic::method::decode_frame(
+            &std::fs::read(operation.join("stage/arguments.bin")).unwrap(),
+            canic::method::Frame {
+                method: application::STAGE_CHILD_CREATION,
+                direction: ic_wire::Direction::Request,
+            },
+            application::LIMITS,
+        )
+        .unwrap();
     let canic_management_protocol::application::Deployment::Application(value) = request.value
     else {
         panic!("expected Application input")
@@ -326,9 +327,9 @@ async fn catalog_journey(reject_install: bool) {
         )
         .await
         .unwrap();
-    let custody: application::Custody = canic::wire::decode(
+    let custody: application::Custody = canic::method::decode_frame(
         &custody_bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::CUSTODY,
             direction: ic_wire::Direction::Response,
         },
@@ -386,9 +387,9 @@ async fn catalog_journey(reject_install: bool) {
         .await
         .unwrap();
     let refused: Result<canic_management_protocol::Status, canic_management_protocol::Refusal> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: application::STAGE_CHILD_CREATION,
                 direction: ic_wire::Direction::Response,
             },
@@ -468,15 +469,16 @@ async fn catalog_journey(reject_install: bool) {
             )
             .await
             .unwrap();
-        let configured: Result<(), canic_management_protocol::Refusal> = canic::wire::decode(
-            &result,
-            ic_wire::Encoding::Frame {
-                method: stored::CONFIGURE_SUBNET_CAPACITY,
-                direction: ic_wire::Direction::Response,
-            },
-            stored::LIMITS,
-        )
-        .unwrap();
+        let configured: Result<(), canic_management_protocol::Refusal> =
+            canic::method::decode_frame(
+                &result,
+                canic::method::Frame {
+                    method: stored::CONFIGURE_SUBNET_CAPACITY,
+                    direction: ic_wire::Direction::Response,
+                },
+                stored::LIMITS,
+            )
+            .unwrap();
         configured.unwrap();
         config["apps"]["assets"]["fleets"]["local"]["standby_pool"] = json!({
             "root":"root","min_available_spares":0,"maximum_creations":0,"minimum_import_cycles":1,
@@ -619,14 +621,14 @@ async fn catalog_journey(reject_install: bool) {
     assert_eq!(client.asset(actor(1), 1).await.unwrap(), alice);
     assert_eq!(client.asset(actor(2), 2).await.unwrap(), bob);
     let upgrade_request: Request<canic_management_protocol::application::Replacement> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             &std::fs::read(
                 dir.join("journal")
                     .join(upgrade)
                     .join("stage/arguments.bin"),
             )
             .unwrap(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: application::STAGE_CHILD_UPGRADE,
                 direction: ic_wire::Direction::Request,
             },
@@ -663,9 +665,9 @@ async fn catalog_journey(reject_install: bool) {
     let refused: Result<
         canic_management_protocol::upgrade::Status,
         canic_management_protocol::Refusal,
-    > = canic::wire::decode(
+    > = canic::method::decode_frame(
         &bypass,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::STAGE_CHILD_UPGRADE,
             direction: ic_wire::Direction::Response,
         },
@@ -770,9 +772,9 @@ async fn catalog_journey(reject_install: bool) {
     let staged: Result<
         canic_management_protocol::upgrade::Status,
         canic_management_protocol::Refusal,
-    > = canic::wire::decode(
+    > = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::STAGE_CHILD_UPGRADE,
             direction: ic_wire::Direction::Response,
         },
@@ -802,9 +804,9 @@ async fn catalog_journey(reject_install: bool) {
                 )
                 .await
                 .unwrap();
-            let evidence: application::Custody = canic::wire::decode(
+            let evidence: application::Custody = canic::method::decode_frame(
                 &reply,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: application::CHILD_EVIDENCE,
                     direction: ic_wire::Direction::Response,
                 },
@@ -927,9 +929,9 @@ async fn catalog_journey(reject_install: bool) {
             )
             .await
             .unwrap();
-        let refused: Option<canic::lifecycle::upgrade::Progress> = canic::wire::decode(
+        let refused: Option<canic::lifecycle::upgrade::Progress> = canic::method::decode_frame(
             &stale,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic::lifecycle::upgrade::FINISH,
                 direction: ic_wire::Direction::Response,
             },
@@ -1107,9 +1109,9 @@ async fn read_custody(
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Response,
         },

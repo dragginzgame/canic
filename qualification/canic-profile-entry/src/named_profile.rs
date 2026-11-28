@@ -80,8 +80,8 @@ struct SetDisplayName;
 impl canic::method::Contract for SetDisplayName {
     const NAME: &'static str = "set_display_name";
     const ID: u64 = 21;
-    const REQUEST: canic::method::wire::Limits = WRITE_REQUEST;
-    const REPLY: canic::method::wire::Limits = WRITE_REPLY;
+    const REQUEST: canic::method::Limits = WRITE_REQUEST;
+    const REPLY: canic::method::Limits = WRITE_REPLY;
     type Input = String;
     type Output = Profile;
 }

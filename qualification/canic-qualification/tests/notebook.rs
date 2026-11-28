@@ -7,11 +7,11 @@ use ic_testkit::{
     pocket_ic::{CanisterId, PocketIcBuilder},
     server::{Deletion, Limits, PreparedServer, Server},
 };
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 use std::{path::Path, time::Duration};
 
-fn frame(name: &str, direction: Direction) -> Encoding {
-    Encoding::Frame {
+fn frame(name: &str, direction: Direction) -> canic::method::Frame {
+    canic::method::Frame {
         method: ic_wire::method_id(name),
         direction,
     }
@@ -52,13 +52,16 @@ async fn notebook_preserves_the_note_and_fences_recovery() {
         .await;
     let caller = CanisterId::self_authenticating(b"notebook visitor");
     let read = async || {
-        let args = canic::wire::encode(&(), frame("read", Direction::Request), LIMITS).unwrap();
+        let args =
+            canic::method::encode_frame(&(), frame("read", Direction::Request), LIMITS).unwrap();
         let bytes = pic.query_call(id, caller, "read", args).await.unwrap();
 
-        canic::wire::decode::<String>(&bytes, frame("read", Direction::Response), LIMITS).unwrap()
+        canic::method::decode_frame::<String>(&bytes, frame("read", Direction::Response), LIMITS)
+            .unwrap()
     };
     let edit = async |text: &str| {
-        let args = canic::wire::encode(&text, frame("edit", Direction::Request), LIMITS).unwrap();
+        let args =
+            canic::method::encode_frame(&text, frame("edit", Direction::Request), LIMITS).unwrap();
 
         pic.update_call(id, caller, "edit", args).await
     };

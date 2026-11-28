@@ -265,9 +265,9 @@ fn publication_rejects_conflicting_authority_and_retains_an_exact_read_contract(
     let deadline = crate::now().unwrap() + wire::MAX_WINDOW_NS;
     let read = observation(&plan, deadline).unwrap();
     assert_eq!(read.method, "observe_store");
-    let wire::ObservationRequest::ReleaseStatus(request) = canic::wire::decode(
+    let wire::ObservationRequest::ReleaseStatus(request) = canic::method::decode_frame(
         &read.args,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::OBSERVATION,
             direction: ic_wire::Direction::Request,
         },
@@ -310,9 +310,9 @@ fn publication_evidence_cannot_become_an_installation_receipt_or_change_the_mani
         published: true,
         missing: vec![],
     };
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &Ok::<_, wire::Error>(status.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::EXECUTE,
             direction: ic_wire::Direction::Response,
         },

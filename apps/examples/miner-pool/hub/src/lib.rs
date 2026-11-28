@@ -54,15 +54,21 @@ struct Pool {
 
 impl Pool {
     fn encode(&self) -> Vec<u8> {
-        canic::wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
+        ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, LIMITS)
             .unwrap_or_else(|error| system::trap(&format!("encode pool record: {error}")))
     }
     fn read() -> Self {
         CELL.with_borrow(|c| {
-            canic::wire::decode(
+            ic_wire::evolution::decode_projected(
                 c.as_ref().expect("pool open").get(),
                 ic_wire::Encoding::Payload,
                 LIMITS,
+                |record, context| {
+                    record
+                        .extensions
+                        .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                    Ok(record.core)
+                },
             )
             .expect("retained pool record")
         })

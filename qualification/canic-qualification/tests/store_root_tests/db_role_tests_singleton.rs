@@ -143,9 +143,9 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     };
     // A previously signed frame must fail even if its payload matches the current grant.
     for retired in ["configure_singleton", "canic.configure_singleton.v2"] {
-        let request = canic::wire::encode(
+        let request = canic::method::encode_frame(
             &ledger.approval,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: ic_wire::method_id(retired),
                 direction: ic_wire::Direction::Request,
             },
@@ -201,9 +201,9 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     };
     let charge = quote.creation_fee + quote.working_cycles;
     // Discard the settlement acknowledgement. Retry with the original demand and no cycles.
-    let request = canic::wire::encode(
+    let request = canic::method::encode_frame(
         &(2_000_000_000_000_u128, charge),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: ic_wire::method_id("fund_ledger"),
             direction: ic_wire::Direction::Request,
         },

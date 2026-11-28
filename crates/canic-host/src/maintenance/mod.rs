@@ -98,9 +98,9 @@ fn observation_args(plan: &Plan, method: &str) -> Result<Vec<u8>> {
     if method != "observe_root_custody" {
         return Err(invalid());
     }
-    canic::wire::encode(
+    canic::method::encode_frame(
         &(),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::CUSTODY,
             direction: ic_wire::Direction::Request,
         },
@@ -196,9 +196,9 @@ fn page_path(base: &Path, i: usize) -> std::path::PathBuf {
 }
 
 fn decode_page(bytes: &[u8]) -> Result<application::CustodyPage> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::CUSTODY_PAGE,
             direction: ic_wire::Direction::Response,
         },

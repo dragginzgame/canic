@@ -52,7 +52,7 @@ ic-host-artifacts = { version = "0.80.3", default-features = false }
 ic-host-process = { version = "0.81.0", default-features = false }
 ic-platform-crypto = { package = "ic-platform", version = "0.35.1", default-features = false, features = ["ed25519"] }
 ic-platform-protocol = { version = "0.3.11", default-features = false }
-ic-platform-runtime = { version = "0.23.27", default-features = false, features = ["entrypoint-macros", "system-raw"] }
+ic-platform-runtime = { version = "0.23.29", default-features = false, features = ["entrypoint-macros", "system-raw"] }
 ic-platform-types = { version = "0.21.6", default-features = false }
 ic-storage = "0.80.0"
 ic-testkit = { version = "0.110.0", default-features = false, features = ["managed-server"] }

@@ -46,10 +46,10 @@ struct Index {
     owners: Owners,
 }
 fn bytes(value: &impl Serialize) -> Vec<u8> {
-    canic::wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("route roster row")
+    crate::wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("route roster row")
 }
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    canic::wire::decode(bytes, ic_wire::Encoding::Payload, LIMITS)
+    crate::wire::decode(bytes, ic_wire::Encoding::Payload, LIMITS)
         .expect("retained route roster row")
 }
 impl Index {

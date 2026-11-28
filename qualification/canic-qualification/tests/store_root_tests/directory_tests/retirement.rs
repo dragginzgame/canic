@@ -146,16 +146,16 @@ pub(super) async fn exercise(
         )
         .await
         .unwrap();
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id("retained_role"),
         direction,
     };
-    let proof: Option<Proof> = canic::wire::decode(
+    let proof: Option<Proof> = canic::method::decode_frame(
         &pic.query_call(
             child.id,
             root.id,
             "retained_role",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -242,7 +242,7 @@ pub(super) async fn exercise(
         let arguments = (target.clone(), destination);
         let shard_id = CanisterId::from_slice(shard.as_slice());
         let name = "move_account";
-        let frame = ic_wire::Encoding::Frame {
+        let frame = canic::method::Frame {
             method: ic_wire::method_id(name),
             direction: ic_wire::Direction::Request,
         };
@@ -251,7 +251,7 @@ pub(super) async fn exercise(
                 user,
                 alice,
                 name,
-                canic::wire::encode(&arguments, frame, canic::sharding::LIMITS).unwrap(),
+                canic::method::encode_frame(&arguments, frame, canic::sharding::LIMITS).unwrap(),
             )
             .await
             .unwrap();
@@ -259,18 +259,18 @@ pub(super) async fn exercise(
         assert_eq!(place().await, bob_route);
         let read_value = async || {
             let name = "read_value";
-            let frame = |direction| ic_wire::Encoding::Frame {
+            let frame = |direction| canic::method::Frame {
                 method: ic_wire::method_id(name),
                 direction,
             };
-            let input = canic::wire::encode(
+            let input = canic::method::encode_frame(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
             )
             .unwrap();
             let output = pic.query_call(shard_id, alice, name, input).await.unwrap();
-            canic::wire::decode::<Option<u64>>(
+            canic::method::decode_frame::<Option<u64>>(
                 &output,
                 frame(ic_wire::Direction::Response),
                 canic::method::LIMITS,

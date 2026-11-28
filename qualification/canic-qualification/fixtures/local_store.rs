@@ -43,9 +43,9 @@ impl Client<'_> {
                 self.id,
                 self.operator,
                 method,
-                canic::wire::encode(
+                canic::method::encode_frame(
                     input,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: id,
                         direction: ic_wire::Direction::Request,
                     },
@@ -55,9 +55,9 @@ impl Client<'_> {
             )
             .await
             .unwrap_or_else(|e| panic!("{method} on {}: {e:?}", self.id));
-        canic::wire::decode(
+        canic::method::decode_frame(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },

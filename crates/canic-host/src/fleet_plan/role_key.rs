@@ -4,15 +4,15 @@ use crate::{Result, network::principal, operation, signed, store, supplier};
 use std::path::Path;
 
 pub(crate) const METHOD: &str = "prepare_role_key";
-fn frame(direction: ic_wire::Direction) -> ic_wire::Encoding {
-    ic_wire::Encoding::Frame {
+fn frame(direction: ic_wire::Direction) -> canic::method::Frame {
+    canic::method::Frame {
         method: ic_wire::method_id(METHOD),
         direction,
     }
 }
 
 pub(crate) fn request() -> Result<Vec<u8>> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &(),
         frame(ic_wire::Direction::Request),
         canic_management_protocol::LIMITS,
@@ -39,7 +39,7 @@ pub(super) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<
 
 pub(crate) fn decode(reply: &[u8]) -> Result<[u8; 32]> {
     let key: std::result::Result<ic_wire::Bytes<32>, canic::topology::attestation::RoleError> =
-        canic::wire::decode(
+        canic::method::decode_frame(
             reply,
             frame(ic_wire::Direction::Response),
             canic_management_protocol::LIMITS,

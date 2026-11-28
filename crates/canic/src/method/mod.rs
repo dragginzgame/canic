@@ -1,33 +1,104 @@
-//! Named application Wire endpoints with Platform execution.
+//! Contracts and frames for Canic endpoints. The `endpoints` feature adds actor calls and mounts.
+//!
+//! A shared contract binds a request and reply to one endpoint.
+//! ```
+//! use canic::method::{Contract, method_id};
+//!
+//! struct Count;
+//! impl Contract for Count {
+//!     const NAME: &'static str = "count";
+//!     const ID: u64 = method_id("example.count.v1");
+//!     type Input = ();
+//!     type Output = u64;
+//! }
+//! let reply = Count::encode_reply(&42)?;
+//! assert_eq!(Count::decode_reply(&reply)?, 42);
+//! # Ok::<(), canic::method::Error>(())
+//! ```
+#[cfg(feature = "endpoints")]
 mod actor;
-#[cfg(test)]
+#[cfg(all(test, feature = "endpoints"))]
 mod tests;
 
+#[cfg(feature = "endpoints")]
 pub use actor::{CallError, admit_request, call, call_unbounded, call_with_cycles};
 
+use crate::wire;
 #[doc(hidden)]
-pub use crate::wire;
+pub use ic_wire::__wire_evolution_schema;
+pub use ic_wire::{
+    ByteArray, ByteBuf, Bytes, BytesRef, Direction, Error, FiniteF32, FiniteF64, Limits, List,
+    Packed, Text, TextRef, WireSchema, method_id, serde_packed,
+};
+ic_wire::__wire_evolution_schema! { #[doc(hidden)] pub use ic_wire::typescript; }
+
+// WireSchema expands through these supplier paths in downstream crates.
+#[doc(hidden)]
+pub mod evolution {
+    ic_wire::__wire_evolution_schema! { pub use ic_wire::evolution::SchemaFields; }
+    pub mod inline {
+        pub use ic_wire::evolution::inline::Fixed;
+    }
+}
+
+/// The identity and direction of a Canic endpoint frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Frame {
+    /// Contract identifier carried in the frame header.
+    pub method: u64,
+    /// Request or reply.
+    pub direction: Direction,
+}
+impl From<Frame> for ic_wire::Encoding {
+    fn from(frame: Frame) -> Self {
+        Self::Frame {
+            method: frame.method,
+            direction: frame.direction,
+        }
+    }
+}
+/// Encode a framed endpoint value with the declared directional budget.
+/// # Errors
+/// Returns the Wire serialization or budget failure.
+pub fn encode_frame<T: serde::Serialize + ?Sized>(
+    value: &T,
+    frame: Frame,
+    limits: Limits,
+) -> Result<Vec<u8>, Error> {
+    wire::encode(value, frame.into(), limits)
+}
+/// Decode an endpoint value, checking the header, closed body and directional budget.
+/// # Errors
+/// Returns the Wire framing, body or budget failure.
+pub fn decode_frame<'de, T: serde::Deserialize<'de>>(
+    bytes: &'de [u8],
+    frame: Frame,
+    limits: Limits,
+) -> Result<T, Error> {
+    wire::decode(bytes, frame.into(), limits)
+}
 
 /// Abort the current endpoint execution on a refused stage.
 /// # Panics
 /// Traps the current IC message or panics when executing a native handler.
 #[doc(hidden)]
+#[cfg(feature = "endpoints")]
 pub fn fail(error: impl std::fmt::Debug) -> ! {
     ic_platform_runtime::system::trap(&format!("endpoint refused: {error:?}"))
 }
 
 /// Default Wire budgets for application requests and replies.
-pub const LIMITS: wire::Limits = wire::Limits {
+pub const LIMITS: Limits = Limits {
     bytes: 16 * 1024,
     allocation: 384 * 1024,
     nodes: 4_096,
     depth: 16,
 };
 
-const fn request_frame<M: Contract + ?Sized>() -> wire::Encoding {
-    wire::Encoding::Frame {
+const fn frame<M: Contract + ?Sized>(direction: Direction) -> Frame {
+    Frame {
         method: M::ID,
-        direction: wire::Direction::Request,
+        direction,
     }
 }
 
@@ -38,9 +109,9 @@ pub trait Contract {
     /// Stable Wire method identity.
     const ID: u64;
     /// Request budget, defaulting to the standard endpoint limits.
-    const REQUEST: wire::Limits = LIMITS;
+    const REQUEST: Limits = LIMITS;
     /// Reply budget, defaulting to the request budget.
-    const REPLY: wire::Limits = Self::REQUEST;
+    const REPLY: Limits = Self::REQUEST;
     /// Public input shape, including unit for empty requests.
     type Input: serde::Serialize + serde::de::DeserializeOwned;
     /// Public reply shape.
@@ -51,50 +122,40 @@ pub trait Contract {
     /// Encoding also meters the write pass and can refuse a value after sizing.
     /// # Errors
     /// Propagates the Wire codec refusal.
-    fn request_len<T: serde::Serialize + ?Sized>(value: &T) -> Result<usize, wire::Error> {
-        wire::encoded_len(value, request_frame::<Self>(), Self::REQUEST)
+    fn request_len<T: serde::Serialize + ?Sized>(value: &T) -> Result<usize, Error> {
+        wire::encoded_len(
+            value,
+            frame::<Self>(Direction::Request).into(),
+            Self::REQUEST,
+        )
     }
 
     /// Encode the request using this method's directional frame and limits.
     /// # Errors
     /// Propagates the Wire codec refusal.
-    fn encode_request(value: &Self::Input) -> Result<Vec<u8>, wire::Error> {
-        wire::encode(value, request_frame::<Self>(), Self::REQUEST)
+    fn encode_request(value: &Self::Input) -> Result<Vec<u8>, Error> {
+        encode_frame(value, frame::<Self>(Direction::Request), Self::REQUEST)
     }
 
     /// Decode the request using this method's directional frame and limits.
     /// # Errors
     /// Propagates the Wire codec refusal.
-    fn decode_request(bytes: &[u8]) -> Result<Self::Input, wire::Error> {
-        wire::decode(bytes, request_frame::<Self>(), Self::REQUEST)
+    fn decode_request(bytes: &[u8]) -> Result<Self::Input, Error> {
+        decode_frame(bytes, frame::<Self>(Direction::Request), Self::REQUEST)
     }
 
     /// Encode the reply using this method's directional frame and limits.
     /// # Errors
     /// Propagates the Wire codec refusal.
-    fn encode_reply(value: &Self::Output) -> Result<Vec<u8>, wire::Error> {
-        wire::encode(
-            value,
-            wire::Encoding::Frame {
-                method: Self::ID,
-                direction: wire::Direction::Response,
-            },
-            Self::REPLY,
-        )
+    fn encode_reply(value: &Self::Output) -> Result<Vec<u8>, Error> {
+        encode_frame(value, frame::<Self>(Direction::Response), Self::REPLY)
     }
 
     /// Decode the reply using this method's directional frame and limits.
     /// # Errors
     /// Propagates the Wire codec refusal.
-    fn decode_reply(bytes: &[u8]) -> Result<Self::Output, wire::Error> {
-        wire::decode(
-            bytes,
-            wire::Encoding::Frame {
-                method: Self::ID,
-                direction: wire::Direction::Response,
-            },
-            Self::REPLY,
-        )
+    fn decode_reply(bytes: &[u8]) -> Result<Self::Output, Error> {
+        decode_frame(bytes, frame::<Self>(Direction::Response), Self::REPLY)
     }
 }
 
@@ -105,6 +166,7 @@ pub trait PlainMount<Marker> {
     const CHECK: () = ();
 }
 impl<M: Contract> PlainMount<()> for M {}
+#[cfg(feature = "endpoints")]
 impl<M: crate::topology::attestation::RoleMethod> PlainMount<AttestedMount> for M {}
 #[doc(hidden)]
 pub enum AttestedMount {}

@@ -5,9 +5,9 @@ use ic_platform_runtime::{self as runtime, system as api};
 use serde::{Serialize, de::DeserializeOwned};
 
 fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire::Error> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: ID,
             direction: ic_wire::Direction::Request,
         },
@@ -22,9 +22,9 @@ fn encode<T: Serialize, const ID: u64>(value: T) -> Result<Vec<u8>, ic_wire::Err
     } else {
         LIMITS
     };
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: ID,
             direction: ic_wire::Direction::Response,
         },

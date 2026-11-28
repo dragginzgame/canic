@@ -236,7 +236,7 @@ fn an_unversioned_directory_cannot_reopen_as_a_pool_aware_index() {
     let runtime =
         crate::storage::bootstrap(ic_storage::VectorMemory::default(), true, "app", &[key], 16);
     // Exact v1 field order. Empty children make this the ambiguous predecessor case.
-    let old = canic::wire::encode(
+    let old = crate::wire::encode(
         &(
             Principal::from_slice(&[8, 1]),
             "hub",
@@ -433,7 +433,7 @@ fn backup_assignment_reaches_only_the_target_and_survives_reopen() {
     );
     index.apply(&directory, [7; 32], None, None).unwrap();
     assert_eq!(index.backup_timing(), Some(paused));
-    let old = canic::wire::encode(
+    let old = crate::wire::encode(
         &(directory, vec![child]),
         ic_wire::Encoding::Frame {
             method: ic_wire::method_id("canic.topology.receive_directory.v1"),

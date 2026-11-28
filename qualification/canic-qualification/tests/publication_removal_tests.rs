@@ -90,9 +90,9 @@ async fn update<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     id: u64,
     value: &T,
 ) -> R {
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Request,
         },
@@ -103,9 +103,9 @@ async fn update<T: serde::Serialize, R: serde::de::DeserializeOwned>(
         .update_call(canister, CanisterId::anonymous(), method, bytes)
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Response,
         },
@@ -323,9 +323,9 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
         before
     );
     // Even a fresh ingress replay of the old content-bound payload is expired.
-    let request: wire::RemovalRequest = canic::wire::decode(
+    let request: wire::RemovalRequest = canic::method::decode_frame(
         &std::fs::read(path.join("arguments.bin")).unwrap(),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::REMOVE,
             direction: ic_wire::Direction::Request,
         },
@@ -350,9 +350,9 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
             supplier,
             root,
             "pin",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &pin,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PIN,
                     direction: ic_wire::Direction::Request,
                 },
@@ -362,9 +362,9 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
         )
         .await
         .unwrap();
-    let pinned: Result<store::PinReceipt, store::Error> = canic::wire::decode(
+    let pinned: Result<store::PinReceipt, store::Error> = canic::method::decode_frame(
         &pinned,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: store::PIN,
             direction: ic_wire::Direction::Response,
         },

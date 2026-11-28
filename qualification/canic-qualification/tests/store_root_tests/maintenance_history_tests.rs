@@ -148,9 +148,9 @@ async fn root_retains_store_successors_across_upgrade_and_refuses_stale_authorit
                 root.id,
                 root.operator,
                 "observe_root_custody",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: custody::ROOT,
                         direction: ic_wire::Direction::Request
                     },
@@ -193,9 +193,9 @@ async fn root_retains_store_successors_across_upgrade_and_refuses_stale_authorit
                     root.id,
                     root.operator,
                     "maintain_store",
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &wire::Request::Install(input.clone()),
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: wire::MAINTAIN,
                             direction: ic_wire::Direction::Request
                         },

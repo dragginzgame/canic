@@ -97,9 +97,9 @@ async fn root_removal_keeps_pins_labels_and_exact_identity_before_expired_author
         remove(&root, &wrong).await,
         Err(Error::Store(store::Error::Conflict))
     );
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::REMOVE,
             direction: ic_wire::Direction::Request,
         },
@@ -111,9 +111,9 @@ async fn root_removal_keeps_pins_labels_and_exact_identity_before_expired_author
         (root.operator, vec![0]),
         (
             root.operator,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &input,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: 60,
                     direction: ic_wire::Direction::Request,
                 },
@@ -241,9 +241,9 @@ async fn root_cancellation_preserves_tombstone_and_lost_reply_never_becomes_a_re
     assert_eq!(remove(&root, &input).await, Err(Error::Expired));
     let input = request(&root, &supplier, Removal::Cancel, manifest).await;
     inject(&root, 12).await;
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::REMOVE,
             direction: ic_wire::Direction::Request,
         },

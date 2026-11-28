@@ -1,5 +1,6 @@
 //! Native byte and direction compatibility for application-declared contracts.
-use canic::method::{Contract, LIMITS, wire};
+use canic::method::{Contract, LIMITS};
+use ic_wire as wire;
 
 #[canic::method_descriptor]
 fn echo(text: String) -> String {
@@ -30,7 +31,7 @@ fn default_contract_accepts_a_full_frame_in_each_direction() {
 #[test]
 fn serde_body_uses_the_sparse_root_in_both_directions() {
     for direction in [wire::Direction::Request, wire::Direction::Response] {
-        let frame = wire::Encoding::Frame {
+        let frame = canic::method::Frame {
             method: 42,
             direction,
         };
@@ -50,14 +51,14 @@ fn serde_body_uses_the_sparse_root_in_both_directions() {
             b'o',
             b'k',
         ];
-        assert!(canic::wire::decode::<String>(&positional, frame, LIMITS).is_err());
+        assert!(canic::method::decode_frame::<String>(&positional, frame, LIMITS).is_err());
         positional.push(0);
         assert_eq!(
-            canic::wire::encode("ok", frame, LIMITS).unwrap(),
+            canic::method::encode_frame("ok", frame, LIMITS).unwrap(),
             positional
         );
         assert_eq!(
-            canic::wire::decode::<String>(&positional, frame, LIMITS).unwrap(),
+            canic::method::decode_frame::<String>(&positional, frame, LIMITS).unwrap(),
             "ok"
         );
     }
@@ -107,10 +108,10 @@ fn named_frames_follow_each_direction_and_budget() {
     let long = "a".repeat(96);
     let request = Example::encode_request(&short).unwrap();
     let reply = Example::encode_reply(&long).unwrap();
-    let frame = |method, direction| wire::Encoding::Frame { method, direction };
+    let frame = |method, direction| canic::method::Frame { method, direction };
     assert_eq!(
         request,
-        wire::encode(
+        canic::method::encode_frame(
             &short,
             frame(Example::ID, wire::Direction::Request),
             Example::REQUEST
@@ -119,7 +120,7 @@ fn named_frames_follow_each_direction_and_budget() {
     );
     assert_eq!(
         reply,
-        wire::encode(
+        canic::method::encode_frame(
             &long,
             frame(Example::ID, wire::Direction::Response),
             Example::REPLY
@@ -146,9 +147,11 @@ fn named_frames_follow_each_direction_and_budget() {
             &too_large,
         ),
     ] {
-        let wrong = wire::encode(&short, frame(Example::ID + 1, direction), LIMITS).unwrap();
+        let wrong =
+            canic::method::encode_frame(&short, frame(Example::ID + 1, direction), LIMITS).unwrap();
         assert!(decode(&wrong).is_err());
-        let oversized = wire::encode(oversized, frame(Example::ID, direction), LIMITS).unwrap();
+        let oversized =
+            canic::method::encode_frame(oversized, frame(Example::ID, direction), LIMITS).unwrap();
         assert!(decode(&oversized).is_err());
     }
     assert!(Example::decode_request(&Example::encode_reply(&short).unwrap()).is_err());

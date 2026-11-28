@@ -138,10 +138,16 @@ pub(super) fn user() -> Result<(), &'static str> {
 }
 
 fn principal(raw: &[u8]) -> Result<(Principal, Option<Principal>), &'static str> {
-    if let Ok((root, operator)) = canic::wire::decode::<(Principal, Principal)>(
+    if let Ok((root, operator)) = ic_wire::evolution::decode_projected::<(Principal, Principal), _>(
         raw,
         ic_wire::Encoding::Payload,
         sharding::LIMITS,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
     ) {
         Ok((root, Some(operator)))
     } else {
@@ -159,7 +165,7 @@ fn empty(raw: &[u8]) -> Result<(), &'static str> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn reply(value: Placement) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(&value, ic_wire::Encoding::Payload, sharding::LIMITS)
+    ic_wire::evolution::encode_closed_core(&value, ic_wire::Encoding::Payload, sharding::LIMITS)
 }
 
 fn fail(error: impl std::fmt::Debug) -> ! {

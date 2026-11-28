@@ -65,11 +65,11 @@ pub(super) async fn query<T: serde::de::DeserializeOwned>(
     client: &Client<'_>,
     method: &str,
 ) -> Result<T, String> {
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id(method),
         direction,
     };
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &(),
         frame(ic_wire::Direction::Request),
         canic::method::LIMITS,
@@ -80,7 +80,7 @@ pub(super) async fn query<T: serde::de::DeserializeOwned>(
         .query_call(client.id, client.operator, method, bytes)
         .await
         .map_err(|e| e.reject_message)?;
-    Ok(canic::wire::decode(
+    Ok(canic::method::decode_frame(
         &reply,
         frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -379,11 +379,11 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             replay_snapshot = Some((pending.id, browser));
         } else {
             // Admit two distinct ingress messages before advancing either registration.
-            let frame = |direction| ic_wire::Encoding::Frame {
+            let frame = |direction| canic::method::Frame {
                 method: ic_wire::method_id("register"),
                 direction,
             };
-            let args = canic::wire::encode(
+            let args = canic::method::encode_frame(
                 &(),
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -401,7 +401,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             for ingress in [first, second] {
                 let bytes = pic.await_call(ingress).await.unwrap();
                 assert_eq!(
-                    canic::wire::decode::<Registration>(
+                    canic::method::decode_frame::<Registration>(
                         &bytes,
                         frame(ic_wire::Direction::Response),
                         canic::method::LIMITS
@@ -608,9 +608,9 @@ async fn check_receipts(
     let root = owner.id;
     use canic::auth::protocol::Logout;
     use ic_testkit::held::{Catalog, Fixture, Limits, Reply};
-    use ic_wire::{Direction, Encoding};
+    use ic_wire::Direction;
     let pic = client.pic;
-    let frame = |name, direction| Encoding::Frame {
+    let frame = |name, direction| canic::method::Frame {
         method: ic_wire::method_id(name),
         direction,
     };
@@ -623,7 +623,7 @@ async fn check_receipts(
     let mut invalid_subject = expected.clone();
     invalid_subject.account.subject = Principal::anonymous();
     let encode = |binding| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &canic::sharding::provisioning::Request { binding, data: () },
             frame("provision_user", Direction::Request),
             canic::sharding::LIMITS,
@@ -641,7 +641,7 @@ async fn check_receipts(
             .await
             .unwrap();
         assert_eq!(
-            canic::wire::decode::<ShardReply>(
+            canic::method::decode_frame::<ShardReply>(
                 &reply,
                 frame("provision_user", Direction::Response),
                 canic::sharding::LIMITS
@@ -653,7 +653,7 @@ async fn check_receipts(
     assert!(pic.get_stable_memory(shard).await == original_rows);
     let issuer = expected.account.issuer;
     let replies = [Ok::<_, ProvisionRefusal>(wrong), Ok(expected)].map(|reply| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &reply,
             frame("provision_user", Direction::Response),
             canic::sharding::LIMITS,
@@ -684,7 +684,7 @@ async fn check_receipts(
     canic_qualification::upgrade_stopped(pic, shard, held.wasm().to_vec(), vec![], Some(root))
         .await
         .unwrap();
-    let args = canic::wire::encode(
+    let args = canic::method::encode_frame(
         &(),
         frame("register", Direction::Request),
         canic::method::LIMITS,

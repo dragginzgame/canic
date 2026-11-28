@@ -10,9 +10,9 @@ async fn refresh_state(pic: &PocketIc, target: CanisterId) -> RefreshObservation
         .query_call(target, CanisterId::anonymous(), "observe_refresh", vec![])
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: OBSERVE,
             direction: ic_wire::Direction::Response,
         },

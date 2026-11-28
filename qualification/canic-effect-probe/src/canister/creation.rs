@@ -22,9 +22,9 @@ thread_local! {
 }
 
 fn decode_start(bytes: &[u8]) -> Result<Fault, ic_wire::Error> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: START,
             direction: ic_wire::Direction::Request,
         },
@@ -34,9 +34,9 @@ fn decode_start(bytes: &[u8]) -> Result<Fault, ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_start(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: START,
             direction: ic_wire::Direction::Response,
         },
@@ -45,9 +45,9 @@ fn encode_start(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    canic::wire::decode::<()>(
+    canic::method::decode_frame::<()>(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Request,
         },
@@ -57,9 +57,9 @@ fn decode_status(bytes: &[u8]) -> Result<(), ic_wire::Error> {
 
 #[allow(clippy::needless_pass_by_value)]
 fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -68,9 +68,9 @@ fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
 }
 
 fn decode_later(bytes: &[u8]) -> Result<(), ic_wire::Error> {
-    canic::wire::decode::<()>(
+    canic::method::decode_frame::<()>(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: LATER_WORK,
             direction: ic_wire::Direction::Request,
         },
@@ -170,9 +170,9 @@ async fn start(fault: Fault) -> Status {
     if fault == Fault::LaterWork {
         // This actual inter-canister call commits the result before the later
         // execution can trap. A Rust-only await would not establish this boundary.
-        let bytes = canic::wire::encode(
+        let bytes = canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: LATER_WORK,
                 direction: ic_wire::Direction::Request,
             },

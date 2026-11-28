@@ -31,9 +31,9 @@ async fn logout(f: &Fixture, caller: CanisterId, input: &Logout) -> Result<Revok
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        auth_wire::Encoding::Frame {
+        canic::method::Frame {
             method: issuer::LOGOUT,
             direction: auth_wire::Direction::Response,
         },

@@ -66,14 +66,14 @@ fn read_value() -> Option<u64> {
 struct Fence;
 impl Contract for Fence {
     const NAME: &'static str = "fence_account";
-    const ID: u64 = method::wire::method_id(Self::NAME);
+    const ID: u64 = method::method_id(Self::NAME);
     type Input = Principal;
     type Output = u64;
 }
 struct CopyAccount;
 impl Contract for CopyAccount {
     const NAME: &'static str = "copy_account";
-    const ID: u64 = method::wire::method_id(Self::NAME);
+    const ID: u64 = method::method_id(Self::NAME);
     type Input = (Principal, u64);
     type Output = u64;
 }

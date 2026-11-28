@@ -22,9 +22,9 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::{path::PathBuf, time::Duration};
 
 fn frame<T: Serialize>(id: u64, input: &T, direction: ic_wire::Direction) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: id,
             direction,
         },
@@ -71,9 +71,9 @@ impl Client<'_> {
             )
             .await
             .unwrap();
-        canic::wire::decode(
+        canic::method::decode_frame(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },
@@ -98,9 +98,9 @@ impl Client<'_> {
             )
             .await
             .unwrap();
-        canic::wire::decode(
+        canic::method::decode_frame(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },

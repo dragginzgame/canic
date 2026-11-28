@@ -1,6 +1,7 @@
 //! Direct role proof issued for one caller, receiver and placement generation.
-use crate::method::{Contract, wire};
+use crate::method::Contract;
 use ic_platform_types::Principal;
+use ic_wire as wire;
 use serde::{Deserialize, Serialize};
 
 /// Root role issuance or retirement refusal
@@ -110,7 +111,7 @@ impl Claim {
         if self.generation.as_slice().len() != 32 {
             return Err(wire::Error::Limit(wire::LimitKind::Field));
         }
-        wire::encode(
+        crate::wire::encode(
             self,
             wire::Encoding::Frame {
                 method: wire::method_id("canic.role-proof.v1"),

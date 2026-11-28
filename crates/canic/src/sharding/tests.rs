@@ -178,7 +178,7 @@ fn previous_payment_frame_cannot_settle_an_allocation_after_the_cut() {
     use crate::method::Contract;
     use payment::{AcquirePlacement, Demand};
 
-    let old = canic::wire::encode(
+    let old = crate::wire::encode(
         &(Demand::Instance([1; 32]), 10_u128),
         ic_wire::Encoding::Frame {
             method: ic_wire::method_id("canic.placement.fund_placement.v1"),

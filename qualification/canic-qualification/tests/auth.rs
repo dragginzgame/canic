@@ -70,9 +70,9 @@ async fn observe(pic: &PocketIc, target: CanisterId) -> Observation {
         .query_call(target, CanisterId::anonymous(), "observe", vec![])
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: OBSERVE,
             direction: ic_wire::Direction::Response,
         },
@@ -82,9 +82,9 @@ async fn observe(pic: &PocketIc, target: CanisterId) -> Observation {
 }
 
 fn enrollment_request(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Request,
         },
@@ -94,9 +94,9 @@ fn enrollment_request(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
 }
 
 fn enrollment_response<T: serde::de::DeserializeOwned>(method: u64, bytes: &[u8]) -> T {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Response,
         },
@@ -315,18 +315,18 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
     ] {
         let mut malformed = valid.clone();
         malformed.push(0);
-        let wrong_id = canic::wire::encode(
+        let wrong_id = canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id + 99,
                 direction: ic_wire::Direction::Request,
             },
             LIMITS,
         )
         .unwrap();
-        let wrong_direction = canic::wire::encode(
+        let wrong_direction = canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },

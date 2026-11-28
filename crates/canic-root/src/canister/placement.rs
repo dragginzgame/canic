@@ -67,14 +67,14 @@ fn lookup_placement(request: canic::sharding::Lookup) -> Placement {
     }
 }
 
-fn frame(method: u64, direction: ic_wire::Direction) -> ic_wire::Encoding {
-    ic_wire::Encoding::Frame { method, direction }
+fn frame(method: u64, direction: ic_wire::Direction) -> canic::method::Frame {
+    canic::method::Frame { method, direction }
 }
 
 fn approval<T: serde::de::DeserializeOwned, const METHOD: u64>(
     b: &[u8],
 ) -> Result<T, ic_wire::Error> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         b,
         frame(METHOD, ic_wire::Direction::Request),
         stored::LIMITS,
@@ -82,7 +82,7 @@ fn approval<T: serde::de::DeserializeOwned, const METHOD: u64>(
 }
 
 fn configured<const METHOD: u64>(value: Result<(), Refusal>) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(&value, frame(METHOD, ic_wire::Direction::Response), LIMITS)
+    canic::method::encode_frame(&value, frame(METHOD, ic_wire::Direction::Response), LIMITS)
 }
 
 fn fail(error: impl std::fmt::Debug) -> ! {

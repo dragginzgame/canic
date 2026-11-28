@@ -1,16 +1,27 @@
 //! Canic frames use one fixed Serde body and Wire's bounded sparse root.
-ic_wire::__wire_evolution_schema! { pub use ic_wire::typescript; }
-pub use ic_wire::{
-    __wire_evolution_schema, ByteArray, ByteBuf, Bytes, BytesRef, Direction, Encoding, Error,
-    FiniteF32, FiniteF64, LimitKind, Limits, List, Message, Packed, Text, TextRef, WireSchema,
-    evolution, method_id, serde_packed, validate_request_header,
-};
+//!
+//! ```compile_fail
+//! use canic::wire;
+//! ```
+//!
+//! ```compile_fail
+//! use canic::method::wire;
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use canic::method::{encode_frame, LIMITS};
+//! encode_frame(&42, ic_wire::Encoding::Payload, LIMITS).unwrap();
+//! ```
+use ic_wire::Error;
+#[cfg(test)]
+use ic_wire::{Direction, method_id};
+use ic_wire::{Encoding, Limits, evolution};
 use serde::{Deserialize, Serialize};
 
 /// Encode a complete Canic frame or payload.
 /// # Errors
 /// Propagates Wire serialization and admission errors.
-pub fn encode<T: Serialize + ?Sized>(
+pub(crate) fn encode<T: Serialize + ?Sized>(
     value: &T,
     frame: Encoding,
     limits: Limits,
@@ -21,7 +32,7 @@ pub fn encode<T: Serialize + ?Sized>(
 /// Measure the identical projection before allocating output.
 /// # Errors
 /// Propagates sizing errors. Encoding also meters the subsequent write.
-pub fn encoded_len<T: Serialize + ?Sized>(
+pub(crate) fn encoded_len<T: Serialize + ?Sized>(
     value: &T,
     frame: Encoding,
     limits: Limits,
@@ -32,7 +43,7 @@ pub fn encoded_len<T: Serialize + ?Sized>(
 /// Decode a Canic frame with its complete bounded sparse block.
 /// # Errors
 /// Rejects malformed input, unrecognized fields and resource limit violations.
-pub fn decode<'de, T: Deserialize<'de>>(
+pub(crate) fn decode<'de, T: Deserialize<'de>>(
     bytes: &'de [u8],
     frame: Encoding,
     limits: Limits,

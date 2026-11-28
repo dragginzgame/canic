@@ -97,9 +97,9 @@ pub(crate) async fn reconcile(
         let bytes = signed::reconcile(&path, plan, identity, icp, client).await?;
         match &evidence {
             Evidence::Creation(previous) => {
-                let current: Status = canic::wire::decode(
+                let current: Status = canic::method::decode_frame(
                     &bytes,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: Method::Reconcile.id(plan),
                         direction: ic_wire::Direction::Response,
                     },
@@ -109,15 +109,16 @@ pub(crate) async fn reconcile(
                 super::validate(plan, Some(previous), &current)?;
             }
             Evidence::Upgrade(previous) => {
-                let current: canic_management_protocol::upgrade::Status = canic::wire::decode(
-                    &bytes,
-                    ic_wire::Encoding::Frame {
-                        method: Method::ReconcileUpgrade.id(plan),
-                        direction: ic_wire::Direction::Response,
-                    },
-                    LIMITS,
-                )
-                .map_err(supplier)?;
+                let current: canic_management_protocol::upgrade::Status =
+                    canic::method::decode_frame(
+                        &bytes,
+                        canic::method::Frame {
+                            method: Method::ReconcileUpgrade.id(plan),
+                            direction: ic_wire::Direction::Response,
+                        },
+                        LIMITS,
+                    )
+                    .map_err(supplier)?;
                 upgrade::validate(plan, Some(previous), &current)?;
             }
         }

@@ -203,9 +203,9 @@ async fn store_custody_observation_preserves_all_owners_without_root_copies() {
         .pins,
         expected.pins
     );
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &publication::ObservationRequest::Custody(input.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::OBSERVATION,
             direction: ic_wire::Direction::Request,
         },
@@ -227,9 +227,9 @@ async fn store_custody_observation_preserves_all_owners_without_root_copies() {
             supplier.id,
             root.operator,
             "observe",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &store::Observe::Custody(first.release.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::OBSERVE,
                     direction: ic_wire::Direction::Request
                 },
@@ -347,9 +347,9 @@ async fn store_readiness_follows_handover_without_reserving_an_application_slot(
             supplier.id,
             root.operator,
             "observe",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &store::Observe::Info,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::OBSERVE,
                     direction: ic_wire::Direction::Request
                 },
@@ -368,9 +368,9 @@ async fn store_readiness_follows_handover_without_reserving_an_application_slot(
             root.id,
             root.operator,
             "observe_store",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &publication::ObservationRequest::Info(input.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: publication::OBSERVATION,
                     direction: ic_wire::Direction::Request
                 },
@@ -411,9 +411,9 @@ async fn store_readiness_refusals_never_turn_missing_authority_into_ready() {
     let root_bytes = pic.get_stable_memory(root.id).await;
     let store_bytes = pic.get_stable_memory(supplier.id).await;
     let input = request(&root, &supplier).await;
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &publication::ObservationRequest::Info(input.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::OBSERVATION,
             direction: ic_wire::Direction::Request,
         },
@@ -480,18 +480,18 @@ async fn store_readiness_refusals_never_turn_missing_authority_into_ready() {
     for malformed in [
         vec![],
         frame[..frame.len() - 1].to_vec(),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &input,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::EXECUTE,
                 direction: ic_wire::Direction::Request,
             },
             publication::RESPONSE_LIMITS,
         )
         .unwrap(),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &publication::ObservationRequest::Info(input.clone()),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::OBSERVATION,
                 direction: ic_wire::Direction::Response,
             },

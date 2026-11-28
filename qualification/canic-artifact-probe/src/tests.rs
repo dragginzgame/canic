@@ -19,18 +19,18 @@ fn approval() -> Approval {
 fn maximum_artifact_fits_upload_and_checkpoint() {
     let approval = approval();
     approval.validate(0).unwrap();
-    let upload = canic::wire::encode(
+    let upload = canic::method::encode_frame(
         &approval,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STAGE,
             direction: ic_wire::Direction::Request,
         },
         ARTIFACT_LIMITS,
     )
     .unwrap();
-    let decoded: Approval = canic::wire::decode(
+    let decoded: Approval = canic::method::decode_frame(
         &upload,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STAGE,
             direction: ic_wire::Direction::Request,
         },
@@ -49,18 +49,18 @@ fn maximum_artifact_fits_upload_and_checkpoint() {
         reply_retained: false,
         observed_module: Some(vec![255; 32]),
     };
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &state,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: CHECKPOINT,
             direction: ic_wire::Direction::Response,
         },
         ARTIFACT_LIMITS,
     )
     .unwrap();
-    let restored: Retained = canic::wire::decode(
+    let restored: Retained = canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: CHECKPOINT,
             direction: ic_wire::Direction::Response,
         },
@@ -69,9 +69,9 @@ fn maximum_artifact_fits_upload_and_checkpoint() {
     .unwrap();
     assert_eq!(restored, state);
     assert!(
-        canic::wire::decode::<Retained>(
+        canic::method::decode_frame::<Retained>(
             &bytes[..bytes.len() - 1],
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: CHECKPOINT,
                 direction: ic_wire::Direction::Response
             },

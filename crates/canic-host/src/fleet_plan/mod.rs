@@ -139,7 +139,7 @@ impl FleetPlan {
     /// Rejects invalid authority, output references or unbounded inputs.
     pub fn digest(&self) -> Result<String> {
         self.validate()?;
-        let bytes = canic::wire::encode(
+        let bytes = ic_wire::evolution::encode_closed_core(
             self,
             ic_wire::Encoding::Payload,
             ic_wire::Limits {

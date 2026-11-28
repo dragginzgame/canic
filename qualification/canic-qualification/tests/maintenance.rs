@@ -20,9 +20,9 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -37,9 +37,9 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "funding_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: FUNDING_STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -50,18 +50,18 @@ async fn checkpoint(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
         .await
         .unwrap();
     Checkpoint {
-        creation: canic::wire::decode(
+        creation: canic::method::decode_frame(
             &creation,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STATUS,
                 direction: ic_wire::Direction::Response,
             },
             LIMITS,
         )
         .unwrap(),
-        funding: canic::wire::decode(
+        funding: canic::method::decode_frame(
             &funding,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: FUNDING_STATUS,
                 direction: ic_wire::Direction::Response,
             },
@@ -77,9 +77,9 @@ async fn executable(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
             executor,
             operator,
             "executable",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: EXECUTABLE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -89,9 +89,9 @@ async fn executable(pic: &PocketIc, executor: CanisterId, operator: CanisterId) 
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: EXECUTABLE,
             direction: ic_wire::Direction::Response,
         },
@@ -141,22 +141,22 @@ async fn maintenance_preserves_effect_custody() {
             pic.stop_canister(recipient, None).await.unwrap();
             pic.delete_canister(recipient, None).await.unwrap();
         }
-        let creation = canic::wire::encode(
+        let creation = canic::method::encode_frame(
             &fault,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: START,
                 direction: ic_wire::Direction::Request,
             },
             LIMITS,
         )
         .unwrap();
-        let funding = canic::wire::encode(
+        let funding = canic::method::encode_frame(
             &FundingRequest {
                 target: recipient.as_slice().to_vec(),
                 cycles: MAX_FUNDING_CYCLES,
                 fault,
             },
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: FUND,
                 direction: ic_wire::Direction::Request,
             },
@@ -218,9 +218,9 @@ async fn maintenance_preserves_effect_custody() {
             Fault::BeforeResultWrite => unreachable!(),
         }
 
-        let upgrade = canic::wire::encode(
+        let upgrade = canic::method::encode_frame(
             &false,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: UPGRADE,
                 direction: ic_wire::Direction::Request,
             },
@@ -253,9 +253,9 @@ async fn maintenance_preserves_effect_custody() {
                     } else {
                         candidate.clone()
                     },
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &true,
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: UPGRADE,
                             direction: ic_wire::Direction::Request,
                         },
@@ -327,18 +327,18 @@ async fn maintenance_preserves_effect_custody() {
             assert!(created.is_err());
             assert!(funded.is_err());
         } else {
-            let creation: Status = canic::wire::decode(
+            let creation: Status = canic::method::decode_frame(
                 &created.unwrap(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: START,
                     direction: ic_wire::Direction::Response,
                 },
                 LIMITS,
             )
             .unwrap();
-            let funding: FundingStatus = canic::wire::decode(
+            let funding: FundingStatus = canic::method::decode_frame(
                 &funded.unwrap(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: FUND,
                     direction: ic_wire::Direction::Response,
                 },

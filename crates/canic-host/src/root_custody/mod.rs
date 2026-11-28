@@ -65,9 +65,9 @@ pub(crate) fn frame(
         },
         empty,
     );
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::CUSTODY,
             direction: ic_wire::Direction::Response,
         },
@@ -82,9 +82,9 @@ fn read(method: u64, bytes: &[u8]) -> Result<application::Custody> {
             "unsupported Root custody observation".into(),
         ));
     }
-    let value: application::Custody = canic::wire::decode(
+    let value: application::Custody = canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Response,
         },

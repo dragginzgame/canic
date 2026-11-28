@@ -179,8 +179,9 @@ fn nested_reply_changes_the_manifest_and_missing_evidence_names_the_method() {
 }
 
 mod role_layout {
-    use canic::method::{Contract, wire};
+    use canic::method::Contract;
     use canic::topology::attestation::RoleMethod;
+    use ic_wire as wire;
 
     // This package does not depend on the receiver crate or its VISITS state.
     mod protocol {
@@ -196,15 +197,20 @@ mod role_layout {
         assert_eq!(Query::ROLES, &["user_shard"]);
         assert_eq!(Query::REQUEST.bytes, canic::method::LIMITS.bytes);
         assert_eq!(Query::REPLY.bytes, Query::REQUEST.bytes);
-        let frame = |direction| wire::Encoding::Frame {
+        let frame = |direction| canic::method::Frame {
             method: wire::method_id("visits"),
             direction,
         };
         assert_eq!(
             Query::encode_request(&()).unwrap(),
-            wire::encode(&(), frame(wire::Direction::Request), canic::method::LIMITS).unwrap()
+            canic::method::encode_frame(
+                &(),
+                frame(wire::Direction::Request),
+                canic::method::LIMITS
+            )
+            .unwrap()
         );
-        let reply = wire::encode(
+        let reply = canic::method::encode_frame(
             &7u64,
             frame(wire::Direction::Response),
             canic::method::LIMITS,
@@ -304,11 +310,11 @@ fn serde_endpoint_rejects_a_native_projection_until_a_fixed_layout_is_supplied()
     let actual = Some(Projected { value: 17 });
     let layout = Some(Positional { value: 17 });
     assert_eq!(
-        canic::wire::encode(&actual, encoding, limits).unwrap(),
+        ic_wire::evolution::encode_closed_core(&actual, encoding, limits).unwrap(),
         [1, 17, 0]
     );
     assert_eq!(
-        canic::wire::encode(&layout, encoding, limits).unwrap(),
+        ic_wire::evolution::encode_closed_core(&layout, encoding, limits).unwrap(),
         [1, 17, 0]
     );
     assert_eq!(

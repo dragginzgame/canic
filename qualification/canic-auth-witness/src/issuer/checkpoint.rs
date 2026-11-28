@@ -33,8 +33,18 @@ pub(crate) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) {
     initialize(engine);
     if !fresh {
         let (account, authority, allowed, signatures): (Principal, IssuerAuthority, bool, u32) =
-            canic::wire::decode(host.get(), ic_wire::Encoding::Payload, HOST_LIMITS)
-                .expect("issuer signer checkpoint");
+            ic_wire::evolution::decode_projected(
+                host.get(),
+                ic_wire::Encoding::Payload,
+                HOST_LIMITS,
+                |record, context| {
+                    record
+                        .extensions
+                        .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                    Ok(record.core)
+                },
+            )
+            .expect("issuer signer checkpoint");
         STATE.with_borrow_mut(|slot| {
             let s = slot.as_mut().unwrap();
             s.signer = super::SigningKey::from_bytes(&match authority.generation {
@@ -64,7 +74,7 @@ pub(crate) fn seal() {
         s.engine
             .seal(api::canister_version())
             .unwrap_or_else(|err| api::trap(&format!("issuer checkpoint: {err:?}")));
-        let bytes = canic::wire::encode(
+        let bytes = ic_wire::evolution::encode_closed_core(
             &(s.account, s.authority, s.allowed, s.signatures),
             ic_wire::Encoding::Payload,
             HOST_LIMITS,

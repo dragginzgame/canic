@@ -55,9 +55,9 @@ fn publication_payload(dir: &Path, operation: &str) -> (usize, usize) {
         let path = entry.path();
         assert!(path.join("signed.json").exists());
         assert!(path.join("reply.bin").exists());
-        let request: protocol::Request = canic::wire::decode(
+        let request: protocol::Request = canic::method::decode_frame(
             &std::fs::read(path.join("arguments.bin")).unwrap(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: protocol::EXECUTE,
                 direction: ic_wire::Direction::Request,
             },
@@ -677,9 +677,9 @@ async fn observe_stopped_store(
             root,
             CanisterId::anonymous(),
             "maintain_store",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &wire::Request::Stage(approval.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::MAINTAIN,
                     direction: ic_wire::Direction::Request,
                 },
@@ -690,9 +690,9 @@ async fn observe_stopped_store(
         .await
         .unwrap();
     assert_eq!(
-        canic::wire::decode::<Result<wire::Status, canic_management_protocol::Refusal>>(
+        canic::method::decode_frame::<Result<wire::Status, canic_management_protocol::Refusal>>(
             &refused,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::MAINTAIN,
                 direction: ic_wire::Direction::Response
             },
@@ -718,9 +718,9 @@ async fn observe_stopped_store(
             root,
             operator,
             "maintain_store",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &wire::Request::Stage(approval.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::MAINTAIN,
                     direction: ic_wire::Direction::Request,
                 },
@@ -730,9 +730,9 @@ async fn observe_stopped_store(
         )
         .await
         .unwrap();
-    canic::wire::decode::<Result<wire::Status, canic_management_protocol::Refusal>>(
+    canic::method::decode_frame::<Result<wire::Status, canic_management_protocol::Refusal>>(
         &response,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::MAINTAIN,
             direction: ic_wire::Direction::Response,
         },
@@ -747,9 +747,9 @@ async fn observe_stopped_store(
                 root,
                 operator,
                 "maintain_store",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &wire::Request::Advance(approval.clone()),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: wire::MAINTAIN,
                         direction: ic_wire::Direction::Request,
                     },
@@ -759,16 +759,17 @@ async fn observe_stopped_store(
             )
             .await
             .unwrap();
-        let status =
-            canic::wire::decode::<Result<wire::Status, canic_management_protocol::Refusal>>(
-                &response,
-                ic_wire::Encoding::Frame {
-                    method: wire::MAINTAIN,
-                    direction: ic_wire::Direction::Response,
-                },
-                wire::LIMITS,
-            )
-            .unwrap();
+        let status = canic::method::decode_frame::<
+            Result<wire::Status, canic_management_protocol::Refusal>,
+        >(
+            &response,
+            canic::method::Frame {
+                method: wire::MAINTAIN,
+                direction: ic_wire::Direction::Response,
+            },
+            wire::LIMITS,
+        )
+        .unwrap();
         if status.unwrap().phase == wire::Phase::Stopped {
             stopped = true;
             break;

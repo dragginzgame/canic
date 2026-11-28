@@ -603,9 +603,9 @@ pub(crate) async fn custody_page(
         canister: root,
         effective: root,
         method: "observe_root_custody_page",
-        args: canic::wire::encode(
+        args: canic::method::encode_frame(
             &key,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: application::CUSTODY_PAGE,
                 direction: ic_wire::Direction::Request,
             },

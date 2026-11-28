@@ -195,13 +195,13 @@ pub(crate) fn call(plan: &Plan, command: Command, deadline: u64) -> Result<signe
         canister: root,
         effective: root,
         method: "publish_store_artifact",
-        args: canic::wire::encode(
+        args: canic::method::encode_frame(
             &wire::Request {
                 store: publication.store.canister.clone(),
                 expires_at_ns: deadline,
                 command,
             },
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::EXECUTE,
                 direction: ic_wire::Direction::Request,
             },
@@ -218,13 +218,13 @@ pub(crate) fn observation(plan: &Plan, deadline: u64) -> Result<signed::Call<'st
         canister: root,
         effective: root,
         method: "observe_store",
-        args: canic::wire::encode(
+        args: canic::method::encode_frame(
             &wire::ObservationRequest::ReleaseStatus(wire::CustodyRequest {
                 store: publication.store.canister.clone(),
                 expires_at_ns: deadline,
                 release: publication.release.clone(),
             }),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::OBSERVATION,
                 direction: ic_wire::Direction::Request,
             },
@@ -238,9 +238,9 @@ fn decode_observation(
     bytes: &[u8],
     expected: &protocol::Manifest,
 ) -> Result<Option<protocol::Status>> {
-    let reply: wire::ObservationReply = canic::wire::decode(
+    let reply: wire::ObservationReply = canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::OBSERVATION,
             direction: ic_wire::Direction::Response,
         },
@@ -257,9 +257,9 @@ fn decode_observation(
 }
 
 fn decode(bytes: &[u8], expected: &protocol::Manifest) -> Result<Option<protocol::Status>> {
-    let reply: wire::Reply = canic::wire::decode(
+    let reply: wire::Reply = canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::EXECUTE,
             direction: ic_wire::Direction::Response,
         },

@@ -316,9 +316,9 @@ fn resolved_issuer_requires_the_completed_call_for_this_root_and_fleet() {
         Ok(ic_wire::Bytes::new(vec![9; 32]).unwrap());
     std::fs::write(
         path.join("reply.bin"),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &response,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: ic_wire::method_id(role_key::METHOD),
                 direction: ic_wire::Direction::Response,
             },

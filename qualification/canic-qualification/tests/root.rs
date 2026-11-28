@@ -66,9 +66,9 @@ async fn creation_status(
             root,
             CanisterId::anonymous(),
             "child_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &children::StatusRequest::Creation(slot),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: children::READ_STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -78,9 +78,9 @@ async fn creation_status(
         )
         .await
         .unwrap();
-    let children::ObservedStatus::Creation(status) = canic::wire::decode(
+    let children::ObservedStatus::Creation(status) = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: children::READ_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -114,9 +114,9 @@ async fn stage(
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::STAGE_CHILD_CREATION,
             direction: ic_wire::Direction::Response,
         },
@@ -220,9 +220,9 @@ async fn qualify(original: Vec<u8>, replacement: Vec<u8>, child: Vec<u8>) {
             child,
             outsider,
             "greet",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &"team",
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_greeting_witness::GREET,
                     direction: ic_wire::Direction::Request,
                 },
@@ -232,9 +232,9 @@ async fn qualify(original: Vec<u8>, replacement: Vec<u8>, child: Vec<u8>) {
         )
         .await
         .unwrap();
-    let reply: canic_greeting_witness::Greeting = canic::wire::decode(
+    let reply: canic_greeting_witness::Greeting = canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: canic_greeting_witness::GREET,
             direction: ic_wire::Direction::Response,
         },
@@ -782,13 +782,13 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
                     child,
                     alice,
                     "put",
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &canic_profile_protocol::Put {
                             user_id: 7,
                             expected_revision: 0,
                             display_name: "Keep this profile".into(),
                         },
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: canic_profile_protocol::PUT,
                             direction: ic_wire::Direction::Request,
                         },
@@ -799,9 +799,9 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
                 .await
                 .unwrap();
             retained_profile = Some(
-                canic::wire::decode::<canic_profile_protocol::ProfileResult>(
+                canic::method::decode_frame::<canic_profile_protocol::ProfileResult>(
                     &reply,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: canic_profile_protocol::PUT,
                         direction: ic_wire::Direction::Response,
                     },
@@ -1009,9 +1009,9 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
             .await
             .unwrap();
         let admitted: Result<canic_management_protocol::upgrade::Status, Refusal> =
-            canic::wire::decode(
+            canic::method::decode_frame(
                 &response,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: application::STAGE_CHILD_UPGRADE,
                     direction: ic_wire::Direction::Response,
                 },
@@ -1203,9 +1203,9 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
                     identities[0].1,
                     caller,
                     "get",
-                    canic::wire::encode(
+                    canic::method::encode_frame(
                         &7_u64,
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: canic_profile_protocol::GET,
                             direction: ic_wire::Direction::Request,
                         },
@@ -1216,9 +1216,9 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
                 .await
                 .unwrap();
             assert_eq!(
-                canic::wire::decode::<canic_profile_protocol::ProfileResult>(
+                canic::method::decode_frame::<canic_profile_protocol::ProfileResult>(
                     &reply,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: canic_profile_protocol::GET,
                         direction: ic_wire::Direction::Response
                     },

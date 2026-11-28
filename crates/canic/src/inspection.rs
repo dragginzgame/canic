@@ -9,6 +9,8 @@ use std::{
 };
 
 #[doc(hidden)]
+pub use ic_wire::Message;
+#[doc(hidden)]
 pub use inventory;
 
 type Graph = Result<Value, String>;

@@ -205,14 +205,14 @@ macro_rules! mount_endpoints {
             }
 
             fn decode(bytes: &[u8]) -> Result<($($request)?), wire::Error> {
-                wire::decode(bytes, wire::Encoding::Frame {
+                wire::decode_frame(bytes, wire::Frame {
                     method: protocol::$($id)::+, direction: wire::Direction::Request
                 }, protocol::$($limits)::+)
             }
 
             #[allow(clippy::needless_pass_by_value)]
             fn encode(value: Reply) -> Result<Vec<u8>, wire::Error> {
-                wire::encode(&value, wire::Encoding::Frame {
+                wire::encode_frame(&value, wire::Frame {
                     method: protocol::$($id)::+, direction: wire::Direction::Response
                 }, $crate::endpoint::response_limits(protocol::$($id)::+))
             }

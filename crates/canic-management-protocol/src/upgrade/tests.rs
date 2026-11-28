@@ -43,17 +43,19 @@ fn full_upgrade_history_fits_original_journal_budget() {
         depth: crate::LIMITS.depth + 2,
     };
     let payload = (&creation, &completed, &history);
-    let bytes = canic::wire::encode(&payload, ic_wire::Encoding::Payload, limits).unwrap();
+    let bytes =
+        ic_wire::evolution::encode_closed_core(&payload, ic_wire::Encoding::Payload, limits)
+            .unwrap();
     let decoded: (crate::Status, Status, Vec<Status>) =
-        canic::wire::decode(&bytes, ic_wire::Encoding::Payload, limits).unwrap();
+        crate::tests::decode_payload(&bytes, limits).unwrap();
     assert_eq!(decoded.2.len(), 8 - 1);
     let custody = crate::custody::Custody {
         creation,
         upgrades: vec![completed; 8],
     };
-    let response = canic::wire::encode(
+    let response = canic::method::encode_frame(
         &custody,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: crate::custody::OBSERVE,
             direction: ic_wire::Direction::Response,
         },
@@ -61,9 +63,9 @@ fn full_upgrade_history_fits_original_journal_budget() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<crate::custody::Custody>(
+        canic::method::decode_frame::<crate::custody::Custody>(
             &response,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: crate::custody::OBSERVE,
                 direction: ic_wire::Direction::Response
             },
@@ -127,9 +129,9 @@ fn upgrade_binds_original_child_old_and_new_code_and_time() {
         observed_version: Some(2),
         failure: None,
     };
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &status,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -137,9 +139,9 @@ fn upgrade_binds_original_child_old_and_new_code_and_time() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<Status>(
+        canic::method::decode_frame::<Status>(
             &bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STATUS,
                 direction: ic_wire::Direction::Response
             },

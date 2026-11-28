@@ -530,7 +530,7 @@ fn install_call(plan: &Plan, wasm: &[u8], canister: Principal) -> Result<Call<'s
         crate::PlanAction::Create {
             bootstrap: Some(policy),
             ..
-        } => canic::wire::encode(
+        } => ic_wire::evolution::encode_closed_core(
             &policy,
             ic_wire::Encoding::Payload,
             canic_management_protocol::LIMITS,

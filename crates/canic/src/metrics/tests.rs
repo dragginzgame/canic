@@ -24,18 +24,18 @@ fn maximal_report_preserves_quality_and_refuses_wrong_frames() {
         method: ReadMetrics::ID,
         direction: ic_wire::Direction::Response,
     };
-    let bytes = canic::wire::encode(&value, encoding, ReadMetrics::REPLY).unwrap();
+    let bytes = crate::wire::encode(&value, encoding, ReadMetrics::REPLY).unwrap();
     assert_eq!(
-        canic::wire::decode::<Snapshot>(&bytes, encoding, ReadMetrics::REPLY).unwrap(),
+        crate::wire::decode::<Snapshot>(&bytes, encoding, ReadMetrics::REPLY).unwrap(),
         value
     );
     let wrong = ic_wire::Encoding::Frame {
         method: ReadMetrics::ID + 1,
         direction: ic_wire::Direction::Response,
     };
-    assert!(canic::wire::decode::<Snapshot>(&bytes, wrong, ReadMetrics::REPLY).is_err());
+    assert!(crate::wire::decode::<Snapshot>(&bytes, wrong, ReadMetrics::REPLY).is_err());
     assert!(
-        canic::wire::decode::<Snapshot>(
+        crate::wire::decode::<Snapshot>(
             &bytes,
             encoding,
             ic_wire::Limits {
@@ -100,10 +100,10 @@ fn binary_counter_matches_its_two_inspected_fields() {
     };
     for (total, overflowed) in [(0, false), (u128::MAX, true)] {
         let bytes =
-            canic::wire::encode(&Counter { total, overflowed }, encoding, ReadMetrics::REPLY)
+            crate::wire::encode(&Counter { total, overflowed }, encoding, ReadMetrics::REPLY)
                 .unwrap();
         let fields =
-            canic::wire::decode::<(u128, bool)>(&bytes, encoding, ReadMetrics::REPLY).unwrap();
+            crate::wire::decode::<(u128, bool)>(&bytes, encoding, ReadMetrics::REPLY).unwrap();
         assert_eq!(fields, (total, overflowed));
     }
 }

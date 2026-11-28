@@ -33,9 +33,9 @@ async fn admission_fences_an_in_flight_cache_repair_without_losing_pins() {
             supplier.id,
             supplier.operator,
             "prepare_cache",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &input,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: store::PREPARE_CACHE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -63,9 +63,9 @@ async fn admission_fences_an_in_flight_cache_repair_without_losing_pins() {
             .unwrap();
     }
     let bytes = pic.await_call(message).await.unwrap();
-    let reply: Result<store::CacheReady, store::CacheError> = canic::wire::decode(
+    let reply: Result<store::CacheReady, store::CacheError> = canic::method::decode_frame(
         &bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: store::PREPARE_CACHE,
             direction: ic_wire::Direction::Response,
         },
@@ -181,22 +181,22 @@ async fn closed_store_survives_upgrade_and_requires_its_exact_owner_attempt() {
     };
     assert_eq!(observe().await, None);
     let close = request(&root, &supplier, AdmissionChange::Close(first.clone())).await;
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &close,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::ADMISSION,
             direction: ic_wire::Direction::Request,
         },
         publication::RESPONSE_LIMITS,
     )
     .unwrap();
-    let old = canic::wire::encode(
+    let old = canic::method::encode_frame(
         &(
             close.store.clone(),
             close.expires_at_ns,
             Command::Close(first.clone()),
         ),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: 49,
             direction: ic_wire::Direction::Request,
         },

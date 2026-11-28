@@ -67,10 +67,11 @@ enum Key {
 type Rows = StableBTreeMap<Vec<u8>, Vec<u8>>;
 thread_local! { static STATE: RefCell<Option<(Book,Rows)>> = const { RefCell::new(None) }; }
 fn bytes(value: &impl Serialize) -> Vec<u8> {
-    canic::wire::encode(value, ic_wire::Encoding::Payload, LIMITS).expect("funding record")
+    ic_wire::evolution::encode_closed_core(value, ic_wire::Encoding::Payload, LIMITS)
+        .expect("funding record")
 }
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    canic::wire::decode(bytes, ic_wire::Encoding::Payload, LIMITS).expect("retained funding record")
+    crate::storage::decode_payload(bytes, LIMITS).expect("retained funding record")
 }
 fn put(rows: &mut Rows, key: Key, value: &impl Serialize) {
     rows.insert(bytes(&key), bytes(value));

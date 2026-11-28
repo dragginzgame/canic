@@ -40,7 +40,7 @@ impl crate::method::Contract for Command {
 /// # Errors
 /// Returns a Wire error if the fixed command exceeds its bound.
 pub fn encode(command: Command, direction: ic_wire::Direction) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    crate::wire::encode(
         &command,
         ic_wire::Encoding::Frame {
             method: METHOD,
@@ -71,7 +71,7 @@ mod tests {
                 };
                 let bytes = encode(command, direction).unwrap();
                 assert_eq!(
-                    canic::wire::decode::<Command>(&bytes, frame, LIMITS).unwrap(),
+                    crate::wire::decode::<Command>(&bytes, frame, LIMITS).unwrap(),
                     command
                 );
             }

@@ -68,9 +68,9 @@ fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
         canister: root,
         effective: root,
         method,
-        args: canic::wire::encode(
+        args: canic::method::encode_frame(
             &approval.grant,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::CONFIGURE,
                 direction: ic_wire::Direction::Request,
             },
@@ -87,9 +87,9 @@ fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
     .unwrap();
     std::fs::write(
         path.join("reply.bin"),
-        canic::wire::encode(
+        canic::method::encode_frame(
             &Ok::<(), wire::Error>(()),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::CONFIGURE,
                 direction: ic_wire::Direction::Response,
             },

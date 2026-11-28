@@ -1,5 +1,5 @@
 //! Outgoing calls and ingress admission on the installed actor.
-use super::{Contract, wire};
+use super::{Contract, Error};
 use ic_platform_runtime::{
     self as runtime,
     call::{Call, Completion, Outcome, SubmitError, Wait},
@@ -10,7 +10,7 @@ use ic_platform_types::Principal;
 #[derive(Debug)]
 pub enum CallError {
     /// Request refused before submission.
-    Request(wire::Error),
+    Request(Error),
     /// Transport could not submit the call.
     Dispatch(runtime::call::SubmitError),
     /// Remote rejection; does not authorize retry.
@@ -18,7 +18,7 @@ pub enum CallError {
     /// The transport could not establish the remote outcome.
     Unknown(runtime::call::Rejection),
     /// Returned bytes did not satisfy the declared response contract.
-    Reply(wire::Error),
+    Reply(Error),
 }
 
 /// Submit once to the explicitly selected target using a bounded wait.

@@ -111,9 +111,9 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
     .await
     .unwrap();
     let input = approval(&root, &supplier).await;
-    let stage_frame = canic::wire::encode(
+    let stage_frame = canic::method::encode_frame(
         &wire::Request::Stage(input.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::MAINTAIN,
             direction: ic_wire::Direction::Request,
         },
@@ -193,9 +193,9 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
         Err(publication::Error::Maintenance)
     );
     inject(&root, 13).await;
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &wire::Request::Advance(input.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: wire::MAINTAIN,
             direction: ic_wire::Direction::Request,
         },
@@ -280,9 +280,9 @@ async fn root_retains_closure_and_stop_intent_across_lost_callbacks_and_root_upg
             root.id,
             root.operator,
             "observe_stored_children",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: management::stored::CUSTODY,
                     direction: ic_wire::Direction::Request
                 },

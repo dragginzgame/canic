@@ -3,8 +3,8 @@ use super::*;
 use canic::method::Contract;
 use canic::topology::directory::{Delivery, Directory, Hop, ReceiveDirectory};
 
-fn frame(method: &str, direction: ic_wire::Direction) -> ic_wire::Encoding {
-    ic_wire::Encoding::Frame {
+fn frame(method: &str, direction: ic_wire::Direction) -> canic::method::Frame {
+    canic::method::Frame {
         method: ic_wire::method_id(method),
         direction,
     }
@@ -16,7 +16,7 @@ async fn view(pic: &PocketIc, target: CanisterId) -> (CanisterId, Option<u64>) {
             target,
             CanisterId::anonymous(),
             "directory_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
                 frame("directory_status", ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -25,7 +25,7 @@ async fn view(pic: &PocketIc, target: CanisterId) -> (CanisterId, Option<u64>) {
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
         frame("directory_status", ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -133,9 +133,9 @@ async fn directory_recipients_retain_the_installing_root() {
         )
         .await
         .unwrap();
-    canic::wire::decode::<Result<upgrade::Status, Refusal>>(
+    canic::method::decode_frame::<Result<upgrade::Status, Refusal>>(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: application::STAGE_CHILD_UPGRADE,
             direction: ic_wire::Direction::Response,
         },

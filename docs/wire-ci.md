@@ -149,12 +149,18 @@ checks its guard against the actual caller on every request.
 
 Host inspection reports each method’s effective `request_limits` and `reply_limits`, including the frame header and allocation allowance. Read them from the mounted inventory when generating client manifests. Plain `contract = M` mounts require a plain method. For a shared role method use `attested_method = M` so the receiver verifies the proof.
 
+## Endpoint frames and stored values
+
+Use `canic::method::Contract` for typed request and reply framing. A client that discovers its method ID at runtime can use `canic::method::Frame` with `encode_frame` or `decode_frame`. Both paths require a method ID, a direction and the appropriate limits. Endpoint DTOs can import bounded types and `WireSchema` directly from `canic::method`. For the schema derive on a Serde DTO, use `#[wire(crate = "canic::method")]`.
+
+Applications own their persistent formats. New internal Serde records can use Postcard directly. The notebook keeps its v1 bounded Wire payload, including the empty extension block, through its direct IC Wire dependency.
+
 ## Reading optional reply extensions in a fixture
 
 Canic’s ordinary decoder rejects unknown extensions. A fixture that knows a reply’s positional body and treats every root extension as optional can use the public Wire projection API with the method’s response identity and limits. Visiting the extension block checks field framing, order and the shared budget while skipping the extension payloads.
 
 ```rust
-use canic::wire::{self, Direction, Encoding, Limits};
+use ic_wire::{self as wire, Direction, Encoding, Limits};
 
 fn fixture_reply<'de, T: serde::Deserialize<'de>>(
     bytes: &'de [u8],

@@ -9,7 +9,7 @@ fn a_floor_requires_the_exact_approved_frame_and_a_positive_balance() {
             assert_eq!(minimum_reuse_cycles(&bytes[..n]), None);
         }
     }
-    let zero = canic::wire::encode(&0_u64, FRAME, LIMITS).unwrap();
+    let zero = crate::wire::encode(&0_u64, FRAME, LIMITS).unwrap();
     assert_eq!(minimum_reuse_cycles(&zero), None);
     assert_eq!(
         minimum_reuse_cycles(crate::topology::WORKER_GENERATION),

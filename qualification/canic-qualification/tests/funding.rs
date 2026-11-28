@@ -9,9 +9,9 @@ use canic_effect_probe::{
 use ic_testkit::pocket_ic::{CanisterId, nonblocking::PocketIc};
 
 async fn status(pic: &PocketIc, executor: CanisterId) -> FundingStatus {
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &(),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: FUNDING_STATUS,
             direction: ic_wire::Direction::Request,
         },
@@ -22,9 +22,9 @@ async fn status(pic: &PocketIc, executor: CanisterId) -> FundingStatus {
         .query_call(executor, CanisterId::anonymous(), "funding_status", bytes)
         .await
         .expect("funding evidence remains readable");
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: FUNDING_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -62,9 +62,9 @@ async fn funding_commit_boundaries() {
                 cycles: MAX_FUNDING_CYCLES,
                 fault,
             };
-            let command = canic::wire::encode(
+            let command = canic::method::encode_frame(
                 &intent,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: FUND,
                     direction: ic_wire::Direction::Request,
                 },
@@ -77,9 +77,9 @@ async fn funding_commit_boundaries() {
                 .await;
             if fault == Fault::None {
                 let reply = result.expect("completed deposit or retained rejection");
-                let response: FundingStatus = canic::wire::decode(
+                let response: FundingStatus = canic::method::decode_frame(
                     &reply,
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: FUND,
                         direction: ic_wire::Direction::Response,
                     },
@@ -174,9 +174,9 @@ async fn funding_commit_boundaries() {
                         assert_eq!(state.outcome, Some(FundingOutcome::Deposited));
                         assert_eq!(state.refunded_cycles, Some(0));
                     }
-                    let replay: FundingStatus = canic::wire::decode(
+                    let replay: FundingStatus = canic::method::decode_frame(
                         &replay.unwrap(),
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: FUND,
                             direction: ic_wire::Direction::Response,
                         },
@@ -197,9 +197,9 @@ async fn funding_commit_boundaries() {
                         ..intent.clone()
                     },
                 ] {
-                    let bytes = canic::wire::encode(
+                    let bytes = canic::method::encode_frame(
                         &changed,
-                        ic_wire::Encoding::Frame {
+                        canic::method::Frame {
                             method: FUND,
                             direction: ic_wire::Direction::Request,
                         },
@@ -267,9 +267,9 @@ async fn funding_admission_bounds() {
             ..intent.clone()
         },
     ] {
-        let bytes = canic::wire::encode(
+        let bytes = canic::method::encode_frame(
             &invalid,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: FUND,
                 direction: ic_wire::Direction::Request,
             },
@@ -283,9 +283,9 @@ async fn funding_admission_bounds() {
         );
         assert_eq!(status(pic, executor).await, FundingStatus::default());
     }
-    let bytes = canic::wire::encode(
+    let bytes = canic::method::encode_frame(
         &intent,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: FUND,
             direction: ic_wire::Direction::Request,
         },

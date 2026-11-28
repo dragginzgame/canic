@@ -46,9 +46,9 @@ management::mount_endpoints! { inject_fault }
 fn readiness() -> Readiness {
     Readiness {
         method: "probe",
-        request: canic::wire::encode(
+        request: canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: canic_profile_protocol::INFO,
                 direction: ic_wire::Direction::Request,
             },
@@ -56,9 +56,9 @@ fn readiness() -> Readiness {
         )
         .expect("probe args"),
         accept: |reply| {
-            let info: canic_profile_protocol::Info = canic::wire::decode(
+            let info: canic_profile_protocol::Info = canic::method::decode_frame(
                 reply,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: canic_profile_protocol::INFO,
                     direction: ic_wire::Direction::Response,
                 },

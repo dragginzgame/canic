@@ -6,9 +6,24 @@ use canic_profile_protocol::ProfileError;
 
 type Registration = Result<Placement, ProfileError>;
 
+fn decode_placement(bytes: &[u8]) -> Placement {
+    ic_wire::evolution::decode_projected(
+        bytes,
+        ic_wire::Encoding::Payload,
+        sharding::LIMITS,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
+    )
+    .unwrap()
+}
+
 async fn user(pic: &PocketIc, hub: CanisterId, caller: CanisterId, method: &str) -> Placement {
     let reply = pic.update_call(hub, caller, method, vec![]).await.unwrap();
-    canic::wire::decode(&reply, ic_wire::Encoding::Payload, sharding::LIMITS).unwrap()
+    decode_placement(&reply)
 }
 
 async fn project(
@@ -22,7 +37,7 @@ async fn project(
         .update_call(hub, caller, method, vec![key; 32])
         .await
         .unwrap();
-    canic::wire::decode(&reply, ic_wire::Encoding::Payload, sharding::LIMITS).unwrap()
+    decode_placement(&reply)
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -37,9 +52,9 @@ async fn large_subnet_requires_exact_controller_opt_in() {
         allow_large_subnet,
     };
     let large = grant(40_001, true);
-    let request = canic::wire::encode(
+    let request = canic::method::encode_frame(
         &large,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: stored::CONFIGURE_SUBNET_CAPACITY,
             direction: ic_wire::Direction::Request,
         },
@@ -97,9 +112,9 @@ async fn large_subnet_requires_exact_controller_opt_in() {
 
 async fn check_occupied_placement_endpoints(root: &Client<'_>) {
     fn frame<T: serde::Serialize>(method: u64, value: &T) -> Vec<u8> {
-        canic::wire::encode(
+        canic::method::encode_frame(
             value,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Request,
             },
@@ -199,9 +214,9 @@ async fn check_occupied_placement_endpoints(root: &Client<'_>) {
         .await
         .unwrap();
     let replicated = root.observe_creation(ChildId::FIRST).await;
-    let children::ObservedStatus::Creation(public) = canic::wire::decode(
+    let children::ObservedStatus::Creation(public) = canic::method::decode_frame(
         &public,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: children::READ_STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -362,12 +377,13 @@ expires_at_ns={}
     let result: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
     assert_eq!(result["action"], "shard_pool");
     let bytes: Vec<u8> = serde_json::from_value(result["request"].clone()).unwrap();
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: stored::APPROVE_CHILD_CREATION,
         direction,
     };
     let stored::ChildCreationGrant::Shared(approval) =
-        canic::wire::decode(&bytes, frame(ic_wire::Direction::Request), stored::LIMITS).unwrap()
+        canic::method::decode_frame(&bytes, frame(ic_wire::Direction::Request), stored::LIMITS)
+            .unwrap()
     else {
         panic!("expected shared creation grant")
     };
@@ -379,7 +395,8 @@ expires_at_ns={}
         .await
         .unwrap();
     let configured: Result<(), management::Refusal> =
-        canic::wire::decode(&reply, frame(ic_wire::Direction::Response), stored::LIMITS).unwrap();
+        canic::method::decode_frame(&reply, frame(ic_wire::Direction::Response), stored::LIMITS)
+            .unwrap();
     configured.unwrap();
     super::configure_routes(&root, hub, "user_shard", 1)
         .await
@@ -398,8 +415,7 @@ expires_at_ns={}
     let first = pic.submit_call(hub, alice, "signup", vec![]).await.unwrap();
     let second = pic.submit_call(hub, alice, "signup", vec![]).await.unwrap();
     let reply = pic.await_call(second).await.unwrap();
-    let duplicate: Placement =
-        canic::wire::decode(&reply, ic_wire::Encoding::Payload, sharding::LIMITS).unwrap();
+    let duplicate: Placement = decode_placement(&reply);
     let allocation = match duplicate {
         Placement::Pending(a) | Placement::Assigned(a, _) => a,
         other => panic!("{other:?}"),
@@ -636,9 +652,9 @@ expires_at_ns = {}
         .update_call(root.id, root.operator, "approve_child_creation", source)
         .await
         .unwrap();
-    canic::wire::decode::<Result<(), management::Refusal>>(
+    canic::method::decode_frame::<Result<(), management::Refusal>>(
         &configured,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: stored::APPROVE_CHILD_CREATION,
             direction: ic_wire::Direction::Response,
         },
@@ -773,14 +789,14 @@ expires_at_ns = {}
     assert_eq!(cap.max_children, 9);
     let changes = expanded["increases"].as_array().unwrap();
     assert_eq!(changes.len(), 2);
-    let old_request = |name| ic_wire::Encoding::Frame {
+    let old_request = |name| canic::method::Frame {
         method: ic_wire::method_id(name),
         direction: ic_wire::Direction::Request,
     };
     for (endpoint, bytes) in [
         (
             "configure_subnet_capacity",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &cap,
                 old_request("canic.placement.configure_capacity.v1"),
                 stored::LIMITS,
@@ -789,7 +805,7 @@ expires_at_ns = {}
         ),
         (
             "increase_pool_limit",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &stored::IncreasePoolLimit::Instances(projects.clone(), 6),
                 old_request("canic.placement.increase_pool.v1"),
                 stored::LIMITS,
@@ -824,9 +840,9 @@ expires_at_ns = {}
                 .update_call(root.id, root.operator, endpoint, req.clone())
                 .await
                 .unwrap();
-            canic::wire::decode::<Result<(), management::Refusal>>(
+            canic::method::decode_frame::<Result<(), management::Refusal>>(
                 &bytes,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method,
                     direction: ic_wire::Direction::Response,
                 },
@@ -965,17 +981,19 @@ expires_at_ns = {}
 async fn check_db_owner(pic: &PocketIc, id: CanisterId, hub: CanisterId, operator: CanisterId) {
     // The installed DB witness only exposes its admission for the owner passed at init.
     use canic::db::{RPC_LIMITS, inspection};
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: inspection::INSPECT,
         direction,
     };
-    let request = canic::wire::encode(&(), frame(ic_wire::Direction::Request), RPC_LIMITS).unwrap();
+    let request =
+        canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), RPC_LIMITS).unwrap();
     let bytes = pic
         .query_call(id, hub, "canic_db_inspect", request.clone())
         .await
         .unwrap();
     let reply: inspection::Response =
-        canic::wire::decode(&bytes, frame(ic_wire::Direction::Response), RPC_LIMITS).unwrap();
+        canic::method::decode_frame(&bytes, frame(ic_wire::Direction::Response), RPC_LIMITS)
+            .unwrap();
     assert!(matches!(
         reply.admission,
         inspection::Admission::Readable { .. }
@@ -1025,9 +1043,9 @@ async fn exhausted_creation_authority_never_claims_a_key_or_creates_a_shard() {
         },
     };
     let caller = CanisterId::self_authenticating(b"user");
-    let encoded = canic::wire::encode(
+    let encoded = canic::method::encode_frame(
         &stored::ChildCreationGrant::Shared(approval.clone()),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: stored::APPROVE_CHILD_CREATION,
             direction: ic_wire::Direction::Request,
         },
@@ -1432,9 +1450,9 @@ async fn full_fleet_upgrades_a_store_backed_service_with_child_only_evidence() {
             .module_hash,
         Some(change.approval.module_hash.to_vec())
     );
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &None::<canic_management_protocol::application::DeploymentSelector>,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: management::application::CUSTODY,
             direction: ic_wire::Direction::Request,
         },
@@ -1541,9 +1559,9 @@ async fn approved_hub_recovers_its_first_growth_ordinal() {
             release: grant.reference.manifest.release.clone(),
         }),
     ] {
-        let args = canic::wire::encode(
+        let args = canic::method::encode_frame(
             &request,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::OBSERVATION,
                 direction: ic_wire::Direction::Request,
             },
@@ -1662,9 +1680,7 @@ async fn ten_thousand_keys_per_shard_survive_rollover_and_hub_reopen() {
             }
             for request in requests {
                 let bytes = pic.await_call(request).await.unwrap();
-                let result: Placement =
-                    canic::wire::decode(&bytes, ic_wire::Encoding::Payload, sharding::LIMITS)
-                        .unwrap();
+                let result: Placement = decode_placement(&bytes);
                 assert_eq!(result, assigned);
             }
         }
@@ -1741,9 +1757,9 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
     configure_project(&root, &grant).await.unwrap();
     let maximum = 2 * u128::from(management::CREATION_CYCLES);
     let method = ic_wire::method_id("pay");
-    let frame = |direction| ic_wire::Encoding::Frame { method, direction };
+    let frame = |direction| canic::method::Frame { method, direction };
     let request = |id: u8, limit: u128, attached: u128| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &(Demand::Instance([id; 32]), limit, attached),
             frame(ic_wire::Direction::Request),
             canic::sharding::LIMITS,
@@ -1760,7 +1776,7 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
             )
             .await
             .unwrap();
-        canic::wire::decode::<Result<Payment, canic::sharding::payment::Refusal>>(
+        canic::method::decode_frame::<Result<Payment, canic::sharding::payment::Refusal>>(
             &reply,
             frame(ic_wire::Direction::Response),
             canic::sharding::LIMITS,
@@ -1924,7 +1940,7 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
         .await
         .unwrap();
     assert!(
-        canic::wire::decode::<Result<Payment, canic::sharding::payment::Refusal>>(
+        canic::method::decode_frame::<Result<Payment, canic::sharding::payment::Refusal>>(
             &low,
             frame(ic_wire::Direction::Response),
             canic::sharding::LIMITS
@@ -2009,9 +2025,9 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         Placement::GrowthRefused
     );
     let request = |name: &str| {
-        canic::wire::encode(
+        canic::method::encode_frame(
             &(),
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: ic_wire::method_id(name),
                 direction: ic_wire::Direction::Request,
             },
@@ -2019,7 +2035,7 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         )
         .unwrap()
     };
-    let response = |name: &str| ic_wire::Encoding::Frame {
+    let response = |name: &str| canic::method::Frame {
         method: ic_wire::method_id(name),
         direction: ic_wire::Direction::Response,
     };
@@ -2029,7 +2045,7 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
                 .update_call(hub, caller, "register_local", request("register_local"))
                 .await
                 .unwrap();
-            let result: Placement = canic::wire::decode::<Registration>(
+            let result: Placement = canic::method::decode_frame::<Registration>(
                 &raw,
                 response("register_local"),
                 sharding::LIMITS,
@@ -2081,9 +2097,13 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         .await
         .unwrap();
     assert!(matches!(
-        canic::wire::decode::<Registration>(&pending, response("register_local"), sharding::LIMITS)
-            .unwrap()
-            .unwrap(),
+        canic::method::decode_frame::<Registration>(
+            &pending,
+            response("register_local"),
+            sharding::LIMITS
+        )
+        .unwrap()
+        .unwrap(),
         Placement::Pending(_)
     ));
     settle(pic).await;
@@ -2125,7 +2145,8 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
             .await
             .unwrap();
         assert_eq!(
-            canic::wire::decode::<u32>(&raw, response("record_count"), sharding::LIMITS).unwrap(),
+            canic::method::decode_frame::<u32>(&raw, response("record_count"), sharding::LIMITS)
+                .unwrap(),
             2
         );
     }
@@ -2151,7 +2172,8 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         .await
         .unwrap();
     assert_eq!(
-        canic::wire::decode::<Option<_>>(&raw, response("local_route"), sharding::LIMITS).unwrap(),
+        canic::method::decode_frame::<Option<_>>(&raw, response("local_route"), sharding::LIMITS)
+            .unwrap(),
         Some(first_id)
     );
     assert_eq!(
@@ -2223,12 +2245,12 @@ async fn revoked_growth(
         .await;
     };
     let refused = |raw: &[u8]| {
-        let frame = ic_wire::Encoding::Frame {
+        let frame = canic::method::Frame {
             method: ic_wire::method_id("register_local"),
             direction: ic_wire::Direction::Response,
         };
         assert_eq!(
-            canic::wire::decode::<Registration>(raw, frame, sharding::LIMITS).unwrap(),
+            canic::method::decode_frame::<Registration>(raw, frame, sharding::LIMITS).unwrap(),
             Err(ProfileError::Forbidden)
         );
     };
@@ -2408,7 +2430,7 @@ async fn reserved_children_keep_immutable_peer_principals_across_partial_install
     );
     for (i, id) in ids.iter().enumerate() {
         let child = CanisterId::from_slice(id.as_slice());
-        let frame = |direction| ic_wire::Encoding::Frame {
+        let frame = |direction| canic::method::Frame {
             method: ic_wire::method_id("peer"),
             direction,
         };
@@ -2417,7 +2439,7 @@ async fn reserved_children_keep_immutable_peer_principals_across_partial_install
                 child,
                 root.operator,
                 "peer",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
                     frame(ic_wire::Direction::Request),
                     canic::method::LIMITS,
@@ -2427,7 +2449,7 @@ async fn reserved_children_keep_immutable_peer_principals_across_partial_install
             .await
             .unwrap();
         assert_eq!(
-            canic::wire::decode::<ic_auth_protocol_types::Principal>(
+            canic::method::decode_frame::<ic_auth_protocol_types::Principal>(
                 &reply,
                 frame(ic_wire::Direction::Response),
                 canic::method::LIMITS

@@ -105,8 +105,12 @@ impl State {
                 users: input.users,
                 entries: vec![],
             };
-            let bytes = canic::wire::encode(&catalog, ic_wire::Encoding::Payload, RPC_LIMITS)
-                .expect("initial catalog");
+            let bytes = ic_wire::evolution::encode_closed_core(
+                &catalog,
+                ic_wire::Encoding::Payload,
+                RPC_LIMITS,
+            )
+            .expect("initial catalog");
             let cell = StableCell::create(catalog_memory, bytes);
             let blob = canic::blob::open_service(
                 blob_memory,
@@ -131,9 +135,18 @@ impl State {
             ic_storage::stable_cell_payload_length(&catalog_memory, RPC_LIMITS.bytes)
                 .expect("bounded catalog");
             let cell = StableCell::<Vec<u8>>::load(catalog_memory).expect("existing catalog");
-            let catalog: Catalog =
-                canic::wire::decode(cell.get(), ic_wire::Encoding::Payload, RPC_LIMITS)
-                    .expect("catalog record");
+            let catalog: Catalog = ic_wire::evolution::decode_projected(
+                cell.get(),
+                ic_wire::Encoding::Payload,
+                RPC_LIMITS,
+                |record, context| {
+                    record
+                        .extensions
+                        .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                    Ok(record.core)
+                },
+            )
+            .expect("catalog record");
             assert!(blob.is_drained(), "reopen retains closed admission");
             Self {
                 blob,
@@ -226,8 +239,12 @@ impl State {
         } else {
             RPC_LIMITS
         };
-        let bytes = canic::wire::encode(&self.catalog, ic_wire::Encoding::Payload, limits)
-            .expect("catalog persistence encoding");
+        let bytes = ic_wire::evolution::encode_closed_core(
+            &self.catalog,
+            ic_wire::Encoding::Payload,
+            limits,
+        )
+        .expect("catalog persistence encoding");
         self.cell.set(bytes);
     }
 

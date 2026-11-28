@@ -40,9 +40,9 @@ fn retain_reply(dir: &Path, plan: &Plan, bytes: &[u8], deadline: u64, reply: &wi
     .unwrap();
     std::fs::write(
         path.join("reply.bin"),
-        canic::wire::encode(
+        canic::method::encode_frame(
             reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::REMOVE,
                 direction: ic_wire::Direction::Response,
             },
@@ -180,9 +180,9 @@ fn publication_observation_does_not_settle_an_ambiguous_mutation() {
     ] {
         std::fs::write(
             path.join("reply.bin"),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &reply,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::EXECUTE,
                     direction: ic_wire::Direction::Response,
                 },

@@ -29,7 +29,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
     method: &str,
     role: impl serde::Serialize,
 ) -> T {
-    let frame = |direction| ic_wire::Encoding::Frame {
+    let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id(method),
         direction,
     };
@@ -38,7 +38,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
             hub,
             CanisterId::anonymous(),
             method,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &role,
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
@@ -47,7 +47,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
         )
         .await
         .unwrap();
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
         frame(ic_wire::Direction::Response),
         canic::method::LIMITS,
@@ -460,9 +460,9 @@ async fn installed_publication(scenario: Scenario) {
         Some((1, Err("service role missing".into())))
     );
     let outsider = CanisterId::self_authenticating(b"directory observer");
-    let request = canic::wire::encode(
+    let request = canic::method::encode_frame(
         &("accounts_hub", 1_u64),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: RedeliverDirectoryRevision::ID,
             direction: ic_wire::Direction::Request,
         },

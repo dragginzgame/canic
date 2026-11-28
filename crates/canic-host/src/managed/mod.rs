@@ -429,9 +429,9 @@ fn validate(plan: &Plan, previous: Option<&Status>, status: &Status) -> Result<(
 }
 
 fn stage_reply(plan: &Plan, bytes: &[u8]) -> Result<Status> {
-    let reply: std::result::Result<Status, Refusal> = canic::wire::decode(
+    let reply: std::result::Result<Status, Refusal> = canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: Method::Stage.id(plan),
             direction: ic_wire::Direction::Response,
         },
@@ -696,9 +696,9 @@ async fn complete(
 }
 
 fn decode_observation(method: u64, bytes: &[u8]) -> Result<Status> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Response,
         },

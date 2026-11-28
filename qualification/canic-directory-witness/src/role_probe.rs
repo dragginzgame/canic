@@ -1,9 +1,10 @@
 //! Qualification client and locally pinned receiver for the Root role issuer.
 use super::Principal;
 use canic::{
-    method::{Contract, call, wire},
+    method::{Contract, call},
     topology::attestation::{Issue, Proof, RoleCalls, RoleMethod, RoleVerifier},
 };
+use ic_wire as wire;
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
@@ -25,7 +26,7 @@ pub(super) fn open(
         KEY,
         128,
         initial.map(|(root, key)| {
-            wire::encode(
+            ic_wire::evolution::encode_closed_core(
                 &(root, wire::Bytes::<32>::new(key).expect("key size")),
                 wire::Encoding::Payload,
                 canic::method::LIMITS,
@@ -33,9 +34,18 @@ pub(super) fn open(
             .unwrap()
         }),
     );
-    let (root, pin): (Principal, wire::Bytes<32>) =
-        wire::decode(cell.get(), wire::Encoding::Payload, canic::method::LIMITS)
-            .expect("retained issuer binding");
+    let (root, pin): (Principal, wire::Bytes<32>) = ic_wire::evolution::decode_projected(
+        cell.get(),
+        wire::Encoding::Payload,
+        canic::method::LIMITS,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
+    )
+    .expect("retained issuer binding");
     CALLS.with(|slot| assert!(slot.set(canic::topology::attach_role_calls(root)).is_ok()));
     if !pin.as_slice().is_empty() {
         let verifier = RoleVerifier::new(root, pin.as_slice()).expect("valid issuer pin");

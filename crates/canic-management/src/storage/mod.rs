@@ -10,6 +10,23 @@ use canic_management_protocol::{LIMITS, Status, children::ChildId, store_mainten
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub(crate) fn decode_payload<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+    limits: ic_wire::Limits,
+) -> Result<T, ic_wire::Error> {
+    ic_wire::evolution::decode_projected(
+        bytes,
+        ic_wire::Encoding::Payload,
+        limits,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
+    )
+}
+
 thread_local! { static REVISION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 pub(crate) fn changed() {
     REVISION.set(revision().checked_add(1).expect("custody revision"));
@@ -124,8 +141,9 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
         if !self.valid() {
             return Err("invalid management record");
         }
-        let payload = canic::wire::encode(self, ic_wire::Encoding::Payload, Self::LIMITS)
-            .map_err(|_| "management record budget")?;
+        let payload =
+            ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, Self::LIMITS)
+                .map_err(|_| "management record budget")?;
         let mut bytes = Self::TAG.to_vec();
         bytes.extend(payload);
         Ok(bytes)
@@ -135,7 +153,7 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
         let payload = bytes
             .strip_prefix(Self::TAG)
             .ok_or("unsupported management record format")?;
-        let value: Self = canic::wire::decode(payload, ic_wire::Encoding::Payload, Self::LIMITS)
+        let value: Self = decode_payload(payload, Self::LIMITS)
             .map_err(|_| "invalid management record encoding")?;
         if !value.valid() {
             return Err("invalid management record");

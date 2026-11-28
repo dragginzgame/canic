@@ -23,7 +23,7 @@ canic::mount_readiness_endpoint!(readiness);
 /// Identity of the greeting RPC, including its Wire request/response envelope.
 pub const GREET: u64 = 1;
 /// Shared admission policy for the tiny greeting request and response.
-pub const LIMITS: canic::method::wire::Limits = canic::method::wire::Limits {
+pub const LIMITS: canic::method::Limits = canic::method::Limits {
     bytes: 4096,
     allocation: 16384,
     nodes: 256,
@@ -34,8 +34,8 @@ pub(crate) const MAX_NAME_BYTES: usize = 128;
 
 /// Read-only greeting result. Queries are not certified application state.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "inspection", derive(canic::method::wire::WireSchema))]
-#[cfg_attr(feature = "inspection", wire(crate = "canic::method::wire"))]
+#[cfg_attr(feature = "inspection", derive(canic::method::WireSchema))]
+#[cfg_attr(feature = "inspection", wire(crate = "canic::method"))]
 pub struct Greeting {
     /// Human-readable greeting from the installed executable.
     pub message: String,
@@ -46,7 +46,7 @@ struct Greet;
 impl canic::method::Contract for Greet {
     const NAME: &'static str = "greet";
     const ID: u64 = GREET;
-    const REQUEST: canic::method::wire::Limits = LIMITS;
+    const REQUEST: canic::method::Limits = LIMITS;
     type Input = String;
     type Output = Greeting;
 }
@@ -56,7 +56,7 @@ struct Probe;
 impl canic::method::Contract for Probe {
     const NAME: &'static str = "probe";
     const ID: u64 = GREET;
-    const REQUEST: canic::method::wire::Limits = LIMITS;
+    const REQUEST: canic::method::Limits = LIMITS;
     type Input = String;
     type Output = Greeting;
 }

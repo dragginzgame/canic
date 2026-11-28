@@ -110,9 +110,9 @@ async fn host_root_maintenance_preserves_stopped_store_operation_and_signed_inst
         for (caller, frame) in [
             (
                 CanisterId::anonymous(),
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: custody::ROOT,
                         direction: ic_wire::Direction::Request,
                     },
@@ -134,9 +134,9 @@ async fn host_root_maintenance_preserves_stopped_store_operation_and_signed_inst
                 root.id,
                 root.operator,
                 "observe_stored_children",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &(),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: management::stored::CUSTODY,
                         direction: ic_wire::Direction::Request
                     },

@@ -365,9 +365,9 @@ async fn root_creates_upgrades_and_preserves_store_custody_without_retaining_was
             root.id,
             root.operator,
             "observe_children",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: children::CUSTODY,
                     direction: ic_wire::Direction::Request
                 },
@@ -383,12 +383,12 @@ async fn root_creates_upgrades_and_preserves_store_custody_without_retaining_was
             root.id,
             root.operator,
             "reconcile_inline_child_creation",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &Request {
                     slot: ChildId::FIRST,
                     value: &input.approval
                 },
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: 33,
                     direction: ic_wire::Direction::Request
                 },
@@ -726,7 +726,7 @@ async fn configure_routes(
 }
 
 fn hub_args(root: &Client<'_>) -> Vec<u8> {
-    canic::wire::encode(
+    ic_wire::evolution::encode_closed_core(
         &(root.id, root.operator),
         ic_wire::Encoding::Payload,
         canic::sharding::LIMITS,

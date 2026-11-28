@@ -3,9 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-use crate::method::{Contract, wire};
+use crate::method::Contract;
 pub use ic_logging::Level;
 use ic_logging::{EntryInput, Filter, Log, PageRequest, RetainedByteLimits};
+use ic_wire as wire;
 use serde::{Deserialize, Serialize};
 use std::{
     cell::{OnceCell, RefCell},

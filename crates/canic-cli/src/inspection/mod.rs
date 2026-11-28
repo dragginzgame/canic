@@ -7,7 +7,7 @@ use canic::db::{RPC_LIMITS, inspection as protocol};
 use canic_host::{Error, InspectionSession};
 use clap::{Args, Subcommand};
 use ic_host_text::{bordered_table, escape};
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -42,9 +42,9 @@ pub(super) struct Options {
 }
 
 fn decode(bytes: &[u8]) -> canic_host::Result<protocol::Response> {
-    canic::wire::decode(
+    canic::method::decode_frame(
         bytes,
-        Encoding::Frame {
+        canic::method::Frame {
             method: protocol::INSPECT,
             direction: Direction::Response,
         },
@@ -57,9 +57,9 @@ pub(super) async fn run(options: &Options, json: bool) -> canic_host::Result<cra
     let network = options.network.clone().into_network()?;
     let client =
         InspectionSession::new(options.identity.as_deref())?.client(&network, &options.canister)?;
-    let payload = canic::wire::encode(
+    let payload = canic::method::encode_frame(
         &(),
-        Encoding::Frame {
+        canic::method::Frame {
             method: protocol::INSPECT,
             direction: Direction::Request,
         },

@@ -66,9 +66,9 @@ impl<'a> ChildStore<'a> {
             None => Deployment::Stored(source),
         };
         let input = Request { slot, value };
-        canic::wire::encode(
+        canic::method::encode_frame(
             &input,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Request,
             },

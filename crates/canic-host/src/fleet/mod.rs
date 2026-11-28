@@ -465,15 +465,15 @@ async fn query_status<I: serde::Serialize, O: serde::de::DeserializeOwned>(
     method: u64,
     input: &I,
 ) -> Result<O> {
-    let frame = |direction| ic_wire::Encoding::Frame { method, direction };
-    let args = canic::wire::encode(
+    let frame = |direction| canic::method::Frame { method, direction };
+    let args = canic::method::encode_frame(
         input,
         frame(ic_wire::Direction::Request),
         canic_management_protocol::LIMITS,
     )
     .map_err(supplier)?;
     let reply = network::query(client, network::principal(manager)?, name, &args).await?;
-    canic::wire::decode(
+    canic::method::decode_frame(
         &reply,
         frame(ic_wire::Direction::Response),
         canic_management_protocol::LIMITS,

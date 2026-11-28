@@ -51,8 +51,12 @@ impl<A: Serialize> Stage<A> {
     /// Traps if the input exceeds the admitted metadata envelope.
     #[must_use]
     pub fn pin(&self, method: u64, slot: ChildId) -> ic_wasm_store_protocol::Pin {
-        let bytes = canic::wire::encode(&(method, slot, self), ic_wire::Encoding::Payload, LIMITS)
-            .expect("bounded application approval");
+        let bytes = ic_wire::evolution::encode_closed_core(
+            &(method, slot, self),
+            ic_wire::Encoding::Payload,
+            LIMITS,
+        )
+        .expect("bounded application approval");
         ic_wasm_store_protocol::Pin {
             operation: crate::digest(&bytes),
             manifest: self.source.reference.manifest.clone(),
@@ -83,7 +87,7 @@ impl Upgrade {
     /// Traps if the bounded metadata cannot encode.
     #[must_use]
     pub fn pin(&self, slot: ChildId) -> ic_wasm_store_protocol::Pin {
-        let bytes = canic::wire::encode(
+        let bytes = ic_wire::evolution::encode_closed_core(
             &(STAGE_UPGRADE, slot, self),
             ic_wire::Encoding::Payload,
             LIMITS,

@@ -222,9 +222,9 @@ impl Exchange {
             Self::Execute => EXECUTE,
             Self::Lookup => LOOKUP,
         };
-        let result: Result<Record, Error> = canic::wire::decode(
+        let result: Result<Record, Error> = canic::method::decode_frame(
             bytes,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method,
                 direction: ic_wire::Direction::Response,
             },
@@ -369,8 +369,9 @@ impl Request {
         {
             return Err(Error::Invalid);
         }
-        let encoded = canic::wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
-            .map_err(|_| Error::Invalid)?;
+        let encoded =
+            ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, LIMITS)
+                .map_err(|_| Error::Invalid)?;
         Ok((
             Binding {
                 operation: op.clone(),

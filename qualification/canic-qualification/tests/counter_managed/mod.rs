@@ -3,7 +3,7 @@ use super::*;
 use canic_management_protocol::Phase;
 use example_counter::{Error, Request};
 use ic_testkit::pocket_ic::nonblocking::PocketIc;
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 
 use canic_qualification::counter;
 
@@ -16,9 +16,9 @@ async fn custody(
             root,
             CanisterId::anonymous(),
             "observe_root_custody",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &None::<canic_management_protocol::application::DeploymentSelector>,
-                Encoding::Frame {
+                canic::method::Frame {
                     method: canic_management_protocol::application::CUSTODY,
                     direction: Direction::Request,
                 },
@@ -28,9 +28,9 @@ async fn custody(
         )
         .await
         .unwrap();
-    canic::wire::decode::<canic_management_protocol::application::Custody>(
+    canic::method::decode_frame::<canic_management_protocol::application::Custody>(
         &reply,
-        Encoding::Frame {
+        canic::method::Frame {
             method: canic_management_protocol::application::CUSTODY,
             direction: Direction::Response,
         },

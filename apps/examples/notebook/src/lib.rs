@@ -65,19 +65,28 @@ impl Note {
     }
 
     fn encode(&self) -> Vec<u8> {
-        canic::wire::encode(self, ic_wire::Encoding::Payload, RECORD_LIMITS)
+        ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, RECORD_LIMITS)
             .expect("encode notebook record")
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, ic_wire::Error> {
+        ic_wire::evolution::decode_projected(
+            bytes,
+            ic_wire::Encoding::Payload,
+            RECORD_LIMITS,
+            |record, context| {
+                record
+                    .extensions
+                    .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                Ok(record.core)
+            },
+        )
     }
 }
 
 fn read_note() -> Note {
     NOTE.with_borrow(|slot| {
-        canic::wire::decode(
-            slot.as_ref().expect("notebook open").get(),
-            ic_wire::Encoding::Payload,
-            RECORD_LIMITS,
-        )
-        .expect("decode notebook record")
+        Note::decode(slot.as_ref().expect("notebook open").get()).expect("decode notebook record")
     })
 }
 
@@ -122,4 +131,21 @@ fn open(fresh: bool) {
             && (!note.fenced || note.generation != 0),
         "invalid notebook record"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn v1_record_reopens_and_keeps_its_exact_bytes() {
+        // "note", owner principal [1, 2], generation 300, fenced, empty extension block.
+        let bytes = [4, b'n', b'o', b't', b'e', 2, 1, 2, 0xac, 2, 1, 0];
+        let note = Note::decode(&bytes).unwrap();
+        assert_eq!(note.text, "note");
+        assert_eq!(note.owner, Principal::from_slice(&[1, 2]));
+        assert_eq!(note.generation, 300);
+        assert!(note.fenced);
+        assert_eq!(note.encode(), bytes);
+        assert!(Note::decode(&bytes[..bytes.len() - 1]).is_err());
+    }
 }

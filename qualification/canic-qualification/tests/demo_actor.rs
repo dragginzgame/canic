@@ -6,10 +6,10 @@ use canic::{
 };
 use canic_greeting_witness::{GREET, Greeting, LIMITS};
 use ic_testkit::pocket_ic::{CanisterId, nonblocking::PocketIc};
-use ic_wire::{Direction, Encoding};
+use ic_wire::Direction;
 
 fn greeting_request(method: u64, direction: Direction, name: &str) -> Vec<u8> {
-    canic::wire::encode(&name, Encoding::Frame { method, direction }, LIMITS).unwrap()
+    canic::method::encode_frame(&name, canic::method::Frame { method, direction }, LIMITS).unwrap()
 }
 
 pub async fn check(pic: &PocketIc, canister: CanisterId, greeting: &str) {
@@ -24,9 +24,9 @@ pub async fn check(pic: &PocketIc, canister: CanisterId, greeting: &str) {
             pic.update_call(canister, caller, method, bytes).await
         }
         .unwrap();
-        let result: Greeting = canic::wire::decode(
+        let result: Greeting = canic::method::decode_frame(
             &reply,
-            Encoding::Frame {
+            canic::method::Frame {
                 method: GREET,
                 direction: Direction::Response,
             },
@@ -103,20 +103,21 @@ pub async fn check(pic: &PocketIc, canister: CanisterId, greeting: &str) {
 }
 
 async fn check_readiness(pic: &PocketIc, canister: CanisterId, caller: CanisterId) {
-    let request_frame = Encoding::Frame {
+    let request_frame = canic::method::Frame {
         method: readiness::METHOD,
         direction: Direction::Request,
     };
-    let response_frame = Encoding::Frame {
+    let response_frame = canic::method::Frame {
         method: readiness::METHOD,
         direction: Direction::Response,
     };
-    let request = canic::wire::encode(&(), request_frame, readiness::REQUEST_LIMITS).unwrap();
+    let request =
+        canic::method::encode_frame(&(), request_frame, readiness::REQUEST_LIMITS).unwrap();
     let mut invalid = vec![
         vec![],
         vec![0; readiness::REQUEST_LIMITS.bytes + 1],
         request[..request.len() - 1].to_vec(),
-        canic::wire::encode(&(), response_frame, readiness::REQUEST_LIMITS).unwrap(),
+        canic::method::encode_frame(&(), response_frame, readiness::REQUEST_LIMITS).unwrap(),
         greeting_request(GREET, Direction::Request, "visitor"),
     ];
     for claimed in [
@@ -124,8 +125,10 @@ async fn check_readiness(pic: &PocketIc, canister: CanisterId, caller: CanisterI
         readiness::State::Fenced,
         readiness::State::Ready,
     ] {
-        invalid
-            .push(canic::wire::encode(&claimed, request_frame, readiness::REQUEST_LIMITS).unwrap());
+        invalid.push(
+            canic::method::encode_frame(&claimed, request_frame, readiness::REQUEST_LIMITS)
+                .unwrap(),
+        );
     }
     for caller in [caller, CanisterId::anonymous()] {
         for invalid in &invalid {
@@ -140,7 +143,7 @@ async fn check_readiness(pic: &PocketIc, canister: CanisterId, caller: CanisterI
                 .await
                 .unwrap();
             assert_eq!(
-                canic::wire::decode::<readiness::State>(
+                canic::method::decode_frame::<readiness::State>(
                     &reply,
                     response_frame,
                     readiness::RESPONSE_LIMITS,

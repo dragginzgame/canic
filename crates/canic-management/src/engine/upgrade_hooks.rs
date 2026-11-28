@@ -48,9 +48,9 @@ pub(super) fn waiting(slot: ChildId) -> bool {
 }
 
 fn frame(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Request,
         },
@@ -79,9 +79,9 @@ async fn hook_call(a: &Approval, finish: bool, bytes: Vec<u8>) -> Result<Progres
         ("canic_prepare_upgrade", hook::PREPARE)
     };
     let reply = call(a, name, bytes).await?;
-    canic::wire::decode::<Option<Progress>>(
+    canic::method::decode_frame::<Option<Progress>>(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method,
             direction: ic_wire::Direction::Response,
         },
@@ -345,7 +345,7 @@ pub async fn reopen_restarted_child(
     };
     authorize()?;
     let receipt = canic_management_protocol::digest(
-        &canic::wire::encode(
+        &ic_wire::evolution::encode_closed_core(
             &(REOPEN, slot, controller, input),
             ic_wire::Encoding::Payload,
             canic_management_protocol::LIMITS,

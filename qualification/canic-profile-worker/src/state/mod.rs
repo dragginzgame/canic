@@ -64,7 +64,7 @@ impl Storable for Record {
     };
 
     fn to_bytes(&self) -> Cow<'_, [u8]> {
-        canic::wire::encode(self, ic_wire::Encoding::Payload, LIMITS)
+        ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, LIMITS)
             .map(Cow::Owned)
             .expect("profile encoding")
     }
@@ -74,8 +74,18 @@ impl Storable for Record {
     }
 
     fn from_bytes(bytes: Cow<'_, [u8]>) -> Self {
-        let record: Self = canic::wire::decode(&bytes, ic_wire::Encoding::Payload, LIMITS)
-            .expect("profile encoding");
+        let record: Self = ic_wire::evolution::decode_projected(
+            &bytes,
+            ic_wire::Encoding::Payload,
+            LIMITS,
+            |record, context| {
+                record
+                    .extensions
+                    .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                Ok(record.core)
+            },
+        )
+        .expect("profile encoding");
         let profile = &record.profile;
         if record.version != 1
             || profile.user_id == 0

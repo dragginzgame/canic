@@ -3,6 +3,23 @@ mod custody;
 
 use crate::{Approval, CREATION_CYCLES, Failure, LIMITS, Phase, Refusal, STATUS, Status};
 
+pub(super) fn decode_payload<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+    limits: ic_wire::Limits,
+) -> Result<T, ic_wire::Error> {
+    ic_wire::evolution::decode_projected(
+        bytes,
+        ic_wire::Encoding::Payload,
+        limits,
+        |record, context| {
+            record
+                .extensions
+                .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+            Ok(record.core)
+        },
+    )
+}
+
 #[test]
 fn creation_admission_uses_original_expiry_not_earliest_dispatch() {
     let mut approval = Approval {
@@ -44,18 +61,18 @@ fn publication_envelope_carries_a_maximum_chunk_and_bounded_status() {
             bytes: vec![42; store::CHUNK_BYTES],
         }),
     };
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &request,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::EXECUTE,
             direction: ic_wire::Direction::Request,
         },
         publication::REQUEST_LIMITS,
     )
     .unwrap();
-    let decoded: Request = canic::wire::decode(
+    let decoded: Request = canic::method::decode_frame(
         &frame,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::EXECUTE,
             direction: ic_wire::Direction::Request,
         },
@@ -66,9 +83,9 @@ fn publication_envelope_carries_a_maximum_chunk_and_bounded_status() {
         matches!(decoded.command, Command::Put(chunk) if chunk.bytes == vec![42; store::CHUNK_BYTES])
     );
     assert!(
-        canic::wire::decode::<Request>(
+        canic::method::decode_frame::<Request>(
             &frame,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::EXECUTE,
                 direction: ic_wire::Direction::Request
             },
@@ -87,9 +104,9 @@ fn publication_envelope_carries_a_maximum_chunk_and_bounded_status() {
         missing: (0..store::MAX_CHUNKS as u32).collect(),
     };
     let reply: publication::Reply = Ok(status);
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::EXECUTE,
             direction: ic_wire::Direction::Response,
         },
@@ -97,9 +114,9 @@ fn publication_envelope_carries_a_maximum_chunk_and_bounded_status() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<publication::Reply>(
+        canic::method::decode_frame::<publication::Reply>(
             &frame,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::EXECUTE,
                 direction: ic_wire::Direction::Response
             },
@@ -130,9 +147,9 @@ fn creation_evidence_fits_the_response_budget() {
         observed_module: Some(vec![255; 32]),
         stable_pages: 64,
     };
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &status,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: STATUS,
             direction: ic_wire::Direction::Response,
         },
@@ -140,9 +157,9 @@ fn creation_evidence_fits_the_response_budget() {
     )
     .unwrap();
     assert_eq!(
-        canic::wire::decode::<Status>(
+        canic::method::decode_frame::<Status>(
             &frame,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: STATUS,
                 direction: ic_wire::Direction::Response
             },
@@ -161,18 +178,18 @@ fn store_readiness_frame_is_separate_from_publication_and_carries_bounded_info()
         store: "a".repeat(63),
         expires_at_ns: u64::MAX,
     };
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &input,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::INFO,
             direction: ic_wire::Direction::Request,
         },
         LIMITS,
     )
     .unwrap();
-    let decoded: publication::InfoRequest = canic::wire::decode(
+    let decoded: publication::InfoRequest = canic::method::decode_frame(
         &frame,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::INFO,
             direction: ic_wire::Direction::Request,
         },
@@ -181,9 +198,9 @@ fn store_readiness_frame_is_separate_from_publication_and_carries_bounded_info()
     .unwrap();
     assert_eq!(decoded.store, input.store);
     assert!(
-        canic::wire::decode::<publication::InfoRequest>(
+        canic::method::decode_frame::<publication::InfoRequest>(
             &frame,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: publication::EXECUTE,
                 direction: ic_wire::Direction::Request
             },
@@ -203,18 +220,18 @@ fn store_readiness_frame_is_separate_from_publication_and_carries_bounded_info()
         chunks: u64::MAX,
     };
     let reply: publication::InfoReply = Ok(expected.clone());
-    let frame = canic::wire::encode(
+    let frame = canic::method::encode_frame(
         &reply,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::INFO,
             direction: ic_wire::Direction::Response,
         },
         publication::RESPONSE_LIMITS,
     )
     .unwrap();
-    let decoded: publication::InfoReply = canic::wire::decode(
+    let decoded: publication::InfoReply = canic::method::decode_frame(
         &frame,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: publication::INFO,
             direction: ic_wire::Direction::Response,
         },
@@ -244,20 +261,25 @@ fn removal_envelope_binds_full_manifest_and_cannot_be_publication() {
             action,
             manifest: manifest.clone(),
         };
-        let encoding = ic_wire::Encoding::Frame {
+        let encoding = canic::method::Frame {
             method: publication::REMOVE,
             direction: ic_wire::Direction::Request,
         };
-        let bytes = canic::wire::encode(&input, encoding, publication::REMOVAL_LIMITS).unwrap();
+        let bytes =
+            canic::method::encode_frame(&input, encoding, publication::REMOVAL_LIMITS).unwrap();
         assert_eq!(
-            canic::wire::decode::<RemovalRequest>(&bytes, encoding, publication::REMOVAL_LIMITS)
-                .unwrap(),
+            canic::method::decode_frame::<RemovalRequest>(
+                &bytes,
+                encoding,
+                publication::REMOVAL_LIMITS
+            )
+            .unwrap(),
             input
         );
         assert!(
-            canic::wire::decode::<publication::Request>(
+            canic::method::decode_frame::<publication::Request>(
                 &bytes,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: publication::EXECUTE,
                     direction: ic_wire::Direction::Request,
                 },
@@ -266,13 +288,14 @@ fn removal_envelope_binds_full_manifest_and_cannot_be_publication() {
             .is_err()
         );
         let reply: publication::RemovalReply = Ok(manifest.clone());
-        let encoding = ic_wire::Encoding::Frame {
+        let encoding = canic::method::Frame {
             method: publication::REMOVE,
             direction: ic_wire::Direction::Response,
         };
-        let bytes = canic::wire::encode(&reply, encoding, publication::RESPONSE_LIMITS).unwrap();
+        let bytes =
+            canic::method::encode_frame(&reply, encoding, publication::RESPONSE_LIMITS).unwrap();
         assert_eq!(
-            canic::wire::decode::<publication::RemovalReply>(
+            canic::method::decode_frame::<publication::RemovalReply>(
                 &bytes,
                 encoding,
                 publication::RESPONSE_LIMITS

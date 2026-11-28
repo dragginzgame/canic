@@ -646,9 +646,9 @@ async fn configure(
             .update_call(root.id, root.operator, method, request.clone())
             .await
             .unwrap();
-        let configured: Result<(), management::Refusal> = canic::wire::decode(
+        let configured: Result<(), management::Refusal> = canic::method::decode_frame(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: id,
                 direction: ic_wire::Direction::Response,
             },
@@ -968,13 +968,13 @@ async fn return_and_reuse(prepaid: bool) {
     }
     assert!(matches!(lookup(0).await, Placement::Unavailable(..)));
     assert_eq!(reset().await.unwrap(), ResetPhase::Returned);
-    let stale = canic::wire::encode(
+    let stale = canic::method::encode_frame(
         &(
             ic_wire::Bytes::<32>::new(original.allocation.generation.to_vec()).unwrap(),
             4u64,
             1u8,
         ),
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: ic_wire::method_id("mine"),
             direction: ic_wire::Direction::Request,
         },

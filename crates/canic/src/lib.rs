@@ -43,7 +43,6 @@ pub mod lifecycle;
 #[cfg(feature = "endpoints")]
 pub mod logging;
 
-#[cfg(feature = "endpoints")]
 pub mod method;
 
 #[cfg(feature = "endpoints")]
@@ -57,7 +56,7 @@ pub mod readiness;
 
 pub mod recovery;
 
-pub mod wire;
+mod wire;
 
 /// Actor composition for Auth-enrolled stateful hubs and shards.
 #[cfg(feature = "receiver-role")]
@@ -114,7 +113,7 @@ macro_rules! __canic_inspect {
     (@root blob, $side:ident, $ty:ty) => {
         $crate::inspection::transport_root::<
             $ty,
-            $crate::wire::Message<$crate::blob::transport::inspection::Schema<$ty>>,
+            $crate::inspection::Message<$crate::blob::transport::inspection::Schema<$ty>>,
         >
     };
     (@root issuer, $side:ident, $ty:ty) => {
@@ -124,10 +123,10 @@ macro_rules! __canic_inspect {
         $crate::inspection::transport_root::<$ty, $ty>
     };
     (@root auth, reply, $ty:ty) => {
-        $crate::inspection::transport_root::<$ty, $crate::wire::Message<$ty>>
+        $crate::inspection::transport_root::<$ty, $crate::inspection::Message<$ty>>
     };
     (@root auth_unit, $side:ident, $ty:ty) => {
-        $crate::inspection::transport_root::<$ty, $crate::wire::Message<$ty>>
+        $crate::inspection::transport_root::<$ty, $crate::inspection::Message<$ty>>
     };
     (@limits $value:expr) => {{
         let limits = $value;

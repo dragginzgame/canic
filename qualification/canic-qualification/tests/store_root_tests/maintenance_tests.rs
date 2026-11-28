@@ -27,9 +27,9 @@ pub(super) async fn observe(root: &Client<'_>) -> Status {
             root.id,
             CanisterId::anonymous(),
             "store_maintenance_status",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::STATUS,
                     direction: ic_wire::Direction::Request,
                 },
@@ -40,9 +40,9 @@ pub(super) async fn observe(root: &Client<'_>) -> Status {
         .await
         .unwrap();
     assert_eq!(
-        canic::wire::decode::<Option<Status>>(
+        canic::method::decode_frame::<Option<Status>>(
             &reply,
-            ic_wire::Encoding::Frame {
+            canic::method::Frame {
                 method: wire::STATUS,
                 direction: ic_wire::Direction::Response
             },
@@ -142,9 +142,9 @@ async fn lost_advance(root: &Client<'_>, approval: &Approval, point: u8, phase: 
                 root.id,
                 root.operator,
                 "maintain_store",
-                canic::wire::encode(
+                canic::method::encode_frame(
                     &wire::Request::Advance(approval.clone()),
-                    ic_wire::Encoding::Frame {
+                    canic::method::Frame {
                         method: wire::MAINTAIN,
                         direction: ic_wire::Direction::Request
                     },
@@ -255,9 +255,9 @@ async fn root_replaces_store_preserves_all_stable_bytes_and_recovers_each_callba
             root.id,
             root.operator,
             "maintain_store",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &wire::Request::Install(input.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::MAINTAIN,
                     direction: ic_wire::Direction::Request,
                 },
@@ -335,9 +335,9 @@ async fn root_replaces_store_preserves_all_stable_bytes_and_recovers_each_callba
             root.id,
             root.operator,
             "maintain_store",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &wire::Request::Activate(approval.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::MAINTAIN,
                     direction: ic_wire::Direction::Request
                 },
@@ -393,9 +393,9 @@ async fn root_replaces_store_preserves_all_stable_bytes_and_recovers_each_callba
             root.id,
             root.operator,
             "observe_stored_children",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &(),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: management::stored::CUSTODY,
                     direction: ic_wire::Direction::Request
                 },
@@ -470,9 +470,9 @@ async fn store_install_refuses_wrong_bytes_callers_frames_and_expired_dispatch()
     for (caller, frame) in [
         (
             CanisterId::anonymous(),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &approval,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::RECOVER,
                     direction: ic_wire::Direction::Request,
                 },
@@ -482,9 +482,9 @@ async fn store_install_refuses_wrong_bytes_callers_frames_and_expired_dispatch()
         ),
         (
             root.operator,
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &foreign,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::RECOVER,
                     direction: ic_wire::Direction::Request,
                 },
@@ -515,9 +515,9 @@ async fn store_install_refuses_wrong_bytes_callers_frames_and_expired_dispatch()
             root.id,
             CanisterId::anonymous(),
             "observe_store_maintenance",
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &None::<wire::Approval>,
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::READ_ATTEMPT,
                     direction: ic_wire::Direction::Request
                 },
@@ -532,9 +532,9 @@ async fn store_install_refuses_wrong_bytes_callers_frames_and_expired_dispatch()
     for (caller, bytes) in [
         (
             CanisterId::anonymous(),
-            canic::wire::encode(
+            canic::method::encode_frame(
                 &wire::Request::Install(input.clone()),
-                ic_wire::Encoding::Frame {
+                canic::method::Frame {
                     method: wire::MAINTAIN,
                     direction: ic_wire::Direction::Request,
                 },

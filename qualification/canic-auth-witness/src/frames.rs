@@ -28,9 +28,9 @@ pub(crate) fn decode_observe(bytes: &[u8]) -> Result<(), std::convert::Infallibl
 }
 
 pub(crate) fn encode_observe<T: Serialize>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    canic::wire::encode(
+    canic::method::encode_frame(
         &value,
-        ic_wire::Encoding::Frame {
+        canic::method::Frame {
             method: OBSERVE,
             direction: ic_wire::Direction::Response,
         },
