@@ -38,7 +38,7 @@ canic-management = { path = "crates/canic-management", version = "0.278.0" }
 canic-management-protocol = { path = "crates/canic-management-protocol", version = "0.278.0" }
 clap = { version = "4.6.7", features = ["derive"] }
 example-user-directory-schema = { path = "apps/examples/user-directory/schema" }
-ic-auth = "0.54.0"
+ic-auth = "0.54.1"
 ic-auth-protocol-types = "0.44.2"
 ic-auth-wire = "0.52.0"
 ic-blob-storage = "0.115.0"

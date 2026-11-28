@@ -28,7 +28,7 @@ canic fleet stop --app counter --fleet local
 
 ### 📦 Supplier upgrades
 
-Both workspaces adopt IC Wire 0.33.1, Blob Storage 0.115.0, IC DB and schema macros 0.38.0, Auth 0.54.0 and Auth Wire 0.52.0. Application endpoints retain their Serde request and reply types inside a sparse Wire frame. Start fresh fleets, create new approvals and regenerate clients. The separate Wasm Store 0.13.0 now also uses Wire 0.33.1. Root takes its metadata and chunk frame budgets from the published Store protocol.
+Both workspaces adopt IC Wire 0.33.1, Blob Storage 0.115.0, IC DB and schema macros 0.38.0, Auth 0.54.1 and Auth Wire 0.52.0. Application endpoints retain their Serde request and reply types inside a sparse Wire frame. Start fresh fleets, create new approvals and regenerate clients. The separate Wasm Store 0.13.0 now also uses Wire 0.33.1. Root takes its metadata and chunk frame budgets from the published Store protocol.
 
 ```sh
 # Build the published Store locally with its packaged lockfile.

@@ -668,7 +668,7 @@ and after installation. Schedule it while refreshes and grant changes are quiet.
 
 Fresh stateful Auth installations use stable leases exclusively. Existing 0.50 owners require their original executables. A receiver upgrade seals the checkpoint and the next executable reopens it before an authenticated Root refresh.
 
-Both lockfiles select registry engine `ic-auth` 0.54.0, `ic-auth-wire` 0.52.0 and
+Both lockfiles select registry engine `ic-auth` 0.54.1, `ic-auth-wire` 0.52.0 and
 `ic-auth-protocol-types` 0.44.2. The private browser client is packed from the
 independently qualified supplier revision `831d6051d73837041cffb5bdbff5ced47516a505`. Session
 admission and read replies carry the verified optional `ext` field (up to

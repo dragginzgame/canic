@@ -1616,9 +1616,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth"
-version = "0.54.0"
+version = "0.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8548006d51a644fdbf236507cce6ed68a24fd47952f544676c10e9e42954434e"
+checksum = "6e21e5537b679c8e7cc4a15a6b9e59cb8c780d822051afd96a9da025c8320426"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-platform",
