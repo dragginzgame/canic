@@ -7,13 +7,13 @@ use std::path::Path;
 
 #[test]
 fn inventory_matches_built_hub_and_shard() {
+    // The reviewed inventories are generated per actor with its declared build features.
+    let reviewed: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../apps/examples/user-directory/wire-baseline/user-directory/contracts.json"
+    ))
+    .unwrap();
     for role in ["hub", "shard"] {
-        let actor = format!("example_user_directory_{role}");
-        let schemas = Schemas::default();
-        let mut inventory = methods(&actor, &schemas).unwrap();
-        for (name, method) in methods("canic", &schemas).unwrap() {
-            assert!(inventory.insert(name, method).is_none(), "duplicate {name}");
-        }
+        let inventory = reviewed[role].as_object().unwrap();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
             "../../apps/examples/user-directory/artifacts/user_{role}.wasm"
         ));
@@ -26,25 +26,26 @@ fn inventory_matches_built_hub_and_shard() {
                 .collect::<Vec<_>>(),
             inventory
                 .iter()
-                .map(|(&name, m)| (name, m.mode))
+                .map(|(name, method)| (name.as_str(), method["mode"].as_str().unwrap()))
                 .collect::<Vec<_>>()
         );
-        assert_eq!(inventory["canic_readiness"].id, canic::readiness::METHOD);
         assert_eq!(
-            inventory["canic_portable_session_read"].id,
-            canic::auth::protocol::ReadSession::ID
+            inventory["canic_readiness"]["id"],
+            format!("0x{:016x}", canic::readiness::METHOD)
+        );
+        assert_eq!(
+            inventory["canic_portable_session_read"]["id"],
+            format!("0x{:016x}", canic::auth::protocol::ReadSession::ID)
         );
         if role == "hub" {
-            assert_eq!(inventory["my_shard"].request.rust, "()");
+            assert_eq!(inventory["my_shard"]["request"]["rust"], "()");
         } else {
             assert_eq!(
-                inventory["provision_user"].id,
-                ic_wire::method_id("provision_user")
+                inventory["provision_user"]["id"],
+                format!("0x{:016x}", ic_wire::method_id("provision_user"))
             );
             assert!(
-                inventory["provision_user"]
-                    .request
-                    .schema
+                inventory["provision_user"]["request"]["schema"]
                     .to_string()
                     .contains("binding")
             );
