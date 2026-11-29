@@ -77,7 +77,7 @@ pub(crate) async fn install<'a>(
     let pool = CanisterId::from_text(status.worker.unwrap()).unwrap();
     pic.add_cycles(pool, 20_000_000_000_000).await;
     let config_path = base.with_file_name("canic.toml");
-    let mut config = canic_host::load_config(&config_path).unwrap();
+    let mut config = canic_host::load_declarations(&config_path).unwrap();
     let fleet = config
         .apps
         .get_mut("miner-pool")
@@ -104,6 +104,7 @@ pub(crate) async fn install<'a>(
         );
     }
     let worker_pool = fleet.policy.worker_pools.first_mut().unwrap();
+    worker_pool.local_no_expiry = false;
     worker_pool.expires_at_ns = Some(deadline);
     configure(fleet);
     let selected = config.select(None, None).unwrap();
