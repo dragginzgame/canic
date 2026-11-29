@@ -58,7 +58,7 @@ cargo test --locked --manifest-path qualification/Cargo.toml -p canic-schema-rol
 
 Both workspaces adopt Toko Tooling 0.46.10. Its engineering baseline lets each repository choose its tooling languages.
 
-The product and qualification workspaces select IC Wire 0.34.1. DB-backed examples and current qualification builds select IC DB 0.42.3. The predecessor fixture keeps IC DB 0.40.0 for installed upgrade tests.
+The product and qualification workspaces select IC Wire 0.34.1. DB-backed examples and current qualification builds select IC DB 0.42.4. The predecessor fixture keeps IC DB 0.40.0 for installed upgrade tests.
 
 ```sh
 # With the local simulator prepared, check endpoint frames and the populated DB upgrade.

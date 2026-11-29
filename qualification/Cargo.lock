@@ -379,7 +379,7 @@ dependencies = [
  "canic",
  "canic-management-protocol",
  "canic-qualification",
- "ic-db 0.42.3",
+ "ic-db 0.42.4",
  "ic-platform-runtime",
  "ic-storage",
  "ic-testkit",
@@ -631,7 +631,7 @@ name = "canic-schema-role"
 version = "0.0.0"
 dependencies = [
  "canic",
- "ic-db 0.42.3",
+ "ic-db 0.42.4",
  "ic-platform-runtime",
  "ic-storage",
  "ic-wire",
@@ -1245,7 +1245,7 @@ version = "0.283.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.42.3",
+ "ic-db 0.42.4",
  "ic-platform-runtime",
 ]
 
@@ -1254,7 +1254,7 @@ name = "example-user-directory-schema"
 version = "0.283.0"
 dependencies = [
  "canic",
- "ic-db 0.42.3",
+ "ic-db 0.42.4",
  "ic-wire",
  "serde",
 ]
@@ -1265,7 +1265,7 @@ version = "0.283.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.42.3",
+ "ic-db 0.42.4",
 ]
 
 [[package]]
@@ -1728,14 +1728,14 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.42.3"
+version = "0.42.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8edf9a9c953bd46634686eeac8c49bad7782ccb2c268eedf2a67d1c1367de37a"
+checksum = "cc1558b70e144b826b1ba8b76abfe6f60525d33afc3a8ff011c2c27fdc9c7f90"
 dependencies = [
  "ctor",
  "ethnum",
  "getrandom 0.4.3",
- "ic-db-macros 0.42.3",
+ "ic-db-macros 0.42.4",
  "ic-logging",
  "ic-metrics",
  "ic-platform-runtime",
@@ -1760,9 +1760,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.42.3"
+version = "0.42.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "713810e3d2af91d0aa567dd13aeb63a541f873513586d8aae20fe81f17532f6e"
+checksum = "8d855632b6f197c2a69657e09c6b382ffb344c8e452149056f8949460fb15a0f"
 dependencies = [
  "proc-macro2",
  "quote",

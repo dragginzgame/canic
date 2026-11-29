@@ -43,7 +43,7 @@ ic-auth-protocol-types = "0.44.3"
 ic-auth-wire = "0.53.0"
 ic-blob-storage = "0.116.0"
 ic-blob-storage-wire = "0.116.0"
-ic-db = "0.42.3"
+ic-db = "0.42.4"
 ic-entropy = { version = "0.7.0", default-features = false }
 ic-host-artifacts = "0.80.3"
 ic-host-fs = { version = "0.80.3", default-features = false }
