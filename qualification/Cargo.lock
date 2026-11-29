@@ -1831,9 +1831,9 @@ dependencies = [
 
 [[package]]
 name = "ic-jobs"
-version = "0.39.15"
+version = "0.39.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f397ba163fbefc4a268022917bca8325b5f7ff3e4e2550e20cf5ea896fceae87"
+checksum = "02a823f9467375532af977381d0b6583f65138958ad4b0cf3fa7ac2335397482"
 dependencies = [
  "chrono",
  "ic-metrics",
