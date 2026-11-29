@@ -300,6 +300,9 @@ pub(super) enum FleetCommand {
     },
     /// Start or resume a persistent local fleet using the selected local ICP CLI identity.
     Start {
+        /// Serve the declared frontend and open its localhost URL in the system browser.
+        #[arg(long, conflicts_with = "json")]
+        open: bool,
         #[command(flatten)]
         selection: CanisterConfigArgs,
         #[command(flatten)]

@@ -262,6 +262,7 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
                 fleets: BTreeMap::from([(
                     selected.fleet.clone(),
                     FleetDeclaration {
+                        local_frontend: None,
                         local_fixture: None,
                         policy: Default::default(),
                         lifetime: None,
@@ -1388,6 +1389,15 @@ creation_budget = 2000000000000
     for name in ["ledger.wasm", "project.wasm"] {
         std::fs::write(dir.join(name), b"\0asm\x01\0\0\0").unwrap();
     }
+    let error =
+        sharding::preview(&dir.join("canic.toml"), &fleet, &input().controller).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("missing update \"configure_child_funding\"")
+    );
+    let mut fleet = fleet;
+    fleet.config.policy.top_up_children.clear();
     let crate::FleetPlanning::PlacementPools {
         instances: Some(project),
         singleton: Some(child),
@@ -1399,8 +1409,6 @@ creation_budget = 2000000000000
     assert_eq!(child.approval.registry, project.approval.hub);
     assert_eq!(child.approval.role, "project_ledger");
     assert!(child.approval.receiver.is_none());
-    assert_eq!(fleet.config.policy.top_up_children.len(), 1);
-    assert_eq!(fleet.config.policy.top_up_children[0].child, "ledger");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

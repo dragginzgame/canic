@@ -12,6 +12,26 @@ fn checked_wasm(selected: &SelectedFleet, config: &Path, component: &str) -> Res
         &selected.wasm_path(config, component, None)?,
         artifact::MAX_ARTIFACT_BYTES,
     )?;
+    if selected.config.funding_operator_role(component).is_some() {
+        use canic::method::Contract;
+        let methods = artifact::exported_methods(&bytes)?;
+        for required in [
+            stored::ConfigureChildFunding::NAME,
+            stored::StopChildFunding::NAME,
+            "request_child_funding",
+            canic::funding::ObserveChildFunding::NAME,
+        ] {
+            if !methods
+                .iter()
+                .any(|method| method.mode == "update" && method.name == required)
+            {
+                return Err(Error::Invalid(format!(
+                    "fleet {:?} declares {component:?} as a top_up_children payer, but its Wasm is missing update {required:?}",
+                    selected.fleet
+                )));
+            }
+        }
+    }
     check_pool_requirements(&bytes, component, selected)?;
     Ok(bytes)
 }

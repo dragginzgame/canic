@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -631,9 +631,13 @@ name = "canic-schema-role"
 version = "0.0.0"
 dependencies = [
  "canic",
+ "canic-management",
+ "canic-management-protocol",
  "ic-db 0.42.4",
  "ic-platform-runtime",
+ "ic-platform-types",
  "ic-storage",
+ "ic-timers",
  "ic-wire",
  "toko-tooling",
 ]
@@ -1213,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "clap",
@@ -1227,7 +1231,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "clap",
@@ -1241,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1251,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "ic-db 0.42.4",
@@ -1261,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.283.0"
+version = "0.284.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1951,9 +1955,9 @@ dependencies = [
 
 [[package]]
 name = "ic-relay"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fef84599187de869fd5b943ab92bf2df86b5c19f40b3130eee59f2e29cec7fac"
+checksum = "871a4b05b840790b4a986deebf7a17a3118e5c5a66e2311069bcac43027326a8"
 dependencies = [
  "ic-platform-types",
  "ic-storage",
@@ -1975,9 +1979,9 @@ dependencies = [
 
 [[package]]
 name = "ic-testkit"
-version = "0.110.6"
+version = "0.110.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28d177dc996b7c6291506e41e3a648e1e517e445e8d9ec693a4968a97a3786c8"
+checksum = "5463264da5b8f41e3074e337f995348e08e2d450a380538cd6d75e7e96925167"
 dependencies = [
  "ic-host-artifacts",
  "ic-host-fs",

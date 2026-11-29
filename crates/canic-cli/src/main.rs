@@ -11,6 +11,7 @@ mod artifacts;
 mod auth;
 mod catalog;
 mod fleet;
+mod frontend;
 mod inspection;
 mod placements;
 mod progress;
@@ -362,8 +363,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             .await?;
             Ok(serde_json::Value::Null)
         }
-        FleetCommand::Start { selection, signer } => {
-            return progress::startup::run(selection, signer, cli.json).await;
+        FleetCommand::Start {
+            selection,
+            signer,
+            open,
+        } => {
+            return progress::startup::run(selection, signer, cli.json, *open).await;
         }
         FleetCommand::Stop { selection } => {
             let path = selection.config.path(selection.app.as_deref())?;

@@ -185,10 +185,23 @@ pub struct LocalFixture {
     pub settings: BTreeMap<String, serde_json::Value>,
 }
 
+/// Foreground web server for an explicitly opened persistent local fleet.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalFrontend {
+    /// Executable relative to the directory containing canic.toml.
+    pub program: PathBuf,
+    /// Registered browser origin is http://localhost:PORT/.
+    pub port: std::num::NonZeroU16,
+}
+
 /// Deployment inputs for one instance of an app's shared definitions.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetDeclaration {
+    /// Application frontend selected by interactive startup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_frontend: Option<LocalFrontend>,
     /// Optional application-owned local initialization and readiness check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_fixture: Option<LocalFixture>,
@@ -386,6 +399,24 @@ impl Config {
                     if !selected || path.is_absolute() || path.as_os_str().is_empty() {
                         return Err(Error::Invalid(format!(
                             "apps.{app}.fleets.{fleet}.service_install_args.{slot} = {path:?}; expected a relative file for a named receiver directly under Root"
+                        )));
+                    }
+                }
+                if let Some(frontend) = &config.local_frontend {
+                    if config.lifetime.is_some()
+                        || !matches!(
+                            config.network,
+                            FleetNetwork::Unbound(_) | FleetNetwork::Bound(Network::Local { .. })
+                        )
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_frontend requires a persistent local fleet"
+                        )));
+                    }
+                    if frontend.program.as_os_str().is_empty() || frontend.program.is_absolute() {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_frontend.program = {:?}; expected a relative executable path",
+                            frontend.program
                         )));
                     }
                 }

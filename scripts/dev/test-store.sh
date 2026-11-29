@@ -84,7 +84,7 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
         jq -e '[.endpoints[] | select(.mode == "query").name] |
             contains(["echo_id", "echo_cursor"])' >/dev/null
     build_hub_example registry-payer
-    build db-role-project canic-directory-witness --manifest qualification/Cargo.toml --features funding
+    build db-role-project canic-schema-role --manifest qualification/Cargo.toml --features funding-project
     cp -- target/store/registry-payer.wasm target/store/db-role-hub.wasm
     build hub canic-shard-hub --manifest qualification/Cargo.toml
     build_hub_example attested-shard

@@ -1,5 +1,9 @@
 //! Installed witness for a schema-only role with two stable stores.
 
+#[cfg(all(feature = "funding-project", not(feature = "blob-receiver")))]
+#[path = "../../canic-directory-witness/src/funding.rs"]
+mod funding;
+
 pub mod model;
 ic_db::include_schema!();
 

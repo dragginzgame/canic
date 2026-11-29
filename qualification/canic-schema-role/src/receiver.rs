@@ -1,7 +1,35 @@
 //! Paired receivers differ only in their selected Blob participant.
 use crate::database;
 
-#[cfg(not(feature = "blob-receiver"))]
+#[cfg(all(feature = "funding-project", not(feature = "blob-receiver")))]
+canic::mount_receiver_lifecycle! {
+    parent_storage_key = "witness.parent.v1", authority = "witness",
+    suppliers = crate::receiver::payer::GROUPS => crate::receiver::payer::attach,
+    auth_read = "read",
+}
+
+#[cfg(all(feature = "funding-project", not(feature = "blob-receiver")))]
+mod payer {
+    use canic::{auth::install::Install, role::RoleStorage, storage::StorageGroup, topology};
+    pub(super) const GROUPS: &[StorageGroup<'static>] = &[StorageGroup {
+        authority: "hub",
+        prefix: "hub.",
+        keys: &[crate::funding::KEY],
+    }];
+
+    pub(super) fn attach(storage: &RoleStorage, install: Option<&Install>) {
+        let operator = install.map(|install| {
+            let child = topology::Install::decode(&install.application).unwrap();
+            topology::directory::ServiceInstall::decode(&child.application)
+                .unwrap()
+                .funding_operator
+        });
+        ic_timers::initialize().unwrap();
+        canic_management::funding::open(storage, crate::funding::KEY, operator);
+    }
+}
+
+#[cfg(not(any(feature = "blob-receiver", feature = "funding-project")))]
 canic::mount_receiver_lifecycle! {
     parent_storage_key = "witness.parent.v1", authority = "witness",
     auth_read = "read",

@@ -65,6 +65,7 @@ ledger = {{ role = "project_ledger", parent = "project", wasm = "db-role-shard.w
 [apps.projects.fleets.local]
 network = {{ kind = "Local", url = "{url}", root_key = "{root_key}", routing_canister = "{registry}", root_subnet = "{root_subnet}" }}
 subnet_child_limit = 4
+top_up_children = [{{ child = "ledger", below_cycles = "1T", amount_cycles = "0.5T" }}]
 [apps.projects.fleets.local.canisters]
 root = {{ id = "{}" }}
 store = {{ id = "{}" }}
@@ -74,6 +75,7 @@ component = "project"
 root = "root"
 store = "store"
 release = {{ name = "project", version = "1" }}
+install_args = "db-role-nonce.bin"
 max_instances = 1
 creation_budget = 1_000_000_000_000
 expires_at_ns = {deadline}
@@ -85,7 +87,7 @@ maximum = 1
 creation_budget = 1_000_000_000_000
 [apps.projects.fleets.local.receiver_policy]
 root = "root"
-roles = ["project_ledger"]
+roles = ["project", "project_ledger"]
 issuer = "{registry}"
 role = "user"
 network_id = "{}"
@@ -185,6 +187,38 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
         operator: root.id,
         pic,
     };
+    assert_eq!(
+        payer
+            .update::<_, canic::readiness::State>(
+                "canic_readiness",
+                canic::readiness::METHOD,
+                &(),
+                canic::readiness::RESPONSE_LIMITS,
+            )
+            .await,
+        canic::readiness::State::Ready
+    );
+    for (caller, refusal) in [
+        (root.id, stored::FundingError::Unauthorized),
+        (root.operator, stored::FundingError::UnknownChild),
+    ] {
+        let response = pic
+            .update_call(
+                project,
+                caller,
+                stored::StopChildFunding::NAME,
+                stored::StopChildFunding::encode_request(&Principal::from_slice(
+                    registry.as_slice(),
+                ))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            stored::StopChildFunding::decode_reply(&response).unwrap(),
+            Err(refusal)
+        );
+    }
     let fund = async |attached: u128| {
         payer
             .update::<_, Result<Payment, canic::sharding::payment::Refusal>>(
@@ -235,7 +269,14 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
         .children
         .iter()
         .filter_map(|child| child.lifecycle.as_ref())
-        .find_map(|life| install::Install::decode(life.creation.as_slice()).ok())
+        .filter_map(|life| install::Install::decode(life.creation.as_slice()).ok())
+        .find(|install| {
+            canic::topology::Install::decode(&install.application)
+                .unwrap()
+                .parent
+                .as_slice()
+                == project.as_slice()
+        })
         .unwrap();
     policy.root = Principal::from_slice(root.id.as_slice());
     policy.application.clone_from(&receiver.application);

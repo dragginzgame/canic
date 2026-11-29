@@ -80,16 +80,7 @@ impl Viewer {
             std::process::id()
         );
         if open {
-            let launcher = if cfg!(target_os = "macos") {
-                "open"
-            } else {
-                "xdg-open"
-            };
-            if let Err(error) = launch(&url, Command::new(launcher)) {
-                eprintln!(
-                    "Browser launch failed: {error}. Open {url} manually; the viewer is still running."
-                );
-            }
+            open_external(&url);
         }
         Ok(Self { server, port })
     }
@@ -175,6 +166,20 @@ fn respond_with_console(
                 .expect("constant header"),
         );
     request.respond(response)
+}
+
+pub(crate) fn open_external(url: &str) {
+    let launcher = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let mut command = Command::new(launcher);
+    // Integrated terminals can override BROWSER with an editor preview.
+    command.env_remove("BROWSER");
+    if let Err(error) = launch(url, command) {
+        eprintln!("Could not launch the default browser: {error}. Open {url} manually.");
+    }
 }
 
 pub(crate) fn launch(url: &str, mut command: Command) -> std::io::Result<()> {

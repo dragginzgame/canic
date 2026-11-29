@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.284.0] - 2026-11-29
+
+### Local application frontend
+
+A persistent local fleet can declare an application frontend in `canic.toml`.
+For example, under `[apps.counter.fleets.local.local_frontend]`, set
+`program = "frontend"` and `port = 5173`. Canic runs this executable beside
+the declaration and passes the verified connection file and port as arguments.
+The executable serves the application on IPv4 loopback, writes `READY` followed
+by a newline to stdout after binding, sends logs to stderr and stays in the foreground.
+
+```sh
+# With a local identity, prepared fleet and declared frontend:
+canic fleet start --fleet local --open  # Print the localhost link and open the default browser.
+# Ctrl-C ends the frontend. Run the same command to serve the running fleet again.
+canic fleet start --fleet local        # Headless startup for automation.
+```
+
+### Child funding
+
+Fleet planning now checks that the selected payer Wasm exports the funding updates before Root allocates a child. Installed qualification covers a dedicated DB-backed project retaining its operator binding, reporting readiness and purchasing its ledger. [Canic #141](https://github.com/dragginzgame/canic/issues/141)
+
+Qualification now exercises pending Relay delivery and reopening against crates.io `ic-relay` 0.2.0.
+
 ## [0.283.0] - 2026-11-29
 
 ### Local fleet startup

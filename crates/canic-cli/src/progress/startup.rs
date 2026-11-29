@@ -23,6 +23,7 @@ pub(crate) async fn run(
     selection: &CanisterConfigArgs,
     signer: &SignerArgs,
     json: bool,
+    open: bool,
 ) -> Result<Output> {
     let directory = Path::new("target/fleet");
     let log_error = |e| {
@@ -64,7 +65,18 @@ pub(crate) async fn run(
     });
     let result = async {
         let config = selection.config.path(selection.app.as_deref())?;
-        canic_host::local_fleet::start(
+        let frontend = if open {
+            let declarations = canic_host::load_config(&config)?;
+            let (_, app) = declarations.select_app(selection.app.as_deref())?;
+            let (name, fleet) = app.fleet_declaration(selection.fleet.as_deref())?;
+            let frontend = fleet.local_frontend.as_ref().ok_or_else(|| Error::Invalid(format!(
+                "fleet {name:?} has no local_frontend; declare its program and port in canic.toml"
+            )))?;
+            Some(crate::frontend::resolve(&config, frontend)?)
+        } else {
+            None
+        };
+        let connection = canic_host::local_fleet::start(
             &config,
             selection.app.as_deref(),
             selection.fleet.as_deref(),
@@ -73,12 +85,13 @@ pub(crate) async fn run(
                 let _ = tx.send(stage);
             },
         )
-        .await
+        .await?;
+        Ok((connection, frontend))
     }
     .await;
     drop(tx);
     let (mut log, stage) = reporter.join().expect("startup progress thread");
-    let connection = match result {
+    let (connection, frontend) = match result {
         Ok(connection) => connection,
         Err(error) => {
             report(
@@ -98,6 +111,14 @@ pub(crate) async fn run(
         }
     };
     report(&mut log, "Local fleet ready", false);
+    if let Some(frontend) = frontend {
+        eprintln!(
+            "Local fleet ready\nConnection: {}",
+            ic_host_text::escape(&connection.display().to_string())
+        );
+        frontend.serve(&connection).await?;
+        return Ok(Output::Text(String::new()));
+    }
     if json {
         Ok(Output::Json(
             serde_json::json!({"state":"ready", "connection":connection}),
