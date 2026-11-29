@@ -11,7 +11,6 @@ include vendor/toko-tooling/make/cargo-dependencies.mk
 help:
 	@printf '%s\n' \
 	  'make canic                   Build and install canic on PATH' \
-	  'make demo                    Start a persistent example and serve its fleet console (DEMO_APP selects it)' \
 	  'make counter-test            Qualify counter persistence, fences and upgrade rollback' \
 	  'make profile-test            Run retained profile ownership/upgrade regressions' \
 	  'make growth-test             Qualify one autonomous worker and interrupted effects' \
@@ -53,12 +52,6 @@ canic:
 	@test "$$(command -v canic)" = "$(HOME)/.local/bin/canic" || { printf '%s\n' 'The installed ~/.local/bin/canic is shadowed or unavailable on PATH.' >&2; exit 1; }
 	@canic --version
 	@printf '%s\n' 'Ready: canic --help'
-
-.PHONY: demo
-DEMO_APP ?= counter
-demo: export DEMO_APP := $(DEMO_APP)
-demo: canic ic-tools-check
-	bash scripts/dev/demo.sh
 
 .PHONY: counter-test counter-clippy counter-doc
 counter-test:
@@ -189,7 +182,7 @@ journey-clippy:
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-greeting-witness --all-targets -- -D warnings
 	cargo clippy --locked -p canic-macros -p canic -p canic-host -p canic-cli --all-targets -- -D warnings
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-greeting-witness --target wasm32-unknown-unknown --all-features -- -D warnings
-	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --lib --example demo --example prepare-demo --test journey --test publication -- -D warnings
+	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --lib --example demo --example demo-install-input --test journey --test publication -- -D warnings
 
 journey-doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked --manifest-path qualification/Cargo.toml -p canic-greeting-witness --no-deps

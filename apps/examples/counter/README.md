@@ -16,13 +16,29 @@ canic app build
 canic artifact inspect artifacts/app.wasm
 ```
 
-From the repository root run `make demo DEMO_APP=counter` and open the shared fleet console. In another terminal:
+From the repository root, start the persistent local fleet and serve its console.
 
 ```sh
-cd target/demos/counter
-canic fleet call --canister counter --identity anonymous increment
-canic fleet call --canister counter --identity anonymous read
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
 ```
+
+Open the printed **Fleet console** link ending in `/console`. From a second terminal at the repository root:
+
+```sh
+canic fleet call --app counter --fleet local --canister counter --identity anonymous increment
+canic fleet call --app counter --fleet local --canister counter --identity anonymous read
+```
+
+If you have an older local counter journal that the CLI cannot read, create a fresh named fleet from the same app definitions:
+
+```sh
+canic fleet init practice --app counter --network local
+canic fleet start --app counter --fleet practice
+canic fleet status --app counter --fleet practice --serve --port 0
+```
+
+Use `--fleet practice` for calls to that fleet.
 
 Both calls return the same stored value. A compatible upgrade preserves it.
 [Local session and upgrade instructions](../../../docs/demos/demo.md)

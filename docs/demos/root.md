@@ -97,7 +97,7 @@ starter --fleet mainnet --identity canic-mainnet`. Store-backed fleets first ret
 publication; after applying it, replan for the separate child creation approval.
 Repeat apply on that exact creation operation to retain its completion. The
 original fleet operation continues to describe its original approved children.
-`canic fleet show --app starter --fleet mainnet` includes the additional child.
+`canic fleet status --app starter --fleet mainnet` includes the additional child.
 
 Finish outstanding work before adding children. Change existing artifacts and
 add a child in separate reviewed windows. Replanning an unfinished addition
@@ -129,7 +129,7 @@ transition; app `eiwkb-6qaaa-aaaah-awe2q-cai` has subsequently upgraded in place
 From the Canic checkout:
 
 ```sh
-canic fleet show --app starter
+canic fleet status --app starter
 ```
 
 The greeting is `Hello from upgraded Canic, team!`. Keep `starter/.canic/` for
@@ -229,7 +229,7 @@ each application creation from Root's allocation:
 
 ```sh
 canic fleet apply OPERATION --app siblings --identity canic-mainnet
-canic fleet show --app siblings
+canic fleet status --app siblings
 ```
 
 Apply again to retain completed outcomes after autonomous work finishes. Two-child
@@ -258,8 +258,8 @@ The Toko harness writes the path to its bound `canic.toml` in `target/dev-fleet.
 
 ```sh
 CONFIG=$(jq -er '.canic_config' target/dev-fleet.json)
-canic fleet show --config "$CONFIG" --identity "$PEM"
-canic fleet show --config "$CONFIG" --identity "$PEM" --json > /tmp/toko-inventory.json
+canic fleet status --config "$CONFIG" --identity "$PEM"
+canic fleet status --config "$CONFIG" --identity "$PEM" --json > /tmp/toko-inventory.json
 jq -r '.canisters[] | [.installation.role, .canister, .installation.parent] | @tsv' /tmp/toko-inventory.json
 ```
 
@@ -267,7 +267,7 @@ After creating a Project in the app, repeat the inventory command. For a fleet w
 
 ```sh
 PROJECT=$(jq -er '[.canisters[] | select(.installation.role == "project") | .canister] | if length == 1 then .[0] else error("select a project from the inventory") end' /tmp/toko-inventory.json)
-canic fleet show --config "$CONFIG" --identity "$PEM" --canister "$PROJECT" --json |
+canic fleet status --config "$CONFIG" --identity "$PEM" --canister "$PROJECT" --json |
   jq '{artifact, artifact_error, blob_methods: [.endpoints[]? | select(.name | startswith("canic_blob"))], diagnostics}'
 ```
 
@@ -340,7 +340,7 @@ schedules still require admission before their dispatch time. Retained plans kee
 their original timing. Use the same operation to retain completion:
 
 ```sh
-canic fleet show --app starter --fleet mainnet
+canic fleet status --app starter --fleet mainnet
 canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 ```
 
@@ -381,12 +381,12 @@ target/ and artifacts/ are replaceable build outputs; each plan retains its own
 approved Wasm bytes. A never-planned project can be deleted locally. After planning,
 archive its evidence first. Local deletion never removes canisters or refunds cycles.
 
-While Root works, `fleet show` automatically follows the Root in the retained
+While Root works, `fleet status` automatically follows the Root in the retained
 fleet or child plan. No `--manager` flag or repeated apply is required for a progress view:
 
 ```sh
-canic fleet show
-canic fleet show --watch
+canic fleet status
+canic fleet status --watch
 ```
 
 The watch serves `http://localhost:8787/` until Ctrl-C and opens no browser.
@@ -398,7 +398,7 @@ child identity remain labelled separately from authenticated deployment evidence
 
 Host queries permanent service slots through the end of the allocated roster on each selected current Root.
 This includes services created through another operator’s journal. Select a
-configured Root with `canic fleet show --manager ROOT_PRINCIPAL`; its principal
+configured Root with `canic fleet status --manager ROOT_PRINCIPAL`; its principal
 must already have an exact configured network binding. Confirmed empty slots
 are omitted unless a local operation references them. An unavailable observation
 appears in the report. Terminal and browser views label occupied slots with
@@ -424,7 +424,7 @@ Use UPGRADE_OPERATION instead for an upgrade, and keep the same config, fleet
 and journal selection. The human view shows Root dispatch counts, request-hash
 custody and the retained failure. An unknown creation refund stays unknown;
 it is not displayed as zero. Upgrade versions describe the retained management
-observations, not a fresh code check. Live observations remain in `fleet show`.
+observations, not a fresh code check. Live observations remain in `fleet status`.
 
 The suggested next step depends on that evidence. Pending work calls for
 observation; Ready without a receipt calls for applying the original operation
@@ -523,12 +523,12 @@ overtaken; an uncertain install is never issued again. A lost host admission rep
 Owner maintenance still requires the qualified controller path. Preserve blocked
 evidence; do not delete the journal or reinstall to obtain another allowance.
 
-`fleet status UPGRADE_OPERATION` shows retained upgrade evidence. `fleet show`
+`fleet status UPGRADE_OPERATION` shows retained upgrade evidence. `fleet status`
 and `--watch` query creation and the upgrade selected by the retained plan:
 
 ```sh
-canic fleet show
-canic fleet show --watch
+canic fleet status
+canic fleet status --watch
 ```
 
 With several retained upgrades, the view selects the tip of the completed
@@ -577,7 +577,7 @@ After reviewing the returned plan, use its digest. Add `--fleet NAME` if needed:
 
 ```sh
 canic fleet apply MAINTENANCE_OPERATION --app starter --identity canic-mainnet
-canic fleet show --app starter
+canic fleet status --app starter
 canic fleet plan --app starter --identity canic-mainnet
 ```
 

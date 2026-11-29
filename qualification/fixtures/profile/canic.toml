@@ -13,7 +13,7 @@ parent = "manager"
 
 [apps.profile.fleets.mainnet]
 network = { kind = "Mainnet" }
-journal = "../../.canic"
+journal = "../../../.canic"
 
 [apps.profile.fleets.mainnet.canisters.entry]
 id = "bisqm-biaaa-aaaas-qhfeq-cai"

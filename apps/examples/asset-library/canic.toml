@@ -6,3 +6,10 @@ build = { manifest = "../../../qualification/Cargo.toml", package = "canic-asset
 
 [apps.asset-library.fleets.local]
 network = { kind = "Local" }
+service_install_args = { library = ".canic/demo-inputs/install.bin" }
+
+[[apps.asset-library.local_prepare.artifacts]]
+outputs = [".canic/demo-inputs/install.bin"]
+pass_local_operator = true
+command = ["cargo", "run", "--quiet", "--locked", "--manifest-path", "../../../qualification/Cargo.toml", "-p", "canic-qualification", "--example", "demo-install-input", "--", "asset-library"]
+verify = ["cargo", "run", "--quiet", "--locked", "--manifest-path", "../../../qualification/Cargo.toml", "-p", "canic-qualification", "--example", "demo-install-input", "--", "asset-library"]

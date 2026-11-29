@@ -128,7 +128,7 @@ async fn deploy_call_resume_and_upgrade() {
     let report = root.join("fleet.html");
     let view = cli(
         &root,
-        &["fleet", "show", "--html", report.to_str().unwrap()],
+        &["fleet", "status", "--html", report.to_str().unwrap()],
     );
     assert_eq!(view["canisters"].as_array().unwrap().len(), 3);
     assert!(

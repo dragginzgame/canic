@@ -40,7 +40,7 @@ Its installed local witness checks an eight-page backing limit. The app lives in
 installation authority and maintenance attempts. No temporary raw memory
 implementation or fallback Storage owner is added. The profile packages
 now live only in `qualification/`, preserving existing regression cases. Its old
-mainnet identities remain in `qualification/fixtures/profile-mainnet.toml`, with
+mainnet identities remain in `qualification/fixtures/profile/canic.toml`, with
 the original journal location; no live canisters or retained records were removed.
 
 Fresh Root now uses the application readiness contract for its children and
@@ -127,7 +127,7 @@ Prepare the simulator once with `make qualification-setup` and install the CLI w
 icp identity default NAME
 canic fleet list
 canic fleet start --app counter --fleet local
-canic fleet show --app counter --fleet local
+canic fleet status --app counter --fleet local
 ```
 
 Startup builds the declared Wasms, starts the simulator, installs through the fleet journal, and checks readiness. Once it reports `Local fleet ready`, use the printed connection file for the gateway, trust key, and installed principals. Long stages show elapsed time. A failed run reports the stage and log path. Rerun with the same local ICP account to resume. The simulator runs with synthetic cycles and survives closing the terminal.
@@ -158,19 +158,25 @@ Canic retains the network and operator before invoking the reservation, checks t
 
 The fleet’s `service_install_args` table maps direct permanent application slots to installation input files relative to `canic.toml`. An Auth receiver that also appears in `role_receivers` takes its nonzero 16-byte DB installation nonce from this file. Startup retains those bytes and the issuer policy with the initial approval, then binds the Root principal and role key from that deployment.
 
-For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Supply an explicit future `expires_at_ns` on each registry, shard pool and worker pool. Restart reuses the retained approvals. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
+For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Fresh persistent local fleets use a seven-day placement window for shards and registries unless the declaration supplies absolute deadlines. Worker pools require an absolute deadline unless a persistent local worker pool declares `local_no_expiry = true`. Both forms retain the worker count and lifetime creation budget. Restart reuses the retained approvals. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
 
 ## Counter in the shared fleet console
 
-From the repository root run `make demo DEMO_APP=counter` and open the printed **Fleet console** link. Select the counter to inspect its Wire contract. From a second terminal, exercise the same deployed counter with the CLI:
+From the repository root, start the persistent local fleet and serve its console.
 
 ```sh
-cd target/demos/counter
-canic fleet call --canister counter --identity anonymous increment
-canic fleet call --canister counter --identity anonymous read
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
 ```
 
-Ctrl-C closes the viewer. In the demo directory, `canic fleet stop` checkpoints the simulator and `canic fleet start` resumes it. Run `canic fleet show --open --port 0` to reopen the report in the system browser.
+Open the printed **Fleet console** link ending in `/console`. From a second terminal at the repository root:
+
+```sh
+canic fleet call --app counter --fleet local --canister counter --identity anonymous increment
+canic fleet call --app counter --fleet local --canister counter --identity anonymous read
+```
+
+Ctrl-C closes the viewer. From the repository root, `canic fleet stop --app counter --fleet local` checkpoints the simulator. Repeat the start command to resume it. Run `canic fleet status --app counter --fleet local --open --port 0` to reopen the report in the system browser.
 
 The example’s native command codec encodes requests and decodes replies. The CLI signs and sends the calls. For an uncertain increment, observe the original operation with `canic fleet reconcile OPERATION --identity anonymous`. [All example fleets](../../apps/examples/README.md)
 

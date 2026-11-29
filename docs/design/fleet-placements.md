@@ -32,7 +32,7 @@ to the subnet count; these summaries add no queries and leave JSON unchanged.
 
 Both Canic workspaces select the published `ic-query-topology` 0.110.6. Query owns lookup policy and bounded protocol reads.
 Canic owns config selection, application labels and output. Store's existing
-operation-bound placement checks and `fleet show`/watch budgets are unchanged.
+operation-bound placement checks and `fleet status`/watch budgets are unchanged.
 
 ## Local qualification — 2026-11-15
 

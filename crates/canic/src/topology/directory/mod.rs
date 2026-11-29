@@ -91,6 +91,7 @@ impl ServiceInstall {
 
 /// A named service admitted for fleet-wide discovery.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Service {
     /// Stable service name within the fleet.
     pub name: String,
@@ -105,6 +106,7 @@ pub const MAX_SERVICES: usize = 256;
 
 /// Complete service directory for one revision. Child allocation tables stay with their owners.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Directory {
     /// Monotonic publication revision, starting at one.
     pub revision: u64,
@@ -207,6 +209,7 @@ impl std::error::Error for DirectoryError {}
 
 /// One addressed installation on the remaining path, in parent-to-child order.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Hop {
     /// Approved shared-shard pool, absent for other placement kinds.
     pub shard_pool: Option<String>,
@@ -230,6 +233,7 @@ pub struct BackupTiming {
 
 /// Parent-authenticated directory delivery. The first hop is its intended receiver.
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Delivery {
     /// Shared services at the selected revision.
     pub directory: Directory,

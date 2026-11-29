@@ -93,7 +93,7 @@ fn occupied_frontend_port_precedes_fleet_work_only_when_opening() {
 }
 
 #[test]
-fn preparation_runs_only_on_start_after_port_admission_and_preserves_retained_inputs() {
+fn preparation_runs_only_on_start_after_port_admission_and_reuses_artifacts() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -103,11 +103,14 @@ fn preparation_runs_only_on_start_after_port_admission_and_preserves_retained_in
     );
     fs::write(
         root.join("canic.toml"),
-        format!("[apps.demo.local_prepare]\ncatalog='prepared.toml'\n[[apps.demo.local_prepare.artifacts]]\noutputs=['prepared.toml']\ncommand=['./prepare']\n{fleet}"),
+        format!("[[apps.demo.local_prepare.artifacts]]\noutputs=['frontend.js']\ncommand=['./prepare']\n{fleet}"),
     )
     .unwrap();
-    fs::write(root.join("fixture.toml"), &fleet).unwrap();
-    fs::write(root.join("prepare"), "#!/bin/sh\nset -eu\nprintf x >> runs\ntest -e prepared.toml || cp fixture.toml prepared.toml\n").unwrap();
+    fs::write(
+        root.join("prepare"),
+        "#!/bin/sh\nset -eu\nprintf x >> runs\nprintf ready > frontend.js\n",
+    )
+    .unwrap();
     fs::set_permissions(root.join("prepare"), fs::Permissions::from_mode(0o755)).unwrap();
     let call = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_canic"))
@@ -134,19 +137,7 @@ fn preparation_runs_only_on_start_after_port_admission_and_preserves_retained_in
         );
     }
     assert_eq!(fs::read(root.join("runs")).unwrap(), b"x");
-    assert_eq!(
-        fs::read_to_string(root.join("prepared.toml")).unwrap(),
-        fleet
-    );
-    fs::create_dir_all(root.join(".canic/local/demo/local")).unwrap();
-    fs::remove_file(root.join("prepared.toml")).unwrap();
-    let missing = call(&["fleet", "start"]);
-    assert!(
-        String::from_utf8(missing.stderr)
-            .unwrap()
-            .contains("restore the retained catalog")
-    );
-    assert_eq!(fs::read(root.join("runs")).unwrap(), b"x");
+    assert_eq!(fs::read(root.join("frontend.js")).unwrap(), b"ready");
 }
 
 #[test]

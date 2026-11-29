@@ -15,6 +15,7 @@ pub use runtime::serve;
 
 mod fixture;
 pub(crate) const FIXTURE_ISSUER: &str = "local_fixture";
+mod operator;
 mod pools;
 mod startup;
 pub use startup::{StartupProgress, start, start_with_progress};
@@ -46,16 +47,64 @@ fn owner_alive(dir: &Path) -> Result<bool> {
 }
 
 pub(crate) fn bind(path: &Path, config: &mut Config) -> Result<()> {
+    bind_local(path, config, None)
+}
+
+/// Resolve one fleet for a read-only report, retaining a placement discrepancy as a diagnostic.
+/// # Errors
+/// Refuses invalid declarations, unusable network bindings and incomplete local issuer evidence.
+pub fn select_for_status(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+) -> Result<(crate::SelectedFleet, Option<String>)> {
+    let mut config = config::load_declarations(path)?;
+    let (app, definition) = config.select_app(app)?;
+    let app = app.to_owned();
+    let fleet = definition.fleet_declaration(fleet)?.0.to_owned();
+    config.apps.retain(|name, definition| {
+        definition.fleets.retain(|name, _| name == &fleet);
+        name == &app
+    });
+    let mut discrepancy = None;
+    bind_local(path, &mut config, Some(&mut discrepancy))?;
+    Ok((config.select(Some(&app), Some(&fleet))?, discrepancy))
+}
+
+fn bind_local(
+    path: &Path,
+    config: &mut Config,
+    mut report: Option<&mut Option<String>>,
+) -> Result<()> {
     for (app, definition) in &mut config.apps {
         for (fleet, decl) in &mut definition.fleets {
             let dir = directory(path, app, fleet);
             if matches!(decl.network, FleetNetwork::Unbound(_))
                 && decl.lifetime.is_none()
-                && state(&dir)? == Some("running")
+                && let Some(binding) = running_network(path, app, fleet)?
             {
-                let binding: Network = store::json(&dir.join("network.json"))?;
-                if !matches!(binding, Network::Local { .. }) {
-                    return Err(Error::Blocked("expected a local simulator binding".into()));
+                let operator_path = dir.join("controller.json");
+                let operator: Option<operator::Operator> = if exists(&operator_path)? {
+                    Some(store::json(&operator_path)?)
+                } else {
+                    None
+                };
+                if let Some(operator) = &operator {
+                    if let Err(error) = operator.resolve(decl) {
+                        let Some(report) = report.as_deref_mut() else {
+                            return Err(error);
+                        };
+                        *report = Some(format!(
+                            "{app}/{fleet}: configured placement terms differ from the original local approval. Startup requires the originally approved terms."
+                        ));
+                        // The relative window applies only to an unbound declaration. Inspection
+                        // never supplies replacement deadlines or updates the retained approval.
+                        decl.local_placement_window_secs = None;
+                    }
+                } else if decl.placement_window_secs().is_some() {
+                    return Err(Error::Blocked(format!(
+                        "restore the original controller.json for {app}/{fleet}"
+                    )));
                 }
                 if let Some(policy) = &mut decl.policy.receiver_policy
                     && policy.issuer == FIXTURE_ISSUER
@@ -64,8 +113,11 @@ pub(crate) fn bind(path: &Path, config: &mut Config) -> Result<()> {
                         // Other fleets remain selectable during a first reservation.
                         continue;
                     }
-                    let controller = store::json::<String>(&dir.join("controller.json"))?;
-                    policy.issuer = fixture::retained(&dir, &binding, &controller)?
+                    let controller = operator
+                        .as_ref()
+                        .ok_or_else(|| Error::Blocked("missing local controller binding".into()))?
+                        .principal();
+                    policy.issuer = fixture::retained(&dir, &binding, controller)?
                         .ok_or_else(|| Error::Blocked(format!("issuer reservation for {app}/{fleet} is incomplete; run canic fleet start")))?;
                 } else if exists(&dir.join("issuer-intent.json"))?
                     || exists(&dir.join("issuer.json"))?
@@ -79,6 +131,21 @@ pub(crate) fn bind(path: &Path, config: &mut Config) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Read the retained local network of a running simulator for this app and fleet.
+/// # Errors
+/// Refuses invalid names or an unreadable or non-local binding.
+pub fn running_network(path: &Path, app: &str, fleet: &str) -> Result<Option<Network>> {
+    if status(path, app, fleet)? != Some("running") {
+        return Ok(None);
+    }
+    let binding: Network = store::json(&directory(path, app, fleet).join("network.json"))?;
+    if !matches!(binding, Network::Local { .. }) {
+        return Err(Error::Blocked("expected a local simulator binding".into()));
+    }
+    binding.validate()?;
+    Ok(Some(binding))
 }
 
 fn state(dir: &Path) -> Result<Option<&'static str>> {
@@ -245,4 +312,40 @@ pub fn set_running(
         ));
     }
     Ok(report("stopped"))
+}
+
+#[cfg(test)]
+mod observation_tests {
+    use super::*;
+
+    #[test]
+    fn status_can_observe_a_running_fleet_after_placement_edits() {
+        let workspace = tempfile::tempdir().unwrap();
+        let path = workspace.path().join("canic.toml");
+        fs::write(
+            &path,
+            include_str!("../../../apps/examples/user-directory/canic.toml"),
+        )
+        .unwrap();
+        let dir = directory(&path, "user-directory", "local");
+        fs::create_dir_all(&dir).unwrap();
+        let owner = File::create(dir.join("owner.lock")).unwrap();
+        owner.lock().unwrap();
+        fs::write(dir.join("ready"), []).unwrap();
+        let binding = Network::Local {
+            url: "http://localhost:4943/".into(),
+            routing_canister: "aaaaa-aa".into(),
+            root_subnet: None,
+            root_key: "00".repeat(133),
+        };
+        store::put_json(&dir.join("network.json"), &binding).unwrap();
+        let controller = dir.join("controller.json");
+        store::put_json(&controller, &"operator").unwrap();
+        let original = fs::read(&controller).unwrap();
+        let (observed, warning) = select_for_status(&path, Some("user-directory"), None).unwrap();
+        assert_eq!(observed.config.network, binding);
+        assert!(warning.is_some());
+        assert!(crate::load_config(&path).is_err());
+        assert_eq!(fs::read(controller).unwrap(), original);
+    }
 }

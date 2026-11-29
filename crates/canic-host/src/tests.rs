@@ -25,6 +25,7 @@ pub(crate) fn selected_fleet(
     canisters: std::collections::BTreeMap<String, crate::CanisterConfig>,
 ) -> crate::SelectedFleet {
     crate::SelectedFleet {
+        frontend_port: None,
         app: app.into(),
         fleet: fleet.into(),
         config: crate::FleetConfig {

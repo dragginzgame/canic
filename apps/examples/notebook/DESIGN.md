@@ -7,8 +7,8 @@ Notebook holds one public scratch note of at most 256 UTF-8 bytes. Anyone can re
 Prepare the local simulator once, then run the walkthrough:
 
 ```sh
-make qualification-setup
-make demo DEMO_APP=notebook
+canic fleet start --app notebook --fleet local
+canic fleet status --app notebook --fleet local --serve --port 0
 ```
 
 Open the shared fleet console and select Notebook to inspect its endpoints. The Root-installed notebook retains its note across simulator restarts and reports its current recovery fence through `canic_readiness`. [Demo lifecycle and CLI commands](../README.md#start-a-demo)

@@ -629,6 +629,7 @@ async fn dedicated_receiver(
     });
     let dir = artifacts();
     let selection = canic_host::SelectedFleet {
+        frontend_port: None,
         app: "user-directory".into(),
         fleet: "local".into(),
         config,

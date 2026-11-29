@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "file": "qualification/Cargo.toml",
+    "rule": "cargo-exact",
+    "subject": "ic-db-previous",
+    "value": "=0.40.0",
+    "reason": "The populated upgrade fixture must build against the frozen predecessor engine.",
+    "evidence": "qualification/README.md"
+  },
+  {
+    "file": "qualification/Cargo.toml",
+    "rule": "cargo-exact",
+    "subject": "ic-relay",
+    "value": "=0.2.0",
+    "reason": "The peer qualification fixtures and workload frames use the matching reviewed Relay v0.2.0 source.",
+    "evidence": "qualification/README.md"
+  }
+]

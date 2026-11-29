@@ -23,7 +23,14 @@ the verified session’s issuer and subject. The application chooses the user ID
 The [local fleet](canic.toml) admits one account per shard and two shards.
 The third distinct account receives `PoolFull`. Root controls the managed hub and shards. The hub is the shards’ application parent.
 
-From the repository root run `make demo DEMO_APP=user-directory`. Open the shared fleet console and select `hub`. A shard is allocated on demand when a verified account registers. The protected signup walkthrough below uses fixture credentials. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
+From the repository root:
+
+```sh
+canic fleet start --app user-directory --fleet local
+canic fleet status --app user-directory --fleet local --serve --port 0
+```
+
+Open the shared fleet console and select `hub`. A shard is allocated on demand when a verified account registers. The protected signup walkthrough below uses fixture credentials. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
 
 From this source directory:
 

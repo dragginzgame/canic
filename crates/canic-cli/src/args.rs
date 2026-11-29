@@ -9,6 +9,7 @@ use std::path::PathBuf;
     name = "canic",
     version,
     propagate_version = true,
+    disable_help_subcommand = true,
     about = "Manage Canic apps, fleet deployments and Wasm artifacts"
 )]
 pub(super) struct Cli {
@@ -17,6 +18,29 @@ pub(super) struct Cli {
     pub(super) json: bool,
     #[command(subcommand)]
     pub(super) command: Commands,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct RouteLink {
+    pub(crate) entry: String,
+    pub(crate) worker: String,
+}
+
+impl std::str::FromStr for RouteLink {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let (entry, worker) = value
+            .split_once(':')
+            .filter(|(entry, worker)| {
+                !entry.is_empty() && !worker.is_empty() && !worker.contains(':')
+            })
+            .ok_or("expected ENTRY:WORKER")?;
+        Ok(Self {
+            entry: entry.into(),
+            worker: worker.into(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -60,10 +84,21 @@ pub(super) enum Commands {
     },
 }
 
+fn canonical_declaration(value: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(value);
+    if path.file_name() == Some(std::ffi::OsStr::new("canic.toml")) {
+        Ok(path)
+    } else {
+        Err(format!(
+            "expected a file named canic.toml, got {value:?}; use --app to select a workspace app"
+        ))
+    }
+}
+
 #[derive(Args)]
 pub(super) struct ConfigArgs {
-    /// Override the workspace canic.toml catalog.
-    #[arg(long, value_name = "PATH")]
+    /// Select a canic.toml outside normal workspace discovery.
+    #[arg(long, value_name = "PATH", value_parser = canonical_declaration)]
     pub(super) config: Option<PathBuf>,
 }
 
@@ -78,8 +113,8 @@ pub(super) struct FleetScope {
     /// Override the journal (default .canic/apps/APP/fleets/FLEET); without config, .canic.
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
-    /// Override the workspace canic.toml catalog.
-    #[arg(long)]
+    /// Select a canic.toml outside normal workspace discovery.
+    #[arg(long, value_name = "PATH", value_parser = canonical_declaration)]
     pub(super) config: Option<PathBuf>,
     /// Select an app; required when the config has multiple apps.
     #[arg(long, conflicts_with = "no_config")]
@@ -96,6 +131,17 @@ impl FleetScope {
     pub(super) fn resolve(
         &self,
     ) -> canic_host::Result<(PathBuf, Option<canic_host::SelectedFleet>, PathBuf)> {
+        self.resolve_with(|path, app, fleet| canic_host::load_config(path)?.select(app, fleet))
+    }
+
+    pub(super) fn resolve_with(
+        &self,
+        select: impl FnOnce(
+            &std::path::Path,
+            Option<&str>,
+            Option<&str>,
+        ) -> canic_host::Result<canic_host::SelectedFleet>,
+    ) -> canic_host::Result<(PathBuf, Option<canic_host::SelectedFleet>, PathBuf)> {
         let config_path = if self.no_config {
             PathBuf::from("canic.toml")
         } else {
@@ -111,10 +157,11 @@ impl FleetScope {
                     .try_exists()
                     .map_err(|error| canic_host::Error::Supplier(Box::new(error)))?)
         {
-            Some(
-                canic_host::load_config(&config_path)?
-                    .select(self.app.as_deref(), self.fleet.as_deref())?,
-            )
+            Some(select(
+                &config_path,
+                self.app.as_deref(),
+                self.fleet.as_deref(),
+            )?)
         } else {
             if self.app.is_some() || self.fleet.is_some() {
                 return Err(canic_host::Error::Invalid(
@@ -180,10 +227,15 @@ pub(super) enum AppCommand {
         #[arg(long, value_name = "DIRECTORY", requires = "source")]
         canic_source: Option<PathBuf>,
     },
-    /// List apps in the current and direct-child configs; makes no network calls.
+    /// List declared apps in this checkout; makes no network calls.
     List {
         #[command(flatten)]
         config: ConfigArgs,
+    },
+    /// Show an app’s configuration path, fleets and canister tree.
+    Show {
+        #[command(flatten)]
+        selection: AppConfigArgs,
     },
 }
 
@@ -415,19 +467,19 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         signer: SignerArgs,
     },
-    /// Inspect local retained progress; makes no network calls.
+    /// Show the fleet declaration and canister tree offline.
+    Show {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+    },
+    /// Observe the live fleet, or inspect one operation's retained progress offline.
+    #[command(group(clap::ArgGroup::new("viewer").args(["open", "serve", "watch"]).multiple(true)))]
     Status {
         #[command(flatten)]
         scope: FleetScope,
-        /// Original operation digest retained in this fleet journal.
-        #[arg(value_name = "OPERATION")]
-        digest: String,
-    },
-    /// Observe the selected fleet; optionally save, serve or watch its report.
-    #[command(group(clap::ArgGroup::new("viewer").args(["open", "serve", "watch"]).multiple(true)))]
-    Show {
-        #[command(flatten)]
-        scope: FleetScope,
+        /// Inspect only this original operation in the fleet journal.
+        #[arg(value_name = "OPERATION", conflicts_with_all = ["color", "identity", "canister", "wasm", "details", "wallet", "manager", "link", "html", "viewer", "port", "app_port"])]
+        digest: Option<String>,
         /// ANSI colours in fleet terminal output; auto honours NO_COLOR and TERM=dumb.
         #[arg(long, value_enum, default_value_t = ColorMode::Auto)]
         color: ColorMode,
@@ -452,7 +504,7 @@ pub(super) enum FleetCommand {
         manager: Vec<String>,
         /// Show a declared application route ENTRY:WORKER between known targets (not an on-chain observation).
         #[arg(long, value_name = "ENTRY:WORKER")]
-        link: Vec<String>,
+        link: Vec<RouteLink>,
         /// Write a new HTML report; existing files are preserved. No signed requests are exported.
         #[arg(long)]
         html: Option<PathBuf>,
@@ -594,8 +646,7 @@ impl FleetCommand {
             | Self::Cancel { scope, .. }
             | Self::Apply { scope, .. }
             | Self::Reconcile { scope, .. }
-            | Self::Status { scope, .. }
-            | Self::Show { scope, .. } => Some(scope),
+            | Self::Status { scope, .. } => Some(scope),
             _ => None,
         }
     }
@@ -768,6 +819,7 @@ pub(super) fn help_command() -> clap::Command {
     fn banner(command: clap::Command) -> clap::Command {
         command
             .display_order(None)
+            .mut_args(|arg| arg.display_order(None))
             .help_template(concat!(
                 "Canic ",
                 env!("CARGO_PKG_VERSION"),
@@ -776,6 +828,40 @@ pub(super) fn help_command() -> clap::Command {
             .mut_subcommands(banner)
     }
     banner(Cli::command())
+}
+
+/// Clap stops parsing at a help flag. Resolve an explicit help topic against
+/// the same command tree, then let Clap render the selected command normally.
+pub(super) fn parse_cli(mut argv: Vec<std::ffi::OsString>) -> Result<Cli, clap::Error> {
+    use clap::FromArgMatches as _;
+
+    let mut command = help_command();
+    let mut current = &command;
+    for (index, arg) in argv.iter().enumerate().skip(1) {
+        if arg == "--help" || arg == "-h" {
+            for topic in &argv[index + 1..] {
+                let Some(child) = topic
+                    .to_str()
+                    .and_then(|name| current.find_subcommand(name))
+                else {
+                    return Err(command.error(
+                        clap::error::ErrorKind::InvalidSubcommand,
+                        format!("unknown help topic {topic:?}"),
+                    ));
+                };
+                current = child;
+            }
+            argv[index..].rotate_left(1);
+            break;
+        }
+        if arg != "--json" {
+            let Some(child) = arg.to_str().and_then(|name| current.find_subcommand(name)) else {
+                break;
+            };
+            current = child;
+        }
+    }
+    Cli::from_arg_matches(&command.try_get_matches_from(argv)?)
 }
 
 #[derive(Args)]

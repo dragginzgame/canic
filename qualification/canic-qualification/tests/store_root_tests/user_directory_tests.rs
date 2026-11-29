@@ -5,6 +5,10 @@ use canic::auth::{
     protocol::{EstablishSession, model, wire},
 };
 use canic::sharding::provisioning::{AuthSubject, Binding, Progress, Request};
+use canic::{
+    method::Contract as _,
+    topology::attestation::{PrepareRoleKey, RoleError},
+};
 use ic_auth_protocol_types::Principal;
 use ic_testkit::pocket_ic::{CanisterId, PocketIcBuilder};
 use std::{path::Path, time::Duration};
@@ -106,15 +110,13 @@ async fn stable_sessions_reopen_database_roles_after_root_refresh() {
 async fn directory(revoke: bool, upgrade_after_first: bool) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/examples/user-directory");
     let wasm = |name: &str| std::fs::read(dir.join(format!("artifacts/{name}.wasm"))).unwrap();
-    let initial_roles = std::env::var_os("CANIC_PREDECESSOR_DIRECTORY_ROLES")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| dir.join("artifacts"));
+    let predecessor =
+        std::env::var_os("CANIC_PREDECESSOR_DIRECTORY_ROLES").filter(|_| !upgrade_after_first);
+    let initial_roles = predecessor
+        .as_ref()
+        .map_or_else(|| dir.join("artifacts"), std::path::PathBuf::from);
     let initial_role = |name: &str| {
-        let path = if upgrade_after_first {
-            dir.join("artifacts").join(format!("{name}.wasm"))
-        } else {
-            initial_roles.join(format!("{name}.wasm"))
-        };
+        let path = initial_roles.join(format!("{name}.wasm"));
         std::fs::read(path).unwrap()
     };
     let (mut server, mut instance) = support::instance_with(
@@ -182,12 +184,33 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
     pic.set_controllers(store.id, Some(root.operator), vec![root.id])
         .await
         .unwrap();
-    let service = fleet
-        .bind_hub_operator("hub", &root.operator.to_text(), vec![5; 16])
-        .unwrap();
-    let args = fleet
-        .receiver_install_args("hub", &pool.root, service)
-        .unwrap();
+    let args = if predecessor.is_some() {
+        let service = fleet
+            .bind_hub_operator("hub", &root.operator.to_text(), vec![5; 16])
+            .unwrap();
+        fleet
+            .receiver_install_args("hub", &pool.root, service)
+            .unwrap()
+    } else {
+        let pin: Result<ic_wire::Bytes<32>, RoleError> = root
+            .update(
+                PrepareRoleKey::NAME,
+                PrepareRoleKey::ID,
+                &(),
+                PrepareRoleKey::REPLY,
+            )
+            .await;
+        let nonce = std::fs::read(dir.join(&fleet.policy.service_install_args["hub"])).unwrap();
+        fleet
+            .db_service_install_args(
+                "hub",
+                &pool.root,
+                &nonce,
+                pin.unwrap().into_vec().try_into().unwrap(),
+                &root.operator.to_text(),
+            )
+            .unwrap()
+    };
     let install = canic::auth::install::Install::decode(&args).unwrap();
     pic.set_controllers(hub, Some(root.operator), vec![root.operator, root.id])
         .await

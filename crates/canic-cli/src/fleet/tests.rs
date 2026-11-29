@@ -16,6 +16,7 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
     };
     let mut snapshot = Fleet {
         configuration: Some(SelectedFleet {
+            frontend_port: None,
             app: "app".into(),
             fleet: "demo".into(),
             config: FleetConfig {
@@ -57,6 +58,8 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
         issues: vec![],
         managers: vec![],
         metrics: vec![],
+        placement_warning: None,
+        frontend_listening: None,
         spare_counts: None,
         stores: vec![],
         wallet: None,
@@ -131,6 +134,8 @@ fn report_escapes_untrusted_text_and_labels_partial_inventory() {
         issues: vec!["<script>alert('unsafe')</script> & \"quoted\"".into()],
         managers: vec![],
         metrics: vec![],
+        placement_warning: None,
+        frontend_listening: None,
         spare_counts: None,
         stores: vec![],
         wallet: None,
@@ -198,11 +203,13 @@ fn declared_routes_require_unambiguous_known_network_and_escape_text() {
         issues: vec![],
         managers: vec![],
         metrics: vec![],
+        placement_warning: None,
+        frontend_listening: None,
         spare_counts: None,
         stores: vec![],
         wallet: None,
     };
-    let link = "entry<script>:worker".to_owned();
+    let link = "entry<script>:worker".parse().unwrap();
     assert!(declared_routes(&snapshot, std::slice::from_ref(&link)).is_err());
     for canister in ["entry<script>", "worker"] {
         snapshot.canisters.push(canic_host::FleetCanister {
@@ -258,6 +265,8 @@ fn metrics_views_preserve_exact_text_unknowns_and_reset_windows() {
         issues: vec![],
         managers: vec![],
         metrics: vec![],
+        placement_warning: None,
+        frontend_listening: None,
         spare_counts: None,
         stores: vec![],
         wallet: None,

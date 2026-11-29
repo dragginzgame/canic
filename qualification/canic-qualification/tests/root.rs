@@ -733,7 +733,7 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
         owner.client().advance_time(Duration::from_secs(45)).await;
         settle(owner.client()).await;
         owner.client().auto_progress().await;
-        let view = cli(&config, &["fleet", "show", "--fleet", fleet]);
+        let view = cli(&config, &["fleet", "status", "--fleet", fleet]);
         assert_eq!(view["issues"], serde_json::json!([]));
         assert_eq!(view["canisters"].as_array().unwrap().len(), 3);
         assert_eq!(view["managers"][0]["reported"]["phase"], "Ready");
@@ -1180,7 +1180,7 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
         let completed = cli(&config, &apply);
         assert_eq!(completed["canister"], identities[0].1.to_text());
         assert_eq!(cli(&config, &args)["action"], "unchanged");
-        let view = cli(&config, &["fleet", "show", "--fleet", "first"]);
+        let view = cli(&config, &["fleet", "status", "--fleet", "first"]);
         assert_eq!(view["issues"], serde_json::json!([]));
         assert_eq!(view["managers"][0]["upgrade"]["operation"], next_id);
         assert_eq!(view["managers"][0]["upgrade"]["reported"]["phase"], "Ready");

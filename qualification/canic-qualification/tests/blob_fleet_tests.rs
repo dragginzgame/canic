@@ -244,7 +244,7 @@ async fn catalog_journey(reject_install: bool) {
             &dir,
             &[
                 "fleet",
-                "show",
+                "status",
                 "--canister",
                 &child.to_text(),
                 "--wasm",

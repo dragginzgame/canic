@@ -262,7 +262,7 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
     let report = workspace.join("fleet.html");
     let before_receipts = cli(
         &config,
-        &["fleet", "show", "--html", report.to_str().unwrap()],
+        &["fleet", "status", "--html", report.to_str().unwrap()],
     );
     assert_eq!(before_receipts["canisters"].as_array().unwrap().len(), 4);
     assert_eq!(before_receipts["managers"].as_array().unwrap().len(), 2);
@@ -315,12 +315,16 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
         );
     }
     let terminal = std::process::Command::new(std::env::var_os("CANIC_CLI").unwrap())
-        .args(["fleet", "show", "--config", config.to_str().unwrap()])
+        .args(["fleet", "status", "--config", config.to_str().unwrap()])
         .output()
         .unwrap();
     let terminal = String::from_utf8(terminal.stdout).unwrap();
-    assert!(terminal.contains("root / slot 1 · app"));
-    assert!(terminal.contains("root / slot 2 · worker"));
+    for row in [["1", "app", "Ready"], ["2", "worker", "Ready"]] {
+        assert!(
+            terminal.lines().any(|line| line.split_whitespace().eq(row)),
+            "{terminal}"
+        );
+    }
     // Configuration cannot remove/reassign a retained child or redirect its slot.
     let mut renamed: serde_json::Value =
         toml::from_str(std::str::from_utf8(&config_bytes).unwrap()).unwrap();
@@ -386,10 +390,9 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
                 toml::from_str(std::str::from_utf8(&config_bytes).unwrap()).unwrap();
             named["apps"]["starter"]["fleets"]["local"]["canisters"]["store"] =
                 serde_json::json!({"id": complete["store"]["canister"]});
-            let named_config = workspace.join("named.toml");
-            std::fs::write(&named_config, toml::to_string(&named).unwrap()).unwrap();
-            cli(
-                &named_config,
+            std::fs::write(&config, toml::to_string(&named).unwrap()).unwrap();
+            let planned = cli(
+                &config,
                 &[
                     "fleet",
                     "plan",
@@ -408,7 +411,9 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
                     "--execute-at",
                     &dispatch,
                 ],
-            )
+            );
+            std::fs::write(&config, &config_bytes).unwrap();
+            planned
         } else {
             cli(
                 &config,
@@ -442,7 +447,7 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
             &["fleet", "reconcile", operation, "--identity", "anonymous"],
         );
         advance(owner.client()).await;
-        let view = cli(&config, &["fleet", "show"]);
+        let view = cli(&config, &["fleet", "status"]);
         let selected = view["managers"]
             .as_array()
             .unwrap()

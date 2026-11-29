@@ -3,15 +3,15 @@
 From the repository root, start a fresh managed fleet.
 
 ```sh
-make demo DEMO_APP=metrics
+canic fleet start --app metrics --fleet local
+canic fleet status --app metrics --fleet local --serve --port 0
 ```
 
 Open **Fleet console**, select the metrics canister, then send two public updates from a second terminal:
 
 ```sh
-cd target/demos/metrics
-canic fleet call --canister metrics --identity anonymous ping hello
-canic fleet call --canister metrics --identity anonymous checksum hello
+canic fleet call --app metrics --fleet local --canister metrics --identity anonymous ping hello
+canic fleet call --app metrics --fleet local --canister metrics --identity anonymous checksum hello
 ```
 
 Endpoint measurements include completed calls and handler instruction counts. The metrics endpoint is controller-only. [Demo lifecycle and CLI commands](../README.md#start-a-demo)

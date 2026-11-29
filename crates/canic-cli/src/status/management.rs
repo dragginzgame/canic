@@ -111,7 +111,7 @@ pub(super) fn render(
             Phase::Expired => EXPIRED,
             Phase::ReserveBlocked => RESERVE,
             Phase::CreateIssued if status.worker.is_none() => {
-                "observe Root with fleet show. The creation outcome and child principal remain unresolved; no second creation is authorized. If still unresolved, retain this journal for owner recovery review."
+                "observe Root with fleet status. The creation outcome and child principal remain unresolved; no second creation is authorized. If still unresolved, retain this journal for owner recovery review."
             }
             Phase::CreateIssued | Phase::UploadIssued | Phase::InstallIssued => UNCERTAIN,
             _ if status.failure.is_some() => FAILED,
@@ -125,10 +125,10 @@ pub(super) fn render(
     output
 }
 
-const PENDING: &str = "observe Root with fleet show for current progress. Apply this original operation when Root reports Ready to retain completion.";
+const PENDING: &str = "observe Root with fleet status for current progress. Apply this original operation when Root reports Ready to retain completion.";
 const READY: &str = "apply this original operation with its operator identity to verify current code/controllers and retain completion. Root readiness alone is not a receipt.";
 const COMPLETE: &str =
-    "use fleet show for current observations; the retained receipt is historical evidence.";
+    "use fleet status for current observations; the retained receipt is historical evidence.";
 const UNKNOWN: &str = "review the original host attempt; missing admission evidence does not authorize a replacement operation.";
 const UNCERTAIN: &str = "apply this original operation to refresh retained evidence. Use fleet reconcile with this operation and its operator identity to request Root recovery; original effect limits still apply.";
 const FAILED: &str = "review the retained failure. Use fleet reconcile with this operation and its operator identity for supported recovery. A trapped owner may still need maintenance; preserve this operation.";

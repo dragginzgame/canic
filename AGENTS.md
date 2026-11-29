@@ -181,7 +181,7 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 - `canic.toml` is the only app/fleet source format. Preserve comments when adding
   declarations; journals, signed attempts and `--json` output retain their codecs.
 - For config validation errors, identify the offending field and supplied value (or missing field), and state the supported range or conflicting setting. Include the app and fleet when available.
-- Group actions under `app`, `artifact` and `fleet`; alphabetize help. Only `--json`
+- Group actions under `app`, `artifact` and `fleet`; list subcommands alphabetically and options alphabetically by long name at every help level. Preserve positional argument order. Support `-h` and `--help` before or after a command path at every level. Only `--json`
   is global. Reject context options that the action does not consume. Infer only a
   sole app, then a sole fleet within it; never infer app identity from a child name.
   Keep discovery bounded and share its catalog between listings, selection and edits.
@@ -194,8 +194,8 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 - Do not automatically open browsers, terminals or desktop windows. Serve requested
   previews over localhost and give a clickable `http://localhost:PORT/` URL, never
   a filesystem HTML link or VS Code preview. Keep requested viewers running and
-  explain how to stop them. `canic fleet view REPORT`, `fleet show --serve` and
-  `fleet show --watch` use localhost; add `--open` only on explicit request and use
+  explain how to stop them. `canic fleet view REPORT`, `fleet status --serve` and
+  `fleet status --watch` use localhost; add `--open` only on explicit request and use
   the normal external browser.
 - Each user-facing increment includes a few short fenced `sh` examples near the
   current root changelog entry, with prerequisites and effects. Keep launches opt-in.

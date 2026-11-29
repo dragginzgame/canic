@@ -20,13 +20,15 @@ mod subnet_comparison;
 mod topology;
 mod view;
 
+#[cfg(test)]
+use args::help_command;
 use args::{
     AppCanisterCommand, AppCommand, ArtifactCommand, CanisterCommand, Cli, Commands, FleetCommand,
-    help_command,
 };
 use canic_host::{Error, PlanInput};
-use clap::FromArgMatches as _;
-use std::{io::IsTerminal as _, path::PathBuf};
+use std::io::IsTerminal as _;
+#[cfg(test)]
+use std::path::PathBuf;
 
 enum Output {
     Json(serde_json::Value),
@@ -154,6 +156,13 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
                 Ok(serde_json::json!({"config_path":path,"configuration":config,"deployed":false}))
             }
         },
+        Commands::App(AppCommand::Show { selection }) => {
+            return catalog::app_show(
+                &selection.config.path(selection.app.as_deref())?,
+                selection.app.as_deref(),
+                cli.json,
+            );
+        }
         Commands::App(AppCommand::List { config }) => {
             return catalog::list(config.config.as_deref(), None, true, cli.json);
         }
@@ -166,7 +175,12 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
             if let Some(source) = source {
                 let default_source = args::checkout();
                 let canic_source = canic_source.as_deref().or(default_source.as_deref()).ok_or_else(|| canic_host::Error::Invalid("generating a source workspace requires --canic-source pointing to a matching Canic checkout".into()))?;
-                let path = canic_host::create_starter(source, name, canic_source)?;
+                let path = canic_host::init_workspace_app(
+                    std::path::Path::new(""),
+                    name,
+                    None,
+                    Some((source, canic_source)),
+                )?;
                 if !cli.json {
                     return Ok(Output::Text(format!(
                         "Initialized app {name}\nConfig: {}\n\nRoot\n├─ Wasm Store\n└─ Application\n\nEdit starter-app/src/lib.rs, then run `canic app build --canister app` from the new directory.\n",
@@ -177,18 +191,21 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
                     serde_json::json!({"config_path":path,"configuration":canic_host::load_config(&path)?,"source":source,"deployed":false}),
                 ));
             }
-            let path = config
-                .config
-                .clone()
-                .unwrap_or_else(|| PathBuf::from("canic.toml"));
-            let declaration = canic_host::init_app(&path, name)?;
+            let path = canic_host::init_workspace_app(
+                std::path::Path::new(""),
+                name,
+                config.config.as_deref(),
+                None,
+            )?;
             if !cli.json {
                 return Ok(Output::Text(format!(
                     "Initialized app {name}\nConfig: {}\nNo canisters defined yet. Use app canister add.\nLocal files only; nothing deployed or funded.\n",
                     ic_host_text::escape(&path.to_string_lossy()),
                 )));
             }
-            Ok(serde_json::json!({"config_path":path,"configuration":declaration,"deployed":false}))
+            Ok(
+                serde_json::json!({"config_path":path,"configuration":canic_host::load_declarations(&path)?,"deployed":false}),
+            )
         }
 
         Commands::Artifact(command) => match command {
@@ -594,8 +611,18 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             }
             Ok(serde_json::json!(cancelled))
         }
-        FleetCommand::Status { digest, scope } => {
-            let state_dir = scope.operation_dir(digest)?;
+        FleetCommand::Status {
+            digest: Some(digest),
+            scope,
+            ..
+        } => {
+            let (_, selected, state_dir) = scope.resolve_with(|path, app, fleet| {
+                canic_host::local_fleet::select_for_status(path, app, fleet)
+                    .map(|(selected, _)| selected)
+            })?;
+            if let Some(selected) = selected {
+                selected.check_operation(&state_dir, digest)?;
+            }
             let state = canic_host::status(&state_dir, digest)?;
             if !cli.json {
                 return status::render(&state, &state_dir).map(Output::Text);
@@ -606,7 +633,16 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             view::serve(report, *port, *open)?;
             Ok(serde_json::json!({"viewer": "stopped"}))
         }
-        FleetCommand::Show {
+        FleetCommand::Show { selection } => {
+            return catalog::fleet_show(
+                &selection.config.path(selection.app.as_deref())?,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+                cli.json,
+            );
+        }
+        FleetCommand::Status {
+            digest: None,
             app_port,
             canister,
             wasm,
@@ -623,10 +659,17 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             watch,
             scope,
         } => {
-            let (config_path, configuration, state_dir) = scope.resolve()?;
+            let mut discrepancy = None;
+            let (config_path, configuration, state_dir) =
+                scope.resolve_with(|path, app, fleet| {
+                    let (selected, issue) =
+                        canic_host::local_fleet::select_for_status(path, app, fleet)?;
+                    discrepancy = issue;
+                    Ok(selected)
+                })?;
             let session = canic_host::InspectionSession::new(identity.as_deref())?;
-            let collect = || {
-                fleet::collect(
+            let collect = || async {
+                let mut snapshot = fleet::collect(
                     &config_path,
                     &state_dir,
                     manager,
@@ -634,6 +677,9 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                     wallet.as_deref(),
                     configuration.as_ref(),
                 )
+                .await?;
+                snapshot.placement_warning.clone_from(&discrepancy);
+                Ok(snapshot)
             };
             let snapshot = collect().await?;
             if let Some(id) = canister {
@@ -688,8 +734,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
-    let cli =
-        Cli::from_arg_matches(&help_command().get_matches()).unwrap_or_else(|error| error.exit());
+    let cli = args::parse_cli(std::env::args_os().collect()).unwrap_or_else(|error| error.exit());
     let result = run(&cli).await;
     let (result, success) = match result {
         Ok(Output::Partial(value)) => (Ok(*value), std::process::ExitCode::FAILURE),

@@ -14,32 +14,27 @@ The fleet designs below each have a distinct hands-on exercise.
 
 ## Start a demo
 
-From the repository root, prepare the tools and simulator once. Select the local ICP CLI account that will operate your demos.
+With Canic, the simulator and a local operator account prepared, run these commands at the repository root:
 
 ```sh
-make install-tools
-make qualification-setup
-.tools/ic/bin/icp identity default NAME
-make demo DEMO_APP=counter
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
 ```
 
-Choose `asset-library`, `counter`, `metrics`, `miner-pool`, `notebook`, or `user-directory`. The default is `counter`. Project Board has a design document only.
+Click **Fleet console** (the URL ending in `/console`) and select a canister. The **NETWORK** address opens the IC simulator dashboard. The viewer chooses a free port. Ctrl-C closes the viewer and leaves the fleet running.
 
-Open the printed **Fleet console** URL in your browser. Select a canister to inspect its endpoint names and call modes. The console uses an anonymous browser identity. Request forms require a matching Wire inventory. For an operator-only endpoint, use the CLI with the approved identity.
-
-Each demo prepares its own catalog under `target/demos/APP`, then runs `canic fleet start` and `canic fleet show --serve --port 0`. The OS selects a free viewer port, so several demos can run together. Ctrl-C closes the viewer. To manage the fleet from another terminal, use the directory printed on startup:
+From another terminal at the repository root:
 
 ```sh
-cd target/demos/counter
-canic fleet list
-canic fleet call --canister counter --identity anonymous increment
-canic fleet show --open --port 0
-# After closing the viewer:
-canic fleet stop
-canic fleet start
+canic fleet list --app counter
+canic fleet call --app counter --fleet local --canister counter --identity anonymous increment
+canic fleet call --app counter --fleet local --canister counter --identity anonymous read
+canic fleet stop --app counter --fleet local
 ```
 
-Restart reuses the simulator, installed principals and journal. Miner Pool and User Directory retain the original seven-day placement approvals and the limits from their source declarations. Expiry requires explicit operator attention. The Asset Library assigns the selected operator one catalog user and the manager role. The installed two-user qualification exercises ownership using two separate signers.
+Repeat the start command to resume. For any other runnable example, replace `counter` in the start and show commands with `asset-library`, `metrics`, `miner-pool`, `notebook` or `user-directory`. Project Board is a design only.
+
+Restart reuses the simulator, installed principals and journal. Miner Pool authorizes up to four worker allocations and 4 trillion cycles in total acquisition charges, with no expiry. User Directory keeps its original seven-day shard approval across restarts. The Asset Library assigns the selected operator one catalog user and the manager role. The installed two-user qualification exercises ownership using two separate signers.
 
 To inspect source declarations and build the local Wasms without starting a simulator, enter any runnable example directory:
 

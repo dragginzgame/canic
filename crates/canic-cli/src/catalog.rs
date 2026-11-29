@@ -5,13 +5,18 @@ use ic_host_text::{Alignment, plain_table};
 use std::path::Path;
 
 pub(crate) fn app_canisters(path: &Path, app: Option<&str>, json: bool) -> Result<Output> {
-    let config = canic_host::load_config(path)?;
+    let config = canic_host::load_declarations(path)?;
     let (app, definition) = config.select_app(app)?;
     if json {
         return Ok(Output::Json(
             serde_json::json!({"scope":"local app definitions only", "config_path":path, "app":app, "canisters":definition.canisters}),
         ));
     }
+    let table = app_canister_table(definition);
+    Ok(Output::Text(format!("App: {app}\n\n{table}\n\n")))
+}
+
+fn app_canister_table(definition: &canic_host::AppConfig) -> String {
     let rows: Vec<_> = crate::topology::rows(
         definition
             .canisters
@@ -30,12 +35,52 @@ pub(crate) fn app_canisters(path: &Path, app: Option<&str>, json: bool) -> Resul
         ]
     })
     .collect();
-    let table = plain_table(
+    plain_table(
         &["CANISTER", "ROLE", "WASM INPUT"],
         &rows,
         &[Alignment::Left; 3],
-    );
-    Ok(Output::Text(format!("App: {app}\n\n{table}\n\n")))
+    )
+}
+
+fn network_label(network: &FleetNetwork) -> String {
+    match network {
+        FleetNetwork::Bound(Network::Mainnet) => "ic / mainnet".into(),
+        FleetNetwork::Unbound(_) => "local / unbound".into(),
+        FleetNetwork::Bound(Network::Local { url, .. }) => format!("local / {url}"),
+    }
+}
+
+pub(crate) fn app_show(path: &Path, app: Option<&str>, json: bool) -> Result<Output> {
+    let config = canic_host::load_declarations(path)?;
+    let (app, definition) = config.select_app(app)?;
+    let fleets: Vec<_> = definition
+        .fleets
+        .iter()
+        .map(|(name, fleet)| [name.clone(), network_label(&fleet.network)])
+        .collect();
+    if json {
+        return Ok(Output::Json(serde_json::json!({
+            "app": app, "config_path": path, "declared_canisters": definition.canisters.len(),
+            "fleets": fleets.iter().map(|[name, network]| serde_json::json!({"fleet":name,"network":network})).collect::<Vec<_>>(),
+            "canisters": definition.canisters,
+        })));
+    }
+    let fleet_table = if fleets.is_empty() {
+        "No fleets declared.".into()
+    } else {
+        plain_table(&["FLEET", "NETWORK"], &fleets, &[Alignment::Left; 2])
+    };
+    let canister_table = if definition.canisters.is_empty() {
+        "No canister slots declared.".into()
+    } else {
+        app_canister_table(definition)
+    };
+    Ok(Output::Text(format!(
+        "App: {app}\nConfig: {}\nFleets: {}  Slots: {}\n\n{fleet_table}\n\n{canister_table}\n",
+        ic_host_text::escape(&path.to_string_lossy()),
+        fleets.len(),
+        definition.canisters.len()
+    )))
 }
 
 pub(crate) fn canisters(
@@ -44,7 +89,7 @@ pub(crate) fn canisters(
     fleet: Option<&str>,
     json: bool,
 ) -> Result<Output> {
-    let config = canic_host::load_config(path)?;
+    let config = canic_host::load_declarations(path)?;
     let (app, definition) = config.select_app(app)?;
     let (fleet, declaration) = definition.fleet_declaration(fleet)?;
     let canisters = definition.resolve_slots(declaration)?;
@@ -62,6 +107,51 @@ pub(crate) fn canisters(
         })));
     }
     let title = format!("App: {app} · Fleet: {fleet}");
+    render_slots(&title, &canisters, declaration)
+}
+
+pub(crate) fn fleet_show(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+    json: bool,
+) -> Result<Output> {
+    let config = canic_host::load_declarations(path)?;
+    let (app, definition) = config.select_app(app)?;
+    let (fleet, declaration) = definition.fleet_declaration(fleet)?;
+    let slots = definition.resolve_slots(declaration)?;
+    if json {
+        let mut config = serde_json::json!(declaration);
+        config["canisters"] = serde_json::json!(slots);
+        return Ok(Output::Json(
+            serde_json::json!({"app":app,"fleet":fleet,"config":config,"config_path":path}),
+        ));
+    }
+    let frontend = declaration.local_frontend.as_ref().map_or_else(
+        || "not configured".into(),
+        |f| format!("http://localhost:{}/", f.port),
+    );
+    let standby = declaration.standby_pool.as_ref().map_or_else(
+        || "not configured".into(),
+        |p| {
+            format!(
+                "minimum {} spares · up to {} automatic creations · owner {} · expires at {} ns",
+                p.min_available_spares, p.maximum_creations, p.root, p.expires_at_ns
+            )
+        },
+    );
+    let title = format!(
+        "{app} / {fleet} · {}\nFrontend: {frontend}\nStandby pool: {standby}",
+        network_label(&declaration.network)
+    );
+    render_slots(&title, &slots, declaration)
+}
+
+fn render_slots(
+    title: &str,
+    canisters: &std::collections::BTreeMap<String, canic_host::CanisterConfig>,
+    declaration: &canic_host::FleetDeclaration,
+) -> Result<Output> {
     if canisters.is_empty() {
         return Ok(Output::Text(format!(
             "{title}\n\nNo canisters defined.\n\n"
@@ -119,7 +209,17 @@ pub(crate) fn list(
     apps_only: bool,
     json: bool,
 ) -> Result<Output> {
-    let configs = canic_host::discover_configs(Path::new(""), path)?;
+    let configs = if let Some(app) = app
+        && path.is_none()
+    {
+        let path = canic_host::resolve_config_path(Path::new(""), None, Some(app))?;
+        vec![canic_host::DiscoveredConfig {
+            config: canic_host::load_declarations(&path)?,
+            path,
+        }]
+    } else {
+        canic_host::discover_configs(Path::new(""), path)?
+    };
     if let Some(app) = app
         && !configs
             .iter()
@@ -143,33 +243,36 @@ pub(crate) fn list(
             if app.is_some_and(|selected| selected != app_name) {
                 continue;
             }
+            let slots = definition.canisters.len();
             if apps_only {
                 rows.push(serde_json::json!({"app":app_name, "fleets":definition.fleets.len(), "config_path":item.path}));
                 app_rows.push([
                     app_name.clone(),
                     definition.fleets.len().to_string(),
+                    slots.to_string(),
                     item.path.display().to_string(),
                 ]);
             } else {
                 for (fleet, definition) in &definition.fleets {
-                    let network = match &definition.network {
-                        FleetNetwork::Bound(Network::Mainnet) => "ic / mainnet".into(),
-                        FleetNetwork::Unbound(_) => "local / unbound".into(),
-                        FleetNetwork::Bound(Network::Local { url, .. }) => format!("local / {url}"),
+                    let binding = if matches!(definition.network, FleetNetwork::Unbound(_)) {
+                        canic_host::local_fleet::running_network(&item.path, app_name, fleet)?
+                            .map(FleetNetwork::Bound)
+                    } else {
+                        None
                     };
+                    let network = binding.as_ref().unwrap_or(&definition.network);
                     let state = canic_host::local_fleet::status(&item.path, app_name, fleet)?
                         .or_else(|| {
                             (matches!(definition.network, FleetNetwork::Unbound(_))
                                 && definition.lifetime.is_none())
                             .then_some("not started")
                         });
-                    let count = config.apps[app_name].canisters.len();
-                    rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":definition.network, "local_state":state, "declared_canisters":count, "config_path":item.path}));
+                    rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":network, "local_state":state, "declared_canisters":slots, "config_path":item.path}));
                     fleet_rows.push([
                         app_name.clone(),
                         fleet.clone(),
-                        count.to_string(),
-                        network,
+                        slots.to_string(),
+                        network_label(network),
                         state.unwrap_or("—").to_owned(),
                         item.path.display().to_string(),
                     ]);
@@ -188,32 +291,31 @@ pub(crate) fn list(
         value[if apps_only { "apps" } else { "fleets" }] = serde_json::json!(rows);
         Ok(Output::Json(value))
     } else {
-        let (heading, rendered) = if apps_only {
-            (
-                "Configured apps (local declarations)\n",
-                plain_table(
-                    &["APP", "FLEETS", "CONFIG"],
-                    &app_rows,
-                    &[Alignment::Left, Alignment::Right, Alignment::Left],
-                ),
+        let rendered = if apps_only {
+            plain_table(
+                &["APP", "FLEETS", "SLOTS", "CONFIG"],
+                &app_rows,
+                &[
+                    Alignment::Left,
+                    Alignment::Right,
+                    Alignment::Right,
+                    Alignment::Left,
+                ],
             )
         } else {
-            (
-                "",
-                plain_table(
-                    &["APP", "FLEET", "SLOTS", "NETWORK", "STATE", "CONFIG"],
-                    &fleet_rows,
-                    &[
-                        Alignment::Left,
-                        Alignment::Left,
-                        Alignment::Right,
-                        Alignment::Left,
-                        Alignment::Left,
-                        Alignment::Left,
-                    ],
-                ),
+            plain_table(
+                &["APP", "FLEET", "SLOTS", "NETWORK", "STATE", "CONFIG"],
+                &fleet_rows,
+                &[
+                    Alignment::Left,
+                    Alignment::Left,
+                    Alignment::Right,
+                    Alignment::Left,
+                    Alignment::Left,
+                    Alignment::Left,
+                ],
             )
         };
-        Ok(Output::Text(format!("{heading}{rendered}\n")))
+        Ok(Output::Text(format!("{rendered}\n")))
     }
 }

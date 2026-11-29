@@ -640,7 +640,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
     assert_eq!(info(pic, child).await.executable, "profile-v1");
     assert_eq!(pic.get_stable_memory(archive).await, archive_state);
     assert_eq!(pic.get_stable_memory(child).await, updated_state);
-    let before_maintenance = cli(&config, &["fleet", "show"]);
+    let before_maintenance = cli(&config, &["fleet", "status"]);
     assert!(before_maintenance["metrics"][0]["reported"].is_null());
     let operator = CanisterId::from_text(&controller).unwrap();
     let timers = super::metrics::read(pic, root, operator)
@@ -682,7 +682,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
     verify_profiles(pic, archive, root, &archive_profiles).await;
     verify_profiles(pic, child, root, &profiles).await;
     assert_eq!(plan()["action"], "unchanged");
-    let view = cli(&config, &["fleet", "show"]);
+    let view = cli(&config, &["fleet", "status"]);
     assert_eq!(view["canisters"].as_array().unwrap().len(), 4);
     assert!(view["issues"].as_array().unwrap().is_empty(), "{view}");
     assert_eq!(view["managers"][0]["reported"]["phase"], "Ready");
@@ -707,7 +707,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
         .remove("archive");
     value["apps"]["profiles"]["canisters"]["worker"]["wasm"] = json!(assets.join("app.wasm"));
     value["apps"]["profiles"]["fleets"]["local"]["journal"] = json!("refused-journal");
-    let refused_config = directory.join("refused.toml");
+    let refused_config = directory.join("canic.toml");
     std::fs::write(&refused_config, toml::to_string(&value).unwrap()).unwrap();
     let refused = cli(
         &refused_config,

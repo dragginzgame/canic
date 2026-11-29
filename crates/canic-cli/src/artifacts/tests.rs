@@ -18,7 +18,7 @@ fn artifact_list_has_its_own_scope_and_no_effect_arguments() {
             "--state-dir",
             "journal",
             "--config",
-            "demo.json",
+            "demo/canic.toml",
             "--json",
             "--details"
         ])

@@ -18,7 +18,12 @@ fn paint(value: &str, style: &str, color: bool) -> String {
     }
 }
 
-pub(crate) fn render(snapshot: &Fleet, links: &[String], details: bool, color: bool) -> String {
+pub(crate) fn render(
+    snapshot: &Fleet,
+    links: &[crate::args::RouteLink],
+    details: bool,
+    color: bool,
+) -> String {
     let mut output = if let Some(config) = &snapshot.configuration {
         format!(
             "{} / {} · {}\n",
@@ -30,13 +35,38 @@ pub(crate) fn render(snapshot: &Fleet, links: &[String], details: bool, color: b
         "Canic fleet\n".into()
     };
     if let Some(config) = &snapshot.configuration {
+        if let Some(port) = config.frontend_port {
+            writeln!(
+                output,
+                "Frontend: http://localhost:{port}/ · {}",
+                super::frontend_state(snapshot)
+            )
+            .expect("String write");
+        } else {
+            output.push_str("Frontend: not configured\n");
+        }
         if let Some(policy) = &config.config.standby_pool {
             writeln!(
                 output,
-                "{}",
+                "Standby pool: {}",
                 super::spare_summary(snapshot, policy.minimum_available)
             )
             .expect("String write");
+            if details {
+                writeln!(
+                    output,
+                    "  Configured owner {} · creation allowance {} · expires at {} Unix ns",
+                    escape(&policy.root),
+                    policy.maximum_creations,
+                    policy.expires_at_ns
+                )
+                .expect("String write");
+            }
+        } else {
+            output.push_str("Standby pool: not configured\n");
+        }
+        if let Some(warning) = &snapshot.placement_warning {
+            writeln!(output, "Placement: {}", escape(warning)).expect("String write");
         }
         if config.config.canisters.is_empty() {
             output.push_str("No canisters declared yet.\n");
@@ -110,90 +140,56 @@ pub(crate) fn render(snapshot: &Fleet, links: &[String], details: bool, color: b
     if details {
         writeln!(output, "\nSnapshot: {} Unix seconds. Read-only sampled observations.\nCode/control verification does not establish readiness, running status or canister cycles.\nTree and explicit roles are declared; fallback roles come from manager reports or routes. Controller relationships are observed separately.", snapshot.finished_at_ns / 1_000_000_000).expect("writing to String");
     }
+    let mut reports = BTreeMap::new();
     for manager in &snapshot.managers {
-        let mut name = roles::name(snapshot, &manager.network_id, &manager.manager)
-            .unwrap_or_else(|| manager.manager.clone());
-        name.push_str(&format!(" / {}", super::child_label(snapshot, manager)));
+        reports
+            .entry((&manager.network_id, &manager.manager))
+            .or_insert_with(Vec::new)
+            .push(manager);
+    }
+    for ((network, owner), mut entries) in reports {
+        entries.sort_by_key(|entry| entry.slot);
+        let name = roles::name(snapshot, network, owner).unwrap_or_else(|| owner.clone());
         write!(
             output,
-            "\n{} report (uncertified): {}",
-            super::manager_kind(snapshot, manager),
+            "\n{} report (uncertified) · {}",
+            super::manager_kind(snapshot, entries[0]),
             escape(&name)
         )
-        .expect("writing to String");
+        .expect("String write");
         if network_numbers.len() > 1 {
-            write!(
-                output,
-                " (network #{})",
-                network_numbers[&manager.network_id]
+            write!(output, " (network #{})", network_numbers[network]).expect("String write");
+        }
+        output.push('\n');
+        let rows: Vec<_> = entries
+            .iter()
+            .map(|entry| {
+                [
+                    super::slot_number(entry).to_string(),
+                    super::child_identity(snapshot, entry).unwrap_or_else(|| "—".into()),
+                    entry
+                        .reported
+                        .as_ref()
+                        .map_or_else(|| "UNKNOWN".into(), |status| format!("{:?}", status.phase)),
+                ]
+            })
+            .collect();
+        use ic_host_text::{Alignment, plain_table};
+        writeln!(
+            output,
+            "{}",
+            plain_table(
+                &["SLOT", "CHILD", "CREATION"],
+                &rows,
+                &[Alignment::Right, Alignment::Left, Alignment::Left]
             )
-            .expect("writing to String");
-        }
-        if let Some(status) = &manager.reported {
-            writeln!(output, " — creation {:?}", status.phase).expect("writing to String");
-            if details {
-                writeln!(
-                    output,
-                    "  Create/upload/install attempts: {}/{}/{}; child: {}",
-                    status.attempts[0],
-                    status.attempts[1],
-                    status.attempts[2],
-                    escape(status.worker.as_deref().unwrap_or("unresolved"))
-                )
-                .expect("writing to String");
-            }
-            if status.phase == canic_host::ManagementPhase::CreateIssued {
-                output.push_str("  Creation unresolved; no second creation is authorized.\n");
-            }
-            if let Some(failure) = &status.failure {
-                writeln!(output, "  Failure: {failure:?}").expect("writing to String");
-            }
-        } else {
-            output.push_str(" — UNKNOWN\n");
-        }
-        if let Some(error) = &manager.observation_error {
-            writeln!(output, "  Observation: {}", escape(error)).expect("writing to String");
-        }
-        if let Some(upgrade) = &manager.upgrade {
-            if let Some(status) = &upgrade.reported {
-                let phase = if status.approval.is_none() {
-                    "not admitted".into()
-                } else {
-                    format!("{:?}", status.phase)
-                };
-                writeln!(output, "  Upgrade: {phase}").expect("writing to String");
-                if details {
-                    writeln!(
-                        output,
-                        "  Upload/install attempts: {}/{}; version: {} → {}",
-                        status.attempts[0],
-                        status.attempts[1],
-                        status
-                            .previous_version
-                            .map_or_else(|| "unknown".into(), |v| v.to_string()),
-                        status
-                            .observed_version
-                            .map_or_else(|| "unknown".into(), |v| v.to_string())
-                    )
-                    .expect("writing to String");
-                }
-                if let Some(failure) = &status.failure {
-                    writeln!(output, "  Upgrade failure: {failure:?}").expect("writing to String");
-                }
-            } else {
-                output.push_str("  Upgrade: UNKNOWN\n");
-            }
-            if let Some(error) = &upgrade.observation_error {
-                writeln!(output, "  Upgrade observation: {}", escape(error))
-                    .expect("writing to String");
-            }
-            if details {
-                writeln!(
-                    output,
-                    "  Upgrade operation: {}",
-                    escape(&upgrade.operation)
-                )
-                .expect("writing to String");
+        )
+        .expect("String write");
+        for manager in entries {
+            let notes = manager_notes(manager, details);
+            if !notes.is_empty() {
+                writeln!(output, "Slot {}", super::slot_number(manager)).expect("String write");
+                output.push_str(&notes);
             }
         }
     }
@@ -259,7 +255,8 @@ pub(crate) fn render(snapshot: &Fleet, links: &[String], details: bool, color: b
     if !links.is_empty() {
         output.push_str("\nDeclared routes (not verified on-chain):\n");
         for link in links {
-            writeln!(output, "  {}", escape(link)).expect("writing to String");
+            writeln!(output, "  {}:{}", escape(&link.entry), escape(&link.worker))
+                .expect("writing to String");
         }
     }
     let receipts = snapshot
@@ -311,5 +308,74 @@ pub(crate) fn render(snapshot: &Fleet, links: &[String], details: bool, color: b
         }
     }
 
+    output
+}
+
+fn manager_notes(manager: &canic_host::FleetManager, details: bool) -> String {
+    let mut output = String::new();
+    if let Some(status) = &manager.reported {
+        if details {
+            writeln!(
+                output,
+                "  Create/upload/install attempts: {}/{}/{}; child: {}",
+                status.attempts[0],
+                status.attempts[1],
+                status.attempts[2],
+                escape(status.worker.as_deref().unwrap_or("unresolved"))
+            )
+            .expect("writing to String");
+        }
+        if status.phase == canic_host::ManagementPhase::CreateIssued {
+            output.push_str("  Creation unresolved; no second creation is authorized.\n");
+        }
+        if let Some(failure) = &status.failure {
+            writeln!(output, "  Failure: {failure:?}").expect("writing to String");
+        }
+    }
+    if let Some(error) = &manager.observation_error {
+        writeln!(output, "  Observation: {}", escape(error)).expect("writing to String");
+    }
+    if let Some(upgrade) = &manager.upgrade {
+        if let Some(status) = &upgrade.reported {
+            let phase = if status.approval.is_none() {
+                "not admitted".into()
+            } else {
+                format!("{:?}", status.phase)
+            };
+            writeln!(output, "  Upgrade: {phase}").expect("writing to String");
+            if details {
+                writeln!(
+                    output,
+                    "  Upload/install attempts: {}/{}; version: {} → {}",
+                    status.attempts[0],
+                    status.attempts[1],
+                    status
+                        .previous_version
+                        .map_or_else(|| "unknown".into(), |v| v.to_string()),
+                    status
+                        .observed_version
+                        .map_or_else(|| "unknown".into(), |v| v.to_string())
+                )
+                .expect("writing to String");
+            }
+            if let Some(failure) = &status.failure {
+                writeln!(output, "  Upgrade failure: {failure:?}").expect("writing to String");
+            }
+        } else {
+            output.push_str("  Upgrade: UNKNOWN\n");
+        }
+        if let Some(error) = &upgrade.observation_error {
+            writeln!(output, "  Upgrade observation: {}", escape(error))
+                .expect("writing to String");
+        }
+        if details {
+            writeln!(
+                output,
+                "  Upgrade operation: {}",
+                escape(&upgrade.operation)
+            )
+            .expect("writing to String");
+        }
+    }
     output
 }

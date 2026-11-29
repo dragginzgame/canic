@@ -23,6 +23,7 @@ if [[ $# == 0 ]]; then
     prepare_snapshot "$cli"
 fi
 scratch=$(mktemp -d target/root/starter.XXXXXX)
+git init --quiet "$scratch"
 "$cli" app init starter --source "$scratch/project" --canic-source "$root" --json > "$scratch/initialized.json"
 "$cli" fleet init mainnet --app starter --network ic --config "$scratch/project/canic.toml" --json > "$scratch/fleet.json"
 "$cli" fleet canister list --config "$scratch/project/canic.toml" --json > "$scratch/definitions.json"

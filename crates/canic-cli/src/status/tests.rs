@@ -390,7 +390,7 @@ fn store_apply_followup_keeps_scope_and_signer_only_for_signed_commands() {
         "apply",
         "original",
         "--config",
-        "project's config.toml",
+        "project's app/canic.toml",
         "--app",
         "demo",
         "--fleet",
@@ -422,7 +422,7 @@ fn store_apply_followup_keeps_scope_and_signer_only_for_signed_commands() {
         };
         let text = crate::progress::applied(&outcome, &command);
         assert!(text.contains(&format!("canic fleet {expected} original")));
-        assert!(text.contains("--config 'project'\"'\"'s config.toml'"));
+        assert!(text.contains("--config 'project'\"'\"'s app/canic.toml'"));
         assert!(text.contains("--state-dir 'journal path' --app demo --fleet local"));
         assert_eq!(
             text.contains("--identity operator --icp-bin 'signer path'"),
@@ -639,7 +639,7 @@ fn ready_root_evidence_requires_a_separate_receipt_and_unknown_evidence_stays_un
     assert!(text.contains("Root readiness alone is not a receipt"));
     state["receipt"] = serde_json::json!({"operation":"a".repeat(64), "canister":"child", "module_hash":"b".repeat(64), "controller":"root"});
     let text = render(&state, Path::new("journal")).unwrap();
-    assert!(text.contains("use fleet show for current observations"));
+    assert!(text.contains("use fleet status for current observations"));
     assert!(!text.contains("Root readiness alone is not a receipt"));
     state["management"]["failure"] = "future-unknown-failure".into();
     assert!(render(&state, Path::new("journal")).is_err());

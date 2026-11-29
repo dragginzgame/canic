@@ -3,7 +3,7 @@ use canic_host::{Fleet, FleetCanister};
 pub(super) fn role<'a>(
     snapshot: &'a Fleet,
     target: &'a FleetCanister,
-    links: &[String],
+    links: &[crate::args::RouteLink],
 ) -> &'a str {
     if let Some(role) = target
         .installation
@@ -45,20 +45,19 @@ pub(super) fn role<'a>(
     }
     // The caller admits each declared route against one unambiguous network first.
     for link in links {
-        if let Some((entry, worker)) = link.split_once(':') {
-            if ![entry, worker].iter().all(|principal| {
-                snapshot
-                    .canisters
-                    .iter()
-                    .any(|item| item.network_id == target.network_id && item.canister == *principal)
-            }) {
-                continue;
-            }
-            if target.canister == entry {
-                return "entry";
-            } else if target.canister == worker {
-                return "worker";
-            }
+        let (entry, worker) = (link.entry.as_str(), link.worker.as_str());
+        if ![entry, worker].iter().all(|principal| {
+            snapshot
+                .canisters
+                .iter()
+                .any(|item| item.network_id == target.network_id && item.canister == *principal)
+        }) {
+            continue;
+        }
+        if target.canister == entry {
+            return "entry";
+        } else if target.canister == worker {
+            return "worker";
         }
     }
     "—"

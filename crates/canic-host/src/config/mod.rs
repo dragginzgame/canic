@@ -17,7 +17,7 @@ pub(super) use supplied::{SourceApp, SourceConfig};
 pub(crate) mod sharding;
 
 use crate::{Error, Network, Plan, PlanInput, Result, plan, store, supplier};
-pub use discovery::{DiscoveredConfig, discover_configs, resolve_config_path};
+pub use discovery::{DiscoveredConfig, discover_configs, init_workspace_app, resolve_config_path};
 pub use funding::ChildTopUp;
 use serde::{Deserialize, Serialize};
 pub use sharding::{
@@ -200,6 +200,9 @@ pub struct LocalFrontend {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetDeclaration {
+    /// Override the default seven-day window for first-start local shard and registry approvals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_placement_window_secs: Option<u64>,
     /// Application frontend selected by interactive startup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_frontend: Option<LocalFrontend>,
@@ -253,6 +256,9 @@ pub struct FleetConfig {
 /// The selected app and fleet, retained in each observation snapshot.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct SelectedFleet {
+    /// Declared local application frontend port, when configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frontend_port: Option<std::num::NonZeroU16>,
     /// Logical application name.
     pub app: String,
     /// Fleet name within the application.
@@ -388,6 +394,39 @@ impl Config {
                     }
                     other => other,
                 };
+                for pool in &config.policy.worker_pools {
+                    if pool.local_no_expiry
+                        && (pool.expires_at_ns.is_some()
+                            || config.lifetime.is_some()
+                            || matches!(config.network, FleetNetwork::Bound(Network::Mainnet)))
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.worker_pools[{}].local_no_expiry = true requires a persistent local fleet and no expires_at_ns (supplied {:?})",
+                            pool.component, pool.expires_at_ns
+                        )));
+                    }
+                }
+                if let Some(seconds) = config.local_placement_window_secs {
+                    let invalid = |reason| {
+                        Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_placement_window_secs = {seconds}: {reason}"
+                        ))
+                    };
+                    if !(1..=DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS).contains(&seconds)
+                        || config.lifetime.is_some()
+                        || !matches!(config.network, FleetNetwork::Unbound(_))
+                    {
+                        return Err(invalid(
+                            "expected 1–604800 seconds on a persistent local fleet",
+                        ));
+                    }
+                    if config.policy.shard_pools.is_empty() && config.policy.registry.is_none() {
+                        return Err(invalid("expected a shard pool or registry"));
+                    }
+                    if config.has_absolute_placement_deadline() {
+                        return Err(invalid("conflicts with shard or registry expires_at_ns"));
+                    }
+                }
                 for (slot, path) in &config.policy.service_install_args {
                     let service = definition.canisters.get(slot);
                     let selected =
@@ -535,6 +574,7 @@ impl Config {
         let (app, definition) = self.select_app(app)?;
         let (fleet, config) = definition.fleet_declaration(fleet)?;
         Ok(SelectedFleet {
+            frontend_port: config.local_frontend.as_ref().map(|frontend| frontend.port),
             app: app.to_owned(),
             fleet: fleet.to_owned(),
             config: definition.resolve(config)?,
@@ -542,7 +582,36 @@ impl Config {
     }
 }
 
+const DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
+
 impl FleetDeclaration {
+    fn has_absolute_placement_deadline(&self) -> bool {
+        self.policy
+            .shard_pools
+            .iter()
+            .any(|pool| pool.expires_at_ns.is_some())
+            || self
+                .policy
+                .registry
+                .as_ref()
+                .is_some_and(|pool| pool.expires_at_ns.is_some())
+    }
+
+    pub(crate) fn placement_window_secs(&self) -> Option<u64> {
+        if matches!(self.network, FleetNetwork::Unbound(_))
+            && self.lifetime.is_none()
+            && (!self.policy.shard_pools.is_empty() || self.policy.registry.is_some())
+            && !self.has_absolute_placement_deadline()
+        {
+            Some(
+                self.local_placement_window_secs
+                    .unwrap_or(DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS),
+            )
+        } else {
+            None
+        }
+    }
+
     fn standby_policy(&self) -> Result<Option<canic_management_protocol::stored::StandbyPolicy>> {
         self.standby_pool
             .as_ref()
@@ -1081,14 +1150,23 @@ pub fn load_config(path: &Path) -> Result<Config> {
     Ok(config)
 }
 
-pub(crate) fn load_declarations(path: &Path) -> Result<Config> {
+/// Load the declared fleet policies without applying local deployment bindings.
+/// # Errors
+/// Returns an error for unreadable or invalid declarations.
+pub fn load_declarations(path: &Path) -> Result<Config> {
     let config = Config::try_from(read_source(path)?)?;
     config.validate()?;
     Ok(config)
 }
 
 fn read_source(path: &Path) -> Result<SourceConfig> {
-    preparation::resolve(path, read_source_file(path)?)
+    let source = read_source_file(path)?;
+    for (app, definition) in &source.apps {
+        if let Some(setup) = &definition.local_prepare {
+            setup.validate(app)?;
+        }
+    }
+    Ok(source)
 }
 
 fn read_source_file(path: &Path) -> Result<SourceConfig> {

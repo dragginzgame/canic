@@ -318,10 +318,17 @@ pub(crate) fn placement_deadlines(
         .registry
         .iter()
         .map(|p| ("registry", &p.component, p.expires_at_ns));
-    let workers = policy
-        .worker_pools
-        .iter()
-        .map(|p| ("worker_pool", &p.component, p.expires_at_ns));
+    let workers = policy.worker_pools.iter().map(|p| {
+        (
+            "worker_pool",
+            &p.component,
+            if p.local_no_expiry {
+                Some(u64::MAX)
+            } else {
+                p.expires_at_ns
+            },
+        )
+    });
     for (kind, name, deadline) in shards.chain(registry).chain(workers) {
         deadlines.insert(name.as_str(), check_deadline(kind, deadline, now)?);
     }

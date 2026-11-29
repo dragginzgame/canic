@@ -23,11 +23,17 @@ fn escape(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+fn frontend_state(snapshot: &Fleet) -> &'static str {
+    match snapshot.frontend_listening {
+        Some(true) => "port listening",
+        Some(false) => "port closed",
+        None => "listener unknown",
+    }
+}
+
 fn spare_summary(snapshot: &Fleet, configured: u8) -> String {
     use canic_management_protocol::stored::RefillStatus;
-    let mut line = format!("Min available spares: {configured} (subnet fleet)");
     if let Some(counts) = &snapshot.spare_counts {
-        use std::fmt::Write as _;
         let refill = match counts.refill {
             RefillStatus::AtTarget => "target met",
             RefillStatus::AwaitingCreation => "awaiting creation",
@@ -38,24 +44,20 @@ fn spare_summary(snapshot: &Fleet, configured: u8) -> String {
             RefillStatus::Underfunded => "more cycles required",
             RefillStatus::Due => "refill due",
         };
-        write!(
-            line,
-            " · {} ready · {refill} · {}/{} automatic creations used",
-            counts.ready, counts.creations_used, counts.maximum_creations
-        )
-        .unwrap();
+        let mut line = format!(
+            "{} ready · target {} · {refill} · {}/{} automatic creations used",
+            counts.ready,
+            counts.min_available_spares,
+            counts.creations_used,
+            counts.maximum_creations
+        );
         if configured != counts.min_available_spares {
-            write!(
-                line,
-                " · Root approved minimum {}",
-                counts.min_available_spares
-            )
-            .unwrap();
+            write!(line, " · configured minimum {configured}").expect("String write");
         }
+        line
     } else {
-        line.push_str(" · ready count unknown");
+        format!("ready count unknown · configured minimum {configured}")
     }
-    line
 }
 
 fn manager_kind(snapshot: &Fleet, manager: &canic_host::FleetManager) -> &'static str {
@@ -77,7 +79,7 @@ fn manager_kind(snapshot: &Fleet, manager: &canic_host::FleetManager) -> &'stati
     }
 }
 
-fn declared_routes(snapshot: &Fleet, links: &[String]) -> Result<String> {
+fn declared_routes(snapshot: &Fleet, links: &[crate::args::RouteLink]) -> Result<String> {
     if links.is_empty() {
         return Ok(String::new());
     }
@@ -88,9 +90,7 @@ fn declared_routes(snapshot: &Fleet, links: &[String]) -> Result<String> {
         "<h2>Declared application routes</h2><p>Operator-supplied topology, not an on-chain route or readiness observation. Each endpoint is in this inventory under the same network trust binding.</p><div class=grid>",
     );
     for link in links {
-        let (entry, worker) = link
-            .split_once(':')
-            .ok_or_else(|| Error::Invalid("route must be ENTRY:WORKER".into()))?;
+        let (entry, worker) = (link.entry.as_str(), link.worker.as_str());
         let candidates: Vec<_> = snapshot
             .canisters
             .iter()
@@ -120,13 +120,22 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
     ).expect("writing to a String");
     if let Some(config) = &snapshot.configuration {
         write!(html, "<h2>App: {}</h2><h3>Fleet: {}</h3><p>Local declarations; deployment evidence is shown separately.</p><p>Configured network: {}</p>", escape(&config.app), escape(&config.fleet), escape(&configured_network(config))).expect("writing to String");
-        if let Some(policy) = &config.config.standby_pool {
-            write!(
-                html,
-                "<p>{}</p>",
-                spare_summary(snapshot, policy.minimum_available)
+        if let Some(port) = config.frontend_port {
+            write!(html, "<p>Frontend: <a href=\"http://localhost:{port}/\">http://localhost:{port}/</a> · {}</p>", frontend_state(snapshot)).expect("String write");
+        } else {
+            html.push_str("<p>Frontend: not configured</p>");
+        }
+        write!(
+            html,
+            "<p>Standby pool: {}</p>",
+            config.config.standby_pool.as_ref().map_or_else(
+                || "not configured".into(),
+                |policy| spare_summary(snapshot, policy.minimum_available)
             )
-            .expect("String write");
+        )
+        .expect("String write");
+        if let Some(warning) = &snapshot.placement_warning {
+            write!(html, "<p>Placement: {}</p>", escape(warning)).expect("String write");
         }
         if config.config.canisters.is_empty() {
             html.push_str(
@@ -465,7 +474,7 @@ pub(crate) fn publish(
     snapshot: &Fleet,
     html: Option<&Path>,
     viewer: ReportViewer,
-    links: &[String],
+    links: &[crate::args::RouteLink],
 ) -> Result<()> {
     let routes = declared_routes(snapshot, links)?;
     let ReportViewer {
@@ -510,13 +519,24 @@ pub(crate) fn publish(
 }
 
 fn child_label(snapshot: &Fleet, manager: &canic_host::FleetManager) -> String {
-    let slot = manager.slot;
+    let label = format!("slot {}", slot_number(manager));
+    match child_identity(snapshot, manager) {
+        Some(identity) => format!("{label} · {identity}"),
+        None => label,
+    }
+}
+
+fn slot_number(manager: &canic_host::FleetManager) -> usize {
+    manager.slot.service_index().unwrap_or(manager.slot.index()) + 1
+}
+
+fn child_identity(snapshot: &Fleet, manager: &canic_host::FleetManager) -> Option<String> {
     let mut names = snapshot
         .operations
         .iter()
         .filter(|op| {
             op.network_id == manager.network_id
-                && op.slot == Some(slot)
+                && op.slot == Some(manager.slot)
                 && op.management_owner() == Some(manager.manager.as_str())
         })
         .filter_map(|op| op.deployment.as_ref());
@@ -528,15 +548,10 @@ fn child_label(snapshot: &Fleet, manager: &canic_host::FleetManager) -> String {
         .reported
         .as_ref()
         .and_then(|status| status.worker.as_deref());
-    let identity = planned
+    planned
         .map(|name| name.canister.clone())
         .or_else(|| reported.and_then(|id| roles::name(snapshot, &manager.network_id, id)))
-        .or_else(|| reported.map(str::to_owned));
-    let label = format!("slot {}", slot.service_index().unwrap_or(slot.index()) + 1);
-    match identity {
-        Some(identity) => format!("{label} · {identity}"),
-        None => label,
-    }
+        .or_else(|| reported.map(str::to_owned))
 }
 
 /// Project the selected fleet's public binding, callable exports and optional reviewed schemas.

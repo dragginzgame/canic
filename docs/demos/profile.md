@@ -30,13 +30,13 @@ client; they continue using the normal product CLI for deployment effects.
 
 This heading retains the historical link target; the profile fleet is retired.
 Its four original identities and tree are preserved in
-[`qualification/fixtures/profile-mainnet.toml`](../../qualification/fixtures/profile-mainnet.toml).
+[`qualification/fixtures/profile/canic.toml`](../../qualification/fixtures/profile/canic.toml).
 The journal resolves to the same repository-root `.canic` directory. For explicit
 read-only inspection from the repository root:
 
 ```sh
-canic fleet canister list --config qualification/fixtures/profile-mainnet.toml
-canic fleet show --config qualification/fixtures/profile-mainnet.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
+canic fleet canister list --config qualification/fixtures/profile/canic.toml
+canic fleet status --config qualification/fixtures/profile/canic.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
 ```
 
 No canister has been stopped, deleted, reassigned or reinstalled by retirement.

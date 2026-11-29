@@ -25,11 +25,11 @@ custody/codec tests remain with `canic-management` and its passive protocol.
 ## Current mainnet demo
 
 This heading preserves the historical link target. The original manager and
-worker identities remain in the [retired profile declaration](../../qualification/fixtures/profile-mainnet.toml),
+worker identities remain in the [retired profile declaration](../../qualification/fixtures/profile/canic.toml),
 using the unchanged root journal. Explicit read-only inspection is:
 
 ```sh
-canic fleet show --config qualification/fixtures/profile-mainnet.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
+canic fleet status --config qualification/fixtures/profile/canic.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
 ```
 
 This is historical fleet inspection, not the new demo. No live controller,

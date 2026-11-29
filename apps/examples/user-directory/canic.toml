@@ -4,7 +4,7 @@
 role = "user_hub"
 parent = "root"
 wasm = "artifacts/user_hub.wasm"
-build = { manifest = "../../../Cargo.toml", package = "example-user-directory-hub", features = ["operator-client"], client = "example-user-directory-hub-client" }
+build = { manifest = "../../../Cargo.toml", package = "example-user-directory-hub", features = ["operator-client", "role-service"], client = "example-user-directory-hub-client" }
 
 [apps.user-directory.canisters.shard]
 role = "user_shard"
@@ -13,6 +13,8 @@ wasm = "artifacts/user_shard.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-user-directory-shard" }
 
 [apps.user-directory.fleets.local]
+role_receivers = ["hub"]
+service_install_args = { hub = "hub-nonce.bin" }
 # Bind the simulator and installed principals before approving placement.
 network = { kind = "Local" }
 

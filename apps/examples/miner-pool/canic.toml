@@ -14,6 +14,7 @@ build = { manifest = "../../../Cargo.toml", package = "example-miner-pool-miner"
 
 [apps.miner-pool.fleets.local]
 network = { kind = "Local" }
+service_install_args = { pool = ".canic/demo-inputs/install.bin" }
 
 subnet_child_limit = 5
 
@@ -22,6 +23,13 @@ component = "miner"
 root = "root"
 store = "store"
 release = { name = "miner", version = "1" }
+local_no_expiry = true
 max_workers = 4
 creation_budget = 4_000_000_000_000
 minimum_reuse_cycles = 500_000_000_000
+
+[[apps.miner-pool.local_prepare.artifacts]]
+outputs = [".canic/demo-inputs/install.bin"]
+pass_local_operator = true
+command = ["cargo", "run", "--quiet", "--locked", "--manifest-path", "../../../qualification/Cargo.toml", "-p", "canic-qualification", "--example", "demo-install-input", "--", "miner-pool"]
+verify = ["cargo", "run", "--quiet", "--locked", "--manifest-path", "../../../qualification/Cargo.toml", "-p", "canic-qualification", "--example", "demo-install-input", "--", "miner-pool"]

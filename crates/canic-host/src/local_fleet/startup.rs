@@ -85,14 +85,17 @@ async fn start_inner(
         "Local fleet",
         &format!("{app} / {fleet}"),
     ));
-    crate::config::preparation::run(path, &app, |detail| {
+    let prepared_identity = crate::config::preparation::run(path, &app, icp, |detail| {
         stage(StartupProgress::Context(
             "Prepare local application",
             detail,
         ))
     })?;
     stage(StartupProgress::Stage("Check local ICP identity"));
-    let (identity, controller) = crate::signed::local_operator(icp)?;
+    let (identity, controller) = match prepared_identity {
+        Some(operator) => operator,
+        None => crate::signed::local_operator(icp)?,
+    };
     // Fixture programs run beside canic.toml. Keep relative signer overrides
     // anchored to the CLI caller; bare executable names still resolve on PATH.
     let signer_path = if icp.components().count() > 1 {
@@ -102,12 +105,20 @@ async fn start_inner(
     };
     let declarations = crate::config::load_declarations(path)?;
     let (_, definition) = declarations.select_app(Some(&app))?;
-    let declaration = definition.fleet_declaration(Some(&fleet))?.1;
+    let mut declaration = definition.fleet_declaration(Some(&fleet))?.1.clone();
     stage(StartupProgress::Stage("Check local fleet configuration"));
-    crate::config::sharding::placement_deadlines(&declaration.policy)
-        .map_err(|error| Error::Invalid(format!("{app}/{fleet}: {error}")))?;
     let _startup = store::Store::open(&dir.join("startup"))?;
-    bind_operator(&dir, &journal, &controller)?;
+    let placement_deadline = super::operator::bind(&dir, &journal, &controller, &mut declaration)
+        .map_err(|error| match error {
+        Error::Invalid(msg) => Error::Invalid(format!("{app}/{fleet}: {msg}")),
+        other => other,
+    })?;
+    if let Some(deadline) = placement_deadline {
+        stage(StartupProgress::Context(
+            "Placement approval expires (Unix ns)",
+            &deadline.to_string(),
+        ));
+    }
     stage(StartupProgress::Working("Resolve fleet artifacts"));
     // Resolve prebuilt inputs directly. Recipes use the same builder as canic app build.
     if definition
@@ -235,6 +246,9 @@ async fn start_inner(
         .map_err(supplier)?
         .join("connection.json");
     let mut value = serde_json::json!({"app":app,"fleet":fleet,"gateway":url,"root_key":root_key,"controller":controller,"canisters":ids});
+    if let Some(deadline) = placement_deadline {
+        value["placement_expires_at_ns"] = deadline.into();
+    }
     if !placement_approvals.is_empty() {
         value["placement_approvals"] =
             serde_json::to_value(placement_approvals).map_err(supplier)?;
@@ -290,30 +304,6 @@ async fn start_inner(
         0o600,
     )?;
     Ok(connection)
-}
-
-// Bind before planning: once an operation exists a missing binding is lost evidence.
-fn bind_operator(dir: &Path, journal: &Path, controller: &str) -> Result<()> {
-    let binding = dir.join("controller.json");
-    if exists(&binding)? {
-        if store::json::<String>(&binding)? != controller {
-            return Err(Error::Blocked(
-                "selected ICP identity differs from the retained local fleet controller".into(),
-            ));
-        }
-        return Ok(());
-    }
-    let _journal = store::Store::open(journal)?;
-    let (operations, issues) = crate::fleet::operation_ids(journal, false)?;
-    if !operations.is_empty()
-        || !issues.is_empty()
-        || exists(&dir.join("connection.json"))?
-        || exists(&dir.join("issuer-intent.json"))?
-        || exists(&dir.join("issuer.json"))?
-    {
-        return Err(Error::Blocked("local fleet controller binding is missing; restore the original controller.json before restarting".into()));
-    }
-    store::put_json(&binding, &controller)
 }
 
 async fn installed_services(
@@ -400,7 +390,7 @@ async fn installed_services(
         let (hash, controllers) = crate::fleet::observe(&client, target).await?;
         if hash != wasm.sha256 || controllers != [expected] {
             return Err(Error::Blocked(format!(
-                "{name} differs from its declared Wasm or controller; inspect fleet show"
+                "{name} differs from its declared Wasm or controller; inspect fleet status"
             )));
         }
     }
@@ -421,6 +411,12 @@ mod tests {
     fn lost_operator_binding_cannot_be_replaced_on_resume() {
         let dir = tempfile::tempdir().unwrap();
         let journal = dir.path().join("journal");
+        let config: crate::Config =
+            toml::from_str(include_str!("../../../../apps/examples/counter/canic.toml")).unwrap();
+        let declaration = &config.apps["counter"].fleets["local"];
+        let bind_operator = |dir: &Path, journal: &Path, who: &str| {
+            super::super::operator::bind(dir, journal, who, &mut declaration.clone())
+        };
         bind_operator(dir.path(), &journal, "first").unwrap();
         bind_operator(dir.path(), &journal, "first").unwrap();
         assert!(matches!(

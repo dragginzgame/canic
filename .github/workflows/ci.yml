@@ -109,6 +109,8 @@ jobs:
         run: cargo fetch --locked
       - name: Native product checks
         run: make ci-native
+      - name: Verify installed ICP signer and local fleet restart
+        run: bash scripts/ci/test-local-signer.sh
       - name: Wasm product checks
         run: make ci-wasm
       - name: Verify mounted Wire contracts against Wasm exports

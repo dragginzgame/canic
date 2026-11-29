@@ -5,6 +5,7 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 mkdir -p "$repo/target"
 workspace=$(mktemp -d "$repo/target/local-fleets.XXXXXX")
 cd "$workspace"
+git init --quiet "$workspace"
 mkdir -p apps/examples/counter
 cat > apps/examples/counter/canic.toml <<TOML
 [apps.counter.canisters.counter]
@@ -39,4 +40,4 @@ canic --json fleet list --app counter | jq -e '[.fleets[].local_state] == ["stop
 canic fleet start --app counter --fleet first
 canic --json fleet call "${scope[@]}" --canister counter read > after.json
 jq -en --slurpfile a before.json --slurpfile b after.json '$a[0].canister == $b[0].canister and $a[0].result.Ok.value == 1 and $b[0].result == $a[0].result'
-canic --json fleet show --app counter --fleet first | jq -e --slurpfile a apply.json '([.canisters[].canister] | sort) == ([$a[0].root.canister,$a[0].store.canister,$a[0].children[0].outcome.canister] | sort)'
+canic --json fleet status --app counter --fleet first | jq -e --slurpfile a apply.json '([.canisters[].canister] | sort) == ([$a[0].root.canister,$a[0].store.canister,$a[0].children[0].outcome.canister] | sort)'

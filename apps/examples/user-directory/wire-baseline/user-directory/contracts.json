@@ -1,5 +1,96 @@
 {
   "hub": {
+    "canic_backup_timing": {
+      "id": "0x5b52eb73fd77520f",
+      "mode": "query",
+      "reply": {
+        "rust": "core::option::Option<canic::topology::directory::BackupTiming>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_7707adc44970911a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_BackupTiming_ee8f8ed435932623": {
+            "fields": [
+              {
+                "name": "revision",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "daily_at_utc_secs",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_9ca5d26cab83af62"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Option_7707adc44970911a": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_BackupTiming_ee8f8ed435932623"
+            },
+            "k": "option"
+          },
+          "Wire_Option_9ca5d26cab83af62": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u32_4d2bdf193e8526d1"
+            },
+            "k": "option"
+          },
+          "Wire_u32_4d2bdf193e8526d1": {
+            "bits": 32,
+            "k": "u"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      },
+      "request": {
+        "rust": "()",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      }
+    },
     "canic_begin_shard_drain": {
       "id": "0xda3756e109a75cd7",
       "mode": "update",
@@ -2670,6 +2761,321 @@
         "nodes": 32
       }
     },
+    "canic_receive_directory": {
+      "id": "0xb433dc8d001bcd88",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<(), canic::topology::directory::DirectoryError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_e18fdb43e941af2a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_DirectoryError_f5674490ff87c7c4": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "InvalidDelivery",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "RevisionConflict",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "Withdrawn",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 5,
+                "name": "Capacity",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 6,
+                "name": "Unavailable",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 7,
+                "name": "ChildUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire_Result_e18fdb43e941af2a": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_DirectoryError_f5674490ff87c7c4"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire____07e11f07b4a6665a"
+            }
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      },
+      "request": {
+        "rust": "canic::topology::directory::Delivery",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Delivery_d3057f078bdf190b"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_BackupTiming_ee8f8ed435932623": {
+            "fields": [
+              {
+                "name": "revision",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "daily_at_utc_secs",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_9ca5d26cab83af62"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Delivery_d3057f078bdf190b": {
+            "fields": [
+              {
+                "name": "directory",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Directory_f37b5702273e3502"
+                }
+              },
+              {
+                "name": "backup_timing",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_7707adc44970911a"
+                }
+              },
+              {
+                "name": "path",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_262baa463ac16eef"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Directory_f37b5702273e3502": {
+            "fields": [
+              {
+                "name": "revision",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "services",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_14657493a42aa7b3"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Hop_fe2c12a444c4efbe": {
+            "fields": [
+              {
+                "name": "shard_pool",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_55484f6a31fd52df"
+                }
+              },
+              {
+                "name": "canister",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "role",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire__u8__32__a6c3ffa4fc6f7348"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Option_55484f6a31fd52df": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_String_76e26e9121e02e46"
+            },
+            "k": "option"
+          },
+          "Wire_Option_7707adc44970911a": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_BackupTiming_ee8f8ed435932623"
+            },
+            "k": "option"
+          },
+          "Wire_Option_9ca5d26cab83af62": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u32_4d2bdf193e8526d1"
+            },
+            "k": "option"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_Service_7af937eb577a57a6": {
+            "fields": [
+              {
+                "name": "name",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "role",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "canister",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_Vec_14657493a42aa7b3": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Service_7af937eb577a57a6"
+            },
+            "k": "list"
+          },
+          "Wire_Vec_262baa463ac16eef": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Hop_fe2c12a444c4efbe"
+            },
+            "k": "list"
+          },
+          "Wire__u8__32__a6c3ffa4fc6f7348": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u8_08c48207b56753d8"
+            },
+            "k": "array",
+            "max": 32
+          },
+          "Wire_u32_4d2bdf193e8526d1": {
+            "bits": 32,
+            "k": "u"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 2097152,
+        "bytes": 65536,
+        "depth": 12,
+        "nodes": 65536
+      }
+    },
     "canic_refresh_auth": {
       "id": "0x0000434155544805",
       "mode": "update",
@@ -2799,6 +3205,416 @@
         "bytes": 8192,
         "depth": 12,
         "nodes": 2048
+      }
+    },
+    "canic_withdraw_child": {
+      "id": "0xbaf2caada36d1a18",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<(), canic::topology::directory::DirectoryError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_e18fdb43e941af2a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_DirectoryError_f5674490ff87c7c4": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "InvalidDelivery",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "RevisionConflict",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "Withdrawn",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 5,
+                "name": "Capacity",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 6,
+                "name": "Unavailable",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 7,
+                "name": "ChildUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire_Result_e18fdb43e941af2a": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_DirectoryError_f5674490ff87c7c4"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire____07e11f07b4a6665a"
+            }
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 2097152,
+        "bytes": 65536,
+        "depth": 12,
+        "nodes": 65536
+      },
+      "request": {
+        "rust": "(ic_platform_types::principal::Principal, [u8; 32])",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Principal___u8__32___1652f1e895cff993"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Principal___u8__32___1652f1e895cff993": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Principal_f14095eb1cc0831f"
+              },
+              {
+                "k": "ref",
+                "name": "Wire__u8__32__a6c3ffa4fc6f7348"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire__u8__32__a6c3ffa4fc6f7348": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u8_08c48207b56753d8"
+            },
+            "k": "array",
+            "max": 32
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 2097152,
+        "bytes": 65536,
+        "depth": 12,
+        "nodes": 65536
+      }
+    },
+    "confirmed_shard": {
+      "id": "0x42fa5bc3e968e848",
+      "mode": "update",
+      "reply": {
+        "rust": "core::option::Option<ic_platform_types::principal::Principal>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_bf68a6e7a54dd5ec"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Option_bf68a6e7a54dd5ec": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Principal_f14095eb1cc0831f"
+            },
+            "k": "option"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      },
+      "request": {
+        "rust": "((canic::topology::attestation::Claim, ic_wire::fields::Bytes<64>), canic::sharding::provisioning::AuthSubject)",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_859e9abacee3148d"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_AuthSubject_3b4e612d0672d89e": {
+            "fields": [
+              {
+                "name": "issuer",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "subject",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Bytes_859e9abacee3148d": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_f2dbf18d8af4a9df"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_AuthSubject_3b4e612d0672d89e"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Bytes_c5887f186adf7b38": {
+            "k": "bytes",
+            "max": 32
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Bytes_f1304e1883b29b1d": {
+            "k": "bytes",
+            "max": 64
+          },
+          "Wire_Bytes_f2dbf18d8af4a9df": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Claim_c757f6c16043ffee"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_f1304e1883b29b1d"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Claim_c757f6c16043ffee": {
+            "fields": [
+              {
+                "name": "root",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "subject",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "receiver",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "role",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Bytes_c5887f186adf7b38"
+                }
+              },
+              {
+                "name": "issued_at_ns",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      }
+    },
+    "find_my_shard": {
+      "id": "0x9d7a5f6f0eb51f4f",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<core::option::Option<ic_platform_types::principal::Principal>, alloc::string::String>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_a20669d20db6249c"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Option_bf68a6e7a54dd5ec": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Principal_f14095eb1cc0831f"
+            },
+            "k": "option"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_Result_a20669d20db6249c": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_String_76e26e9121e02e46"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire_Option_bf68a6e7a54dd5ec"
+            }
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      },
+      "request": {
+        "rust": "()",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire____07e11f07b4a6665a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
       }
     },
     "my_shard": {
@@ -2974,6 +3790,181 @@
           },
           "Wire____07e11f07b4a6665a": {
             "k": "unit"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      }
+    },
+    "reserve_project": {
+      "id": "0x1abfa83c77ca7814",
+      "mode": "update",
+      "reply": {
+        "rust": "[u8; 16]",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire__u8__16__94e8f1a4f22bb392"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire__u8__16__94e8f1a4f22bb392": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u8_08c48207b56753d8"
+            },
+            "k": "array",
+            "max": 16
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      },
+      "request": {
+        "rust": "((canic::topology::attestation::Claim, ic_wire::fields::Bytes<64>), canic::sharding::provisioning::AuthSubject)",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_859e9abacee3148d"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_AuthSubject_3b4e612d0672d89e": {
+            "fields": [
+              {
+                "name": "issuer",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "subject",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Bytes_859e9abacee3148d": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_f2dbf18d8af4a9df"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_AuthSubject_3b4e612d0672d89e"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Bytes_c5887f186adf7b38": {
+            "k": "bytes",
+            "max": 32
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Bytes_f1304e1883b29b1d": {
+            "k": "bytes",
+            "max": 64
+          },
+          "Wire_Bytes_f2dbf18d8af4a9df": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Claim_c757f6c16043ffee"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_Bytes_f1304e1883b29b1d"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Claim_c757f6c16043ffee": {
+            "fields": [
+              {
+                "name": "root",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "subject",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "receiver",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "role",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Bytes_c5887f186adf7b38"
+                }
+              },
+              {
+                "name": "issued_at_ns",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
           }
         }
       },

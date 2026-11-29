@@ -4,6 +4,7 @@ set -euo pipefail
 repo=$(pwd -P)
 mkdir -p target/tmp
 scratch=$(mktemp -d "$repo/target/tmp/wire-starter.XXXXXXXX")
+git init --quiet "$scratch"
 trap 'rm -rf -- "$scratch"' EXIT
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo/target}"
 cli() { cargo run --quiet --locked --manifest-path "$repo/Cargo.toml" -p canic-cli -- "$@"; }

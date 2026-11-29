@@ -175,6 +175,9 @@ pub struct WorkerPoolConfig {
     pub max_workers: u8,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
     pub creation_budget: u64,
+    /// Use the full lifetime allowance without a time cutoff on a persistent local fleet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_no_expiry: bool,
     /// Last authorized creation time.
     pub expires_at_ns: Option<u64>,
 }

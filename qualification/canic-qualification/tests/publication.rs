@@ -623,7 +623,7 @@ async fn fleet_bootstrap_gates_both_application_slots_on_store_readiness() {
         assert_eq!(apply_operation(upgrade_id), completed);
         assert_eq!(plan()["action"], "unchanged");
     }
-    let view = cli(&dir, &["fleet", "show"]);
+    let view = cli(&dir, &["fleet", "status"]);
     assert_eq!(view["canisters"].as_array().unwrap().len(), 4);
     assert!(view["issues"].as_array().unwrap().is_empty(), "{view}");
     assert_eq!(view["stores"].as_array().unwrap().len(), 1);
@@ -779,7 +779,7 @@ async fn observe_stopped_store(
     let before_root = pic.get_stable_memory(root).await;
     let before_store = pic.get_stable_memory(store).await;
     for _ in 0..2 {
-        let snapshot = cli(dir, &["fleet", "show"]);
+        let snapshot = cli(dir, &["fleet", "status"]);
         assert_eq!(snapshot["stores"].as_array().unwrap().len(), 1);
         let report = &snapshot["stores"][0];
         assert_eq!(report["reported"]["phase"], "Stopped", "{snapshot}");
@@ -1131,7 +1131,7 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
     let text = String::from_utf8(human.stdout).unwrap();
     assert!(text.contains("Published receipt retained: true"));
     assert!(!text.contains("deployment completion is not established"));
-    let view = cli(&dir, &["fleet", "show"]);
+    let view = cli(&dir, &["fleet", "status"]);
     assert_eq!(view["operations"].as_array().unwrap().len(), 1);
     assert_eq!(view["operations"][0]["operation"], bootstrap_id);
     assert!(view["issues"].as_array().unwrap().is_empty());
@@ -1434,7 +1434,7 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
             .num_canisters,
         canister_count
     );
-    let view = cli(&dir, &["fleet", "show"]);
+    let view = cli(&dir, &["fleet", "status"]);
     assert!(view["issues"].as_array().unwrap().is_empty(), "{view}");
     let measurements_path = dir.join("publication-measurements.json");
     std::fs::write(

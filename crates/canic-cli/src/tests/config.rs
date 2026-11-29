@@ -1,6 +1,12 @@
 use super::*;
 use clap::Parser as _;
 
+fn checkout_fixture(parent: &std::path::Path, prefix: &str) -> PathBuf {
+    let root = crate::tests::directory(parent, prefix).unwrap();
+    std::fs::write(root.join(".git"), "gitdir: /test-worktree").unwrap();
+    root
+}
+
 #[test]
 fn application_commands_require_identity_and_reject_journal_only_mode() {
     let args = [
@@ -98,13 +104,13 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "selectors").unwrap();
-    let path = root.join("custom.toml");
+    let root = checkout_fixture(&parent, "selectors");
+    let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     let report = root.join("report.html");
     let journal = root.join("journal");
     let deployment_commands: [&[&str]; 6] = [
-        &["fleet", "show", "--html", report.to_str().unwrap()],
+        &["fleet", "status", "--html", report.to_str().unwrap()],
         &[
             "fleet",
             "plan",
@@ -292,7 +298,7 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "shared-app").unwrap();
+    let root = checkout_fixture(&parent, "shared-app");
     let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     std::fs::write(root.join("app.wasm"), b"\0asm\x01\0\0\0").unwrap();
@@ -352,6 +358,20 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
     assert_eq!(
         listed["canisters"]["backend"]["build"]["package"],
         "hello-app"
+    );
+    let cli = Cli::try_parse_from(["canic", "app", "list", "--config", config]).unwrap();
+    let Output::Text(table) = Box::pin(run(&cli)).await.unwrap() else {
+        panic!("expected app list table");
+    };
+    let lines: Vec<_> = table.lines().collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(
+        lines[0].split_whitespace().collect::<Vec<_>>(),
+        ["APP", "FLEETS", "SLOTS", "CONFIG"]
+    );
+    assert_eq!(
+        lines[2].split_whitespace().take(3).collect::<Vec<_>>(),
+        ["hello", "2", "3"]
     );
     let fleets = json(&["fleet", "list", "--app", "hello", "--config", config]).await;
     assert!(
@@ -440,7 +460,7 @@ async fn canister_declarations_retain_roles_and_parents_without_effect_authority
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "topology").unwrap();
+    let root = checkout_fixture(&parent, "topology");
     let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     json(&["app", "init", "profiles", "--config", config]).await;
@@ -528,7 +548,7 @@ async fn app_init_adds_a_second_app_and_requires_explicit_selection() {
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "second-app").unwrap();
+    let root = checkout_fixture(&parent, "second-app");
     let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     json(&["app", "init", "first", "--config", config]).await;
@@ -570,12 +590,12 @@ async fn app_init_adds_a_second_app_and_requires_explicit_selection() {
         serde_json::json!([{"app":"first", "fleets":1,"config_path":config}, {"app":"second", "fleets":1,"config_path":config}])
     );
     let ambiguous = Cli::try_parse_from([
-        "canic", "fleet", "show", "--fleet", "mainnet", "--config", config,
+        "canic", "fleet", "status", "--fleet", "mainnet", "--config", config,
     ])
     .unwrap();
     assert!(matches!(run(&ambiguous).await, Err(Error::Invalid(_))));
     let selected = json(&[
-        "fleet", "show", "--app", "second", "--fleet", "mainnet", "--config", config,
+        "fleet", "status", "--app", "second", "--fleet", "mainnet", "--config", config,
     ])
     .await;
     assert_eq!(selected["configuration"]["app"], "second");
@@ -595,7 +615,7 @@ async fn existing_canister_declaration_lists_exact_id_without_deployment_authori
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "existing-id").unwrap();
+    let root = checkout_fixture(&parent, "existing-id");
     let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     json(&["app", "init", "hello", "--config", config]).await;
@@ -682,9 +702,11 @@ async fn declaration_messages_escape_paths_while_json_retains_original_paths() {
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "escaped-path").unwrap();
+    let root = checkout_fixture(&parent, "escaped-path");
     for structured in [false, true] {
-        let path = root.join(format!("config-{structured}-café\n\u{1b}[2J\u{202e}.toml"));
+        let app_dir = root.join(format!("config-{structured}-café\n\u{1b}[2J\u{202e}"));
+        std::fs::create_dir(&app_dir).unwrap();
+        let path = app_dir.join("canic.toml");
         let config = path.to_str().unwrap();
         for args in [
             vec!["app", "init", "hello"],
@@ -717,7 +739,7 @@ async fn declaration_messages_escape_paths_while_json_retains_original_paths() {
                 Output::Text(value) => {
                     assert!(!structured);
                     assert!(value.contains(&format!(
-                        "config-{structured}-café\\n\\u{{1b}}[2J\\u{{202e}}.toml"
+                        "config-{structured}-café\\n\\u{{1b}}[2J\\u{{202e}}/canic.toml"
                     )));
                     assert!(!value.contains('\u{1b}'));
                     assert!(!value.contains('\u{202e}'));
@@ -741,7 +763,7 @@ async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "second-fleet").unwrap();
+    let root = checkout_fixture(&parent, "second-fleet");
     let path = root.join("canic.toml");
     let config = path.to_str().unwrap();
     json(&["app", "init", "hello", "--config", config]).await;
@@ -827,7 +849,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         .unwrap()
         .join("target/init-cli-tests");
     std::fs::create_dir_all(&parent).unwrap();
-    let root = crate::tests::directory(&parent, "fleet").unwrap();
+    let root = checkout_fixture(&parent, "fleet");
     let config = root.join("canic.toml");
     let config = config.to_str().unwrap();
     let init = ["app", "init", "--config", config, "hello"];
@@ -860,7 +882,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     );
     let again = Cli::try_parse_from(["canic"].into_iter().chain(init)).unwrap();
     assert!(run(&again).await.is_err());
-    let no_fleet = Cli::try_parse_from(["canic", "fleet", "show", "--config", config]).unwrap();
+    let no_fleet = Cli::try_parse_from(["canic", "fleet", "status", "--config", config]).unwrap();
     assert!(
         run(&no_fleet)
             .await
@@ -880,7 +902,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         config,
     ])
     .await;
-    let empty = json(&["fleet", "show", "--config", config]).await;
+    let empty = json(&["fleet", "status", "--config", config]).await;
     assert_eq!(empty["configuration"]["fleet"], "demo");
     assert_eq!(empty["canisters"], serde_json::json!([]));
     assert!(!root.join(".canic").exists());
@@ -905,7 +927,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     assert!(run(&unconfigured).await.is_err());
     assert!(!root.join(".canic").exists());
     let view = Cli::try_parse_from([
-        "canic", "fleet", "show", "--config", config, "--color", "never",
+        "canic", "fleet", "status", "--config", config, "--color", "never",
     ])
     .unwrap();
     let Output::Text(text) = run(&view).await.unwrap() else {
@@ -975,7 +997,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         status
     );
     let cli = Cli::try_parse_from([
-        "canic", "fleet", "show", "--config", config, "--color", "never",
+        "canic", "fleet", "status", "--config", config, "--color", "never",
     ])
     .unwrap();
     let Output::Text(text) = Box::pin(run(&cli)).await.unwrap() else {
@@ -988,7 +1010,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     let report = root.join("fleet.html");
     json(&[
         "fleet",
-        "show",
+        "status",
         "--config",
         config,
         "--html",
@@ -1022,7 +1044,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     let fleets = &mut declared.apps.get_mut("hello").unwrap().fleets;
     fleets.insert("staging".into(), fleets["demo"].clone());
     std::fs::write(config, toml::to_string_pretty(&declared).unwrap()).unwrap();
-    let ambiguous = Cli::try_parse_from(["canic", "fleet", "show", "--config", config]).unwrap();
+    let ambiguous = Cli::try_parse_from(["canic", "fleet", "status", "--config", config]).unwrap();
     let listed = json(&["fleet", "list", "--config", config]).await;
     assert_eq!(listed["fleets"].as_array().unwrap().len(), 2);
     let filtered = json(&["fleet", "list", "--config", config, "--app", "hello"]).await;
@@ -1036,7 +1058,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
             .contains("select --fleet")
     );
     let other = json(&[
-        "fleet", "show", "--config", config, "--app", "hello", "--fleet", "staging",
+        "fleet", "status", "--config", config, "--app", "hello", "--fleet", "staging",
     ])
     .await;
     assert_eq!(other["configuration"]["app"], "hello");
@@ -1095,7 +1117,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
 }
 
 #[test]
-fn help_includes_version_and_sorted_commands_at_every_level() {
+fn help_sorts_commands_and_options_at_every_level() {
     fn check(command: &clap::Command, path: &[String]) {
         for flag in ["--help", "-h"] {
             let mut args = path.to_vec();
@@ -1111,6 +1133,13 @@ fn help_includes_version_and_sorted_commands_at_every_level() {
                     command.get_about().unwrap()
                 )
             );
+            for index in 1..path.len() {
+                let mut topic: Vec<std::ffi::OsString> = path.iter().map(Into::into).collect();
+                topic.insert(index, flag.into());
+                let help = args::parse_cli(topic).err().expect("expected help");
+                assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
+                assert_eq!(help.to_string(), text);
+            }
             if let Some(commands) = text.split("Commands:\n").nth(1) {
                 let names: Vec<_> = commands
                     .split("\n\n")
@@ -1118,6 +1147,20 @@ fn help_includes_version_and_sorted_commands_at_every_level() {
                     .unwrap()
                     .lines()
                     .map(|line| line.split_whitespace().next().unwrap())
+                    .collect();
+                assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
+            }
+            if let Some(options) = text.split("Options:\n").nth(1) {
+                let names: Vec<_> = options
+                    .lines()
+                    .filter_map(|line| {
+                        let line = line.trim_start();
+                        line.starts_with('-').then(|| {
+                            line.split_whitespace()
+                                .find(|word| word.starts_with("--"))
+                                .unwrap()
+                        })
+                    })
                     .collect();
                 assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
             }
@@ -1129,10 +1172,24 @@ fn help_includes_version_and_sorted_commands_at_every_level() {
         }
     }
     check(&help_command(), &["canic".into()]);
-    let help = help_command()
-        .try_get_matches_from(["canic", "help", "app", "init"])
-        .unwrap_err();
-    assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
+    for path in [
+        vec!["canic", "--help", "missing"],
+        vec!["canic", "app", "--help", "init", "missing"],
+    ] {
+        let error = args::parse_cli(path.into_iter().map(Into::into).collect())
+            .err()
+            .unwrap();
+        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
+    }
+    for args in [vec!["canic", "help"], vec!["canic", "app", "help"]] {
+        assert_eq!(
+            help_command()
+                .try_get_matches_from(args)
+                .unwrap_err()
+                .kind(),
+            clap::error::ErrorKind::InvalidSubcommand
+        );
+    }
 }
 
 #[test]
@@ -1236,7 +1293,7 @@ fn commands_reject_context_they_do_not_use() {
         vec!["fleet", "list", "--state-dir", "journal"],
         vec!["fleet", "list", "--watch"],
         vec!["fleet", "list", "--open"],
-        vec!["fleet", "show", "--port", "8788"],
+        vec!["fleet", "status", "--port", "8788"],
         vec!["wallet", "2vxsx-fae", "--fleet", "mainnet"],
         vec![
             "fleet",
@@ -1435,6 +1492,43 @@ top_up_children = [{ child = "project_registry", below_cycles = 100, amount_cycl
         json["configuration"]["config"]["canisters"]["project"]["parent"],
         "project_registry"
     );
+    assert!(!dir.join(".canic").exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn fleet_show_reads_frontend_and_pool_before_first_start() {
+    let dir = directory(&std::env::temp_dir(), "canic-fleet-show").unwrap();
+    let path = dir.join("canic.toml");
+    std::fs::write(
+        &path,
+        r#"
+[apps.demo.canisters.worker]
+parent = "root"
+[apps.demo.fleets.local]
+network = { kind = "Local" }
+[apps.demo.fleets.local.local_frontend]
+program = "serve"
+port = 5173
+[apps.demo.fleets.local.standby_pool]
+root = "root"
+min_available_spares = 2
+maximum_creations = 4
+expires_at_ns = 1800000000000000000
+minimum_import_cycles = 1
+"#,
+    )
+    .unwrap();
+    let args = ["fleet", "show", "--config", path.to_str().unwrap()];
+    let config = json(&args).await;
+    assert_eq!(config["config"]["local_frontend"]["port"], 5173);
+    assert_eq!(config["config"]["standby_pool"]["maximum_creations"], 4);
+    assert_eq!(config["config"]["canisters"]["worker"]["parent"], "root");
+    let cli = Cli::try_parse_from(["canic"].into_iter().chain(args)).unwrap();
+    let Output::Text(text) = run(&cli).await.unwrap() else {
+        panic!("expected configured fleet")
+    };
+    assert!(text.contains("http://localhost:5173/") && text.contains("minimum 2 spares"));
     assert!(!dir.join(".canic").exists());
     std::fs::remove_dir_all(dir).unwrap();
 }

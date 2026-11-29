@@ -412,7 +412,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
         plan(&scheduled(owner.client()).await)["action"],
         "unchanged"
     );
-    let view = cli(&dir, &["fleet", "show"]);
+    let view = cli(&dir, &["fleet", "status"]);
     assert_eq!(view["canisters"].as_array().unwrap().len(), 5);
     assert!(view["issues"].as_array().unwrap().is_empty(), "{view}");
     assert_eq!(

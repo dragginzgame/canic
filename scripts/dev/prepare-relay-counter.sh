@@ -9,7 +9,7 @@ trap 'rm -rf -- "$source"' EXIT
 git -C "$checkout" archive "$revision" qualification LICENSE.md | tar -x -C "$source"
 manifest="$source/qualification/Cargo.toml"
 # The published library omits its qualification workspace. Keep the supplier
-# lock, changing only the local library entry to our locked registry selection.
+# lock and use its existing Clap selection for the native request generator.
 python3 - "$source/qualification" <<'PY'
 from pathlib import Path
 import sys
@@ -21,11 +21,18 @@ for path, relative in [(fixture / "Cargo.toml", ".."), (fixture / "notifications
     original = path.read_text()
     local = f'ic-relay = {{ path = "{relative}" }}'
     assert original.count(local) == 1
-    path.write_text(original.replace(local, f'ic-relay = "={registry["version"]}"'))
+    updated = original.replace(local, f'ic-relay = "={registry["version"]}"')
+    if path == fixture / "Cargo.toml":
+        clap = next(p for p in tomllib.loads((fixture / "Cargo.lock").read_text())["package"] if p["name"] == "clap")
+        updated = updated.replace("[dev-dependencies]\n", f'[dev-dependencies]\nclap = {{ version = "={clap["version"]}", features = ["derive"] }}\n')
+    path.write_text(updated)
 lock = fixture / "Cargo.lock"
 entry = f'name = "ic-relay"\nversion = "{registry["version"]}"\n'
 original = lock.read_text()
 assert original.count(entry) == 1
+demo = 'name = "relay-counter-demo"\nversion = "0.1.0"\ndependencies = [\n "canic",\n "canic-root",\n'
+assert original.count(demo) == 1
+original = original.replace(demo, demo + ' "clap",\n')
 lock.write_text(original.replace(entry, entry + f'source = "{registry["source"]}"\nchecksum = "{registry["checksum"]}"\n'))
 PY
 export CARGO_TARGET_DIR="$out/relay-build"

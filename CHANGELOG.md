@@ -1,5 +1,85 @@
 # Changelog
 
+## Unreleased
+
+## [0.286.0] - 2026-11-29
+
+### 🔧 Fleet CLI and dependencies
+
+The product and qualification workspaces select IC DB 0.42.5. The upgrade fixture retains its 0.40.0 predecessor.
+
+From any directory in a Git checkout, select a declared app by name. App initialization checks the destination workspace for that name before writing a declaration or generating a starter.
+
+```sh
+canic app show --app toko
+canic fleet show --app toko
+canic fleet status --app toko
+```
+
+Select the app from its workspace. Each app has one `canic.toml` containing all its fleets. Inspection reports differences from retained local placement terms.
+
+```sh
+canic fleet show --app toko
+canic fleet status --app toko
+```
+
+Fleet configuration and live observations have separate commands. From a configured workspace, inspect the declaration offline, observe the deployment, or read one original operation from the journal:
+
+```sh
+canic fleet show
+canic fleet status
+canic fleet status OPERATION
+```
+
+Fleet reports group each Root’s child creation observations into one table by slot. For a configured fleet, view the summary or include the attempt counts:
+
+```sh
+canic fleet status
+canic fleet status --details
+```
+
+Clap checks each `fleet status --link ENTRY:WORKER` argument before fleet inspection. In a configured workspace, use the command help to inspect the route syntax and report options.
+
+```sh
+canic fleet status --help
+```
+
+All six runnable examples start from their checked-in catalogs with the Canic CLI. With the local tools and ICP operator prepared, run the counter from the repository root and open the printed **Fleet console** link. Substitute `asset-library`, `metrics`, `miner-pool`, `notebook` or `user-directory` for `counter`. The local Miner Pool explicitly keeps its four-worker, 4T-cycle approval without expiry.
+
+```sh
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
+```
+
+Fresh persistent local fleets get seven days of shard and registry creation approvals by default. To shorten the window, set `local_placement_window_secs` in the fleet table. Fleets using explicit deadlines must supply one for each shard pool and registry. The first start records the operator and exact deadline before deployment. Subsequent starts reuse that deadline. Expired or changed approval terms require operator intervention.
+
+```sh
+canic fleet start --app toko --fleet local
+jq .placement_expires_at_ns apps/toko/.canic/local/toko/local/connection.json
+```
+
+Use `--help` or `-h` before or after a command path to see the same alphabetized help.
+
+```sh
+canic app --help
+canic --help app canister add
+canic app --help canister add
+```
+
+From a configured workspace, list each app with its fleet count, declared canister slots and configuration path:
+
+```sh
+canic app list
+```
+
+Inspect the selected app’s fleets, networks and canister tree using local configuration. With multiple apps in the current workspace, select one by name. To inspect another checkout, pass its config path.
+
+```sh
+canic app show
+canic app show --app toko
+canic app show --config ../toko/apps/toko/canic.toml
+```
+
 ## [0.285.0] - 2026-11-29
 
 Canic Host and qualification now use Testkit 0.111.0. Managed PocketIC supports Linux x86-64 and Apple silicon macOS.

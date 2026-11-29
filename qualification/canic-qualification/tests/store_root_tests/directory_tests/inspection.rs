@@ -56,7 +56,7 @@ pub(super) async fn second_terminal(
     canic_host::init_config(&path, &definition).unwrap();
     let call = |args: &[&str]| {
         let output = Command::new(std::env::var_os("CANIC_CLI").unwrap())
-            .args(["fleet", "show", "--config"])
+            .args(["fleet", "status", "--config"])
             .arg(&path)
             .arg("--identity")
             .arg(&pem)

@@ -13,6 +13,8 @@ fn empty() -> Fleet {
         issues: vec![],
         managers: vec![],
         metrics: vec![],
+        placement_warning: None,
+        frontend_listening: None,
         spare_counts: None,
         stores: vec![],
         wallet: None,
@@ -36,20 +38,26 @@ fn child_reports_keep_slots_names_and_ambiguity_distinct() {
             observation_error: None,
         });
     }
-    let check = |snapshot: &Fleet, label: &str| {
+    let check = |snapshot: &Fleet, slot: &str, child: &str| {
+        let label = format!("slot {slot} · {child}");
         let before = serde_json::to_value(snapshot).unwrap();
         let text = render(snapshot, &[], false, false);
         let html = super::super::render(snapshot, "");
-        assert!(text.contains(&format!(" / {label}")), "{text}");
+        assert_eq!(text.matches("report (uncertified)").count(), 1);
+        assert!(
+            text.lines()
+                .any(|line| line.split_whitespace().take(2).eq([slot, child])),
+            "{text}"
+        );
         assert!(html.contains(&format!(
             "Child: <strong>{}</strong>",
-            super::super::escape(label)
+            super::super::escape(&label)
         )));
         assert!(!html.contains("child<untrusted>"));
         assert_eq!(serde_json::to_value(snapshot).unwrap(), before);
     };
-    check(&snapshot, "slot 1 · child<untrusted>");
-    check(&snapshot, "slot 2 · child<untrusted>");
+    check(&snapshot, "1", "child<untrusted>");
+    check(&snapshot, "2", "child<untrusted>");
     let operation = |canister: &str| FleetOperation {
         store_root: None,
         slot: Some(ChildId::FIRST),
@@ -79,20 +87,24 @@ fn child_reports_keep_slots_names_and_ambiguity_distinct() {
     };
     snapshot.operations = vec![operation("named"), operation("named")];
     snapshot.operations[0].slot = None;
-    check(&snapshot, "slot 1 · named");
-    check(&snapshot, "slot 2 · child<untrusted>");
+    check(&snapshot, "1", "named");
+    check(&snapshot, "2", "child<untrusted>");
     snapshot.operations.push(operation("another-name"));
-    check(&snapshot, "slot 1 · child<untrusted>");
+    check(&snapshot, "1", "child<untrusted>");
     snapshot.operations.reverse();
-    check(&snapshot, "slot 1 · child<untrusted>");
+    check(&snapshot, "1", "child<untrusted>");
     snapshot.operations[0].network_id = "other-binding".into();
-    check(&snapshot, "slot 1 · named");
+    check(&snapshot, "1", "named");
     snapshot.operations[0].network_id = "a".into();
     snapshot.operations[0].management.as_mut().unwrap().manager = "another-root".into();
-    check(&snapshot, "slot 1 · named");
+    check(&snapshot, "1", "named");
     snapshot.managers[1].reported = None;
     snapshot.managers[1].observation_error = Some("unavailable".into());
-    assert!(render(&snapshot, &[], false, false).contains(" / slot 2 — UNKNOWN"));
+    assert!(
+        render(&snapshot, &[], false, false)
+            .lines()
+            .any(|line| line.split_whitespace().eq(["2", "—", "UNKNOWN"]))
+    );
 }
 
 #[test]
@@ -227,7 +239,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
         approval_expired: true,
     });
     snapshot.issues.push("bad record\u{202e}spoof".into());
-    let output = render(&snapshot, &["entry:worker".into()], true, false);
+    let output = render(&snapshot, &["entry:worker".parse().unwrap()], true, false);
     assert_eq!(
         output
             .lines()
@@ -266,7 +278,12 @@ fn terminal_escapes_external_unicode_controls_without_changing_evidence() {
         "provider café\u{61c}\u{200e}\u{200f}\u{2028}\u{2029}\u{202e}\u{2066}\n\u{1b}[2J";
     snapshot.issues.push(diagnostic.into());
     let before = serde_json::to_value(&snapshot).unwrap();
-    let output = render(&snapshot, &[diagnostic.into()], false, false);
+    let output = render(
+        &snapshot,
+        &[format!("{diagnostic}:worker").parse().unwrap()],
+        false,
+        false,
+    );
     assert!(output.contains(
         "provider café\\u{61c}\\u{200e}\\u{200f}\\u{2028}\\u{2029}\\u{202e}\\u{2066}\\n\\u{1b}[2J"
     ));
@@ -338,7 +355,7 @@ async fn fleet_command_selects_text_or_json_without_a_browser() {
     let args = [
         "canic",
         "fleet",
-        "show",
+        "status",
         "--no-config",
         "--state-dir",
         directory.to_str().unwrap(),
@@ -394,7 +411,7 @@ fn roles_follow_observed_authority_without_inventing_root_or_crossing_networks()
         observation_error: None,
     });
     snapshot.managers[0].reported.as_mut().unwrap().worker = Some("worker".into());
-    let links = ["entry:worker".into()];
+    let links = ["entry:worker".parse().unwrap()];
     let output = render(&snapshot, &links, false, true);
     assert!(
         output
@@ -446,6 +463,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
     ];
     let operator = "o5trf-oqyg7-cawjp-xs4pw-aomb3-iwki5-hyezf-qahfz-j3ffd-jh4fc-oqe";
     snapshot.configuration = Some(SelectedFleet {
+        frontend_port: None,
         app: "profile".into(),
         fleet: "mainnet".into(),
         config: FleetConfig {
@@ -518,7 +536,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
     let plain = render(&snapshot, &[], false, false);
     println!("{plain}");
     assert!(plain.starts_with("profile / mainnet · IC mainnet\n"));
-    assert!(plain.lines().count() <= 15, "{plain}");
+    assert!(plain.lines().count() <= 20, "{plain}");
     for (name, id) in declarations {
         assert_eq!(plain.matches(id).count(), 1);
         assert!(
@@ -580,7 +598,9 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
     // A routing link does not create a parent relationship.
     let routed = render(
         &snapshot,
-        &[format!("{}:{}", declarations[0].1, declarations[3].1)],
+        &[format!("{}:{}", declarations[0].1, declarations[3].1)
+            .parse()
+            .unwrap()],
         false,
         false,
     );
@@ -653,7 +673,7 @@ fn upgrade_progress_stays_uncertified_and_unknowns_do_not_hide_creation() {
     let before = serde_json::to_value(&snapshot).unwrap();
     let text = render(&snapshot, &[], true, false);
     let html = super::super::render(&snapshot, "");
-    for expected in ["report (uncertified)", "creation Ready", "Upgrade: Ready"] {
+    for expected in ["report (uncertified)", "CREATION", "Upgrade: Ready"] {
         assert!(text.contains(expected), "{text}");
     }
     assert!(html.contains("Upgrade phase: <strong>Ready</strong>"));
@@ -666,7 +686,10 @@ fn upgrade_progress_stays_uncertified_and_unknowns_do_not_hide_creation() {
     upgrade.observation_error = Some("<provider>\u{1b}[2J\nforged".into());
     let text = render(&snapshot, &[], false, false);
     let html = super::super::render(&snapshot, "");
-    assert!(text.contains("creation Ready"));
+    assert!(
+        text.lines()
+            .any(|line| line.split_whitespace().eq(["1", "—", "Ready"]))
+    );
     assert!(text.contains("Upgrade: UNKNOWN"));
     assert!(!text.contains('\u{1b}'));
     assert!(!text.contains("\nforged"));
@@ -700,7 +723,9 @@ minimum_import_cycles = 1
         super::super::render(&snapshot, ""),
     ] {
         assert_eq!(
-            output.matches("Min available spares: 2").count(),
+            output
+                .matches("Standby pool: ready count unknown · configured minimum 2")
+                .count(),
             1,
             "{output}"
         );
@@ -716,6 +741,6 @@ minimum_import_cycles = 1
         render(&snapshot, &[], false, false),
         super::super::render(&snapshot, ""),
     ] {
-        assert!(output.contains("1 ready · creation allowance spent · 4/4 automatic creations used · Root approved minimum 3"));
+        assert!(output.contains("1 ready · target 3 · creation allowance spent · 4/4 automatic creations used · configured minimum 2"));
     }
 }

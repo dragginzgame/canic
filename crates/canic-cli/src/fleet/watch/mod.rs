@@ -55,7 +55,7 @@ pub(crate) async fn collect(
     Ok(snapshot)
 }
 
-fn report(snapshot: &Fleet, links: &[String]) -> Result<String> {
+fn report(snapshot: &Fleet, links: &[crate::args::RouteLink]) -> Result<String> {
     let html = render(snapshot, &declared_routes(snapshot, links)?);
     // Leave bounded space for the live status and an escaped diagnostic.
     if html.len() > MAX_REPORT_BYTES - 8192 {
@@ -143,7 +143,7 @@ where
 
 pub(crate) async fn watch<F: Future<Output = Result<Fleet>>>(
     collect: impl Fn() -> F,
-    links: &[String],
+    links: &[crate::args::RouteLink],
     initial: &Fleet,
     port: u16,
     open: bool,

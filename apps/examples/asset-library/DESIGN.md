@@ -7,7 +7,14 @@ declared sizes locally. It does not upload or download content from a provider.
 
 ## Open the demo
 
-From the repository root run `make demo DEMO_APP=asset-library`. Open **Fleet console** and select `library` to inspect the installed catalog. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
+From the repository root:
+
+```sh
+canic fleet start --app asset-library --fleet local
+canic fleet status --app asset-library --fleet local --serve --port 0
+```
+
+Open **Fleet console** and select `library` to inspect the installed catalog. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
 
 ## Run the two-user walkthrough
 

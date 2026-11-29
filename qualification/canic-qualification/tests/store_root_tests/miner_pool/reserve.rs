@@ -523,7 +523,7 @@ minimum_import_cycles = 1000000
 "#)).unwrap();
     let cli = std::env::var_os("CANIC_CLI").expect("make miner-test supplies the built CLI");
     let result = std::process::Command::new(cli)
-        .args(["fleet", "show", "--config"])
+        .args(["fleet", "status", "--config"])
         .arg(&config)
         .output()
         .unwrap();
@@ -534,7 +534,7 @@ minimum_import_cycles = 1000000
     );
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(
-        output.contains("Min available spares: 0 (subnet fleet) · 1 ready · target met"),
+        output.contains("Standby pool: 1 ready · target 0 · target met"),
         "{output}"
     );
     owner.client_mut().stop_live().await;

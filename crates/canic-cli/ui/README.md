@@ -16,7 +16,7 @@ port = 5173
 
 Run `canic fleet start --fleet local --open`. Canic starts the declared executable from the configuration directory with the absolute verified connection-file path and decimal port as its two arguments. The executable binds IPv4 loopback, writes `READY\n` to stdout when it can serve, sends diagnostics to stderr and stays in the foreground. Canic prints the clickable localhost URL and opens it in the system browser. Ctrl-C ends the frontend and leaves the fleet running. Repeat the command to reopen it. Plain `canic fleet start` is headless.
 
-For a running local application, `canic fleet show --serve --app-port 5173` adds **Open application**. The app owns the named localhost port, Internet Identity login, session and logout. Importing another fleet's connection removes the link. The inspector never imports an app's session key.
+For a running local application, `canic fleet status --serve --app-port 5173` adds **Open application**. The app owns the named localhost port, Internet Identity login, session and logout. Importing another fleet's connection removes the link. The inspector never imports an app's session key.
 
 To rebuild the embedded JavaScript after changing the console or the selected Wire runtime, prepare the locked Cargo dependencies, then run from the workspace root:
 

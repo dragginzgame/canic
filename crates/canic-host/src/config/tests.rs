@@ -80,7 +80,8 @@ fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
 
 #[test]
 fn catalog_and_selection_share_declared_identity_and_reject_duplicates() {
-    let dir = directory();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
     let local = dir.join("canic.toml");
     let nested = dir.join("starter/canic.toml");
     std::fs::create_dir(dir.join("starter")).unwrap();
@@ -123,10 +124,7 @@ fn catalog_and_selection_share_declared_identity_and_reject_duplicates() {
     assert!(resolve_config_path(&dir, None, Some("starter")).is_err());
     std::fs::write(&local, b"malformed").unwrap();
     assert!(resolve_config_path(&dir, None, Some("starter")).is_err());
-    assert_eq!(
-        resolve_config_path(&dir, Some(&nested), Some("starter")).unwrap(),
-        nested
-    );
+    assert!(resolve_config_path(&dir, Some(&nested), Some("starter")).is_err());
     std::fs::remove_file(&local).unwrap();
     for app in ["../starter", "/starter", "bad\nname"] {
         assert!(resolve_config_path(&dir, None, Some(app)).is_err());
@@ -155,7 +153,8 @@ pub(super) fn config() -> SelectedFleet {
 
 #[test]
 fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
-    let dir = directory();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
     for child in [
         "target",
         "node_modules",
@@ -178,18 +177,15 @@ fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
             .to_string()
             .contains("64 configs")
     );
-    assert_eq!(
-        discover_configs(&dir, Some(Path::new("app-0/canic.toml")))
-            .unwrap()
-            .len(),
-        1
-    );
+    assert!(discover_configs(&dir, Some(Path::new("app-0/canic.toml"))).is_err());
+    assert_eq!(discover_configs(&dir.join("app-0"), None).unwrap().len(), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn workspace_examples_share_selection_and_refuse_ambiguous_app_names() {
-    let dir = directory();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
     let app = dir.join("apps/examples/counter");
     std::fs::create_dir_all(&app).unwrap();
     init_app(&app.join("canic.toml"), "counter").unwrap();
@@ -203,7 +199,8 @@ fn workspace_examples_share_selection_and_refuse_ambiguous_app_names() {
 
 #[test]
 fn discovery_does_not_follow_child_symlinks() {
-    let dir = directory();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().to_path_buf();
     let source = directory();
     init_app(&source.join("canic.toml"), "demo").unwrap();
     std::os::unix::fs::symlink(&source, dir.join("alias")).unwrap();
@@ -262,6 +259,7 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
                 fleets: BTreeMap::from([(
                     selected.fleet.clone(),
                     FleetDeclaration {
+                        local_placement_window_secs: None,
                         local_frontend: None,
                         local_fixture: None,
                         policy: Default::default(),
@@ -1237,6 +1235,41 @@ fn registry_and_workers_share_infrastructure_but_require_separate_parents() {
 }
 
 #[test]
+fn nonexpiring_worker_grant_is_explicit_and_local() {
+    let source = include_str!("../../../../apps/examples/miner-pool/canic.toml");
+    let config: Config = toml::from_str(source).unwrap();
+    config.validate().unwrap();
+    let policy = &config.apps["miner-pool"].fleets["local"].policy;
+    assert_eq!(
+        sharding::placement_deadlines(policy).unwrap()["miner"],
+        u64::MAX
+    );
+    let mut missing = policy.clone();
+    missing.worker_pools[0].local_no_expiry = false;
+    assert!(sharding::placement_deadlines(&missing).is_err());
+    for invalid in [
+        source.replace(
+            "local_no_expiry = true",
+            "local_no_expiry = true\nexpires_at_ns = 42",
+        ),
+        source.replace("kind = \"Local\"", "kind = \"Mainnet\""),
+        source.replace(
+            "subnet_child_limit = 5",
+            "lifetime = \"ephemeral\"\nsubnet_child_limit = 5",
+        ),
+    ] {
+        let refusal = toml::from_str::<Config>(&invalid)
+            .unwrap()
+            .validate()
+            .unwrap_err();
+        assert!(
+            refusal.to_string().contains("local_no_expiry = true"),
+            "{refusal}"
+        );
+    }
+}
+
+#[test]
 fn worker_pools_plan_separately_and_require_the_declared_hub() {
     let source = include_str!("../../../../apps/examples/miner-pool/canic.toml").replace(
         "network = { kind = \"Local\" }",
@@ -1257,6 +1290,7 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
             .canisters
             .insert(name.into(), CanisterBinding { id: id.into() });
     }
+    fleet.policy.worker_pools[0].local_no_expiry = false;
     fleet.policy.worker_pools[0].expires_at_ns = Some(u64::MAX);
     let mut other = fleet.policy.worker_pools[0].clone();
     other.component = "auxiliary".into();
@@ -1775,4 +1809,44 @@ download_principals = ["renrk-eyaaa-aaaaa-aaada-cai"]
             .to_string()
             .contains("snapshots.roles")
     );
+}
+
+#[test]
+fn checkout_selection_and_initialization_share_app_ownership() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    // Git worktrees use a file for this marker.
+    std::fs::write(root.join(".git"), "gitdir: /worktree").unwrap();
+    let app = root.join("apps/service");
+    let nested = app.join("src/nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    let declaration = app.join("canic.toml");
+    init_app(&declaration, "demo").unwrap();
+    let other = root.join("apps/other");
+    std::fs::create_dir(&other).unwrap();
+    let sibling = other.join("canic.toml");
+    std::fs::write(&sibling, "[apps.other]\nunknown_setting = 1\n").unwrap();
+    for dir in [root, app.as_path(), nested.as_path()] {
+        assert_eq!(
+            resolve_config_path(dir, None, Some("demo")).unwrap(),
+            declaration
+        );
+    }
+    let before = std::fs::read(&sibling).unwrap();
+    assert!(
+        init_workspace_app(&nested, "demo", Some(&sibling), None)
+            .unwrap_err()
+            .to_string()
+            .contains("already exists")
+    );
+    assert_eq!(std::fs::read(&sibling).unwrap(), before);
+    assert!(init_workspace_app(&nested, "demo", None, None).is_err());
+    assert!(!root.join("canic.toml").exists());
+    assert_eq!(
+        init_workspace_app(&nested, "new-app", None, None).unwrap(),
+        root.join("canic.toml")
+    );
+    std::fs::write(&sibling, "[invalid").unwrap();
+    let error = resolve_config_path(&nested, None, Some("demo")).unwrap_err();
+    assert!(error.to_string().contains(sibling.to_str().unwrap()));
 }

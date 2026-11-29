@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 pub(super) fn render(
     snapshot: &Fleet,
     canisters: &[&FleetCanister],
-    links: &[String],
+    links: &[crate::args::RouteLink],
     details: bool,
     color: bool,
 ) -> String {

@@ -113,7 +113,7 @@ These are documented dependency boundaries, not four parallel implementations. A
 | Fleet topology | Managed fleets select Root and a separate versioned Wasm Store; derive further infrastructure from concrete needs | Root owns effects, Store owns artifact bytes; Coordinator remains conditional |
 | Application runtime | Only explicitly selected endpoint, binding and lifecycle support | A leaf does not link provisioning, estate accounting or host tooling |
 | Execution | Domain-specific durable operations sharing small mechanical primitives | No generic workflow interpreter or universal journal schema |
-| Authorization | Separate infrastructure authority, optional Fleet admission, application identity and resource permission | Passing one check never implies the others; Fleet filtering is explicitly selected |
+| Authorization | Separate infrastructure authority, application identity and resource permission | Each application owns access to its resources |
 | Configuration | Compile a small set of typed inputs into one normalized plan | Defaults and derived capabilities cannot become competing writable authorities |
 | Persistence | State belongs to the domain that can explain and repair its invariants | Views and caches cannot silently acquire authority |
 | Protocol | Wire for owned contracts initially; fixed external protocols remain external | Transport selection stays out of domain decisions |
@@ -136,7 +136,6 @@ A vertical change includes callers, tests, generated interfaces, operator diagno
 - A required Coordinator plus Root plus Store installation for the smallest application.
 - Independent role, feature, capability and runtime settings that control the same service selection.
 - Framework takeover of application lifecycle or hidden initialization when mounting a service.
-- Mandatory Fleet-wide whitelist distribution for ordinary application authentication.
 - Separate recovery owners for equivalent commands, or a universal workflow interpreter absorbing every domain.
 - Executable rebuilds solely to represent changed approval or qualification evidence, without a demonstrated executable-binding requirement.
 - Repair of obsolete installation metadata before erasing disposable state when current custody and obligations can be established directly.
@@ -522,11 +521,13 @@ Local startup installs the permanent services under Root. The fleet approval ret
 
 Toko’s fixture uses the selected ICP identity to supply simulator-only cycles to its declared services. It retains the signed requests and confirmed replies. Toko also owns the provider, verifier, issuer, stable browser origin and renewal of its local signing authority. Renewal applies to future sign-ins and preserves existing login deadlines and revocations.
 
-The runnable repository examples use the shared fleet console. Demo preparation selects the local ICP operator and writes a persistent local catalog once. Restart reuses its simulator identities, install inputs and original finite pool approvals. Each named application service may supply bounded install bytes through `service_install_args`. The fleet plan retains those exact bytes before Root exists, applies the selected receiver or service envelope at installation and refuses a changed input on replan. The legacy local startup and trust review below applies to these same persistence boundaries.
+The six runnable examples use their checked-in app declarations. From the repository root, the operator selects an example with `--app`, starts its persistent local fleet with `canic fleet start`, and serves the shared console with `canic fleet status --serve`. Restart reuses its simulator identities, install inputs and original finite pool approvals. Each named application service may supply bounded install bytes through `service_install_args`. The fleet plan retains those exact bytes before Root exists, applies the selected receiver or service envelope at installation and refuses a changed input on replan. The legacy local startup and trust review below applies to these same persistence boundaries.
 
-During local startup, Canic submits the signed calls and reports deployment progress. It forwards interactive signer prompts and failures. Pass `-v` or `--verbose` to `canic fleet start` to see ICP’s full sign-only transcript. Canic owns the ICP transcript rules and signed-request validation. Interactive child execution belongs in `ic-host-process`. Canic Host currently supplies the pseudo-terminal until the shared crate publishes support for relaying terminal stderr while the signer reads the operator’s stdin. [IC Tooling #21](https://github.com/dragginzgame/ic-tooling/issues/21)
+For Canic #147 the maintainer selected one seven-day default placement window for a persistent local fleet that declares shards or a registry and supplies no absolute placement deadlines. A fleet can shorten the window with `local_placement_window_secs` (1–604800 seconds). Supplying any absolute shard or registry deadline selects explicit deadlines for all of them. On its first start the selected operator binds an absolute deadline to that fleet's shard and registry terms, including registry singleton creation. Startup retains the binding before issuing effects, reuses it across retry and restart, and refuses changed terms or expiry. A separate fleet gets its own binding. Worker pools normally require an absolute deadline. A persistent local worker pool can explicitly set `local_no_expiry = true` to give its hub the lifetime worker and cycle allowances with the maximum representable IC timestamp. Restart preserves those approved limits. Standby approvals retain their existing deadlines. The operator can inspect the bound deadline in local startup output and the connection record. The legacy placement review at `377fbceb` below covers durable allocation identity. Installation-relative authority belongs to the current local Host, which owns the operator binding and journal.
 
-A trusted app checkout declares local artifact outputs with argument arrays for build and optional verification. Canic owns ordered checks and repair during explicit local startup, after the requested frontend port check. It executes declared commands with the operator’s permissions. Discovery only reads files. This works on ordinary local fleets. A fixture can additionally declare a dedicated build for one retained catalog. The app owns generation of its installation inputs and publishes them together. Existing state requires its original catalog. The checked-in declaration and catalog must agree on app, fleet, network and frontend, preserving simulator and journal identity. This extends the application ownership established by the legacy frontend-consumer review below.
+During local startup, Canic submits the signed calls and reports deployment progress. It forwards interactive signer prompts and failures. Pass `-v` or `--verbose` to `canic fleet start` to see ICP’s full sign-only transcript. Canic owns the ICP transcript rules and signed-request validation. Interactive child execution belongs in `ic-host-process`. The published `ic-host-process` 0.81.6 foreground runner relays terminal stderr and inherits stdin, but it overrides the caller’s stdout binding. Canic routes signer stdout to stderr so `--json` stdout contains only the CLI result. Removing the local pseudo-terminal requires a foreground runner that preserves this redirect while observing signer stderr separately. [IC Tooling #21](https://github.com/dragginzgame/ic-tooling/issues/21)
+
+A trusted app checkout declares local artifact outputs with argument arrays for build and optional verification. Canic owns ordered checks and repair during explicit local startup, after the requested frontend port check. It executes declared commands with the operator’s permissions. A recipe with `pass_local_operator = true` receives the selected public principal as its final argument for both build and verification. Startup signs with that same selected identity. The demo recipes compare the original installation payload on restart. Discovery only reads files. This works on ordinary local fleets. Each workspace app has one canonical `canic.toml`. The nearest Git checkout or worktree anchors discovery from nested directories. Outside Git, the nearest ancestor declaration or the invocation directory anchors discovery. App-name selection reads ownership before validating the selected declaration. Initialization checks the destination workspace under a directory lock before publishing. Its fleets share that declaration. Local preparation builds artifacts. Live reports use retained network and journal bindings and identify placement drift. Starting the fleet continues to require its approved terms. This extends the application ownership established by the legacy frontend-consumer review below.
 
 Interactive local startup is explicit. The app declares its frontend executable and registered localhost port per fleet. After backend readiness, the CLI starts that executable with the verified connection file and port. The executable owns the listening socket and signals readiness after binding. Canic prints the public URL and opens the system browser. The interactive terminal owns the web server; Ctrl-C stops that frontend and leaves the fleet running. A busy port refuses a second launch. Headless startup only prepares the backend. The browser uses the app’s own Internet Identity session.
 
@@ -650,13 +651,15 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | Journey | Commands |
 | --- | --- |
 | Initialize and build | `canic app init APP`, `canic app build [--canister SLOT]` from declared recipes, [`canic app check-wire`](../wire-ci.md) against the app-owned baseline, `canic artifact build --package PACKAGE`, `canic artifact inspect WASM_FILE` |
+| Inspect one app’s fleets and canister tree | `canic app show`, optionally `--app APP` or `--config PATH` |
 | List local declarations | `canic app list`, `canic fleet list`, optionally `--app APP` for fleets |
 | Add a deployment declaration | `canic fleet init FLEET --app APP --network NETWORK` resolves the app definitions with no existing-ID bindings, without creating canisters or journals |
 | Define reusable canisters | `canic app canister add SLOT --app APP [--role ROLE] [--parent SLOT] [--wasm PATH]`, `canic app canister list --app APP`; app-owned topology and artifact inputs, shared by all fleets |
 | Bind and list deployment identities | `canic fleet canister bind SLOT --app APP --fleet FLEET --id PRINCIPAL`, `canic fleet canister list --app APP --fleet FLEET`; observation declarations only, never controller or deployment approval; unknown definitions, occupied bindings and conflicting membership refuse |
 | Review and execute a starter fleet or one deployment | `canic fleet plan --controller PRINCIPAL` selects fleet creation, publication or the next installation approval; `--canister SLOT` selects one deployment; `canic fleet apply DIGEST` resumes that exact approval |
 | Investigate or continue the original operation | `canic fleet status DIGEST`, `canic fleet apply DIGEST` |
-| Observe | `canic fleet show`, `canic fleet show --watch`, `canic fleet view REPORT` |
+| Inspect fleet declarations offline | `canic fleet show` |
+| Observe | `canic fleet status`, `canic fleet status --watch`, `canic fleet view REPORT` |
 | Call the application or inspect the wallet | `canic fleet call --canister SLOT --identity USER COMMAND`, `canic wallet PRINCIPAL` |
 
 App build reports combine declared parent slots with the completed recipe's
@@ -714,21 +717,12 @@ Remove synonyms unless they serve genuinely different audiences. Do not retain `
 
 1. Network trust: identify the intended network and its trust anchor; local discovery cannot silently replace a production key.
 2. Infrastructure authority: establish the controller or delegated governance right to perform this exact management action.
-3. Optional Fleet ingress admission: where selected, determine whether a caller may enter a protected application surface under the installed policy generation.
-4. Application authentication: establish the issuer and subject, distinct from the transport caller.
-5. Application authorization: decide whether that identity may act on the specific resource.
+3. Application authentication: establish the issuer and subject, distinct from the transport caller.
+4. Application authorization: the application decides whether that identity may act on the specific resource.
 
 Fleet membership never grants resource access. An application session never grants treasury or controller authority. Discovery never grants either. Local endpoint checks remain mandatory even when an early ingress filter exists.
 
 Each Canic-owned managed method declaration supplies access class, payload bounds, protocol identity and an explicit public/protected classification. One declaration generates the endpoint adapter, interface catalog and permissible inspection predicate, using Platform's generic IC entrypoint machinery and Wire's codec functions under the [endpoint ownership boundary](#endpoint-ownership-and-actor-composition). Duplicate methods, missing access decisions and incompatible mounted names fail compilation. `inspect_message` is only a cheap early filter; it cannot replace update authorization or reserve resources. Its platform restrictions are defined by the [IC system API](https://docs.internetcomputer.org/references/ic-interface-spec/canister-interface/).
-
-### Policy distribution
-
-Ordinary application authentication and authorization do not require a Fleet-wide whitelist. When a deployment needs an additional infrastructure admission policy, assign it one canonical owner and explicit propagation semantics. A Coordinator can serve that role when present. Local projections remain derived state.
-
-A consumer requiring coordinated revocation may justify bounded fence/prepare/activate/open transitions with fixed participant membership. Activation waits for the required generation; an unavailable participant remains a visible blocker. A consumer accepting bounded staleness needs a documented freshness and expiry contract instead. Choose the needed promise before implementing either mechanism; neither is a compulsory framework-wide default. After each asynchronous effect, validate relevant retained authority and execution fences before advancing.
-
-For fenced revocation, status distinguishes `Requested`, `Fencing`, `Completed` and `NewGenerationOpen`. Completion requires every required participant's acknowledged durable fence plus the selected treatment of already-admitted work. An unreachable participant may still serve the old policy: a blocked transition does not mean revocation has completed. Opening the next generation requires the separate activation acknowledgements. Settling old external effects never reopens revoked discretionary authority.
 
 ### Controller and recovery graph
 
@@ -830,7 +824,7 @@ Fresh Fleet creation proceeds in this order:
 4. Establish management authority and artifact delivery for the selected topology under exact bootstrap operations. Bootstrap a global owner first only when dependent executors require its grants.
 5. Reserve capacity and funding before allocating or claiming component assets.
 6. Verify artifact bytes and install bindings, initialize participants, then obtain application readiness.
-7. Publish the application bindings needed for this journey and satisfy its selected ingress policy. Global directory or Fleet-wide admission transitions apply only where explicitly selected.
+7. Publish the application bindings needed for this journey. Publish to a global directory only when explicitly selected.
 8. Return a terminal receipt and verified deployment binding; export a frontend-specific binding only when the consumer needs it. Reapplying the completed plan produces no new effects.
 
 A supplied-canister bootstrap follows the same identity, custody and verification rules. Capacity import cannot implicitly establish infrastructure. Failure at any stage has a status owner and an original operation to reconcile.
@@ -3171,7 +3165,6 @@ A future architectural home does not move a Consumer-gated row into the backlog.
 | Sharding | Composable shared-capacity assignment; application owns data movement, section 8 | Required — optional building block qualified with a selected consumer; general policies consumer-gated | Commit-time capacity, stable assignments across upgrade, old release cannot alter replacement |
 | Registry | One dedicated allocation per scoped key, section 8 | Required — optional building block qualified with a selected consumer | Same-key concurrency, exact pending recovery, wrong-parent refusal and binding/data preservation across upgrade |
 | Service publication and Group Directory | Cascading generation-bound projections and scoped local lookup, sections 3, 8, 10 | Required — tree discovery; global directory consumer-gated | Dynamic children, repeated roles, exact replay and stale/conflicting projection refusal |
-| Fleet ingress whitelist/admission | Optional deployment policy with selected consistency semantics, section 6 | Consumer-gated — extra Fleet admission | Application access works without it; selected revocation promise is qualified |
 | Caller/topology access checks and RPC replay | Retain explicit authority and effect identity, sections 6–7, 12 | Required — selected commands and effects | Wrong caller, stale generation and duplicate |
 | Optional IC Relay communication | Independent supplier plus explicit Canic adapter alongside direct calls, sections 11–12 | Supplier-owned — design admitted; narrow multi-canister pilot before adoption | Managed lifecycle/recovery proof and measured direct-call comparison; no automatic fallback |
 | Inspect-message and payload limits | One generated endpoint catalog, section 6 | Required — endpoint enforcement and bounds | Bypass still denied at endpoint |
@@ -3230,9 +3223,8 @@ All twelve topics are accounted for. Their old release positions are not carried
 | 0.104 timer/lifecycle composition | One shared provider and synchronous restoration | Canic-owned timer mechanics |
 | 0.105 local authorization | Framework-neutral local application guards | Superseded session/token internals |
 | 0.106 platform qualification | Physical creation, costs, controller/placement and throughput evidence | An unrun live qualification reported as complete |
-| 0.107 preflight/admission | Input-complete planning and typed catalog failures | Independent per-canister whitelist authority |
+| 0.107 preflight/admission | Input-complete planning and typed catalog failures | — |
 | 0.108 Root funding | Replay-safe accepted credit, bounded grant and exact rotation | A separate funding framework for every role |
-| 0.109 Fleet ingress | Explicit policy ownership and truthful selected revocation semantics | Mandatory Fleet whitelist, unconditional fencing and historical cadence |
 | 0.110 B1/B2 contraction and B3/B4 stops | Small runtime and measured generic/code/storage cost | More blanket codecs, wrappers or hardcoded old size targets |
 | 0.110 FI1 bootstrap/import | Explicit prerequisites, custody, bounded reset and exact retry | Implicit infrastructure bootstrap during import |
 | 0.110 RD1 repair-before-reset correction | Reset depends on current safety facts | Repairing obsolete metadata just to erase it |
@@ -3259,7 +3251,6 @@ The architecture is accepted as the basis for M0. The choices below still requir
 | Artifact binding | Separate executable identity from release approval; one activation evidence chain | Structural finalization excluded from initial product |
 | Restore boundary | Application rollback with surviving authoritative control plane | Whole-Fleet/control-plane rollback needs a separately qualified external authority/evidence procedure |
 | Physical infrastructure | Root controls a per-fleet Wasm Store and application canister; external operator controls Root | Qualify Store bootstrap, versioned custody and maintenance through the existing effect path; Coordinator remains conditional; current Root-held payloads require qualified migration |
-| Fleet admission | Optional extra deployment policy | Application authentication works independently; select propagation semantics before adding machinery |
 | Package and repository boundaries | Canic workspace with separate host/runtime graphs; standalone Wasm Store supplier repository | Store has independent ownership and qualification; orchestration and consumer integration stay in Canic |
 | Application framework ownership | Application owns lifecycle and participant composition | Combined framework fixture before public composability claims |
 | Endpoint ownership | Canic composes actor endpoints; Platform owns generic IC entrypoint macros; Wire owns codecs | Migrate existing consumers before retiring Wire Endpoint; preserve protocol, authorization, admission and reply semantics; optional Testkit Wire remains test-only |

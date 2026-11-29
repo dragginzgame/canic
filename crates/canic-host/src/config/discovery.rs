@@ -1,5 +1,5 @@
 //! One bounded catalog for app listings and selection; no saved context or registry.
-use super::{Config, load_config, name};
+use super::{Config, name};
 use crate::{Error, Result, supplier};
 use std::{
     collections::BTreeMap,
@@ -23,45 +23,178 @@ pub fn discover_configs(
     directory: &Path,
     explicit: Option<&Path>,
 ) -> Result<Vec<DiscoveredConfig>> {
-    let mut paths = Vec::new();
-    if let Some(path) = explicit {
-        paths.push(directory.join(path));
-    } else {
-        let local = directory.join("canic.toml");
-        if local.try_exists().map_err(supplier)? {
-            paths.push(local);
-        }
-        let scan = if directory.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            directory
-        };
-        let mut visited = 0;
-        scan_children(scan, &mut paths, &mut visited)?;
-        let apps = scan.join("apps");
-        if real_directory(&apps)? {
-            scan_children(&apps, &mut paths, &mut visited)?;
-            let examples = apps.join("examples");
-            if real_directory(&examples)? {
-                scan_children(&examples, &mut paths, &mut visited)?;
-            }
-        }
-        paths.sort();
-    }
+    let paths = workspace_paths(&workspace_root(directory)?)?;
+    let requested = explicit.map(|path| directory.join(path));
+    let discovered = requested
+        .as_ref()
+        .and_then(|path| {
+            let requested = path.canonicalize().ok()?;
+            paths
+                .iter()
+                .find(|entry| entry.canonicalize().ok().as_ref() == Some(&requested))
+        })
+        .cloned();
+    let paths = match (&requested, &discovered) {
+        (Some(path), None) => vec![path.clone()],
+        _ => paths,
+    };
     let mut owners = BTreeMap::new();
     let mut configs = Vec::new();
     for path in paths {
-        let config = load_config(&path)?;
+        let config = super::load_declarations(&path)
+            .map_err(|error| Error::Invalid(format!("{}: {error}", path.display())))?;
         for app in config.apps.keys() {
-            if owners.insert(app.clone(), ()).is_some() {
+            if let Some(first) = owners.insert(app.clone(), path.clone()) {
                 return Err(Error::Invalid(format!(
-                    "multiple configs declare app {app}; select --config explicitly"
+                    "multiple configs declare app {app}: {first:?} and {path:?}; keep one workspace declaration"
                 )));
             }
         }
-        configs.push(DiscoveredConfig { path, config });
+        if discovered.as_ref().is_none_or(|selected| selected == &path) {
+            configs.push(DiscoveredConfig { path, config });
+        }
     }
     Ok(configs)
+}
+
+fn checkout_marker(dir: &Path) -> bool {
+    let marker = dir.join(".git");
+    marker.is_file() || marker.join("HEAD").is_file()
+}
+
+// Resolve the nearest checkout, including worktrees with a .git file.
+// At the root retain the caller's relative spelling for CLI output.
+fn workspace_root(directory: &Path) -> Result<PathBuf> {
+    let start = if directory.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        directory
+    };
+    let absolute = start.canonicalize().map_err(supplier)?;
+    let mut nearest_config = None;
+    for ancestor in absolute.ancestors() {
+        if checkout_marker(ancestor) {
+            return Ok(if ancestor == absolute {
+                directory.into()
+            } else {
+                ancestor.into()
+            });
+        }
+        if nearest_config.is_none() && ancestor.join("canic.toml").is_file() {
+            nearest_config = Some(ancestor);
+        }
+    }
+    Ok(match nearest_config {
+        Some(path) if path != absolute => path.into(),
+        _ => directory.into(),
+    })
+}
+
+// Read only the app keys here. A semantic error in an unrelated app's
+// deployment settings need not prevent selection. Invalid TOML cannot
+// establish ownership, so identify the file and fail closed.
+fn app_owner(root: &Path, app: &str) -> Result<Option<PathBuf>> {
+    #[derive(serde::Deserialize)]
+    struct Owners {
+        apps: BTreeMap<String, serde::de::IgnoredAny>,
+    }
+    name(app)?;
+    let mut owner = None;
+    for path in workspace_paths(root)? {
+        let keys = (|| {
+            let bytes = crate::store::read(&path, super::MAX_CONFIG_BYTES)?;
+            let text = std::str::from_utf8(&bytes).map_err(supplier)?;
+            toml::from_str::<Owners>(text).map_err(supplier)
+        })()
+        .map_err(|error| Error::Invalid(format!("{}: {error}", path.display())))?;
+        if keys.apps.contains_key(app)
+            && let Some(first) = owner.replace(path.clone())
+        {
+            return Err(Error::Invalid(format!(
+                "multiple configs declare app {app}: {first:?} and {path:?}; keep one workspace declaration"
+            )));
+        }
+    }
+    Ok(owner)
+}
+
+/// Initialize an app under a checkout-wide ownership check, including generated starters.
+/// Relative explicit destinations are resolved from the invocation directory.
+/// # Errors
+/// Refuses duplicate ownership, invalid declarations, and filesystem or publication failures.
+pub fn init_workspace_app(
+    directory: &Path,
+    app: &str,
+    explicit: Option<&Path>,
+    starter: Option<(&Path, &Path)>,
+) -> Result<PathBuf> {
+    let caller_root = workspace_root(directory)?;
+    let path = match (explicit, starter) {
+        (Some(_), Some(_)) => {
+            return Err(Error::Invalid(
+                "choose a config or a starter destination".into(),
+            ));
+        }
+        (_, Some((destination, _))) => directory.join(destination).join("canic.toml"),
+        (Some(path), _) => directory.join(path),
+        _ => caller_root.join("canic.toml"),
+    };
+    let base = path
+        .ancestors()
+        .skip(1)
+        .find(|p| p.is_dir())
+        .unwrap_or(Path::new("."));
+    let base = base.canonicalize().map_err(supplier)?;
+    let target_root = workspace_root(&base)?;
+    let caller_absolute = if caller_root.as_os_str().is_empty() {
+        std::env::current_dir().map_err(supplier)?
+    } else {
+        caller_root.canonicalize().map_err(supplier)?
+    };
+    let root = if base.starts_with(&caller_absolute) && !checkout_marker(&target_root) {
+        caller_absolute
+    } else {
+        target_root
+    };
+    let lock = std::fs::File::open(&root).map_err(supplier)?;
+    lock.lock().map_err(supplier)?;
+    if let Some(owner) = app_owner(&root, app)? {
+        return Err(Error::Invalid(format!(
+            "app {app} already exists in {}; use fleet init --app {app} to add a fleet",
+            owner.display()
+        )));
+    }
+    if let Some((destination, source)) = starter {
+        crate::create_starter(&directory.join(destination), app, source)
+    } else {
+        super::init_app(&path, app)?;
+        Ok(path)
+    }
+}
+
+fn workspace_paths(directory: &Path) -> Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    let local = directory.join("canic.toml");
+    if local.try_exists().map_err(supplier)? {
+        paths.push(local);
+    }
+    let scan = if directory.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        directory
+    };
+    let mut visited = 0;
+    scan_children(scan, &mut paths, &mut visited)?;
+    let apps = scan.join("apps");
+    if real_directory(&apps)? && !checkout_marker(&apps) {
+        scan_children(&apps, &mut paths, &mut visited)?;
+        let examples = apps.join("examples");
+        if real_directory(&examples)? && !checkout_marker(&examples) {
+            scan_children(&examples, &mut paths, &mut visited)?;
+        }
+    }
+    paths.sort();
+    Ok(paths)
 }
 
 fn real_directory(path: &Path) -> Result<bool> {
@@ -77,7 +210,7 @@ fn scan_children(scan: &Path, paths: &mut Vec<PathBuf>, visited: &mut usize) -> 
         *visited += 1;
         if *visited > 1024 {
             return Err(Error::Invalid(
-                "app discovery exceeds 1024 entries; select --config".into(),
+                "app discovery exceeds 1024 entries; reduce the workspace discovery scope".into(),
             ));
         }
         let entry = entry.map_err(supplier)?;
@@ -89,6 +222,9 @@ fn scan_children(scan: &Path, paths: &mut Vec<PathBuf>, visited: &mut usize) -> 
             || matches!(child, "target" | "node_modules" | "vendor")
             || !entry.file_type().map_err(supplier)?.is_dir()
         {
+            continue;
+        }
+        if checkout_marker(&scan.join(child)) {
             continue;
         }
         let path = scan
@@ -104,14 +240,14 @@ fn scan_children(scan: &Path, paths: &mut Vec<PathBuf>, visited: &mut usize) -> 
         }
         if paths.len() > 64 {
             return Err(Error::Invalid(
-                "app discovery exceeds 64 configs; select --config".into(),
+                "app discovery exceeds 64 configs; reduce the workspace discovery scope".into(),
             ));
         }
     }
     Ok(())
 }
 
-/// Locate an app using the same catalog as listings. Explicit paths always win.
+/// Locate an app using the same catalog as listings. Explicit selections within the workspace share its uniqueness checks.
 /// # Errors
 /// Refuses missing/ambiguous apps, duplicate identities and malformed discovered configs.
 pub fn resolve_config_path(
@@ -120,28 +256,24 @@ pub fn resolve_config_path(
     app: Option<&str>,
 ) -> Result<PathBuf> {
     if let Some(path) = explicit {
-        return Ok(directory.join(path));
+        let selected = directory.join(path);
+        if selected.try_exists().map_err(supplier)? {
+            discover_configs(directory, Some(path))?;
+        }
+        return Ok(selected);
     }
+    let root = workspace_root(directory)?;
     if let Some(app) = app {
-        name(app)?;
+        return app_owner(&root, app)?.ok_or_else(|| Error::Invalid(format!(
+            "app {app:?} was not found in this workspace. Run `canic app list` in the workspace that owns the app."
+        )));
     }
     let configs = discover_configs(directory, None)?;
-    if let Some(app) = app {
-        return configs
-            .into_iter()
-            .find(|item| item.config.apps.contains_key(app))
-            .map(|item| item.path)
-            .ok_or_else(|| {
-                Error::Invalid(format!(
-                    "unknown app {app}; use app list or select --config"
-                ))
-            });
-    }
     match configs.as_slice() {
-        [] => Ok(directory.join("canic.toml")),
+        [] => Ok(root.join("canic.toml")),
         [item] => Ok(item.path.clone()),
         _ => Err(Error::Invalid(
-            "multiple app configs found; select --app or --config".into(),
+            "multiple app configs found; select --app".into(),
         )),
     }
 }

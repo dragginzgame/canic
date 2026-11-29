@@ -75,7 +75,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
             &config,
             &[
                 "fleet",
-                "show",
+                "status",
                 "--manager",
                 manager,
                 "--html",
@@ -170,7 +170,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
     let output = std::process::Command::new(std::env::var_os("CANIC_CLI").unwrap())
         .args([
             "fleet",
-            "show",
+            "status",
             "--manager",
             &root.to_text(),
             "--color",
@@ -188,7 +188,11 @@ async fn discovers_nine_children_without_local_deployment_records() {
     let text = String::from_utf8(output.stdout).unwrap();
     for (ordinal, child) in &discovered {
         assert!(
-            text.contains(&format!("root / slot {ordinal} · {child} — creation Ready")),
+            text.lines().any(|line| line.split_whitespace().eq([
+                ordinal.to_string().as_str(),
+                child.as_str(),
+                "Ready"
+            ])),
             "{text}"
         );
     }

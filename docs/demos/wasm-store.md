@@ -343,7 +343,7 @@ Historical replay returns its own evidence without touching a successor. Callbac
 match both approval and phase. The CLI witness below qualifies two replacements
 followed by Root and child upgrades; mainnet maintenance remains unqualified.
 
-`fleet show` reads Root's maintenance metadata without a signer or continuation.
+`fleet status` reads Root's maintenance metadata without a signer or continuation.
 It selects only Roots and known Store identities from retained Store bootstrap
 plans. A Root built with `store_maintenance_status` reports closure, stopping,
 installation, verification and activation separately. Older Roots report unknown
@@ -356,8 +356,8 @@ the original deadline and catalog counts before and after maintenance. Root pres
 For an existing selected app/fleet with its retained journal:
 
 ```sh
-canic fleet show --details
-canic fleet show --json
+canic fleet status --details
+canic fleet status --json
 ```
 
 The same report appears in the opt-in localhost viewer. No view signs requests,

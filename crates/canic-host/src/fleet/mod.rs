@@ -22,6 +22,9 @@ const MAX_OPERATIONS: usize = 128;
 pub struct Fleet {
     /// Optional local declaration; separate from observed deployment evidence.
     pub configuration: Option<crate::SelectedFleet>,
+    /// Difference between the declared and retained local placement terms, if observed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placement_warning: Option<String>,
     /// UTC Unix nanoseconds when inventory collection began; observations are not atomic.
     pub started_at_ns: u64,
     /// UTC Unix nanoseconds when this snapshot finished.
@@ -40,6 +43,9 @@ pub struct Fleet {
     pub metrics: Vec<FleetMetrics>,
     /// Uncertified Store maintenance reports from owners named by retained Store deployment plans.
     pub stores: Vec<FleetStoreMaintenance>,
+    /// Whether the declared loopback port accepted a connection. A listener does not establish application identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frontend_listening: Option<bool>,
     /// Anonymous Root query. Absent when the fleet has no observed reserve.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spare_counts: Option<canic_management_protocol::stored::SpareCounts>,
@@ -966,7 +972,23 @@ pub async fn fleet_with_identity(
         });
     }
     let metrics = metrics::collect(&metric_targets, deadline).await;
+    let frontend_listening = if let Some(port) = configuration.and_then(|c| c.frontend_port) {
+        match tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port.get())),
+        )
+        .await
+        {
+            Ok(Ok(_)) => Some(true),
+            Ok(Err(error)) if error.kind() == std::io::ErrorKind::ConnectionRefused => Some(false),
+            _ => None,
+        }
+    } else {
+        None
+    };
     Ok(Fleet {
+        frontend_listening,
+        placement_warning: None,
         configuration: configuration.cloned(),
         started_at_ns,
         finished_at_ns: crate::now()?,

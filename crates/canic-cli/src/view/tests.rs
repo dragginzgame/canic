@@ -12,7 +12,7 @@ fn application_port_selects_a_served_console_and_accepts_only_a_port_number() {
 
     let parse = |args: &[&str]| {
         Cli::try_parse_from(
-            ["canic", "fleet", "show"]
+            ["canic", "fleet", "status"]
                 .into_iter()
                 .chain(args.iter().copied()),
         )

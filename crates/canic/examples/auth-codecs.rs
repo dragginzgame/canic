@@ -7,7 +7,7 @@ use canic::auth::{
     },
 };
 use ic_auth_wire::wire;
-use std::{fs, path::Path};
+use std::fs;
 use wire::{
     Bytes, Limits, List, Text,
     typescript::{self, Method, PayloadLimits, SchemaLimits, SchemaRegistry, Wire},
@@ -65,12 +65,16 @@ fn module<Q: Wire, R: Wire>(id: u64, request: Limits, response: Limits, issuer: 
         .unwrap()
 }
 
+#[derive(clap::Parser)]
+#[command(about = "Generate browser issuer codecs")]
+struct Args {
+    /// Destination directory for generated files.
+    directory: std::path::PathBuf,
+}
+
 fn main() -> std::io::Result<()> {
-    let directory = std::env::args_os()
-        .nth(1)
-        .expect("generated output directory");
-    let directory = Path::new(&directory);
-    fs::create_dir_all(directory)?;
+    let Args { directory } = clap::Parser::parse();
+    fs::create_dir_all(&directory)?;
     let request = issuer::REQUEST_LIMITS;
     let response = issuer::RESPONSE_LIMITS;
     for (name, source) in [

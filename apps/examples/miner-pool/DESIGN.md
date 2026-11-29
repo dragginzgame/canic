@@ -1,7 +1,14 @@
 # Miner pool
 
-Run `make demo DEMO_APP=miner-pool` after `make qualification-setup`.
-Open the shared fleet console to inspect the pool. In `target/demos/miner-pool`, the selected local ICP operator can call the pool's `tick` endpoint with its native command codec. Each tick explicitly requests work. The fleet permits four workers. Parking a worker preserves its principal. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
+From the repository root:
+
+```sh
+canic fleet start --app miner-pool --fleet local
+canic fleet status --app miner-pool --fleet local --serve --port 0
+```
+
+
+Open the shared fleet console to inspect the pool. In `apps/examples/miner-pool`, the selected local ICP operator can call the pool's `tick` endpoint with its native command codec. Each tick explicitly requests work. The local fleet grants four worker allocations and 4 trillion cycles in total acquisition charges. Its worker approval has no expiry, so an idle demo can resume later with its remaining allowance. Parking a worker preserves its principal. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
 
 ## Mining and retries
 
@@ -22,7 +29,7 @@ miner can therefore finish one outstanding attempt.
 The pool advances when the operator issues a tick.
 
 The low-level `tick ROUND ATTEMPTS` call takes an attempt budget for one round.
-In the prepared fleet directory, run `canic fleet call --canister pool --identity IDENTITY tick 1 2` for a first round with two attempts. Installed tests use
+In the example directory, run `canic fleet call --canister pool --identity IDENTITY tick 1 2` for a first round with two attempts. Installed tests use
 odd budgets as well, and verify grant refusal, replay, upgrade, drain and reuse.
 Run `make miner-test` to exercise these cases. This version uses fresh miner and
 hub layouts and a changed toy batch reply. Start a fresh local demo.
@@ -112,7 +119,7 @@ canic fleet call --canister root --identity "$IDENTITY" observe-standby
 The target counts ready spares once across the whole subnet fleet. Permanent
 children, shared shards, dedicated instances and workers all claim from it at
 install admission. A hit skips canister creation; Wasm installation and readiness
-still run. `canic fleet show` reads Root’s aggregate counts without signing.
+still run. `canic fleet status` reads Root’s aggregate counts without signing.
 A missing Root or unavailable query leaves the ready count unknown. Root retains one charge for each automatic
 creation, including an uncertain one, and stops dispatching at its creation
 allowance, spending deadline or physical subnet ceiling. Manual refills have

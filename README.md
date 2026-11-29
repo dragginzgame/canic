@@ -13,10 +13,16 @@ make qualification-setup
 make canic
 canic --help
 .tools/ic/bin/icp identity default NAME
-make demo
 ```
 
-Replace `NAME` with your local operator account. Open the printed **Fleet console** URL to inspect the Root, Store and counter. Ctrl-C closes the viewer. From `target/demos/counter`, use `canic fleet stop` to stop the persistent fleet or `canic fleet start` to resume it. All six runnable examples use the same console. [Example fleets and commands](apps/examples/README.md)
+With those prerequisites installed, start the counter from the repository root and serve its console:
+
+```sh
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
+```
+
+Replace `NAME` with your local operator account during setup. Open the printed **Fleet console** URL ending in `/console` to inspect Root, Store and counter. The **NETWORK** URL is the IC simulator. Ctrl-C closes the viewer. To checkpoint and stop the fleet, run `canic fleet stop --app counter --fleet local`. Repeat the start command to resume it. All six runnable examples use the same console. [Example fleets and commands](apps/examples/README.md)
 
 ## Prepare local development assets during startup
 
@@ -28,7 +34,7 @@ outputs = ["dist/signup.js"]
 command = ["npm", "run", "build"]
 ```
 
-During `canic fleet start`, Canic checks the recipes in order. It runs a build when an output is missing or empty, or its previous build was interrupted. Commands run directly from the app directory with the local operator’s permissions. An optional `verify` argument array checks both existing and newly built files. A failed check stops startup and identifies the output. Listing apps or fleets never runs builds.
+During `canic fleet start`, Canic checks the recipes in order. It runs a build when an output is missing or empty, or its previous build was interrupted. Commands run directly from the app directory with the local operator’s permissions. An optional `verify` argument array checks both existing and newly built files. A failed check stops startup and identifies the output. Listing apps or fleets never runs builds. If installation bytes depend on the selected local ICP account, the recipe can set `pass_local_operator = true`. Canic appends the public principal to the build and verification argument lists. Asset Library and Miner Pool use this to check that their retained installation inputs still match the selected operator.
 
 A fixture that generates one persistent local fleet can also set `catalog = "inputs/catalog.toml"` under `[apps.demo.local_prepare]` and declare that file as a dedicated recipe output. Both declarations must agree on app, fleet, network and frontend. Paths in the catalog resolve from the checked-in declaration. Keep the original catalog and approved install inputs for restart and recovery.
 
@@ -59,10 +65,11 @@ From the project directory:
 
 ```sh
 canic fleet show
-canic fleet show --watch
+canic fleet status
+canic fleet status --watch
 ```
 
-The terminal shows the declared canister tree, observed controllers and retained operation evidence. The watcher prints a localhost URL. Use `--app` and `--fleet` when selection is ambiguous, or `--config` for a specific declaration. The repository's [hello-world config](canic.toml) and [historical profile config](qualification/fixtures/profile-mainnet.toml) remain available for observation.
+`show` reads the configured tree, frontend and standby policy offline. `status` observes deployed canisters, controllers, frontend port availability and standby capacity. Add an operation digest to inspect its retained progress offline. The watcher prints a localhost URL. Use `--app` and `--fleet` when selection is ambiguous, or `--config` for a specific declaration. The repository's [hello-world config](canic.toml) and [historical profile config](qualification/fixtures/profile/canic.toml) remain available for observation.
 
 ## Command contexts
 
