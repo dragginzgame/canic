@@ -2034,6 +2034,8 @@ The adapter owns no schema, query planner, authority store or lifecycle hooks.
 reply rollback, upgrades and maintenance closure. The v1 status diagnostic reports the schema fingerprint and admission status. Native application CLI access remains IC DB's separate consumer work;
 query/write DTOs and exposure policy stay application-owned.
 
+Stateful roles and provisioning select storage and Auth independently of a database. Applications select their IC DB version. The schema mount instantiates the application's typed session over Canic's admitted leases and the existing key/nonce/principal incarnation. Canic projects diagnostics from that engine on install and reopen. This preserves the committed-directory-before-startup ordering qualified in canic-legacy `377fbce`, `crates/canic-icydb/src/lifecycle` and `tests/participant.rs`.
+
 This follows the existing Blob mount pattern and retains IcyDB
 `6d421e3601a3d71e42af23ea5fe6b168cb6ef2ac`
 `crates/icydb/src/guards/mod.rs` authorization-before-request behavior. It does
@@ -2455,6 +2457,8 @@ Support direct platform `call()` and an optional `ic-relay` adapter as explicit 
 Keep these APIs semantically explicit: a direct call has a reply/reject boundary; Relay submission admits retained work whose delivery, business execution, result readiness and consumption are separate observations. Transport acknowledgement does not prove application completion or exactly-once external effects. Keep bounded Wire contracts and application-owned operation identities. Never silently fall back between paths after a timeout, rejection or decode failure; uncertain effects retain their original recovery contract.
 
 Canic composes the supplier through the application's lifecycle root: one admitted Storage owner, one shared Timers epoch and one physical-call owner. Restore the exact queues, reservations, peer bindings and worker declarations before admitting traffic or starting workers. Inactive applications stay inactive. Authenticate the actual peer at receive and preserve that identity for deferred authorization; recheck current permissions and original deadlines before business effects. Relay does not gain deployment, spending or Fleet authority. Select and qualify one compatible supplier graph; the historical integration guide's version pin is not this rewrite's dependency decision.
+
+In the counter example the two peers are ordinary named singleton services. Each declares its own service identity and an application driver at install time. Root publishes each ready service independently. The example resolves the opposite service name locally before opening its Relay channel. If the peer is unpublished, the driver receives a refusal and can retry later. The approved driver exercises the workload, and Root retains controller custody.
 
 The first Relay pilot uses two demo canisters and one bounded application command, alongside an explicit direct-call version. It must preserve the same application invariant and qualify enqueue/journal, business/reply and consumption/progress commit boundaries, stopped peers, lost acknowledgements, duplicate delivery, backpressure, queued revocation and upgrades with retained work. Management creation, installation and funding stay on their existing effect contracts. The pilot extends the fleet view with labelled direct/Relay edges and bounded queue, result and recovery observations.
 

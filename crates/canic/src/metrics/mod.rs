@@ -5,10 +5,10 @@ mod tests;
 
 #[cfg(feature = "endpoints")]
 mod endpoint;
-#[cfg(feature = "endpoints")]
-pub use endpoint::set_guard;
 #[cfg(feature = "timers")]
 pub(crate) use endpoint::start_timer_window;
+#[cfg(feature = "endpoints")]
+pub use endpoint::{register_db_report, set_guard};
 
 #[cfg(feature = "endpoints")]
 pub mod performance;

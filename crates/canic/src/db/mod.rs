@@ -2,7 +2,7 @@
 //! schema, query construction and explicit storage/lifecycle hooks.
 //! No database executor, registry or durable transport representation lives here.
 
-#[cfg(all(test, feature = "db-store"))]
+#[cfg(all(test, any(feature = "db-store", feature = "provisioning")))]
 pub(crate) mod test_store {
     use ic_db::design::prelude::*;
 
@@ -100,23 +100,3 @@ pub type CursorBytes = ic_wire::Bytes<MAX_CURSOR_BYTES>;
 
 /// Maximum byte length of the cursor in the Canic DB endpoint contract.
 pub const MAX_CURSOR_BYTES: usize = 546;
-
-#[cfg(feature = "db-store")]
-const _: () = assert!(ic_db::QueryCursor::MAX_ENCODED_BYTES == MAX_CURSOR_BYTES);
-
-/// Validate the DB frame before passing a continuation into a query.
-/// # Errors
-/// Returns the supplier's cursor refusal for an invalid frame.
-#[cfg(feature = "db-store")]
-pub fn decode_cursor(bytes: &CursorBytes) -> Result<ic_db::QueryCursor, ic_db::Error> {
-    ic_db::QueryCursor::from_bytes(bytes.as_slice())
-}
-
-/// Project a DB continuation into its bounded transport representation.
-/// # Panics
-/// If the supplier produces a cursor exceeding its declared maximum.
-#[cfg(feature = "db-store")]
-#[must_use]
-pub fn encode_cursor(cursor: &ic_db::QueryCursor) -> CursorBytes {
-    CursorBytes::new(cursor.to_bytes()).expect("IC DB cursor exceeds its declared maximum")
-}

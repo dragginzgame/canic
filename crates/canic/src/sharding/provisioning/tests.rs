@@ -1,3 +1,4 @@
+crate::declare_account_row_lookup!();
 use super::*;
 use ic_db::{Database, DatabaseSession, Entity, Schema};
 use ic_storage::{StableKey, VectorMemory};

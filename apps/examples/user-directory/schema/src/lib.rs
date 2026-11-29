@@ -1,6 +1,8 @@
 //! Shared account schema and the hub-to-shard Wire contract.
 pub mod model;
 
+canic::declare_account_row_lookup!();
+
 ic_db::include_schema!();
 
 use canic::sharding::provisioning::Resource;

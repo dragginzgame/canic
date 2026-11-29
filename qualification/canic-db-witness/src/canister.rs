@@ -146,6 +146,7 @@ canic::mount_lifecycle! {
 }
 
 fn initialize(owner: ic_db::Principal) {
+    canic::attach_db_diagnostics!();
     assert_ne!(owner, ic_db::Principal::anonymous());
     let host = bootstrap(true);
     let owner_memory = memory(&host, "app.owner.v1");
@@ -177,6 +178,7 @@ fn retained_owner(host: &Host) -> ic_db::Principal {
 }
 
 fn reopen() {
+    canic::attach_db_diagnostics!();
     let host = bootstrap(false);
     retained_owner(&host);
     match open(&host) {
@@ -230,7 +232,7 @@ fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
     let cursor = request
         .after
         .as_ref()
-        .map(canic::db::decode_cursor)
+        .map(decode_cursor)
         .transpose()
         .map_err(refusal)?;
     let query = db
@@ -252,7 +254,7 @@ fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
                 score: row.score,
             })
             .collect(),
-        next: page.next.as_ref().map(canic::db::encode_cursor),
+        next: page.next.as_ref().map(encode_cursor),
         examined: page.examined as u32,
     })
 }
@@ -273,11 +275,9 @@ fn write(_caller: ic_db::Principal, rows: WriteRequest, _time: u64) -> WriteRepl
             })
             .map_err(refusal)?;
     }
-    let recorder = canic::metrics::store::get::<ic_db::metrics::MetricsStorage>()
-        .expect("attached DB metrics");
-    let before = recorder.snapshot();
+    let before = ic_db::metrics::snapshot();
     let result = db.commit(batch);
-    let after = recorder.snapshot();
+    let after = ic_db::metrics::snapshot();
     assert_eq!(after.commits.total(), before.commits.total() + 1);
     if result.is_err() {
         assert_eq!(
@@ -456,4 +456,12 @@ mod controls {
             _ => panic!("unknown fixture control"),
         }
     }
+}
+
+const _: () = assert!(ic_db::QueryCursor::MAX_ENCODED_BYTES == canic::db::MAX_CURSOR_BYTES);
+fn decode_cursor(bytes: &canic::db::CursorBytes) -> Result<ic_db::QueryCursor, ic_db::Error> {
+    ic_db::QueryCursor::from_bytes(bytes.as_slice())
+}
+fn encode_cursor(cursor: &ic_db::QueryCursor) -> canic::db::CursorBytes {
+    canic::db::CursorBytes::new(cursor.to_bytes()).expect("bounded DB cursor")
 }

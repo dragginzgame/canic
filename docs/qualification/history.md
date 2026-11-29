@@ -7,6 +7,10 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Directory-discovered Relay singletons — 2026-11-29
+
+Canic 0.281.0 built the same counter Wasm for both services (SHA-256 `ed9213260b756b96541d0e1f5d739a7a8acf14875591ab4d11ced6fe21f10c16`). In a local PocketIC run with Root 0.281.0 and Store 0.14.0, Root installed A before B existed. A reported ready and refused queueing until B was published. Root then installed B, retained sole control of both services, and returned the original principal on replay of each approval. The independent driver queued an increment on A, A delivered it using its local directory, and B consumed it. The Relay-owned test separately exercised retry after lost acknowledgement and upgrades of both actors. The supplier fixture was a local working-tree build. A pinned fixture and Root-managed upgrades with a pending delivery remain [Canic #123](https://github.com/dragginzgame/canic/issues/123).
+
 ## Blob transport split, DB 0.40.0 and Store 0.14.0 — 2026-11-28
 
 Both lockfiles select IC Wire 0.34.0, IC DB 0.40.0, Wasm Store runtime and protocol 0.14.0, and Blob Storage and Blob Storage Wire 0.116.0. All twelve installed Blob cases passed. The generated clients encoded the requests accepted by the installed catalogue and decoded its drain reply, maintenance observation and authorization refusal. Upgrading the populated 0.115.0 fixture failed, preserved its stable bytes and asset, and allowed its original executable to reopen admission.

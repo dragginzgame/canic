@@ -45,26 +45,9 @@ fn metrics(request: Request) -> Report {
         Request::Endpoints(after) => Report::Endpoints(super::performance::page(after.as_deref())),
         #[cfg(feature = "blob")]
         Request::Blob => blob(),
-        #[cfg(feature = "db-store")]
-        Request::Db => super::store::get::<ic_db::metrics::MetricsStorage>().map_or(
-            Report::Unavailable,
-            |store| {
-                let m = store.snapshot();
-                Report::Db {
-                    queries: m.queries.into(),
-                    query_failures: m.query_failures.into(),
-                    examined: m.examined.into(),
-                    fetched: m.fetched.into(),
-                    returned: m.returned.into(),
-                    output_bytes: m.output_bytes.into(),
-                    commits: m.commits.into(),
-                    commit_failures: m.commit_failures.into(),
-                    job_starts: m.job_starts.into(),
-                    job_resumes: m.job_resumes.into(),
-                    job_failures: m.job_failures.into(),
-                }
-            },
-        ),
+        Request::Db => {
+            DB_REPORT.with(|slot| slot.get().map_or(Report::Unavailable, |(_, read)| read()))
+        }
         #[cfg(feature = "jobs")]
         Request::Jobs => {
             super::store::get::<ic_jobs::MetricsStorage>().map_or(Report::Unavailable, |store| {
@@ -94,8 +77,6 @@ fn metrics(request: Request) -> Report {
         }
         #[cfg(not(feature = "blob"))]
         Request::Blob => Report::Unavailable,
-        #[cfg(not(feature = "db-store"))]
-        Request::Db => Report::Unavailable,
         #[cfg(not(feature = "jobs"))]
         Request::Jobs => Report::Unavailable,
         #[cfg(not(feature = "entropy"))]
@@ -204,4 +185,26 @@ fn blob() -> Report {
         commands: rows,
         sizes,
     }
+}
+
+type DbReport = (std::any::TypeId, fn() -> Report);
+thread_local! { static DB_REPORT: OnceCell<DbReport> = const { OnceCell::new() }; }
+
+/// Attach a read-only projection of the application's selected DB engine.
+/// # Panics
+/// Refuses multiple engines registered in the same actor.
+#[doc(hidden)]
+pub fn register_db_report<T: 'static>(initialize: impl FnOnce(), read: fn() -> Report) {
+    DB_REPORT.with(|slot| {
+        let id = std::any::TypeId::of::<T>();
+        assert_eq!(
+            slot.get_or_init(|| {
+                initialize();
+                (id, read)
+            })
+            .0,
+            id,
+            "conflicting DB metrics providers"
+        );
+    });
 }

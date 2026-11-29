@@ -1,4 +1,4 @@
-use super::*;
+crate::__canic_db_store_type!();
 use ic_db::{Entity, Error};
 use ic_storage::{StorageConfig, VectorMemory};
 use std::panic::{AssertUnwindSafe, catch_unwind};

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.282.0] - 2026-11-29
+
+### 🔧 Application-owned IC DB
+
+Canic’s stateful roles and provisioning can run with zero IC DB packages. DB-backed roles select their own engine and enable its `logging` and `metrics` features. Schema and single-store mounts use that engine for attachment and diagnostics. This workspace now uses IC DB 0.41.0. [Canic #137 — independent DB selection](https://github.com/dragginzgame/canic/issues/137) · [Canic #136 — IC DB 0.41 adoption](https://github.com/dragginzgame/canic/issues/136)
+
+```sh
+# With the simulator prepared, build a DB-free receiver and upgrade a populated role from DB 0.40 to 0.41.
+bash scripts/dev/test-store.sh db-roles
+```
+
+### 🎯 Qualification
+
+Two singleton services built from one Relay counter Wasm discovered each other through Root’s service directory. The first service installed before the second principal existed. [Canic #122 — peer provisioning](https://github.com/dragginzgame/canic/issues/122)
+
+```sh
+# With the local simulator prepared, check Root publication and authenticated peer calls.
+bash scripts/dev/test-store.sh directory
+```
+
 ## [0.281.0] - 2026-11-28
 
 ### 🔧 Endpoint API

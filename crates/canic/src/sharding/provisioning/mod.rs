@@ -6,7 +6,6 @@ mod tests;
 
 #[cfg(feature = "provisioning")]
 mod actor;
-#[cfg(feature = "provisioning")]
 mod rows;
 
 use crate::method::Contract;
@@ -14,7 +13,14 @@ use crate::method::Contract;
 pub use actor::{Assignment, place};
 use ic_platform_types::Principal;
 #[cfg(feature = "provisioning")]
-pub use rows::account_row;
+impl From<&crate::auth::session::Authorization> for AuthSubject {
+    fn from(view: &crate::auth::session::Authorization) -> Self {
+        Self {
+            issuer: view.issuer(),
+            subject: view.subject(),
+        }
+    }
+}
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 /// Durable account selector derived from the authenticated issuer and subject.

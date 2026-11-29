@@ -788,7 +788,9 @@ async fn schema_mount_reopens_two_stores_by_entity() {
     let pic = instance.client();
     let id = pic.create_canister().await;
     pic.add_cycles(id, 3_000_000_000_000).await;
-    pic.install_canister(id, wasm.clone(), vec![], None).await;
+    let predecessor = std::fs::read(artifacts().join("db-role-previous.wasm")).unwrap();
+    assert_ne!(predecessor, wasm);
+    pic.install_canister(id, predecessor, vec![], None).await;
     let client = Client {
         pic,
         id,
@@ -819,6 +821,33 @@ async fn schema_mount_reopens_two_stores_by_entity() {
         .await
         .unwrap();
     assert_eq!(values().await.unwrap(), (7, 20));
+    pic.advance_time(Duration::from_secs(1)).await;
+    let value: u64 = client
+        .update(
+            "replace_project",
+            ic_wire::method_id("replace_project"),
+            &(),
+            canic::method::LIMITS,
+        )
+        .await;
+    assert_eq!(value, 21);
+    use canic::metrics::{ReadMetrics, Report, Request as MetricsRequest};
+    let bytes = pic
+        .query_call(
+            id,
+            client.operator,
+            ReadMetrics::NAME,
+            ReadMetrics::encode_request(&MetricsRequest::Db).unwrap(),
+        )
+        .await
+        .unwrap();
+    let Report::Db {
+        queries, commits, ..
+    } = ReadMetrics::decode_reply(&bytes).unwrap()
+    else {
+        panic!("DB recorder unavailable after upgrade")
+    };
+    assert!(queries.total > 0 && commits.total > 0);
     // A different roster must fail reopen before either retained store is lost.
     let before = pic.get_stable_memory(id).await;
     let other = std::fs::read(artifacts().join("db-role-hub.wasm")).unwrap();
@@ -830,7 +859,7 @@ async fn schema_mount_reopens_two_stores_by_entity() {
         ic_testkit::pocket_ic::RejectCode::CanisterError
     );
     assert_eq!(pic.get_stable_memory(id).await, before);
-    assert_eq!(values().await.unwrap(), (7, 20));
+    assert_eq!(values().await.unwrap(), (7, 21));
     assert_eq!(
         instance.close(Duration::from_secs(10)).await,
         ic_testkit::server::Deletion::Attempted

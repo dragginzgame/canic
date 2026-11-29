@@ -17,9 +17,9 @@ inspection = ["canic/inspection", "example-user-directory-schema/inspection"]
 role-service = ["canic/role-attestation", "example-user-directory-schema/role-service"]
 
 [dependencies]
-canic = { workspace = true, features = ["provisioning"] }
+canic = { workspace = true, features = ["db-store", "provisioning"] }
 example-user-directory-schema.workspace = true
-ic-db.workspace = true
+ic-db = { workspace = true, features = ["logging", "metrics"] }
 
 [dev-dependencies]
 toko-tooling.workspace = true

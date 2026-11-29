@@ -1,7 +1,7 @@
 //! Attach a schema owner's complete store roster to an admitted Storage directory.
 
-use ic_db::{CanisterSession, CompiledCanister, Database, DatabaseSession, Principal};
-use ic_storage::{DefaultMemoryImpl, MemoryRuntime, StableKey};
+use ic_platform_types::Principal;
+use ic_storage::{DefaultMemoryImpl, MemoryRuntime, RuntimeMemory, StableKey};
 use sha2::{Digest, Sha256};
 
 fn incarnation(key: &str, nonce: [u8; 16], owner: Principal) -> [u8; 16] {
@@ -15,28 +15,22 @@ fn incarnation(key: &str, nonce: [u8; 16], owner: Principal) -> [u8; 16] {
     id
 }
 
-/// Attach the compiled roster to an admitted directory. On install, supply the
-/// approved nonce and this canister's principal. On upgrade, supply `None`.
+/// Open the already admitted lease and derive its fresh-install incarnation.
 /// # Panics
-/// Traps if any lease or database fails admission.
+/// Traps when the declared key has no admitted lease.
 #[must_use]
-pub fn attach_schema<C: CompiledCanister>(
+pub fn allocation(
     host: &MemoryRuntime<DefaultMemoryImpl>,
+    key: &str,
     install: Option<([u8; 16], Principal)>,
-) -> CanisterSession<C> {
-    CanisterSession::try_attach(|store| {
-        let key = StableKey::parse(store.key).expect("schema storage key");
-        let memory = host.open_memory(&key).expect("schema allocation");
-        let schema = (store.schema)();
-        match install {
-            Some((nonce, owner)) => {
-                Database::create(memory, schema, incarnation(store.key, nonce, owner))
-            }
-            None => Database::open(memory, schema),
-        }
-        .map(DatabaseSession::new)
-    })
-    .expect("attach compiled canister stores")
+) -> (RuntimeMemory<DefaultMemoryImpl>, Option<[u8; 16]>) {
+    let memory = host
+        .open_memory(&StableKey::parse(key).expect("schema storage key"))
+        .expect("schema allocation");
+    (
+        memory,
+        install.map(|(nonce, owner)| incarnation(key, nonce, owner)),
+    )
 }
 
 /// Select all databases owned by an IC DB canister. The application's lifecycle
@@ -59,7 +53,15 @@ macro_rules! mount_db {
 
             /// Create on install or strictly reopen every store on upgrade.
             pub fn attach(host: &MemoryRuntime<DefaultMemoryImpl>, install: Option<([u8; 16], Principal)>) {
-                let session = $crate::db::store::attach_schema::<Owner>(host, install);
+                $crate::attach_db_diagnostics!();
+                let session = CanisterSession::<Owner>::try_attach(|store| {
+                    let (memory, incarnation) = $crate::db::store::allocation(host, store.key, install);
+                    let schema = (store.schema)();
+                    match incarnation {
+                        Some(id) => ::ic_db::Database::create(memory, schema, id),
+                        None => ::ic_db::Database::open(memory, schema),
+                    }.map(::ic_db::DatabaseSession::new)
+                }).expect("attach compiled canister stores");
                 store::SESSION.with(|slot| assert!(slot.set(session).is_ok(), "duplicate database attachment"));
             }
 

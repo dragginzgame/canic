@@ -22,7 +22,7 @@ inspection = ["canic/inspection"]
 
 [dependencies]
 canic = { workspace = true, features = ["db-store"] }
-ic-db.workspace = true
+ic-db = { workspace = true, features = ["logging", "metrics"] }
 ic-platform-runtime.workspace = true
 ic-storage.workspace = true
 ic-wire.workspace = true

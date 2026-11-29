@@ -24,9 +24,15 @@ suites have additional prerequisites in their respective guides.
 The [qualification history](../docs/qualification/history.md) records dated results and
 inputs. Each runner selects its own cases and features.
 
+## Application-owned IC DB
+
+`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and shares the current role’s source and build script. The normal manifest selects IC DB 0.41.0. On PocketIC the role populates both named stores before upgrade, reopens them with the same Canic source, reads a secondary index and records queries and commits through the upgraded engine. A failed reopen with a different allocation roster preserves both stores.
+
 ## Root-managed peer installation and recovery
 
-- `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings. The separate Relay delivery workload needs a pinned Relay fixture with an application driver.
+- For two named singletons, Root installs each service independently. Each per-child `--install-args` file contains its own `ServiceInstall` name, role and application arguments. Root publishes the service after readiness. Both canisters can use the local directory to resolve the opposite name. If installation pauses after the first service, resume the existing operation and install the second in its own slot. The first can report ready while peer-dependent work waits for directory delivery. `bash scripts/dev/test-store.sh directory` exercises Root publication, a missed delivery and a subsequent authenticated peer call.
+- The counter fixture for [Canic #122](https://github.com/dragginzgame/canic/issues/122) uses this named-service workflow. The Relay fixture owns its driver, channel and retry tests. Qualifying pending delivery across **Root-managed upgrades** is tracked in [Canic #123](https://github.com/dragginzgame/canic/issues/123).
+- For applications that require a peer principal **at install time**, `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings.
 - `bash scripts/dev/test-store.sh db-roles` upgrades a populated Auth-wrapped DB service on a fleet with an active shard pool. Root installs a distinct compatible module with empty reopen arguments. The test checks sole custody, the existing project reservation and authenticated shard lookup.
 - `make growth-test` checks restart after IC install rejection and expiry before install dispatch. `make blob-test` exercises a pooled catalog, separate approval to reopen admission, and preservation of the existing asset.
 - `bash scripts/dev/test-auth.sh replacement_preserves_subject` checks key rotation, expiry-only renewal, fresh login, retired keys, unrelated issuers, logout, terminal revocation and recovery across Root and receiver upgrades.

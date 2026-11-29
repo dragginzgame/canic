@@ -65,6 +65,13 @@ fn seed() {
 #[canic::update]
 fn replace_project() -> u64 {
     let db = db!();
+    let route = db
+        .query::<Route>()
+        .using_index("value", &[7_u64.into()])
+        .first()
+        .unwrap()
+        .unwrap();
+    assert_eq!(route.id, 1);
     let mut project = db.get::<Project>(1_u64).unwrap().unwrap();
     project.value += 1;
     let stored = db.replace(&project).unwrap();
@@ -103,7 +110,7 @@ const CURSOR_LIMITS: ic_wire::Limits = ic_wire::Limits {
 // limits : CURSOR_LIMITS
 #[canic::query(limits = CURSOR_LIMITS, reply_limits = CURSOR_LIMITS)]
 fn echo_cursor(cursor: db::CursorBytes) -> db::CursorBytes {
-    db::encode_cursor(&db::decode_cursor(&cursor).expect("invalid cursor"))
+    encode_cursor(&decode_cursor(&cursor).expect("invalid cursor"))
 }
 
 // project_page
@@ -113,7 +120,7 @@ fn echo_cursor(cursor: db::CursorBytes) -> db::CursorBytes {
 fn project_page(after: Option<db::CursorBytes>) -> (Vec<u64>, Option<db::CursorBytes>) {
     let after = after
         .as_ref()
-        .map(db::decode_cursor)
+        .map(decode_cursor)
         .transpose()
         .expect("invalid cursor");
     let page = db!()
@@ -124,6 +131,14 @@ fn project_page(after: Option<db::CursorBytes>) -> (Vec<u64>, Option<db::CursorB
         .unwrap();
     (
         page.rows.iter().map(|row| row.id).collect(),
-        page.next.as_ref().map(db::encode_cursor),
+        page.next.as_ref().map(encode_cursor),
     )
+}
+
+const _: () = assert!(ic_db::QueryCursor::MAX_ENCODED_BYTES == canic::db::MAX_CURSOR_BYTES);
+fn decode_cursor(bytes: &canic::db::CursorBytes) -> Result<ic_db::QueryCursor, ic_db::Error> {
+    ic_db::QueryCursor::from_bytes(bytes.as_slice())
+}
+fn encode_cursor(cursor: &ic_db::QueryCursor) -> canic::db::CursorBytes {
+    canic::db::CursorBytes::new(cursor.to_bytes()).expect("bounded DB cursor")
 }

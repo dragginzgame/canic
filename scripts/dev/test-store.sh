@@ -47,6 +47,19 @@ if [[ "$scope" == all || "$scope" == miner ]]; then
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test miner
 fi
 if [[ "$scope" == all || "$scope" == db-roles ]]; then
+    # Normal/build edges are the Wasm build inputs. Dev-only regression engines do not ship.
+    role_args=(--locked --manifest-path qualification/Cargo.toml -p canic-auth-witness --target wasm32-unknown-unknown)
+    for feature in database-free-role canic/provisioning; do
+        tree=$(cargo tree "${role_args[@]}" --features "$feature" -e normal,build --prefix none --format '{p}')
+        if grep -q '^ic-db' <<<"$tree"; then echo "$feature unexpectedly selects IC DB" >&2; exit 1; fi
+    done
+    cargo build "${role_args[@]}" --features database-free-role --example database-free-role --release
+    for pair in canic-schema-role-previous:0.40.0 canic-schema-role:0.41.0; do
+        tree=$(cargo tree --locked --manifest-path qualification/Cargo.toml -p "${pair%:*}" --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p}')
+        engines=$(awk '$1 == "ic-db" { print $2 }' <<<"$tree" | sort -u)
+        [[ "$engines" == "v${pair#*:}" ]] || { echo "$pair selects engines: $engines" >&2; exit 1; }
+    done
+    build db-role-previous canic-schema-role-previous --manifest qualification/Cargo.toml
     db_client_dir=$(mktemp -d "$root/target/store/db-client.XXXXXXXX")
     trap 'rm -rf -- "$db_client_dir"' EXIT
     export CANIC_DB_ROLE_CLIENT="$db_client_dir/generated"

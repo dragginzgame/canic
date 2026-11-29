@@ -30,7 +30,7 @@ managed-fixture = []
 
 [dependencies]
 canic = { workspace = true, features = ["db-store"] }
-ic-db.workspace = true
+ic-db = { workspace = true, features = ["logging", "metrics"] }
 ic-platform-runtime.workspace = true
 ic-storage.workspace = true
 ic-timers = { workspace = true, optional = true, features = ["metrics"] }

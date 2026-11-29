@@ -33,6 +33,7 @@ pub struct Catalog {}
 
 #[entity(
     store = Routes,
+    index(fields = ["value"]),
     pk(field = "id"),
     fields(
         field(name = "id", value(item(prim = "Nat64"))),

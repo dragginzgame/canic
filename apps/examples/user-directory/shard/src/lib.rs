@@ -2,7 +2,7 @@
 
 use canic::{
     db,
-    sharding::provisioning::{self, Binding, Provision, Request},
+    sharding::provisioning::{Binding, Provision, Request},
 };
 use ic_db::Ulid;
 use user_directory_schema::{ProvisionRefusal, Users, model::user_shard::User};
@@ -29,7 +29,7 @@ fn provision_user(request: Request<[u8; 16], ()>) -> Result<Binding<[u8; 16]>, P
         .check_target()
         .map_err(|_| ProvisionRefusal::BindingConflict)?;
     let account = binding.account;
-    if let Some(user) = provisioning::account_row::<User>(&db!(), account) {
+    if let Some(user) = user_directory_schema::account_row::<User>(&db!(), account) {
         if user.id.to_bytes() != binding.id {
             return Err(ProvisionRefusal::BindingConflict);
         }
@@ -57,7 +57,7 @@ fn provision_user(request: Request<[u8; 16], ()>) -> Result<Binding<[u8; 16]>, P
 // limits : default
 #[canic::query(scope = "read")]
 fn my_id() -> Option<[u8; 16]> {
-    provisioning::account_row::<User>(&db!(), (&auth).into()).map(|row| row.id.to_bytes())
+    user_directory_schema::account_row::<User>(&db!(), (&auth).into()).map(|row| row.id.to_bytes())
 }
 
 // request_project
@@ -67,14 +67,15 @@ fn my_id() -> Option<[u8; 16]> {
 #[cfg(feature = "role-service")]
 #[canic::update(scope = "write")]
 async fn request_project() -> Result<[u8; 16], String> {
-    let account = provisioning::AuthSubject::from(&auth);
+    let account = canic::sharding::provisioning::AuthSubject::from(&auth);
     canic::topology::call_service::<user_directory_schema::ReserveProject>(
         "project_hub",
         5,
         account,
         || {
             auth.reauthorize().map_err(|e| format!("{e:?}"))?;
-            provisioning::account_row::<User>(&db!(), account).ok_or("unregistered account")?;
+            user_directory_schema::account_row::<User>(&db!(), account)
+                .ok_or("unregistered account")?;
             Ok(())
         },
     )

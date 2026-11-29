@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "canic-host",
@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "canic-dormant"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -722,9 +722,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "clap",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "example-metrics"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "clap",
@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "clap",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-miner"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "example-notebook"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "example-template"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "serde",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "clap",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "ic-db",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.281.0"
+version = "0.282.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1482,9 +1482,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.40.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96aaeafe7785ac879fcbb93343fc4ffefee2a96aacd5b820dce2126688a396eb"
+checksum = "985bdc81ba414d823e7cf64c5a7779ff8eb25bdebfee57076962efa54a39bf5e"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1503,9 +1503,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.40.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dfd0381f499c62d2a68607b1d508a50623bc371e19a3588e01d4c492e8c7943"
+checksum = "83c69748a7d7618c1c341a927baadfc62665263c5556c94799a5edffa8b8cf6f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1972,9 +1972,9 @@ dependencies = [
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is_terminal_polyfill"

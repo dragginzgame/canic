@@ -1,0 +1,39 @@
+[package]
+name = "canic-schema-role-previous"
+build = "../canic-schema-role/build.rs"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "Frozen DB 0.40 build of the same multi-store role"
+
+[package.metadata.toko-tooling.loc]
+category = "tests"
+
+[lib]
+path = "../canic-schema-role/src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+admit-copy-target = ["copy-target"]
+copy-target = ["blob-receiver"]
+blob-receiver = ["receiver", "canic/blob"]
+receiver = ["canic/stateful-role", "canic/role-attestation"]
+inspection = ["canic/inspection"]
+
+[dependencies]
+canic = { workspace = true, features = ["db-store"] }
+ic-db = { version = "=0.40.0", features = ["logging", "metrics"] }
+ic-platform-runtime.workspace = true
+ic-storage.workspace = true
+ic-wire.workspace = true
+
+[build-dependencies]
+ic-db = { version = "=0.40.0", features = ["build"] }
+
+[dev-dependencies]
+toko-tooling.workspace = true
+
+[lints]
+workspace = true

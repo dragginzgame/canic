@@ -29,7 +29,7 @@ blob = [
     "dep:ic-blob-storage-wire",
     "dep:ic-storage",
 ]
-db-store = ["endpoints", "dep:ic-db", "dep:sha2", "storage"]
+db-store = ["endpoints", "dep:sha2", "storage"]
 entropy = ["endpoints", "dep:ic-entropy", "raw-rand"]
 inspection = [
     "dep:inventory",
@@ -44,7 +44,6 @@ jobs = ["dep:ic-jobs", "timers"]
 endpoints = [
     "dep:ic-logging",
     "ic-blob-storage?/logging",
-    "ic-db?/logging",
     "ic-entropy?/logging",
     "dep:ic-metrics",
     "dep:ic0",
@@ -53,7 +52,6 @@ endpoints = [
     "ic-platform-runtime/call-ic0",
     "dep:ic-platform-types",
     "ic-blob-storage?/metrics",
-    "ic-db?/metrics",
     "ic-entropy?/metrics",
     "ic-jobs?/metrics",
     "ic-timers?/metrics",
@@ -64,7 +62,7 @@ role-attestation = ["role-verification", "storage"]
 role-verification = ["endpoints", "dep:ic-platform"]
 sharding = ["endpoints", "dep:sha2"]
 receiver-role = ["auth-enrollment", "sharding"]
-stateful-role = ["receiver-role", "db-store"]
+stateful-role = ["receiver-role", "storage"]
 storage = ["dep:ic-storage"]
 timers = ["dep:ic-timers", "endpoints"]
 
@@ -78,7 +76,6 @@ ic-auth-protocol-types = { workspace = true, optional = true }
 ic-auth-wire = { workspace = true, optional = true }
 ic-blob-storage = { workspace = true, optional = true }
 ic-blob-storage-wire = { workspace = true, optional = true }
-ic-db = { workspace = true, optional = true }
 ic-entropy = { workspace = true, optional = true }
 ic-jobs = { workspace = true, optional = true, features = ["execution"] }
 ic-logging = { workspace = true, optional = true }
@@ -95,6 +92,7 @@ serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 
 [dev-dependencies]
+ic-db = { workspace = true, features = ["logging", "metrics"] }
 serde_json.workspace = true
 toko-tooling.workspace = true
 

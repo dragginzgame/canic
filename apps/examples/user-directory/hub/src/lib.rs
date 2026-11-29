@@ -23,7 +23,7 @@ canic::mount_receiver_lifecycle! {
 #[canic::update(scope = WRITE)]
 async fn register() -> Result<Progress, ProvisionRefusal> {
     let account = AuthSubject::from(&auth);
-    let lookup = || provisioning::account_row::<Route>(&db!(), account);
+    let lookup = || user_directory_schema::account_row::<Route>(&db!(), account);
     let existing = lookup();
     if existing.as_ref().is_some_and(|row| row.ready) {
         return Ok(Progress::Ready);
@@ -76,7 +76,7 @@ async fn register() -> Result<Progress, ProvisionRefusal> {
 // limits : default
 #[canic::query(scope = "read")]
 fn my_shard() -> Option<Principal> {
-    provisioning::account_row::<Route>(&db!(), (&auth).into())
+    user_directory_schema::account_row::<Route>(&db!(), (&auth).into())
         .filter(|row| row.ready)
         .map(|row| row.shard)
 }
@@ -102,7 +102,7 @@ fn binding(row: &Route) -> Binding<[u8; 16]> {
 #[canic::update(attested_method = user_directory_schema::ReserveProject)]
 fn reserve_project(account: AuthSubject) -> [u8; 16] {
     let shard = ic_platform_runtime::system::caller();
-    if let Some(row) = provisioning::account_row::<Route>(&db!(), account) {
+    if let Some(row) = user_directory_schema::account_row::<Route>(&db!(), account) {
         assert_eq!(row.shard, shard, "reservation belongs to another shard");
         return row.id.to_bytes();
     }
@@ -126,7 +126,7 @@ fn reserve_project(account: AuthSubject) -> [u8; 16] {
 #[cfg(feature = "role-service")]
 #[canic::update(attested_method = user_directory_schema::confirmed_shard)]
 fn confirmed_shard(account: AuthSubject) -> Option<Principal> {
-    provisioning::account_row::<Route>(&db!(), account)
+    user_directory_schema::account_row::<Route>(&db!(), account)
         .filter(|row| row.ready)
         .map(|row| row.shard)
 }

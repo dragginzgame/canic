@@ -1,11 +1,6 @@
 //! Explicit install and strict empty-argument reopen hooks.
 
 pub mod upgrade;
-#[cfg(feature = "db-store")]
-impl crate::metrics::store::Source for ic_db::metrics::MetricsStorage {
-    type Storage = Self;
-}
-
 #[cfg(feature = "entropy")]
 impl crate::metrics::store::Source for ic_entropy::MetricsStorage {
     type Storage = Self;
@@ -44,16 +39,6 @@ pub fn initialize_timers() -> Result<(), ic_timers::Error> {
 /// Traps if an enabled supplier has already selected a different recorder or log sink.
 pub fn initialize_diagnostics() {
     crate::logging::initialize();
-
-    #[cfg(feature = "db-store")]
-    ic_db::logging::initialize_with_logger(crate::logging::record).expect("attach DB log sink");
-
-    #[cfg(feature = "db-store")]
-    {
-        use ic_db::metrics::{MetricsStorage, initialize_with_metrics};
-        initialize_with_metrics(crate::metrics::store::open::<MetricsStorage>())
-            .expect("attach DB metrics");
-    }
 
     #[cfg(feature = "entropy")]
     ic_entropy::set_log_sink(Some(crate::logging::record)).expect("attach Entropy log sink");
