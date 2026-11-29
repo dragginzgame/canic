@@ -1134,6 +1134,10 @@ for manifests, dependencies, hooks, installers or shared snapshots, and the
 
 ## Host support
 
+Workflows that run ICP CLI require a stable `icp` 1.9.0 or newer. Qualify them
+on Linux x86-64 and Apple Silicon. Apple Silicon is the supported macOS
+architecture across the fleet. Managed installations use the exact archive in the selected catalog.
+
 All packages support their applicable workflows on macOS. Read the [host contract](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/engineering-details.md#host-support)
 when changing platform behavior or CI. Routine CI cancels superseded runs while
 preserving required hosts on the retained run.

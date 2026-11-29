@@ -5,6 +5,10 @@ application decides who may inspect, publish or release an entry. Blob tracks
 the shared object and the two references. The example registers manifests and
 declared sizes locally. It does not upload or download content from a provider.
 
+## Open the demo
+
+From the repository root run `make demo DEMO_APP=asset-library`. Open **Fleet console** and select `library` to inspect the installed catalog. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
+
 ## Run the two-user walkthrough
 
 From the Canic repository root, prepare the simulator once and run the example:

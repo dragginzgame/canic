@@ -141,7 +141,7 @@ canic fleet stop --app counter --fleet local
 canic fleet start --app counter --fleet local
 ```
 
-Each local fleet retains its replica state under `.canic/local/APP/FLEET` beside its configuration. Keep that directory together with the deployment journal. A clean restart checks the original network binding and routing canister. If the background process dies before checkpoint completion, the CLI reports `interrupted` and preserves the files for investigation. The interactive demo below uses its own disposable network.
+Each local fleet retains its replica state under `.canic/local/APP/FLEET` beside its configuration. Keep that directory together with the deployment journal. A clean restart checks the original network binding and routing canister. If the background process dies before checkpoint completion, the CLI reports `interrupted` and preserves the files for investigation. Each prepared repository demo uses its own persistent local fleet.
 
 ### Application-owned local sign-in
 
@@ -156,60 +156,23 @@ A persistent fleet can select `issuer = "local_fixture"` in its receiver policy.
 
 Canic retains the network and operator before invoking the reservation, checks the issuer’s certified sole controller on every start, and rejects a change of principal. Toko owns its external Internet Identity setup and the signed reservation journal. Root controls the managed services.
 
-The fleet’s `service_install_args` table maps permanent receiver slots to application input files relative to `canic.toml`. An Auth receiver that also appears in `role_receivers` takes its nonzero 16-byte DB installation nonce from this file. Startup retains those bytes and the issuer policy with the initial approval, then binds the Root principal and role key from that deployment.
+The fleet’s `service_install_args` table maps direct permanent application slots to installation input files relative to `canic.toml`. An Auth receiver that also appears in `role_receivers` takes its nonzero 16-byte DB installation nonce from this file. Startup retains those bytes and the issuer policy with the initial approval, then binds the Root principal and role key from that deployment.
 
 For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Supply an explicit future `expires_at_ns` on each registry, shard pool and worker pool. Restart reuses the retained approvals. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
 
-## Local edit, call and upgrade session
+## Counter in the shared fleet console
 
-From the repository root:
+From the repository root run `make demo DEMO_APP=counter` and open the printed **Fleet console** link. Select the counter to inspect its Wire contract. From a second terminal, exercise the same deployed counter with the CLI:
 
 ```sh
-make demo
+cd target/demos/counter
+canic fleet call --canister counter --identity anonymous increment
+canic fleet call --canister counter --identity anonymous read
 ```
 
-This installs the current CLI on PATH, verifies the prepared ICP tool and starts
-an explicitly owned local simulator. If setup is missing, run `make install-tools`
-and `make qualification-setup` once; ordinary sessions download no simulator.
-The demo builds and deploys the example in a fresh local simulator using synthetic
-cycles. It retains its config, artifacts and journal in the printed session
-directory under `target/demo/`. Once Root, Store and the child are installed,
-enter commands directly at the `counter>` prompt. Both interactive demos use
-`metrics` for the selected child’s endpoint measurements and `logs [before]`
-for Root’s controller-only log. Help shows shared commands when the built
-canisters export their methods and Root has its command codec.
+Ctrl-C closes the viewer. In the demo directory, `canic fleet stop` checkpoints the simulator and `canic fleet start` resumes it. Run `canic fleet show --open --port 0` to reopen the report in the system browser.
 
-```text
-increment
-read
-metrics
-logs
-exit
-```
-
-For the [metrics example](../../apps/examples/metrics/README.md), run
-`make demo DEMO_APP=metrics` and try `ping hello`, `checksum hello` and `metrics`.
-
-Application commands use `build.client = "example-counter-client"`. This executable
-implements `encode COMMAND [ARGS...]` returning JSON `{method, arguments}` and
-`decode` reading raw reply bytes on stdin and returning app-owned JSON. Canic
-bounds process time/output and request bytes; the app codec applies its actual
-Wire policy. The executable gets no signer or transport handle. Treat it like
-other trusted local application build code, not a sandboxed plugin.
-
-If a call is uncertain, retain its printed operation and use
-`canic fleet reconcile OPERATION --identity anonymous`. This observes only the
-original signed request; it cannot issue another increment. Recovery reports raw
-reply bytes. Expired uncertainty remains blocked. Calls share the existing
-128-operation inventory bound; no history eviction or uncertainty reset is added.
-
-Both demos use the same line editor. Enter shows a fresh prompt. Type `exit`
-to stop the simulator. Ctrl-C, input EOF and the one-hour
-session limit also end the session. Shutdown attempts instance deletion and stops
-the owned server; deletion-attempt completion is not independent proof of remote
-deletion. Local config, artifacts and journals remain for inspection. A new run
-gets a fresh instance and directory; old session receipts cannot authorize work
-in it. The interactive session preserves state across a compatible upgrade. Simulator process restart remains outside this witness.
+The example’s native command codec encodes requests and decodes replies. The CLI signs and sends the calls. For an uncertain increment, observe the original operation with `canic fleet reconcile OPERATION --identity anonymous`. [All example fleets](../../apps/examples/README.md)
 
 ## Actor composition
 

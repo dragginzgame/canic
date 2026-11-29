@@ -1,5 +1,9 @@
 //! ICP CLI owns keys and signing; Canic owns exact-attempt custody and submission.
 
+mod transcript;
+
+tokio::task_local! { pub(crate) static VERBOSE_SIGNER: bool; }
+
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -198,7 +202,7 @@ fn sign(
         .stderr(Stdio::inherit());
     // Interactive password input is inherited, never captured. No network or
     // paid effect is performed by sign-only; a failed signer is not submitted.
-    let result = command.status().map_err(supplier)?;
+    let result = transcript::run(command).map_err(supplier)?;
     if !result.success() {
         return Err(Error::Invalid(format!("ICP signing failed with {result}")));
     }
@@ -561,12 +565,20 @@ fn admit_signer(icp: &Path) -> Result<()> {
         Duration::from_secs(5),
     )
     .map_err(supplier)?;
-    if version != b"icp 1.7.0\n" {
+    if !supported_signer_version(&version) {
         return Err(Error::Invalid(
-            "signer must be repository-qualified ICP CLI 1.7.0; run make install-ic-tools".into(),
+            "signer requires ICP CLI 1.9.0 or newer; run make install-ic-tools".into(),
         ));
     }
     Ok(())
+}
+
+fn supported_signer_version(report: &[u8]) -> bool {
+    std::str::from_utf8(report)
+        .ok()
+        .and_then(|text| text.trim_end().strip_prefix("icp "))
+        .and_then(|number| semver::Version::parse(number).ok())
+        .is_some_and(|version| version.pre.is_empty() && (version.major, version.minor) >= (1, 9))
 }
 
 /// Read a public controller principal from the qualified signer. No keys or signed calls are exported.
@@ -595,11 +607,15 @@ pub(crate) fn local_operator(icp: &Path) -> Result<(String, String)> {
 }
 
 fn identity_principal(identity: &str, icp: &Path) -> Result<String> {
-    let output = crate::process::capture(
+    let output = crate::process::capture_policy(
         Command::new(icp).args(["identity", "principal", "--identity", identity]),
-        1024,
-        4096,
-        Duration::from_secs(30),
+        ic_host_process::Policy {
+            ownership: ic_host_process::Ownership::Direct,
+            input: ic_host_process::Input::Inherit,
+            stdout_bytes: 1024,
+            stderr: ic_host_process::Stderr::Inherit,
+            elapsed: Duration::from_secs(30),
+        },
     )
     .map_err(supplier)?;
     crate::network::principal(std::str::from_utf8(&output).map_err(supplier)?.trim())

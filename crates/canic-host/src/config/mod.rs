@@ -5,6 +5,7 @@ mod tests;
 
 mod discovery;
 mod edit;
+pub(crate) mod preparation;
 pub use edit::{
     add_app_canister, bind_canister, init_app, init_config, init_fleet, init_local_fleet,
 };
@@ -148,7 +149,7 @@ pub struct FleetPolicy {
     /// Optional install-time policy for explicitly selected application roles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver_policy: Option<crate::ReceiverPolicy>,
-    /// Fresh application install bytes for named local receiver services, relative to canic.toml.
+    /// Fresh application install bytes for permanent services, relative to canic.toml.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub service_install_args: BTreeMap<String, PathBuf>,
     /// Direct child components eligible for subsequent top-ups by their declared parent.
@@ -389,16 +390,25 @@ impl Config {
                 };
                 for (slot, path) in &config.policy.service_install_args {
                     let service = definition.canisters.get(slot);
-                    let selected = service.is_some_and(|s| {
-                        s.role.as_ref().is_some_and(|role| {
-                            config.policy.receiver_policy.as_ref().is_some_and(|p| {
-                                s.parent.as_ref() == Some(&p.root) && p.roles.contains(role)
-                            })
-                        })
-                    });
+                    let selected =
+                        service.is_some_and(|s| {
+                            s.role.as_deref() != Some("wasm-store")
+                                && s.parent
+                                    .as_ref()
+                                    .and_then(|parent| definition.canisters.get(parent))
+                                    .is_some_and(|parent| parent.role.as_deref() == Some("root"))
+                                && (!config.policy.role_receivers.contains(slot)
+                                    || config.policy.receiver_policy.as_ref().is_some_and(
+                                        |policy| {
+                                            s.role
+                                                .as_ref()
+                                                .is_some_and(|role| policy.roles.contains(role))
+                                        },
+                                    ))
+                        });
                     if !selected || path.is_absolute() || path.as_os_str().is_empty() {
                         return Err(Error::Invalid(format!(
-                            "apps.{app}.fleets.{fleet}.service_install_args.{slot} = {path:?}; expected a relative file for a named receiver directly under Root"
+                            "apps.{app}.fleets.{fleet}.service_install_args.{slot} = {path:?}; expected a relative file for a permanent application service directly under Root"
                         )));
                     }
                 }
@@ -1078,6 +1088,10 @@ pub(crate) fn load_declarations(path: &Path) -> Result<Config> {
 }
 
 fn read_source(path: &Path) -> Result<SourceConfig> {
+    preparation::resolve(path, read_source_file(path)?)
+}
+
+fn read_source_file(path: &Path) -> Result<SourceConfig> {
     let bytes = store::read(path, MAX_CONFIG_BYTES)?;
     toml::from_str(std::str::from_utf8(&bytes).map_err(supplier)?).map_err(supplier)
 }

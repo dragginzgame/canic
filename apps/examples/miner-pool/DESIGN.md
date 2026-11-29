@@ -1,13 +1,7 @@
 # Miner pool
 
 Run `make demo DEMO_APP=miner-pool` after `make qualification-setup`.
-Set the active count with `miners 3`. Each second the terminal drives one
-operator tick. Root allocates genuine worker canisters up to the configured
-four-worker grant. Watch their principals appear and see individual attempts
-miss or find a block. `report` reads the installed hub. Type `miners 1` to
-park two, `miners 3` to reuse them, and `miners 0` to drain and park all.
-Parked miners keep their principals and continue to consume allocated slots.
-Exit stops the disposable simulator.
+Open the shared fleet console to inspect the pool. In `target/demos/miner-pool`, the selected local ICP operator can call the pool's `tick` endpoint with its native command codec. Each tick explicitly requests work. The fleet permits four workers. Parking a worker preserves its principal. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
 
 ## Mining and retries
 
@@ -25,11 +19,10 @@ If a batch needs a new worker, its round stays bound while Root is unavailable
 or the allocation is pending. When the worker becomes ready, the hub records
 that original batch before it processes a later goal. A request to park every
 miner can therefore finish one outstanding attempt.
-The terminal starts new rounds while the target is positive. If the terminal
-stops, it issues no further ticks.
+The pool advances when the operator issues a tick.
 
 The low-level `tick ROUND ATTEMPTS` call takes an attempt budget for one round.
-The live prompt selects two attempts per requested worker. Installed tests use
+In the prepared fleet directory, run `canic fleet call --canister pool --identity IDENTITY tick 1 2` for a first round with two attempts. Installed tests use
 odd budgets as well, and verify grant refusal, replay, upgrade, drain and reuse.
 Run `make miner-test` to exercise these cases. This version uses fresh miner and
 hub layouts and a changed toy batch reply. Start a fresh local demo.

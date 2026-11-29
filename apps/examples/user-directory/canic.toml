@@ -2,6 +2,7 @@
 
 [apps.user-directory.canisters.hub]
 role = "user_hub"
+parent = "root"
 wasm = "artifacts/user_hub.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-user-directory-hub", features = ["operator-client"], client = "example-user-directory-hub-client" }
 
@@ -19,7 +20,7 @@ network = { kind = "Local" }
 component = "shard"
 root = "root"
 store = "store"
-release = { name = "user_shard", version = "1" }
+release = { name = "shard", version = "1" }
 install_topology = true
 install_args = "shard-nonce.bin"
 keys_per_shard = 1

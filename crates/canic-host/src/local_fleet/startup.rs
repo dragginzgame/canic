@@ -10,6 +10,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Progress from the active local startup operation.
+pub enum StartupProgress<'a> {
+    /// The next operation, which can include an interactive signer or fixture.
+    Stage(&'static str),
+    /// Operation with its selected fleet or components.
+    Context(&'static str, &'a str),
+    /// Background work that leaves the terminal available for progress.
+    Working(&'static str),
+    /// Completed checks and the canister currently being inspected.
+    Checks {
+        /// Kind of check performed for each canister.
+        stage: &'static str,
+        /// Number of successful checks.
+        completed: usize,
+        /// Number of canisters selected for this check.
+        total: usize,
+        /// Next canister, or none after the final successful check.
+        next: Option<&'a str>,
+    },
+}
+
 /// Build or resolve local Wasms, resume the original installation, and publish verified connection details.
 /// # Errors
 /// Returns signer, build, deployment, readiness and connection publication failures.
@@ -20,8 +41,57 @@ pub async fn start(
     icp: &Path,
     mut stage: impl FnMut(&'static str),
 ) -> Result<PathBuf> {
+    let mut previous = None;
+    start_with_progress(path, app, fleet, icp, false, |event| {
+        let label = match event {
+            StartupProgress::Stage(label)
+            | StartupProgress::Working(label)
+            | StartupProgress::Context(label, _)
+            | StartupProgress::Checks { stage: label, .. } => label,
+        };
+        if previous != Some(label) {
+            stage(label);
+            previous = Some(label);
+        }
+    })
+    .await
+}
+
+/// Start a local fleet and report progress for individual canister checks.
+/// # Errors
+/// Returns the same startup failures as [`start`].
+pub async fn start_with_progress(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+    icp: &Path,
+    verbose: bool,
+    stage: impl FnMut(StartupProgress<'_>),
+) -> Result<PathBuf> {
+    crate::signed::VERBOSE_SIGNER
+        .scope(verbose, start_inner(path, app, fleet, icp, stage))
+        .await
+}
+
+async fn start_inner(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+    icp: &Path,
+    mut stage: impl FnMut(StartupProgress<'_>),
+) -> Result<PathBuf> {
     let (app, fleet, dir, journal) = selection(path, app, fleet)?;
-    stage("Check local ICP identity");
+    stage(StartupProgress::Context(
+        "Local fleet",
+        &format!("{app} / {fleet}"),
+    ));
+    crate::config::preparation::run(path, &app, |detail| {
+        stage(StartupProgress::Context(
+            "Prepare local application",
+            detail,
+        ))
+    })?;
+    stage(StartupProgress::Stage("Check local ICP identity"));
     let (identity, controller) = crate::signed::local_operator(icp)?;
     // Fixture programs run beside canic.toml. Keep relative signer overrides
     // anchored to the CLI caller; bare executable names still resolve on PATH.
@@ -33,12 +103,12 @@ pub async fn start(
     let declarations = crate::config::load_declarations(path)?;
     let (_, definition) = declarations.select_app(Some(&app))?;
     let declaration = definition.fleet_declaration(Some(&fleet))?.1;
-    stage("Check local fleet configuration");
+    stage(StartupProgress::Stage("Check local fleet configuration"));
     crate::config::sharding::placement_deadlines(&declaration.policy)
         .map_err(|error| Error::Invalid(format!("{app}/{fleet}: {error}")))?;
     let _startup = store::Store::open(&dir.join("startup"))?;
     bind_operator(&dir, &journal, &controller)?;
-    stage("Resolve fleet artifacts");
+    stage(StartupProgress::Working("Resolve fleet artifacts"));
     // Resolve prebuilt inputs directly. Recipes use the same builder as canic app build.
     if definition
         .canisters
@@ -47,7 +117,7 @@ pub async fn start(
     {
         crate::build_app(path, Some(&app), None)?;
     }
-    stage("Start local simulator");
+    stage(StartupProgress::Working("Start local simulator"));
     set_running(path, Some(&app), Some(&fleet), true)?;
     let _transition = store::Store::open(&dir)?;
     let issuer_selected = declaration
@@ -57,7 +127,7 @@ pub async fn start(
         .is_some_and(|p| p.issuer == super::FIXTURE_ISSUER);
     let retained = dir.join("issuer-intent.json");
     if issuer_selected {
-        stage("Reserve local sign-in issuer");
+        stage(StartupProgress::Stage("Reserve local sign-in issuer"));
         let fixture = declaration.local_fixture.as_ref().ok_or_else(|| {
             Error::Invalid(
                 "receiver_policy.issuer = local_fixture requires local_fixture.program".into(),
@@ -80,7 +150,7 @@ pub async fn start(
         ));
     }
     let selected = crate::load_config(path)?.select(Some(&app), Some(&fleet))?;
-    stage("Plan initial installation");
+    stage(StartupProgress::Working("Plan initial installation"));
     let operation = match crate::fleet_plan::plan_fleet_for(
         &journal,
         path,
@@ -105,7 +175,7 @@ pub async fn start(
         }
     };
     if let Some(operation) = operation {
-        stage("Install fleet canisters");
+        stage(StartupProgress::Stage("Install fleet canisters"));
         let deadline = Instant::now() + Duration::from_secs(90);
         loop {
             let outcome = crate::apply(&journal, &operation, &identity, icp).await?;
@@ -127,10 +197,26 @@ pub async fn start(
             }
             tokio::time::sleep(Duration::from_millis(350)).await;
         }
+    } else {
+        stage(StartupProgress::Stage("Reuse retained fleet installation"));
     }
-    stage("Verify installed canisters");
-    let ids = installed_services(path, &selected, &journal, &controller).await?;
-    stage("Check placement approvals");
+    stage(StartupProgress::Working("Verify installed canisters"));
+    let ids = installed_services(path, &selected, &journal, &controller, &mut stage).await?;
+    let pools = selected
+        .config
+        .policy
+        .dynamic_components()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if pools.is_empty() {
+        stage(StartupProgress::Stage("Check placement approvals"));
+    } else {
+        stage(StartupProgress::Context(
+            "Check placement approvals",
+            &pools,
+        ));
+    }
     let placement_approvals = super::pools::Setup {
         config: path,
         journal: &journal,
@@ -154,7 +240,7 @@ pub async fn start(
             serde_json::to_value(placement_approvals).map_err(supplier)?;
     }
     if let Some(fixture) = &declaration.local_fixture {
-        stage("Initialize application fixture");
+        stage(StartupProgress::Working("Initialize application fixture"));
         let request = serde_json::json!({"phase":"initialize","connection":value, "settings":fixture.settings, "identity":identity,
             "network":selected.config.network, "icp_bin":signer_path, "state_dir":dir.canonicalize().map_err(supplier)?,
             "receiver_policy":selected.config.policy.receiver_policy,
@@ -163,13 +249,24 @@ pub async fn start(
             super::fixture::invoke(fixture, path, &dir, &request)?;
         value["fixture"] = result.into();
     }
-    stage("Check application readiness");
     let session = crate::InspectionSession::new(None)?;
-    for (name, target) in &ids {
-        let slot = &selected.config.canisters[name];
-        if matches!(slot.role.as_deref(), Some("root" | "wasm-store")) {
-            continue;
-        }
+    let applications: Vec<_> = ids
+        .iter()
+        .filter(|(name, _)| {
+            !matches!(
+                selected.config.canisters[*name].role.as_deref(),
+                Some("root" | "wasm-store")
+            )
+        })
+        .collect();
+    let total = applications.len();
+    for (completed, (name, target)) in applications.into_iter().enumerate() {
+        stage(StartupProgress::Checks {
+            stage: "Check application readiness",
+            completed,
+            total,
+            next: Some(name),
+        });
         let readiness = session
             .client(&selected.config.network, target)?
             .readiness()
@@ -178,7 +275,13 @@ pub async fn start(
             return Err(Error::Blocked(format!("{name} reports {readiness:?}")));
         }
     }
-    stage("Write fleet connection");
+    stage(StartupProgress::Checks {
+        stage: "Check application readiness",
+        completed: total,
+        total,
+        next: None,
+    });
+    stage(StartupProgress::Stage("Write fleet connection"));
     crate::output_publication::publish(
         &connection,
         &serde_json::to_vec_pretty(&value).map_err(supplier)?,
@@ -218,6 +321,7 @@ async fn installed_services(
     selected: &SelectedFleet,
     journal: &Path,
     controller: &str,
+    stage: &mut impl FnMut(StartupProgress<'_>),
 ) -> Result<BTreeMap<String, String>> {
     let (operations, issues) = crate::fleet::operation_ids(journal, false)?;
     if !issues.is_empty() {
@@ -262,10 +366,20 @@ async fn installed_services(
     let network = &selected.config.network;
     let client = network.client()?;
     let dynamic = selected.config.policy.dynamic_components();
-    for (name, slot) in &selected.config.canisters {
-        if dynamic.contains(name.as_str()) {
-            continue;
-        }
+    let services: Vec<_> = selected
+        .config
+        .canisters
+        .iter()
+        .filter(|(name, _)| !dynamic.contains(name.as_str()))
+        .collect();
+    let total = services.len();
+    for (completed, (name, slot)) in services.into_iter().enumerate() {
+        stage(StartupProgress::Checks {
+            stage: "Verify installed canisters",
+            completed,
+            total,
+            next: Some(name),
+        });
         let target = ids
             .get(name)
             .ok_or_else(|| Error::Blocked(format!("missing installed service {name}")))?;
@@ -290,6 +404,12 @@ async fn installed_services(
             )));
         }
     }
+    stage(StartupProgress::Checks {
+        stage: "Verify installed canisters",
+        completed: total,
+        total,
+        next: None,
+    });
     Ok(ids)
 }
 

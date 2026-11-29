@@ -13,6 +13,8 @@ pub(crate) struct SourceConfig {
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceApp {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_prepare: Option<super::preparation::Preparation>,
     #[serde(default)]
     pub canisters: BTreeMap<String, CanisterDefinition>,
     #[serde(default)]

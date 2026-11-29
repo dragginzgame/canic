@@ -6,20 +6,15 @@ From the repository root, start a fresh managed fleet.
 make demo DEMO_APP=metrics
 ```
 
-At the prompt, exercise two ordinary updates and ask Root for their measurements.
+Open **Fleet console**, select the metrics canister, then send two public updates from a second terminal:
 
-```text
-ping hello
-checksum hello
-ping again
-metrics
-exit
+```sh
+cd target/demos/metrics
+canic fleet call --canister metrics --identity anonymous ping hello
+canic fleet call --canister metrics --identity anonymous checksum hello
 ```
 
-The report has a row for each observed update. In this run, `ping` has two
-completed calls and `checksum` has one. Latest, average (rounded down) and
-maximum are IC instructions spent in the handler. Repeating `metrics` leaves
-both rows unchanged. An upgrade clears the measurements.
+Endpoint measurements include completed calls and handler instruction counts. The metrics endpoint is controller-only. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
 
 ## Use it in an application
 

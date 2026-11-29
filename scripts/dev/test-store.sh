@@ -6,6 +6,7 @@ mkdir -p target/store
 scope=${1:-all}
 case "$scope" in
     all) filter= ;;
+    relay) filter=store_root_tests::relay::pending_delivery_survives_managed_upgrades ;;
     miner) filter=store_root_tests::miner_pool ;;
     db-roles) filter=store_root_tests::db_role_tests ;;
     directory) filter=store_root_tests::directory_tests ;;
@@ -21,7 +22,7 @@ case "$scope" in
     preservation) filter=store_root_tests::preservation_limits_tests ;;
     removal) filter=store_root_tests::removal_tests ;;
     root-maintenance) filter=store_root_tests::root_custody_tests ;;
-    *) printf 'Usage: %s [all|miner|db-roles|directory|user-directory|sharding|readiness|publication|dispatch|custody|admission|quiescence|maintenance|preservation|removal|root-maintenance]\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s [all|relay|miner|db-roles|directory|user-directory|sharding|readiness|publication|dispatch|custody|admission|quiescence|maintenance|preservation|removal|root-maintenance]\n' "$0" >&2; exit 2 ;;
 esac
 records=$(mktemp target/store/cli.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
@@ -39,6 +40,13 @@ build_hub_example() {
     cp -- "$(jq -sr '[.[] | select(.reason == "compiler-artifact") | .filenames[] | select(endswith(".wasm"))] | last' "$records")" "target/store/$name.wasm"
 }
 build root canic-root
+if [[ "$scope" == relay ]]; then
+    build original ic-wasm-store
+    mkdir -p "$root/target/store/relay"
+    bash scripts/dev/prepare-relay-counter.sh "${2:?expected a checkout containing the tagged Relay fixture}" "$root/target/store/relay"
+    CANIC_STORE_APP_DIRECTORY="$root/target/store" cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test store "$filter" -- --ignored --exact
+    exit
+fi
 if [[ "$scope" == all || "$scope" == miner ]]; then
     "$cli" app build --config apps/examples/miner-pool/canic.toml
     "$cli" --json artifact endpoints apps/examples/miner-pool/artifacts/root.wasm |

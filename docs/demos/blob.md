@@ -287,7 +287,7 @@ Blob remains experimental: finite 64-record supplier history, four lifetime
 catalog entries and declared-byte accounting. Releases do not free historical
 slots or establish provider settlement. There are no Caffeine calls, certificates,
 provider proofs, compaction, snapshot recovery or completed provider-journey claim.
-The [supplier input policy](../../AGENTS.md#blob-boundary) requires
+The [supplier input policy](../../AGENTS.md#supplier-composition-boundaries) requires
 the pinned immutable supplier input and requalification when it changes.
 
 ### Managed upgrade hooks

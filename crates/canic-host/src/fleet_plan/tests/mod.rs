@@ -857,3 +857,38 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     assert_eq!(args.root.to_text(), root.canister);
     assert_eq!(args.application, b"original");
 }
+
+#[test]
+fn service_install_uses_only_the_original_approved_bytes() {
+    let (dir, mut selected) = fixture();
+    selected
+        .config
+        .policy
+        .service_install_args
+        .insert("app".into(), "app.args".into());
+    std::fs::write(dir.join("app.args"), b"original").unwrap();
+    let (operation, fleet) = create(&dir, &selected).unwrap();
+    let mut record = serde_json::to_value(&fleet).unwrap();
+    record["contract"] = CONTRACT.into();
+    assert!(serde_json::from_value::<FleetPlan>(record).is_err());
+    std::fs::write(dir.join("app.args"), b"replacement").unwrap();
+    assert!(matches!(create(&dir, &selected), Err(Error::Blocked(_))));
+    let root = Receipt {
+        operation: fleet.root.digest().unwrap(),
+        canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+        module_hash: fleet.root.artifact.sha256.clone(),
+        controller: fleet.root.controller.clone(),
+    };
+    let plan = fleet
+        .resolved_child(
+            &dir.join("journal").join(operation),
+            &root,
+            &store_output(&fleet, &root),
+            ChildId::FIRST,
+        )
+        .unwrap();
+    assert_eq!(
+        plan.management().unwrap().arguments.as_deref(),
+        Some(b"original".as_slice())
+    );
+}

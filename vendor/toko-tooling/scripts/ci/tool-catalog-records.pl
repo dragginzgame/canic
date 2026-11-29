@@ -48,7 +48,7 @@ for my $tool ($kind eq 'rust' ? @rust : $kind eq 'ci' ? sort keys %ci_hosts : qw
         push @records, "$tool\t$version\tLINUX_AMD64\t$pins{$key}\n";
         next;
     }
-    for my $host ($tool eq 'CLOC' ? ('all') : qw(LINUX_AMD64 LINUX_ARM64 DARWIN_AMD64 DARWIN_ARM64)) {
+    for my $host ($tool eq 'CLOC' ? ('all') : qw(LINUX_AMD64 LINUX_ARM64 DARWIN_ARM64)) {
         my $key = "TOKO_TOOLING_${tool}_SHA256" . ($host eq 'all' ? '' : "_$host");
         defined($pins{$key}) && $pins{$key} =~ /\A[0-9a-f]{64}\z/ or die "missing/invalid $key in $path\n";
         push @records, "$tool\t$version\t$host\t$pins{$key}\n";

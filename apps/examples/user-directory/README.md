@@ -21,10 +21,11 @@ the verified session’s issuer and subject. The application chooses the user ID
 | Wasm Store | The published shard executable used when the pool grows. |
 
 The [local fleet](canic.toml) admits one account per shard and two shards.
-The third distinct account receives `PoolFull`. The hub is independently
-controlled. Root controls the shards, while the hub is their application parent.
+The third distinct account receives `PoolFull`. Root controls the managed hub and shards. The hub is the shards’ application parent.
 
-From this directory:
+From the repository root run `make demo DEMO_APP=user-directory`. Open the shared fleet console and select `hub`. A shard is allocated on demand when a verified account registers. The protected signup walkthrough below uses fixture credentials. [Demo lifecycle and CLI commands](../README.md#start-a-demo)
+
+From this source directory:
 
 ```sh
 canic app canister list

@@ -40,7 +40,6 @@ platform="$(bash "$ROOT/scripts/dev/host-platform.sh")"
 case "$platform" in
     Linux:x86_64) host=LINUX_AMD64; yq_platform=linux_amd64; jq_platform=linux-amd64 ;;
     Linux:arm64) host=LINUX_ARM64; yq_platform=linux_arm64; jq_platform=linux-arm64 ;;
-    Darwin:x86_64) host=DARWIN_AMD64; yq_platform=darwin_amd64; jq_platform=macos-amd64 ;;
     Darwin:arm64) host=DARWIN_ARM64; yq_platform=darwin_arm64; jq_platform=macos-arm64 ;;
 esac
 while IFS=$'\t' read -r tool version selected_host digest; do
@@ -55,7 +54,6 @@ done <<< "$records"
 case "$host" in
     LINUX_AMD64) rg_target=x86_64-unknown-linux-musl ;;
     LINUX_ARM64) rg_target=aarch64-unknown-linux-musl ;;
-    DARWIN_AMD64) rg_target=x86_64-apple-darwin ;;
     DARWIN_ARM64) rg_target=aarch64-apple-darwin ;;
 esac
 rg_member="ripgrep-$rg_version-$rg_target/rg"

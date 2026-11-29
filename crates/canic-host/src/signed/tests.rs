@@ -7,6 +7,16 @@ use ic_platform::{
     native::{PreparedRequestStatus, PreparedUpdate, ReadError},
 };
 
+#[test]
+fn signer_version_requires_a_stable_release_at_or_above_the_floor() {
+    for report in ["icp 1.9.0", "icp 1.10.0", "icp 2.0.0"] {
+        assert!(super::supported_signer_version(report.as_bytes()));
+    }
+    for report in ["icp 1.8.99", "icp 1.9.0-rc.1", "icp 1.9", "other 1.9.0"] {
+        assert!(!super::supported_signer_version(report.as_bytes()));
+    }
+}
+
 fn fixture_expiry(expired: bool) -> (Vec<u8>, Plan, Call<'static>) {
     let time = crate::now().unwrap();
     let plan = Plan {

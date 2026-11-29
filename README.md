@@ -12,10 +12,25 @@ make install-tools
 make qualification-setup
 make canic
 canic --help
+.tools/ic/bin/icp identity default NAME
 make demo
 ```
 
-The demo starts a local Root, Store and persistent counter with synthetic cycles. At the `counter>` prompt, enter `increment`, then `read`. Enter `exit` to stop. Other examples use the same terminal. [Example fleets and commands](apps/examples/README.md) · [Counter walkthrough](docs/demos/demo.md)
+Replace `NAME` with your local operator account. Open the printed **Fleet console** URL to inspect the Root, Store and counter. Ctrl-C closes the viewer. From `target/demos/counter`, use `canic fleet stop` to stop the persistent fleet or `canic fleet start` to resume it. All six runnable examples use the same console. [Example fleets and commands](apps/examples/README.md)
+
+## Prepare local development assets during startup
+
+Any app can declare the files its local fleets need. For example, if the app’s frontend build produces `dist/signup.js`, add this to its existing `canic.toml`:
+
+```toml
+[[apps.demo.local_prepare.artifacts]]
+outputs = ["dist/signup.js"]
+command = ["npm", "run", "build"]
+```
+
+During `canic fleet start`, Canic checks the recipes in order. It runs a build when an output is missing or empty, or its previous build was interrupted. Commands run directly from the app directory with the local operator’s permissions. An optional `verify` argument array checks both existing and newly built files. A failed check stops startup and identifies the output. Listing apps or fleets never runs builds.
+
+A fixture that generates one persistent local fleet can also set `catalog = "inputs/catalog.toml"` under `[apps.demo.local_prepare]` and declare that file as a dedicated recipe output. Both declarations must agree on app, fleet, network and frontend. Paths in the catalog resolve from the checked-in declaration. Keep the original catalog and approved install inputs for restart and recovery.
 
 ## Initialize an app and fleet
 

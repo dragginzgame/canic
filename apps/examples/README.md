@@ -12,41 +12,38 @@ The fleet designs below each have a distinct hands-on exercise.
 | [Project board](project-board/DESIGN.md) | Planned | Upgrade one project subtree and inspect the untouched sibling. |
 | [Miner pool](miner-pool/DESIGN.md) | Installed local fleet | Change the active miner count, watch live finds and misses, and park or resume the same IDs. |
 
-Only directories with a `canic.toml` appear in the CLI. From the repository
-root, install the CLI and list the examples:
+## Start a demo
+
+From the repository root, prepare the tools and simulator once. Select the local ICP CLI account that will operate your demos.
 
 ```sh
-make canic
-cd apps/examples
-canic app list
+make install-tools
+make qualification-setup
+.tools/ic/bin/icp identity default NAME
+make demo DEMO_APP=counter
 ```
 
-Enter an example directory to select it automatically. `canic app build` builds
-local artifacts without contacting a fleet or selecting a signing identity.
-Run `make qualification-setup` from the repository root once before the
-installed local exercises.
+Choose `asset-library`, `counter`, `metrics`, `miner-pool`, `notebook`, or `user-directory`. The default is `counter`. Project Board has a design document only.
 
-## Shared demo commands
+Open the printed **Fleet console** URL in your browser. Select a canister to inspect its endpoint names and call modes. The console uses an anonymous browser identity. Request forms require a matching Wire inventory. For an operator-only endpoint, use the CLI with the approved identity.
 
-Counter, Metrics, Miner Pool and Notebook use the same single-terminal prompt.
-Run either walkthrough from the repository root after simulator preparation.
+Each demo prepares its own catalog under `target/demos/APP`, then runs `canic fleet start` and `canic fleet show --serve --port 0`. The OS selects a free viewer port, so several demos can run together. Ctrl-C closes the viewer. To manage the fleet from another terminal, use the directory printed on startup:
 
 ```sh
-make demo DEMO_APP=miner-pool
-# At the prompt: miners 3, report, miners 1, miners 3, miners 0, exit
-make demo DEMO_APP=notebook
-# At the prompt: edit draft, checkpoint, edit published, restore, read, accept, reopen, exit
+cd target/demos/counter
+canic fleet list
+canic fleet call --canister counter --identity anonymous increment
+canic fleet show --open --port 0
+# After closing the viewer:
+canic fleet stop
+canic fleet start
 ```
 
-Enter each command on its own line. A blank line gives a fresh prompt and
-`exit` or Ctrl-C ends the disposable session.
+Restart reuses the simulator, installed principals and journal. Miner Pool and User Directory retain the original seven-day placement approvals and the limits from their source declarations. Expiry requires explicit operator attention. The Asset Library assigns the selected operator one catalog user and the manager role. The installed two-user qualification exercises ownership using two separate signers.
 
-Extend the shared interactive prompt to every
-example fleet as its walkthrough is added or updated. Use `metrics` for the
-selected application canister’s endpoint measurements, `metrics timers`, `metrics blob`,
-`metrics db`, `metrics jobs` or `metrics entropy` for another source, and `logs [before]` for
-Root’s controller-only operational log.
+To inspect source declarations and build the local Wasms without starting a simulator, enter any runnable example directory:
 
-When adding an optional Canic endpoint, implement its demo command once in the
-shared prompt. Offer it wherever the built canisters export the required
-methods and the command codec is available.
+```sh
+canic app canister list
+canic app build
+```

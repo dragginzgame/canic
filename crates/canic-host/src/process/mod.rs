@@ -49,9 +49,7 @@ pub(crate) fn capture_input(
     stderr_limit: usize,
     elapsed: Duration,
 ) -> Result<Vec<u8>, CaptureFailure> {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let report = ic_host_process::run(
+    capture_policy(
         command,
         Policy {
             ownership: Ownership::Group,
@@ -60,17 +58,24 @@ pub(crate) fn capture_input(
             stderr: Stderr::Capture(stderr_limit),
             elapsed,
         },
-        &AtomicBool::new(false),
-        |stream, bytes| {
-            let buffer = match stream {
-                Stream::Stdout => &mut stdout,
-                Stream::Stderr => &mut stderr,
-            };
-            buffer.try_reserve(bytes.len()).map_err(io::Error::other)?;
-            buffer.extend_from_slice(bytes);
-            Ok(())
-        },
-    );
+    )
+}
+
+pub(crate) fn capture_policy(
+    command: &mut Command,
+    policy: Policy,
+) -> Result<Vec<u8>, CaptureFailure> {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let report = ic_host_process::run(command, policy, &AtomicBool::new(false), |stream, bytes| {
+        let buffer = match stream {
+            Stream::Stdout => &mut stdout,
+            Stream::Stderr => &mut stderr,
+        };
+        buffer.try_reserve(bytes.len()).map_err(io::Error::other)?;
+        buffer.extend_from_slice(bytes);
+        Ok(())
+    });
     if report.failure.is_some()
         || !report.cleanup.is_empty()
         || !report.status.is_some_and(|status| status.success())

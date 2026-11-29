@@ -8,6 +8,16 @@ canic::mount_lifecycle! {
     reopen = crate::reopen,
 }
 
+canic::mount_readiness_endpoint!(readiness);
+
+fn readiness() -> canic::readiness::State {
+    if read_note().fenced {
+        canic::readiness::State::Fenced
+    } else {
+        canic::readiness::State::Ready
+    }
+}
+
 // read
 // Read the public note even while writes are fenced.
 // limits : default

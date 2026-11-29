@@ -33,6 +33,7 @@ fn files(app: &str, source: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
         apps: BTreeMap::from([(
             app.into(),
             crate::config::SourceApp {
+                local_prepare: None,
                 canisters: BTreeMap::from([(
                     "app".into(),
                     CanisterDefinition {

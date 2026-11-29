@@ -17,7 +17,7 @@ mod fixture;
 pub(crate) const FIXTURE_ISSUER: &str = "local_fixture";
 mod pools;
 mod startup;
-pub use startup::start;
+pub use startup::{StartupProgress, start, start_with_progress};
 
 fn directory(config: &Path, app: &str, fleet: &str) -> PathBuf {
     config

@@ -204,7 +204,10 @@ pub(super) fn plan(
             manifest: selected.release.clone(),
             maintenance: store_operation.as_ref().map(|s| s.approval.attempt.clone()),
         };
-        let arguments = selected.service_install(&desired.root.controller, Vec::new())?;
+        let arguments = selected.service_install(
+            &desired.root.controller,
+            selected.install_input.clone().unwrap_or_default(),
+        )?;
         let addition = Plan {
             version: plan::APPROVAL_VERSION,
             artifact: selected.artifact.clone(),

@@ -248,9 +248,23 @@ fn edit_config<T>(
     let source = store::read(path, MAX_CONFIG_BYTES)?;
     let source = std::str::from_utf8(&source).map_err(supplier)?;
     let mut declarations: SourceConfig = toml::from_str(source).map_err(supplier)?;
+    let managed: Vec<_> = declarations
+        .apps
+        .iter()
+        .filter(|(_, app)| app.local_prepare.is_some())
+        .map(|(name, app)| (name.clone(), app.clone()))
+        .collect();
     let current = Config::try_from(declarations.clone())?;
     current.validate()?;
     update(&mut declarations, &current)?;
+    if managed
+        .iter()
+        .any(|(name, before)| declarations.apps.get(name) != Some(before))
+    {
+        return Err(Error::Invalid(
+            "edit this app’s preparation declaration or its catalog generator".into(),
+        ));
+    }
     let mut document = source.parse::<toml_edit::DocumentMut>().map_err(supplier)?;
     let additions = toml::to_string(&declarations)
         .map_err(supplier)?

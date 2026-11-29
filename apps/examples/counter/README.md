@@ -2,8 +2,7 @@
 
 Root deploys a counter from a separate versioned Wasm Store. The counter owns
 its stored value and its fence. The checked-in mainnet declaration has no
-bound identities. The `local` fleet is disposable. The
-interactive counter session creates its own local fleet.
+bound identities. The prepared local demo keeps its simulator state across restarts.
 
 The [canister](src/lib.rs) is a Wasm library. The IC calls its [install, upgrade and update entrypoints](src/endpoints.rs) directly. The [command codec](client/main.rs) runs on
 your computer when you use `canic fleet call` to read or increment the counter.
@@ -17,13 +16,12 @@ canic app build
 canic artifact inspect artifacts/app.wasm
 ```
 
-From the repository root, run `make demo` with the simulator and tools prepared.
-After deployment, enter these commands at the `counter>` prompt in the same terminal.
+From the repository root run `make demo DEMO_APP=counter` and open the shared fleet console. In another terminal:
 
-```text
-increment
-read
-exit
+```sh
+cd target/demos/counter
+canic fleet call --canister counter --identity anonymous increment
+canic fleet call --canister counter --identity anonymous read
 ```
 
 Both calls return the same stored value. A compatible upgrade preserves it.

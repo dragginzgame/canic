@@ -5,7 +5,16 @@ use canic::auth::install::{Install, LimitsPolicy};
 
 #[tokio::test]
 async fn known_login_capacity_survives_checkpoint() {
-    const ROWS: u32 = 10_000;
+    check_capacity(48).await;
+}
+
+#[tokio::test]
+#[ignore = "explicit large-checkpoint measurement"]
+async fn large_login_checkpoint_cost() {
+    check_capacity(10_000).await;
+}
+
+async fn check_capacity(rows: u32) {
     let f = fixture_with_lifetime(false, Duration::from_secs(1200)).await;
     let pic = f.owner.client();
     let target = pic
@@ -30,7 +39,7 @@ async fn known_login_capacity_survives_checkpoint() {
             max_session_secs: 300,
             max_proof_ttl_ns: 60 * SECOND,
             max_sessions: Some(32),
-            max_admitted_logins: Some(ROWS),
+            max_admitted_logins: Some(rows),
         },
         application: vec![],
     };
@@ -67,15 +76,15 @@ async fn known_login_capacity_survives_checkpoint() {
         request.ttl_secs = Some(1);
         (browser, EstablishSession::encode_request(&request).unwrap())
     };
-    // Expire the preceding sessions while all 10,000 device slots are still protected.
-    for first in (0..=ROWS).step_by(24) {
+    // Expire the preceding sessions while all device slots are still protected.
+    for first in (0..=rows).step_by(24) {
         pic.advance_time(Duration::from_secs(2)).await;
         receiver_refresh(pic, target, f.installer).await.unwrap();
         let now = pic.get_time().await.as_nanos_since_unix_epoch();
-        for i in first..(first + 24).min(ROWS + 1) {
+        for i in first..(first + 24).min(rows + 1) {
             let (browser, frame) = login(i, now);
             let result = admit(pic, target, browser, &frame).await;
-            if i == ROWS {
+            if i == rows {
                 assert_eq!(result, Err(AdmissionRefusal::Capacity));
             } else {
                 assert_eq!(
@@ -105,12 +114,12 @@ async fn known_login_capacity_survives_checkpoint() {
     let bytes = enrollment_response::<u64>(method, &reply);
     assert!(bytes > 0);
     eprintln!(
-        "{ROWS} retained login rows: {bytes} checkpoint bytes, {cost} PocketIC stop/upgrade/start cycles"
+        "{rows} retained login rows: {bytes} checkpoint bytes, {cost} PocketIC stop/upgrade/start cycles"
     );
     pic.advance_time(Duration::from_secs(2)).await;
     receiver_refresh(pic, target, f.installer).await.unwrap();
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
-    let (browser, frame) = login(ROWS, now);
+    let (browser, frame) = login(rows, now);
     assert_eq!(
         admit(pic, target, browser, &frame).await,
         Err(AdmissionRefusal::Capacity)
@@ -119,10 +128,10 @@ async fn known_login_capacity_survives_checkpoint() {
     pic.advance_time(Duration::from_secs(7200)).await;
     receiver_refresh(pic, target, f.installer).await.unwrap();
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
-    let (browser, frame) = login(ROWS, now);
+    let (browser, frame) = login(rows, now);
     // Each call prunes a bounded batch. Expired replays can precede the first slot.
     let mut result = admit(pic, target, browser, &frame).await;
-    for _ in 0..ROWS {
+    for _ in 0..rows {
         if result != Err(AdmissionRefusal::Capacity) {
             break;
         }
@@ -130,7 +139,7 @@ async fn known_login_capacity_survives_checkpoint() {
     }
     assert_eq!(
         result.unwrap().subject,
-        Principal::from_slice(&ROWS.to_le_bytes())
+        Principal::from_slice(&rows.to_le_bytes())
     );
     f.close().await;
 }

@@ -364,11 +364,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             Ok(serde_json::Value::Null)
         }
         FleetCommand::Start {
+            verbose,
             selection,
             signer,
             open,
         } => {
-            return progress::startup::run(selection, signer, cli.json, *open).await;
+            return progress::startup::run(selection, signer, cli.json, *open, *verbose).await;
         }
         FleetCommand::Stop { selection } => {
             let path = selection.config.path(selection.app.as_deref())?;

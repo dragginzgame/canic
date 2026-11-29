@@ -110,7 +110,7 @@ async fn installed_roles(journey: Journey) {
     successor.extend_from_slice(b"\x00\x05\x04next");
     let successor = store.publish_named("hubs", "2", &successor).await;
     let shards = store
-        .publish_named("user_shard", "1", &wasm("db-role-shard"))
+        .publish_named("shard", "1", &wasm("db-role-shard"))
         .await;
     pic.set_controllers(store.id, Some(root.operator), vec![root.id])
         .await

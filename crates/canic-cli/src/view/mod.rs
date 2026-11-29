@@ -55,6 +55,9 @@ pub(crate) fn serve_report(
             .into_bytes();
     }
     let viewer = Viewer::new(port, open, "Saved snapshot")?;
+    if console.is_some() {
+        eprintln!("Fleet console: http://localhost:{}/console", viewer.port);
+    }
     for request in viewer.server.incoming_requests() {
         // Browser disconnects do not tear down the review session.
         if let Err(error) = respond_with_console(request, &html, viewer.port, console) {

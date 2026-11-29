@@ -60,6 +60,9 @@ pub struct FleetChild {
     /// Resolve this service role and Root public key into the approved install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver_role: Option<String>,
+    /// Exact installation payload for a permanent service without a receiver envelope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_input: Option<Vec<u8>>,
     /// Fresh receiver installation bound to this exact approval.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver: Option<FleetReceiver>,
@@ -85,7 +88,7 @@ impl FleetChild {
         .into_iter()
         .flatten();
         let Some(role) = roles.next() else {
-            return Ok(None);
+            return Ok(self.install_input.as_ref().map(|_| application));
         };
         if roles.any(|other| other != role) {
             return Err(invalid());
@@ -171,7 +174,13 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
-        if self.children.iter().any(|child| child.receiver.is_some()) {
+        if self
+            .children
+            .iter()
+            .any(|child| child.install_input.is_some())
+        {
+            "canic:sparse/service-input-fleet-plan.v1"
+        } else if self.children.iter().any(|child| child.receiver.is_some()) {
             "canic:sparse/receiver-service-fleet-plan.v1"
         } else {
             CONTRACT
@@ -230,6 +239,13 @@ impl FleetPlan {
                 || child.execute_at_ns.checked_add(CHILD_WINDOW_NS) != Some(self.root.expires_at_ns)
                 || child.execute_at_ns - self.root.created_at_ns > 3_000_000_000_000
             {
+                return Err(invalid());
+            }
+            if child.install_input.as_ref().is_some_and(|bytes| {
+                child.receiver.is_some()
+                    || child.receiver_role.is_some()
+                    || bytes.len() > canic_management_protocol::application::MAX_ARGUMENT_BYTES
+            }) {
                 return Err(invalid());
             }
             if let Some(receiver) = &child.receiver {
@@ -338,10 +354,10 @@ impl FleetPlan {
             plan.validate()?;
         }
         let definition = self.child(slot)?;
-        let application = definition
-            .receiver
-            .as_ref()
-            .map_or_else(Vec::new, |input| input.application.clone());
+        let application = definition.receiver.as_ref().map_or_else(
+            || definition.install_input.clone().unwrap_or_default(),
+            |input| input.application.clone(),
+        );
         let application = if definition.receiver_role.is_some() {
             let key = role_key::retained(dir, self, receipt)?;
             if definition.receiver.is_some() {
@@ -663,6 +679,20 @@ pub(crate) fn plan_fleet_for(
         deployment: Some(name(root_name)),
     };
     let definition = |index: usize| -> Result<FleetChild> {
+        let component = children[index].0;
+        let mut install_input = selected
+            .config
+            .policy
+            .service_install_args
+            .get(component)
+            .map(|path| {
+                store::read(
+                    &config_path.with_file_name(path),
+                    canic_management_protocol::application::MAX_ARGUMENT_BYTES,
+                )
+            })
+            .transpose()?;
+
         Ok(FleetChild {
             upgrade_hooks: artifact::upgrade_hooks(&child_bytes[index])?,
             slot: ChildId::service(index).ok_or_else(invalid)?,
@@ -689,25 +719,12 @@ pub(crate) fn plan_fleet_for(
                 .route_operator_role(children[index].0)
                 .map(str::to_owned),
             receiver: if selected.config.receiver_selected(children[index].0) {
-                let name = children[index].0;
-                let application = selected
-                    .config
-                    .policy
-                    .service_install_args
-                    .get(name)
-                    .map(|path| {
-                        store::read(
-                            &config_path.with_file_name(path),
-                            canic_management_protocol::application::MAX_ARGUMENT_BYTES,
-                        )
-                    })
-                    .transpose()?
-                    .unwrap_or_default();
-                if selected.config.policy.role_receivers.contains(name)
+                let application = install_input.take().unwrap_or_default();
+                if selected.config.policy.role_receivers.contains(component)
                     && (application.len() != 16 || application == [0; 16])
                 {
                     return Err(Error::Invalid(format!(
-                        "service_install_args.{name} must supply a nonzero 16-byte DB service nonce"
+                        "service_install_args.{component} must supply a nonzero 16-byte DB service nonce"
                     )));
                 }
                 Some(FleetReceiver {
@@ -722,6 +739,7 @@ pub(crate) fn plan_fleet_for(
             } else {
                 None
             },
+            install_input,
             receiver_role: selected
                 .config
                 .policy
@@ -820,10 +838,24 @@ pub(crate) fn plan_fleet_for(
         additions.sort_by_key(|plan| plan.created_at_ns);
         for plan in additions {
             let name = plan.deployment.as_ref().ok_or_else(invalid)?;
-            if names.contains(name) || !value.children.iter().any(|c| &c.deployment == name) {
+            let child = value
+                .children
+                .iter()
+                .find(|c| &c.deployment == name && !names.contains(name));
+            let Some(child) = child else {
                 return Err(Error::Blocked(
                     "retained child allocations cannot be removed or renamed".into(),
                 ));
+            };
+            let arguments = child.service_install(
+                &value.root.controller,
+                child.install_input.clone().unwrap_or_default(),
+            )?;
+            if plan.management().ok_or_else(invalid)?.arguments != arguments {
+                return Err(Error::Blocked(format!(
+                    "service install input for {} differs from its retained approval",
+                    name.canister
+                )));
             }
             names.push(name.clone());
         }
@@ -840,13 +872,14 @@ pub(crate) fn plan_fleet_for(
         }
         // Replanning cannot change receiver or operator authority.
         for (child, retained) in value.children.iter().zip(&old.children) {
-            if child.receiver != retained.receiver
+            if child.install_input != retained.install_input
+                || child.receiver != retained.receiver
                 || child.receiver_role != retained.receiver_role
                 || child.route_operator_role != retained.route_operator_role
                 || child.funding_operator_role != retained.funding_operator_role
             {
                 return Err(Error::Blocked(
-                    "changing installed receiver trust requires a separate approval".into(),
+                    "changing installed service input or receiver trust requires a separate approval".into(),
                 ));
             }
         }

@@ -12,6 +12,7 @@ mod preservation_limits_tests;
 mod publication_tests;
 mod quiescence_tests;
 mod readiness_tests;
+mod relay;
 mod removal_tests;
 mod root_custody_tests;
 mod sharding_tests;

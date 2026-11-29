@@ -42,7 +42,6 @@ platform="$(bash "$SCRIPT_DIR/../dev/host-platform.sh")"
 case "$platform" in
     Linux:x86_64) os=linux; arch=amd64 ;;
     Linux:arm64) os=linux; arch=arm64 ;;
-    Darwin:x86_64) os=darwin; arch=amd64 ;;
     Darwin:arm64) os=darwin; arch=arm64 ;;
 esac
 if [[ "$explicit_pins" == false ]]; then

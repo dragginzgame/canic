@@ -7,6 +7,24 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Discoverable Toko local preparation — 2026-11-29
+
+The installed CLI listed a fresh Toko test declaration before any inputs existed. A headless start ran Toko’s preparation against its existing tool cache, built the first per-fleet catalog, and verified Root, Store, discovery hub, project registry and user hub on a disposable simulator. After a clean stop, removing the generated frontend link exercised repair on the next start. All installation input hashes and the five principal bindings matched. CLI regressions also check that a busy frontend port refuses before preparation and that a lost retained catalog blocks regeneration. [Canic #143](https://github.com/dragginzgame/canic/issues/143)
+
+## ICP CLI 1.9.0 Linux signer qualification — 2026-11-29
+
+Verified the official Linux x86-64 release archive against SHA-256 `d96a2091de6739480ea7f82f10b22b79898d9fe8a682bdedca7e1eeebf969e2e` and its `icp 1.9.0` version output. The anonymous sign-only probe produced the expected v1 envelope and status check. A disposable encrypted identity completed Root, Store and counter installation with 15 admitted signed requests. An injected signer failure produced no signed request. A clean stop and restart preserved all 15 hashes with new signing disabled. The repository-selected signer still comes from the shared catalog. [Canic #146](https://github.com/dragginzgame/canic/issues/146)
+
+## Managed signer output — 2026-11-29
+
+A fresh counter fleet used a password-encrypted disposable identity with ICP CLI 1.7.0. A refused signer showed its diagnostic and exit code 23 and left zero signed requests. Resuming with the real signer displayed the password prompts and completed installation without the offline handoff transcript. After stopping the fleet, startup succeeded with new signing disabled. All 15 retained signed requests had identical hashes before and after restart. [Canic #144](https://github.com/dragginzgame/canic/issues/144)
+
+## Interactive fleet startup — 2026-11-29
+
+The installed Canic 0.284.0 CLI started a fresh, isolated local fleet with prebuilt Root, Store and counter Wasms. The declared HTTP frontend served the verified connection passed by the CLI. A test desktop opener received the exact localhost URL. On two consecutive `canic fleet start --open` runs, the served connection contained the same three installed principals. After each Ctrl-C the frontend port closed and `canic fleet list` still reported the fleet running. The test then stopped the simulator with `canic fleet stop`.
+
+Toko separately verified real Internet Identity login and recovery of the same project after restart using its earlier launcher. The combined one-command Toko journey is tracked in [Canic #142](https://github.com/dragginzgame/canic/issues/142). [Toko #58](https://github.com/dragginzgame/toko-new/issues/58)
+
 ## Canic console application handoff — 2026-11-29
 
 Headless Chromium opened a served Canic fleet report, selected the user hub in the console and sent an anonymous `canic_readiness` query. The installed hub returned `Ready`. Selecting **Open application** navigated to the existing Toko sign-in screen at `http://localhost:5173/` with an empty document referrer. The inspector used its own anonymous agent. The command accepted only a local port number for the handoff.
@@ -40,7 +58,7 @@ The operator staged a Store-backed upgrade for each original slot with empty reo
 | Relay counter | `ed9213260b756b96541d0e1f5d739a7a8acf14875591ab4d11ced6fe21f10c16` |
 | Relay successor | `e081ee5592aff80788d23f03608393b25d168f2a2e3e450a6955200ba7bbdcae` |
 
-Relay’s qualification source was uncommitted. Reproducing this run from a reviewed Relay fixture remains open. [Canic #123](https://github.com/dragginzgame/canic/issues/123)
+The first run used uncommitted Relay source. The repeat on Canic 0.284.0 used the tagged Relay 0.2.0 counter fixture (`2d9634acd5241767767bb820ec12ea0577125daf`) linked to crates.io `ic-relay = 0.2.0`. Root installed both original service principals and retained sole control after both Store-backed upgrades. Retrying the lost acknowledgement preserved B’s count of one and A queued sequence two. The installed test is opt-in. [Reproduction command](../../qualification/README.md#root-managed-peer-installation-and-recovery) · [Canic #123](https://github.com/dragginzgame/canic/issues/123)
 
 ## Directory-discovered Relay singletons — 2026-11-29
 

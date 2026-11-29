@@ -14,4 +14,8 @@ case "$architecture" in
     arm64|aarch64) architecture=arm64 ;;
     *) echo "unsupported tool architecture: $architecture" >&2; exit 1 ;;
 esac
+if [[ "$os:$architecture" == Darwin:x86_64 ]]; then
+    echo 'unsupported tool host: Intel macOS' >&2
+    exit 1
+fi
 printf '%s:%s\n' "$os" "$architecture"

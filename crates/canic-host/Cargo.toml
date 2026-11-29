@@ -31,7 +31,9 @@ ic-query-topology.workspace = true
 ic-testkit = { workspace = true, optional = true, features = ["managed-server"] }
 ic-wasm-store-protocol.workspace = true
 ic-wire = { workspace = true, features = ["service-client"] }
+nix.workspace = true
 reqwest = { workspace = true, optional = true }
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

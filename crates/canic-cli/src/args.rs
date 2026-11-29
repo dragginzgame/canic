@@ -300,6 +300,9 @@ pub(super) enum FleetCommand {
     },
     /// Start or resume a persistent local fleet using the selected local ICP CLI identity.
     Start {
+        /// Show the full ICP signer transcript during startup.
+        #[arg(short, long)]
+        verbose: bool,
         /// Serve the declared frontend and open its localhost URL in the system browser.
         #[arg(long, conflicts_with = "json")]
         open: bool,

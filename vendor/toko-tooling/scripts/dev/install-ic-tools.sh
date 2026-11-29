@@ -50,9 +50,8 @@ pins="${pins%/.}/$pins_name"
 platform="$(bash "$ROOT/scripts/dev/host-platform.sh")"
 case "$platform" in
     Linux:x86_64) host=linux-x86_64; target=x86_64-unknown-linux-gnu; os=linux; arch=x86_64 ;;
-    Darwin:x86_64) host=darwin-x86_64; target=x86_64-apple-darwin; os=macos; arch=x86_64 ;;
     Darwin:arm64) host=darwin-arm64; target=aarch64-apple-darwin; os=macos; arch=arm64 ;;
-    *) echo "no complete pinned IC toolset for this host: $platform; use a supported Linux x86-64 or macOS x86-64/ARM64 host" >&2; exit 1 ;;
+    *) echo "no complete pinned IC toolset for this host: $platform; use a supported Linux x86-64 or Apple Silicon host" >&2; exit 1 ;;
 esac
 
 catalog_reader="$ROOT/scripts/ci/tool-catalog-records.pl"
@@ -71,6 +70,11 @@ selected_records="$(selected_ic_records "$pins")"
 if [[ "$describe" == true ]]; then
     printf '%s\n' "$selected_records" | perl "$ROOT/scripts/ci/describe-tool-selection.pl" ic "$consumer" "$ROOT/scripts/dev/install-ic-tools.sh" "$pins"
     exit 0
+fi
+if grep -Fxq icp <<< "$requested_tools"; then
+    if ! awk -F '\t' '$1 == "icp" { split($2,v,/[.]/); exit !(v[1]+0 > 1 || (v[1]+0 == 1 && v[2]+0 >= 9)) }' <<< "$selected_records"; then
+        echo 'ICP CLI requires version 1.9.0 or newer in the selected catalog' >&2; exit 1
+    fi
 fi
 # Platform and catalog admission only: no installed tools, downloads or writes.
 [[ "$preflight" == false ]] || exit 0

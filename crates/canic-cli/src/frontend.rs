@@ -20,15 +20,7 @@ pub(crate) fn resolve(config: &Path, frontend: &LocalFrontend) -> Result<Fronten
         .parent()
         .expect("absolute config file")
         .to_owned();
-    let program = directory
-        .join(&frontend.program)
-        .canonicalize()
-        .map_err(|error| {
-            Error::Invalid(format!(
-                "local_frontend.program = {:?}: {error}",
-                frontend.program
-            ))
-        })?;
+    let program = directory.join(&frontend.program);
     Ok(Frontend {
         program,
         directory,
@@ -37,12 +29,25 @@ pub(crate) fn resolve(config: &Path, frontend: &LocalFrontend) -> Result<Fronten
 }
 
 impl Frontend {
+    pub(crate) fn check_port(&self) -> Result<()> {
+        let url = format!("http://localhost:{}/", self.port);
+        std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, self.port)).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AddrInUse {
+                Error::Blocked(format!("Frontend port {} is already in use ({url}). Stop the process listening there, then rerun the same command with --open.", self.port))
+            } else {
+                Error::Invalid(format!("Could not bind the frontend at {url}: {error}"))
+            }
+        })?;
+        Ok(())
+    }
+
     pub(crate) async fn serve(&self, connection: &Path) -> Result<()> {
         let url = format!("http://localhost:{}/", self.port);
-        // A second terminal must never open a different process on this origin.
-        std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, self.port)).map_err(
-            |error| Error::Invalid(format!("frontend address {url} unavailable: {error}")),
-        )?;
+        // The address may have become occupied during backend startup.
+        self.check_port().map_err(|error| match error {
+            Error::Blocked(reason) => Error::Blocked(format!("The fleet is running. {reason}")),
+            other => other,
+        })?;
         let mut command = AsyncCommand::new(&self.program);
         #[cfg(unix)]
         command.process_group(0);
@@ -105,6 +110,24 @@ mod tests {
         os::unix::fs::PermissionsExt,
         process::Command,
     };
+
+    #[tokio::test]
+    async fn occupied_frontend_port_reports_running_fleet_and_retry() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let frontend = Frontend {
+            port,
+            directory: PathBuf::new(),
+            program: "should-never-launch".into(),
+        };
+        let Err(Error::Blocked(message)) = frontend.serve(Path::new("connection.json")).await
+        else {
+            panic!("occupied port must refuse launch");
+        };
+        assert!(message.contains("fleet is running"));
+        assert!(message.contains(&format!("port {port} is already in use")));
+        assert!(message.contains("--open"));
+    }
 
     // Re-enter the test binary so the opener environment and SIGINT are isolated.
     #[tokio::test]

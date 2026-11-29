@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.285.0] - 2026-11-29
+
+Canic Host and qualification now use Testkit 0.111.0. Managed PocketIC supports Linux x86-64 and Apple silicon macOS.
+
+Local fleets can declare required files and their build commands in `canic.toml`. Startup checks outputs in order, builds missing files and runs any declared verification. Apps with generated install inputs can also publish a retained catalog. Discovery stays read-only.
+
+```sh
+canic app list
+canic fleet list --app toko-test
+canic fleet start --app toko-test --open
+```
+
+Interactive startup checks the configured frontend port before it contacts the signer or starts the simulator. It checks again at frontend launch. Headless startup works with the frontend port occupied.
+
+```sh
+canic fleet start --app toko-test --open
+canic fleet start --app toko-test
+```
+
+Both workspaces adopt Toko Tooling 0.47.0. The checkout now selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Refresh and verify the default signer with:
+
+```sh
+make install-ic-tools
+make ic-tools-check
+```
+
+Local startup names the fleet and the canisters being verified. The terminal shows completed check counts and animates background work. Redirected output stays plain. A busy frontend port reports that the backend is running and explains how to retry.
+
+```sh
+canic fleet start --app toko-test --open
+```
+
+Managed local startup prints stage progress, signer prompts and failures. To include ICP’s full sign-only transcript while starting a configured local fleet:
+
+```sh
+canic fleet start -v
+```
+
+All six runnable repository examples now prepare persistent local fleets and serve the shared browser console. With a named local ICP account and PocketIC prepared:
+
+```sh
+make demo DEMO_APP=notebook
+# After closing the viewer, manage that fleet directly:
+cd target/demos/notebook
+canic fleet stop
+canic fleet start
+```
+
 ## [0.284.0] - 2026-11-29
 
 ### Local application frontend

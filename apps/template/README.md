@@ -46,7 +46,7 @@ fn version() -> u32 {
 ```
 
 Use `#[canic::update]` for an update. For a protected method, enable
-`auth-enrollment`, select the required scope in the attribute and use the handler-local `auth` binding. [Scoped endpoints](../../docs/demos/auth.md#opt-in-volatile-receiver)
+`auth-enrollment`, select the required scope in the attribute and use the handler-local `auth` binding. [Scoped endpoints](../../docs/demos/auth.md#opt-in-receiver)
 
 To migrate from the removed `mount_wire_method!` macro, keep the handler as an
 ordinary typed function and put the query or update attribute above it. Keep any published `name`,
