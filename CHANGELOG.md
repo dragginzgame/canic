@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.283.0] - 2026-11-29
+
+### Local fleet startup
+
+`canic fleet start` signs with the selected local ICP CLI account. It reports each startup stage, elapsed time during long stages, and the connection path after readiness checks. Failures report the stage and a diagnostic log under `target/fleet`. Browser users sign in through Internet Identity.
+
+```sh
+# With PocketIC prepared and a local developer identity created:
+icp identity default NAME
+canic fleet start --config apps/examples/counter/canic.toml --fleet local
+canic fleet stop --config apps/examples/counter/canic.toml --fleet local
+```
+
+Local startup now installs named Auth receivers from the approved issuer and per-service inputs. It publishes pooled Wasms and applies the declared placement approvals before invoking the application’s initialization fixture. Restart uses the retained installation, publication and grant receipts.
+
+Allocated DB children can now receive their installation nonce when a funding declaration wraps it with the operator binding. The child verifies that the enclosed role matches its installed role.
+
+### Local fleet console
+
+Filter endpoints by name and call mode, copy TypeScript for an endpoint or the entire canister, and inspect requests, replies and errors in the tab’s call history.
+
+Open **Fleet console** in the served fleet report to browse endpoint signatures, download TypeScript declarations, and send anonymous calls to a local fleet. The counter ships its Wire inventory. Other apps can supply their own inventory or load endpoint manifests in the browser.
+
+```sh
+# With the local counter fleet running, serve its report and console.
+canic fleet show --serve --config apps/examples/counter/canic.toml --fleet local
+```
+
+For a local app serving sign-in on its registered localhost port, pass that port to the inspector. **Open application** takes you to the app origin. All Wire calls use the anonymous identity, including after a successful app login.
+
+```sh
+# From the prepared Toko fleet directory while its signup server is running:
+canic fleet show --serve --app-port 5173
+```
+
+### Fleet listing
+
+`canic fleet list` starts with the table header. Command help explains the SLOTS column.
+
+```sh
+# From an app workspace, list fleets or inspect the column description.
+canic fleet list
+canic fleet list --help
+```
+
+### 🐛 Native DB diagnostics
+
+Native schema mounts keep IC DB’s standalone logger, so callers receive typed database errors when a write or query fails. Installed canisters continue forwarding DB logs and metrics to Canic. [Canic #138 — native DB errors](https://github.com/dragginzgame/canic/issues/138)
+
+```sh
+# Exercise a duplicate write through a native schema mount.
+cargo test --locked --manifest-path qualification/Cargo.toml -p canic-schema-role --lib
+```
+
+### 📦 Dependencies
+
+Both workspaces adopt Toko Tooling 0.46.10. Its engineering baseline lets each repository choose its tooling languages.
+
+The product and qualification workspaces select IC Wire 0.34.1. DB-backed examples and current qualification builds select IC DB 0.42.3. The predecessor fixture keeps IC DB 0.40.0 for installed upgrade tests.
+
+```sh
+# With the local simulator prepared, check endpoint frames and the populated DB upgrade.
+make check-wire-endpoints endpoint-test
+bash scripts/dev/test-store.sh db-roles
+```
+
 ## [0.282.0] - 2026-11-29
 
 ### 🔧 Application-owned IC DB
@@ -42,7 +108,7 @@ The product workspace, qualification workspace and starter endpoint test now sel
 
 Direct callers of `role::open_shard` must switch to `role::open_child`.
 
-A controller-approved child migration build can add one named DB copy target to a populated Auth/DB/Blob role. The target belongs to the existing application authority. Admission verifies the complete predecessor roster and leaves the target empty for the operator’s schema copy. [Migration procedure](docs/demos/provisioning.md#changing-a-populated-db-schema)
+A controller-approved child migration build can add one named DB copy target to a populated Auth/DB/Blob role. The target belongs to the existing application authority. Admission verifies the complete predecessor roster and leaves the target empty for the operator’s schema copy. [Migration procedure](docs/demos/provisioning.md#changing-a-populated-db-schema) · [Canic #135](https://github.com/dragginzgame/canic/issues/135)
 
 ```sh
 # With PocketIC prepared, verify admission, rollback and strict successor reopen.
@@ -50,8 +116,8 @@ bash scripts/dev/test-store.sh db-roles
 ```
 
 - Root can reserve permanent child principals before installation, so applications with immutable peers can receive each other's identities at init.
-- A controller can approve restarting the previous module after a definitive install rejection or expiry before install. Reopening a drained child takes a separate approval.
-- Controllers can rotate a receiver key or renew an unrevoked grant. Users sign in again after the receiver adopts the change.
+- A controller can approve restarting the previous module after a definitive install rejection or expiry before install. Reopening a drained child takes a separate approval. [Canic #126](https://github.com/dragginzgame/canic/issues/126)
+- Controllers can rotate a receiver key or renew an unrevoked grant. Users sign in again after the receiver adopts the change. [Canic #127](https://github.com/dragginzgame/canic/issues/127)
 
 ### ▶️ Try it
 

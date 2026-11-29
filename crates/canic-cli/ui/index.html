@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Canic fleet console</title>
+<style>
+:root{font:16px/1.5 "Inter",system-ui,sans-serif;color:#193c36;background:#f3f6f4}*{box-sizing:border-box}main{max-width:980px;margin:auto;padding:32px 22px}h1{font-size:2rem;margin:16px 0 8px}a{color:#176358}label{display:block;margin:10px 0}input,select,button,textarea{font:inherit;padding:5px 9px;max-width:100%}button{cursor:pointer}details{background:white;border:1px solid #ccd9d4;border-radius:6px;padding:12px 16px;margin:8px 0}summary{cursor:pointer;font-weight:600}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{background:#edf3f0;padding:12px}.field{margin:8px 0}.field-label small,.tag{color:#536b62;font-size:.8em}.record{padding-left:14px;border-left:2px solid #c6d9d2}#notice{color:#873916}.inputs{display:flex;gap:18px;flex-wrap:wrap}small{font-weight:normal}
+.actions{display:flex;gap:8px;flex-wrap:wrap}#history-list{padding:0;list-style:none}button:disabled{cursor:default}
+</style></head><body><main><a href="/">Fleet report</a><h1>Fleet console</h1><a id="application" hidden rel="noreferrer noopener">Open application</a><p id="fleet"></p>
+<div class="inputs"><label>Canister <select id="actors"></select></label><label>Call mode <select id="mode"><option value="">All modes</option><option value="query">Queries</option><option value="update">Updates</option></select></label><label>Filter endpoints <input id="search" type="search"></label></div>
+<p id="target"></p><details><summary>Load fleet or Wire contracts</summary><label>Local fleet connection <input id="connection" type="file" accept=".json"></label><label>Wire contracts or endpoint manifests <input id="contracts" type="file" accept=".json" multiple></label></details>
+<p role="status" id="notice"></p><details id="history"><summary>Call history (<span id="history-count">0</span>)</summary>
+<button id="clear-history" disabled>Clear history</button><ol id="history-list"></ol></details>
+<section id="methods"></section></main><script type="module" src="/console.js"></script></body></html>

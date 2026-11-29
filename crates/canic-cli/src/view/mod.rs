@@ -33,11 +33,31 @@ fn report(path: &Path) -> Result<Vec<u8>> {
 }
 
 pub(crate) fn serve(path: &Path, port: u16, open: bool) -> Result<()> {
-    let html = report(path)?;
+    serve_report(path, port, open, None)
+}
+
+pub(crate) fn serve_report(
+    path: &Path,
+    port: u16,
+    open: bool,
+    console: Option<&[u8]>,
+) -> Result<()> {
+    let mut html = report(path)?;
+    if console.is_some() {
+        let page =
+            String::from_utf8(html).map_err(|_| Error::Invalid("invalid report text".into()))?;
+        html = page
+            .replacen(
+                "<main>",
+                "<main><nav><a href='/console'>Fleet console</a></nav>",
+                1,
+            )
+            .into_bytes();
+    }
     let viewer = Viewer::new(port, open, "Saved snapshot")?;
     for request in viewer.server.incoming_requests() {
         // Browser disconnects do not tear down the review session.
-        if let Err(error) = respond(request, &html, viewer.port) {
+        if let Err(error) = respond_with_console(request, &html, viewer.port, console) {
             eprintln!("Viewer response interrupted: {error}");
         }
     }
@@ -96,6 +116,15 @@ impl Viewer {
 }
 
 fn respond(request: Request, html: &[u8], port: u16) -> std::io::Result<()> {
+    respond_with_console(request, html, port, None)
+}
+
+fn respond_with_console(
+    request: Request,
+    html: &[u8],
+    port: u16,
+    console: Option<&[u8]>,
+) -> std::io::Result<()> {
     let local_host = format!("localhost:{port}");
     let local_ip = format!("127.0.0.1:{port}");
     let host = request
@@ -116,13 +145,26 @@ fn respond(request: Request, html: &[u8], port: u16) -> std::io::Result<()> {
             b"Read-only viewer".as_slice(),
             "text/plain; charset=utf-8",
         )
-    } else if !matches!(request.url(), "/" | "/index.html") {
-        (404, b"Not found".as_slice(), "text/plain; charset=utf-8")
     } else {
-        (200, html, "text/html; charset=utf-8")
+        match (request.url(), console) {
+            ("/" | "/index.html", _) => (200, html, "text/html; charset=utf-8"),
+            ("/console", Some(_)) => (
+                200,
+                include_bytes!("../../ui/index.html").as_slice(),
+                "text/html; charset=utf-8",
+            ),
+            ("/console.js", Some(_)) => (
+                200,
+                include_bytes!("../../ui/console.js").as_slice(),
+                "text/javascript; charset=utf-8",
+            ),
+            ("/console.json", Some(data)) => (200, data, "application/json"),
+            _ => (404, b"Not found".as_slice(), "text/plain; charset=utf-8"),
+        }
     };
     let response = Response::from_data(body.to_vec())
         .with_status_code(status)
+        .with_header(Header::from_bytes("X-Frame-Options", "DENY").expect("constant header"))
         .with_header(Header::from_bytes("Content-Type", content_type).expect("constant header"))
         .with_header(Header::from_bytes("Cache-Control", "no-store").expect("constant header"))
         .with_header(

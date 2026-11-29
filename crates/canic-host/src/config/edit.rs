@@ -131,6 +131,7 @@ fn add_fleet(path: &Path, app: &str, fleet: &str, network: FleetNetwork) -> Resu
             definition.fleets.insert(
                 fleet.into(),
                 FleetDeclaration {
+                    local_fixture: None,
                     policy: Default::default(),
                     lifetime: None,
 

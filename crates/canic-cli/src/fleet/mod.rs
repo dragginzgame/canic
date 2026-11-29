@@ -452,22 +452,59 @@ fn slot_state<'a>(snapshot: &'a Fleet, slot: &str) -> SlotState<'a> {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ReportViewer {
+    pub open: bool,
+    pub serve: bool,
+    pub port: u16,
+    pub app_port: Option<std::num::NonZeroU16>,
+}
+
 pub(crate) fn publish(
+    config_path: &Path,
     snapshot: &Fleet,
     html: Option<&Path>,
-    open: bool,
-    serve: bool,
-    port: u16,
+    viewer: ReportViewer,
     links: &[String],
 ) -> Result<()> {
     let routes = declared_routes(snapshot, links)?;
+    let ReportViewer {
+        open,
+        serve,
+        port,
+        app_port,
+    } = viewer;
     if html.is_none() && !open && !serve {
         return Ok(());
+    }
+    if let Some(app_port) = app_port
+        && (app_port.get() == port
+            || !snapshot
+                .configuration
+                .as_ref()
+                .is_some_and(|s| matches!(s.config.network, canic_host::Network::Local { .. })))
+    {
+        return Err(Error::Invalid(
+            "--app-port requires a local fleet and a different port from the viewer".into(),
+        ));
     }
     let path = canic_host::save_fleet_report(&render(snapshot, &routes), html)?;
     eprintln!("Fleet report saved: {}", path.display());
     if open || serve {
-        crate::view::serve(&path, port, open)?;
+        let console = match snapshot
+            .configuration
+            .as_ref()
+            .map(|selected| console_data(snapshot, selected, config_path, app_port))
+            .transpose()
+        {
+            Err(error) if app_port.is_none() => {
+                eprintln!("Fleet console unavailable: {error}");
+                None
+            }
+            result => result?,
+        };
+
+        crate::view::serve_report(&path, port, open, console.as_deref())?;
     }
     Ok(())
 }
@@ -500,4 +537,58 @@ fn child_label(snapshot: &Fleet, manager: &canic_host::FleetManager) -> String {
         Some(identity) => format!("{label} · {identity}"),
         None => label,
     }
+}
+
+/// Project the selected fleet's public binding, callable exports and optional reviewed schemas.
+fn console_data(
+    snapshot: &Fleet,
+    selected: &canic_host::SelectedFleet,
+    path: &Path,
+    app_port: Option<std::num::NonZeroU16>,
+) -> Result<Vec<u8>> {
+    use std::collections::BTreeMap;
+    let mut canisters = BTreeMap::new();
+    let mut methods = BTreeMap::new();
+    for slot in selected.config.canisters.keys() {
+        let state = slot_state(snapshot, slot);
+        if let Some(id) = state.identity() {
+            canisters.insert(slot, id.to_owned());
+        }
+        if let Ok(wasm) = selected.wasm_path(path, slot, None)
+            && wasm.is_file()
+        {
+            methods.insert(slot, canic_host::endpoints(&wasm)?);
+        }
+    }
+    let connection = match &selected.config.network {
+        canic_host::Network::Local { url, root_key, .. } => {
+            serde_json::json!({"app":selected.app,"fleet":selected.fleet,"gateway":url,"root_key":root_key,"canisters":canisters})
+        }
+        canic_host::Network::Mainnet => {
+            serde_json::json!({"app":selected.app,"fleet":selected.fleet,"canisters":canisters})
+        }
+    };
+    let baseline = path
+        .with_file_name("wire-baseline")
+        .join(&selected.app)
+        .join("contracts.json");
+    let contracts = if baseline.is_file() {
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        let limit = 16 * 1024 * 1024;
+        std::fs::File::open(baseline)
+            .and_then(|f| f.take(limit + 1).read_to_end(&mut bytes))
+            .map_err(|e| Error::Supplier(Box::new(e)))?;
+        if bytes.len() as u64 > limit {
+            return Err(Error::Invalid("Wire inventory exceeds 16 MiB".into()));
+        }
+        serde_json::from_slice(&bytes)
+            .map_err(|e| Error::Invalid(format!("invalid Wire inventory: {e}")))?
+    } else {
+        serde_json::Value::Null
+    };
+    serde_json::to_vec(
+        &serde_json::json!({"connection":connection,"methods":methods,"contracts":contracts,"app_port":app_port}),
+    )
+    .map_err(|e| Error::Supplier(Box::new(e)))
 }

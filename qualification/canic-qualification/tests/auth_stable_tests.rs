@@ -660,6 +660,30 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
     assert!(read(pic, target, next).await.is_err());
     receiver_refresh(pic, target, f.installer).await.unwrap();
     assert!(read(pic, target, next).await.is_err());
+    pic.advance_time(Duration::from_secs(3)).await;
+    pic.tick().await;
+    let (renewed_browser, fresh_proof) = credential::signed_by(
+        &key,
+        pic.get_time().await.as_nanos_since_unix_epoch(),
+        [12; 32],
+        2, // Fresh device slot. Slot one retains the logged-out login.
+        original.issuer,
+        Principal::from_slice(&[2]),
+        &["read"],
+        Some(b"qualification-binding"),
+    );
+    assert_eq!(
+        admit(
+            pic,
+            target,
+            renewed_browser,
+            &EstablishSession::encode_request(&fresh_proof).unwrap()
+        )
+        .await
+        .unwrap()
+        .subject,
+        user
+    );
     assert_eq!(replace(&rotate).await, Err(enrollment::Error::Conflict));
     let mut current = renewed.previous.clone();
     current.expires_at_ns = renewed.expires_at_ns;

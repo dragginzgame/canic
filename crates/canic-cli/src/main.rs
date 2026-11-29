@@ -362,13 +362,16 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             .await?;
             Ok(serde_json::Value::Null)
         }
-        action @ (FleetCommand::Start { selection } | FleetCommand::Stop { selection }) => {
+        FleetCommand::Start { selection, signer } => {
+            return progress::startup::run(selection, signer, cli.json).await;
+        }
+        FleetCommand::Stop { selection } => {
             let path = selection.config.path(selection.app.as_deref())?;
             let result = canic_host::local_fleet::set_running(
                 &path,
                 selection.app.as_deref(),
                 selection.fleet.as_deref(),
-                matches!(action, FleetCommand::Start { .. }),
+                false,
             )?;
             if !cli.json {
                 return Ok(Output::Text(format!(
@@ -598,6 +601,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             Ok(serde_json::json!({"viewer": "stopped"}))
         }
         FleetCommand::Show {
+            app_port,
             canister,
             wasm,
             identity,
@@ -638,11 +642,28 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 .await;
             }
             if *watch {
-                fleet::publish(&snapshot, html.as_deref(), false, false, *port, link)?;
+                fleet::publish(
+                    &config_path,
+                    &snapshot,
+                    html.as_deref(),
+                    fleet::ReportViewer::default(),
+                    link,
+                )?;
                 fleet::watch(collect, link, &snapshot, *port, *open).await?;
                 return Ok(Output::Json(serde_json::json!({"viewer":"stopped"})));
             }
-            fleet::publish(&snapshot, html.as_deref(), *open, *serve, *port, link)?;
+            fleet::publish(
+                &config_path,
+                &snapshot,
+                html.as_deref(),
+                fleet::ReportViewer {
+                    open: *open,
+                    serve: *serve,
+                    port: *port,
+                    app_port: *app_port,
+                },
+                link,
+            )?;
             if !cli.json {
                 let color = color.enabled(
                     std::io::stdout().is_terminal(),

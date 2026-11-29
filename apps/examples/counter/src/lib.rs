@@ -36,6 +36,7 @@ impl Contract for CounterMethod {
 
 /// Explicit application operations. Caller identity always comes from ingress.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Request {
     /// Observe the current value and fence without changing them.
     Read,
@@ -59,6 +60,7 @@ pub enum Request {
 ///
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct Snapshot {
     /// Number of committed increments.
     pub value: u64,
@@ -70,6 +72,7 @@ pub struct Snapshot {
 
 /// Refusals happen before mutation. Corrupt storage or post-write failures trap.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Error {
     /// Maintenance is restricted to the actual original installation caller.
     NotOwner,

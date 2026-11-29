@@ -298,17 +298,22 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },
-    /// Start or resume this fleet's persistent local simulator in the background.
+    /// Start or resume a persistent local fleet using the selected local ICP CLI identity.
     Start {
         #[command(flatten)]
         selection: CanisterConfigArgs,
+        #[command(flatten)]
+        signer: SignerArgs,
     },
     /// Stop this fleet's simulator and retain its canisters and journal.
     Stop {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },
-    /// List configured fleets across apps; use --app to filter. Makes no network calls.
+    /// List configured fleets across apps
+    ///
+    /// SLOTS counts the canister slots declared by the app. Listing reads local
+    /// configuration and makes no network calls.
     List {
         #[command(flatten)]
         config: ConfigArgs,
@@ -451,6 +456,14 @@ pub(super) enum FleetCommand {
         /// Serve on localhost without opening a browser; Ctrl-C stops the viewer.
         #[arg(long)]
         serve: bool,
+        /// Open the application's separate localhost sign-in origin from this local fleet console.
+        #[arg(
+            long,
+            requires = "serve",
+            conflicts_with = "watch",
+            value_name = "PORT"
+        )]
+        app_port: Option<std::num::NonZeroU16>,
         /// Refresh the localhost view continuously; add --open to launch a browser.
         #[arg(long)]
         watch: bool,

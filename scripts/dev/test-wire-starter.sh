@@ -37,7 +37,7 @@ fn timers() {
     }).unwrap();
 }
 RS
-cargo metadata --offline --format-version 1 >/dev/null
+cargo metadata --format-version 1 >/dev/null
 check
 cli app export-wire --out generated
 cli artifact endpoints artifacts/app.wasm --json | jq -e '

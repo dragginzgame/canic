@@ -785,3 +785,75 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
     bytes.extend(wire);
     assert_eq!(id, artifact::digest(&bytes));
 }
+
+#[test]
+fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
+    let (dir, mut fleet) = fixture();
+    fleet.config.canisters.get_mut("app").unwrap().role = Some("app".into());
+    let issuer = "ryjl3-tyaaa-aaaaa-aaaba-cai";
+    fleet.config.policy.receiver_policy = Some(crate::ReceiverPolicy {
+        root: "root".into(),
+        roles: vec!["app".into()],
+        issuer: issuer.into(),
+        role: "user".into(),
+        network_id: "11".repeat(32),
+        application_id: "22".repeat(32),
+        limits: canic::auth::install::LimitsPolicy {
+            max_sessions: None,
+            max_admitted_logins: None,
+            default_session_secs: 1,
+            max_session_secs: 60,
+            max_proof_ttl_ns: 10,
+        },
+    });
+    fleet
+        .config
+        .policy
+        .service_install_args
+        .insert("app".into(), "app.args".into());
+    std::fs::write(dir.join("app.args"), b"original").unwrap();
+    let plan = || {
+        plan_fleet_for(
+            &dir.join("journal"),
+            &dir.join("canic.toml"),
+            &fleet,
+            &input().controller,
+            None,
+            None,
+            true,
+        )
+    };
+    let FleetPlanning::Create {
+        fleet_plan,
+        operation,
+    } = plan().unwrap()
+    else {
+        panic!("expected initial installation")
+    };
+    let mut record = serde_json::to_value(&fleet_plan).unwrap();
+    record["contract"] = CONTRACT.into();
+    assert!(serde_json::from_value::<FleetPlan>(record).is_err());
+    let root = Receipt {
+        operation: fleet_plan.root.digest().unwrap(),
+        canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+        module_hash: fleet_plan.root.artifact.sha256.clone(),
+        controller: fleet_plan.root.controller.clone(),
+    };
+    std::fs::write(dir.join("app.args"), b"changed").unwrap();
+    assert!(matches!(plan(), Err(Error::Blocked(_))));
+    let child = fleet_plan
+        .resolved_child(
+            &dir.join("journal").join(operation),
+            &root,
+            &store_output(&fleet_plan, &root),
+            ChildId::FIRST,
+        )
+        .unwrap();
+    let args = canic::auth::install::Install::decode(
+        child.management().unwrap().arguments.as_ref().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(args.issuer.to_text(), issuer);
+    assert_eq!(args.root.to_text(), root.canister);
+    assert_eq!(args.application, b"original");
+}

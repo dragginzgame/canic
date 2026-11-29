@@ -285,7 +285,7 @@ fn local_operation_status(
     ))
 }
 
-async fn observe(
+pub(crate) async fn observe(
     client: &ic_platform::native::ReadClient,
     canister: &str,
 ) -> Result<(String, Vec<String>)> {

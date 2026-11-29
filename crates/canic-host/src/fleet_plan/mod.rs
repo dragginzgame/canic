@@ -31,6 +31,16 @@ pub struct CreatedCanister {
     pub operation: String,
 }
 
+/// Resolved issuer policy and application input approved before Root creation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FleetReceiver {
+    /// Enrollment configuration retained in the fleet approval.
+    pub policy: crate::ReceiverPolicy,
+    /// Raw application input; an attested DB service requires its 16-byte nonce.
+    pub application: Vec<u8>,
+}
+
 /// Child installation authorized before its Root principal is known.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -50,6 +60,9 @@ pub struct FleetChild {
     /// Resolve this service role and Root public key into the approved install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver_role: Option<String>,
+    /// Fresh receiver installation bound to this exact approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receiver: Option<FleetReceiver>,
     /// Include a route administration grant for the fleet operator in the hub installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_operator_role: Option<String>,
@@ -151,10 +164,18 @@ impl FleetPlan {
             },
         )
         .map_err(supplier)?;
-        let mut domain = CONTRACT.as_bytes().to_vec();
+        let mut domain = self.contract().as_bytes().to_vec();
         domain.push(0);
         domain.extend(bytes);
         Ok(artifact::digest(&domain))
+    }
+
+    fn contract(&self) -> &'static str {
+        if self.children.iter().any(|child| child.receiver.is_some()) {
+            "canic:sparse/receiver-service-fleet-plan.v1"
+        } else {
+            CONTRACT
+        }
     }
 
     pub(crate) fn children(&self) -> impl Iterator<Item = (ChildId, &FleetChild)> {
@@ -210,6 +231,20 @@ impl FleetPlan {
                 || child.execute_at_ns - self.root.created_at_ns > 3_000_000_000_000
             {
                 return Err(invalid());
+            }
+            if let Some(receiver) = &child.receiver {
+                receiver.policy.validate_terms(false)?;
+                if receiver.policy.root != root.canister
+                    || receiver.application.len()
+                        > canic_management_protocol::application::MAX_ARGUMENT_BYTES
+                    || child.receiver_role.as_ref().is_some_and(|role| {
+                        !receiver.policy.roles.contains(role)
+                            || receiver.application.len() != 16
+                            || receiver.application == [0; 16]
+                    })
+                {
+                    return Err(invalid());
+                }
             }
             let release = &child.release;
             if !release.valid()
@@ -303,12 +338,41 @@ impl FleetPlan {
             plan.validate()?;
         }
         let definition = self.child(slot)?;
+        let application = definition
+            .receiver
+            .as_ref()
+            .map_or_else(Vec::new, |input| input.application.clone());
         let application = if definition.receiver_role.is_some() {
-            role_key::retained(dir, self, receipt)?
+            let key = role_key::retained(dir, self, receipt)?;
+            if definition.receiver.is_some() {
+                canic::topology::directory::DbService {
+                    nonce: application.try_into().map_err(|_| invalid())?,
+                    issuer_key: key.try_into().map_err(|_| invalid())?,
+                }
+                .encode()
+                .map_err(|e| Error::Invalid(e.into()))?
+            } else {
+                key
+            }
         } else {
-            Vec::new()
+            application
         };
-        if let Some(arguments) = definition.service_install(&self.root.controller, application)?
+        let arguments = if let Some(input) = &definition.receiver {
+            let inner = if definition.receiver_role.is_some()
+                || definition.route_operator_role.is_some()
+                || definition.funding_operator_role.is_some()
+            {
+                definition
+                    .service_install(&self.root.controller, application)?
+                    .ok_or_else(invalid)?
+            } else {
+                application
+            };
+            Some(input.policy.encode_install(&receipt.canister, inner)?)
+        } else {
+            definition.service_install(&self.root.controller, application)?
+        };
+        if let Some(arguments) = arguments
             && let crate::PlanAction::CreateChild(owner) = &mut plan.action
         {
             owner.child_evidence_only = true;
@@ -443,11 +507,32 @@ pub fn plan_fleet(
     cycles: Option<u64>,
     execute_at_ns: Option<u64>,
 ) -> Result<FleetPlanning> {
+    plan_fleet_for(
+        journal,
+        config_path,
+        selected,
+        controller,
+        cycles,
+        execute_at_ns,
+        false,
+    )
+}
+
+pub(crate) fn plan_fleet_for(
+    journal: &Path,
+    config_path: &Path,
+    selected: &SelectedFleet,
+    controller: &str,
+    cycles: Option<u64>,
+    execute_at_ns: Option<u64>,
+    initial_only: bool,
+) -> Result<FleetPlanning> {
     selected.validate()?;
-    if !selected.config.policy.shard_pools.is_empty()
-        || selected.config.policy.registry.is_some()
-        || !selected.config.policy.worker_pools.is_empty()
-        || selected.config.standby_pool.is_some()
+    if !initial_only
+        && (!selected.config.policy.shard_pools.is_empty()
+            || selected.config.policy.registry.is_some()
+            || !selected.config.policy.worker_pools.is_empty()
+            || selected.config.standby_pool.is_some())
     {
         if cycles.is_some() || execute_at_ns.is_some() {
             return Err(Error::Invalid(
@@ -456,7 +541,7 @@ pub fn plan_fleet(
         }
         return crate::config::sharding::preview(config_path, selected, controller);
     }
-    if selected.config.policy.receiver_policy.is_some() {
+    if !initial_only && selected.config.policy.receiver_policy.is_some() {
         return Err(Error::Invalid("receiver install requires a resolved Root; bootstrap infrastructure and plan named Store-backed children".into()));
     }
     let slots = &selected.config.canisters;
@@ -490,7 +575,20 @@ pub fn plan_fleet(
             children.len()
         )));
     }
-    if children.len() + 2 != slots.len() || store_slot.parent.as_ref() != Some(root_name) {
+    let dynamic = selected.config.policy.dynamic_components();
+    for (name, slot) in slots {
+        let nested = slot
+            .parent
+            .as_ref()
+            .is_some_and(|parent| parent != root_name);
+        if (slot.parent.is_none() && name != root_name) || nested != dynamic.contains(name.as_str())
+        {
+            return Err(Error::Invalid(format!(
+                "{name} must be a direct service under {root_name} or a nested component with a declared allocation policy"
+            )));
+        }
+    }
+    if store_slot.parent.as_ref() != Some(root_name) {
         return Err(invalid());
     }
     let root_bytes = store::read(
@@ -590,6 +688,40 @@ pub fn plan_fleet(
                 .config
                 .route_operator_role(children[index].0)
                 .map(str::to_owned),
+            receiver: if selected.config.receiver_selected(children[index].0) {
+                let name = children[index].0;
+                let application = selected
+                    .config
+                    .policy
+                    .service_install_args
+                    .get(name)
+                    .map(|path| {
+                        store::read(
+                            &config_path.with_file_name(path),
+                            canic_management_protocol::application::MAX_ARGUMENT_BYTES,
+                        )
+                    })
+                    .transpose()?
+                    .unwrap_or_default();
+                if selected.config.policy.role_receivers.contains(name)
+                    && (application.len() != 16 || application == [0; 16])
+                {
+                    return Err(Error::Invalid(format!(
+                        "service_install_args.{name} must supply a nonzero 16-byte DB service nonce"
+                    )));
+                }
+                Some(FleetReceiver {
+                    policy: selected
+                        .config
+                        .policy
+                        .receiver_policy
+                        .clone()
+                        .ok_or_else(invalid)?,
+                    application,
+                })
+            } else {
+                None
+            },
             receiver_role: selected
                 .config
                 .policy
@@ -708,7 +840,8 @@ pub fn plan_fleet(
         }
         // Replanning cannot change receiver or operator authority.
         for (child, retained) in value.children.iter().zip(&old.children) {
-            if child.receiver_role != retained.receiver_role
+            if child.receiver != retained.receiver
+                || child.receiver_role != retained.receiver_role
                 || child.route_operator_role != retained.route_operator_role
                 || child.funding_operator_role != retained.funding_operator_role
             {
@@ -720,12 +853,47 @@ pub fn plan_fleet(
         if old.children.len() < value.children.len()
             && value.children[old.children.len()..]
                 .iter()
-                .any(|c| c.receiver_role.is_some())
+                .any(|c| c.receiver_role.is_some() || c.receiver.is_some())
         {
             return Err(Error::Blocked(
                 "adding receiver trust after bootstrap needs a separately approved installation"
                     .into(),
             ));
+        }
+        if initial_only && let Some(history) = history::load(&store, &id, &old, &individual)? {
+            if let Some((pending, _)) = history.pending {
+                return Err(Error::Blocked(format!(
+                    "deployment {pending} is pending; inspect fleet status"
+                )));
+            }
+            let changed = value
+                .children
+                .iter()
+                .filter(|desired| {
+                    !history.children.iter().any(|installed| {
+                        installed.plan.deployment.as_ref() == Some(&desired.deployment)
+                            && installed.module == desired.artifact.sha256
+                    })
+                })
+                .map(|child| child.deployment.canister.as_str())
+                .chain(
+                    (history.root_module != value.root.artifact.sha256)
+                        .then_some(root_name.as_str()),
+                )
+                .chain(
+                    (history.store_binding.module != value.store.artifact.sha256)
+                        .then_some(store_name.as_str()),
+                )
+                .collect::<Vec<_>>();
+            if !changed.is_empty() {
+                return Err(Error::Blocked(format!(
+                    "deployment changed for {}; review canic fleet plan",
+                    changed.join(", ")
+                )));
+            }
+            return Ok(FleetPlanning::Unchanged {
+                operation: history.latest_id,
+            });
         }
         return convergence::plan(
             &store,

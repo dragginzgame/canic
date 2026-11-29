@@ -574,6 +574,27 @@ fn admit_signer(icp: &Path) -> Result<()> {
 /// Refuses an unavailable/unqualified signer, missing identity or invalid principal output.
 pub fn signing_principal(identity: &str, icp: &Path) -> Result<String> {
     admit_signer(icp)?;
+    identity_principal(identity, icp)
+}
+
+pub(crate) fn local_operator(icp: &Path) -> Result<(String, String)> {
+    admit_signer(icp)?;
+    let output = crate::process::capture(
+        Command::new(icp).args(["identity", "default"]),
+        1024,
+        4096,
+        Duration::from_secs(5),
+    )
+    .map_err(supplier)?;
+    let identity = std::str::from_utf8(&output).map_err(supplier)?.trim();
+    let principal = identity_principal(identity, icp)?;
+    if principal == "2vxsx-fae" {
+        return Err(Error::Invalid("select a nonanonymous local ICP account with icp identity default NAME before starting a developer fleet".into()));
+    }
+    Ok((identity.to_owned(), principal))
+}
+
+fn identity_principal(identity: &str, icp: &Path) -> Result<String> {
     let output = crate::process::capture(
         Command::new(icp).args(["identity", "principal", "--identity", identity]),
         1024,

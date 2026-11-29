@@ -64,7 +64,7 @@ pub use fleet::{
     fleet_with_managers, save_fleet_report,
 };
 pub use fleet_plan::{
-    Cancellation, CreatedCanister, FleetChild, FleetPlan, FleetPlanning, FleetStore,
+    Cancellation, CreatedCanister, FleetChild, FleetPlan, FleetPlanning, FleetReceiver, FleetStore,
     cancel_fleet_plan, plan_fleet,
 };
 pub use inspection::{Diagnostics, InspectionClient, InspectionSession, Observation};

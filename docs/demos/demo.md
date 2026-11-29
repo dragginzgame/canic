@@ -123,15 +123,14 @@ The installed witness also runs the real named commands, loses a local increment
 Prepare the simulator once with `make qualification-setup` and install the CLI with `make canic`. The CLI locates the prepared server under the workspace’s `target/qualification/server/prepared`. In a different workspace, set `IC_TESTKIT_SERVER_DIRECTORY` to that directory.
 
 ```sh
+# Select an existing local developer identity. Canic retains its public principal.
+icp identity default NAME
 canic fleet list
 canic fleet start --app counter --fleet local
-canic app build --app counter
-canic fleet plan --app counter --fleet local --identity anonymous
-canic fleet apply OPERATION --app counter --fleet local --identity anonymous
 canic fleet show --app counter --fleet local
 ```
 
-Use the operation ID printed by plan. If apply reports a pending child, apply the same operation again after Root completes it. The simulator runs with synthetic cycles and survives closing the terminal. The example uses the anonymous identity on its loopback network.
+Startup builds the declared Wasms, starts the simulator, installs through the fleet journal, and checks readiness. Once it reports `Local fleet ready`, use the printed connection file for the gateway, trust key, and installed principals. Long stages show elapsed time. A failed run reports the stage and log path. Rerun with the same local ICP account to resume. The simulator runs with synthetic cycles and survives closing the terminal.
 
 ```sh
 # Start a second network for the same app and keep the first one running.
@@ -143,6 +142,23 @@ canic fleet start --app counter --fleet local
 ```
 
 Each local fleet retains its replica state under `.canic/local/APP/FLEET` beside its configuration. Keep that directory together with the deployment journal. A clean restart checks the original network binding and routing canister. If the background process dies before checkpoint completion, the CLI reports `interrupted` and preserves the files for investigation. The interactive demo below uses its own disposable network.
+
+### Application-owned local sign-in
+
+A persistent fleet can select `issuer = "local_fixture"` in its receiver policy. Its `local_fixture.program` reads one JSON request on stdin and returns one JSON object on stdout. For this policy Canic invokes the program **before** planning receiver installs. If the process fails, Canic saves its bounded stderr in an operator-only diagnostic file and prints its path. The reservation request identifies the bound local network, controller principal, selected ICP identity name, signer executable, fleet state directory and fixture settings.
+
+| Phase | Application responsibility |
+| --- | --- |
+| `reserve_issuer` | Retain the signed creation attempt before dispatch and return `{"issuer":"<canister principal>"}`. |
+| `recover_issuer` | Recover that same reservation after interruption. An unresolved attempt stays blocked. |
+| `verify_issuer` | Read the existing receipt and return its original principal. |
+| `initialize` | After managed installation, use the installed service IDs and resolved issuer to initialize or verify application sign-in. Only put browser-public information in the reply. |
+
+Canic retains the network and operator before invoking the reservation, checks the issuer’s certified sole controller on every start, and rejects a change of principal. Toko owns its external Internet Identity setup and the signed reservation journal. Root controls the managed services.
+
+The fleet’s `service_install_args` table maps permanent receiver slots to application input files relative to `canic.toml`. An Auth receiver that also appears in `role_receivers` takes its nonzero 16-byte DB installation nonce from this file. Startup retains those bytes and the issuer policy with the initial approval, then binds the Root principal and role key from that deployment.
+
+For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Supply an explicit future `expires_at_ns` on each registry, shard pool and worker pool. Restart reuses the retained approvals. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
 
 ## Local edit, call and upgrade session
 

@@ -7,6 +7,41 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Canic console application handoff — 2026-11-29
+
+Headless Chromium opened a served Canic fleet report, selected the user hub in the console and sent an anonymous `canic_readiness` query. The installed hub returned `Ready`. Selecting **Open application** navigated to the existing Toko sign-in screen at `http://localhost:5173/` with an empty document referrer. The inspector used its own anonymous agent. The command accepted only a local port number for the handoff.
+
+## Managed Toko local startup and sign-in — 2026-11-29
+
+A local simulator retained all five managed canister principals, the Internet Identity fixture bindings, seven placement approval operation IDs and three service funding receipts across a clean stop and restart. Removing the retained pool approval file caused startup to refuse continuation. Restoring the file allowed startup to resume with the original operations.
+
+In the browser, anonymous nomination was refused. The operator nominated a registered Internet Identity principal, replayed that nomination and received a refusal for a second registered principal. The nominated user signed in with an elevated credential, created a project and saved an edit. After the fleet stopped and the ten-minute issuer signing window expired, startup renewed the signing authority. The same passkey opened the same profile (`01M8KJTZ6K9SHXWMK2MP36S72A`) with an ordinary login and read back `Retained project edit` from the original project (`c2bmy-xl777-77776-qaafq-cai`).
+
+The first recovery run exposed exhausted device slots in Toko’s local issuer. Its renewal now runs Auth’s bounded cleanup for expired operations and then for the newly idle logins. The successful run used the local Canic and Toko working trees.
+
+## Toko-owned issuer reservation before receiver planning — 2026-11-29
+
+On a disposable persistent simulator Canic invoked Toko’s issuer helper using the selected local ICP account. Canic verified the certified controller of the reserved empty canister before receiver planning. With both receipt files removed and Toko’s signed management attempt preserved, recovery returned the original principal. A clean simulator stop and restart verified that reservation again. Receiver installation, sign-in and pool setup remain outside this witness.
+
+## Persistent local startup progress and operator identity — 2026-11-29
+
+A fresh counter fleet used the selected local ICP account. Startup reported an elapsed-time update during installation and published its connection file after readiness. After a clean stop and restart the connection file was byte-for-byte identical. The CLI regression supplies an anonymous default account, checks the failed identity stage and private diagnostic log, and verifies that startup created no simulator state. Toko’s browser acceptance still requires a persistent Internet Identity provider, verifier, issuer and managed Toko services.
+
+## Root-managed upgrades during a pending Relay delivery — 2026-11-29
+
+A local PocketIC run used two named singleton services, `counter_a` and `counter_b`. Root installed both from the same Store release. The independent Relay driver queued sequence one on A, delivered it while discarding the acknowledgement, and consumed it on B.
+
+The operator staged a Store-backed upgrade for each original slot with empty reopen arguments. The successor differed only by an empty Wasm custom section named `relay2`. IC canister status confirmed both original principals ran the successor and retained Root as sole controller. A retried the pending delivery, B's count stayed at one, and A queued sequence two.
+
+| Tested Wasm | SHA-256 |
+| --- | --- |
+| Root, current checkout | `76470ac88840a9d8632f4454090757c48aa4086ca46c1d27fad5cc896c3e5537` |
+| Wasm Store | `ca474b05b36bb88fd55d0b1402a591ff4d53f3f1a407236c0689440e65f455f2` |
+| Relay counter | `ed9213260b756b96541d0e1f5d739a7a8acf14875591ab4d11ced6fe21f10c16` |
+| Relay successor | `e081ee5592aff80788d23f03608393b25d168f2a2e3e450a6955200ba7bbdcae` |
+
+Relay’s qualification source was uncommitted. Reproducing this run from a reviewed Relay fixture remains open. [Canic #123](https://github.com/dragginzgame/canic/issues/123)
+
 ## Directory-discovered Relay singletons — 2026-11-29
 
 Canic 0.281.0 built the same counter Wasm for both services (SHA-256 `ed9213260b756b96541d0e1f5d739a7a8acf14875591ab4d11ced6fe21f10c16`). In a local PocketIC run with Root 0.281.0 and Store 0.14.0, Root installed A before B existed. A reported ready and refused queueing until B was published. Root then installed B, retained sole control of both services, and returned the original principal on replay of each approval. The independent driver queued an increment on A, A delivered it using its local directory, and B consumed it. The Relay-owned test separately exercised retry after lost acknowledgement and upgrades of both actors. The supplier fixture was a local working-tree build. A pinned fixture and Root-managed upgrades with a pending delivery remain [Canic #123](https://github.com/dragginzgame/canic/issues/123).

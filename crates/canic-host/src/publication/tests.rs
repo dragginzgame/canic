@@ -403,3 +403,36 @@ fn deployment_refuses_an_unpublished_release_before_reserving_the_child() {
     .unwrap_err();
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn pool_publication_refuses_artifact_drift_before_retaining_a_plan() {
+    let dir = directory();
+    let journal = dir.join("journal");
+    let wasm = dir.join("app.wasm");
+    let original = b"\0asm\x01\0\0\0";
+    let manifest = release_manifest(
+        protocol::Release {
+            name: "app".into(),
+            version: "1".into(),
+        },
+        original,
+    );
+    std::fs::write(&wasm, [original.as_slice(), b"changed"].concat()).unwrap();
+    let publish = || {
+        retain_publication(
+            &journal,
+            &wasm,
+            &selection(),
+            &input().controller,
+            publication("1"),
+            Some(&manifest),
+        )
+    };
+    assert!(matches!(publish(), Err(Error::Blocked(_))));
+    assert!(!journal.exists());
+    std::fs::write(&wasm, original).unwrap();
+    assert_eq!(
+        publish().unwrap().1.artifact.sha256,
+        crate::hex(&manifest.hash)
+    );
+}

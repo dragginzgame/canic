@@ -142,3 +142,22 @@ fn decode_cursor(bytes: &canic::db::CursorBytes) -> Result<ic_db::QueryCursor, i
 fn encode_cursor(cursor: &ic_db::QueryCursor) -> canic::db::CursorBytes {
     canic::db::CursorBytes::new(cursor.to_bytes()).expect("bounded DB cursor")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mounted_schema_returns_duplicate_write_error() {
+        let host =
+            canic::storage::bootstrap(Default::default(), true, "witness", &database::keys(), 64);
+        database::attach(&host, Some(([3; 16], ic_db::Principal::from_slice(&[1]))));
+        let db = db!();
+        db.insert(&Route { id: 1, value: 7 }).unwrap();
+        assert!(matches!(
+            db.insert(&Route { id: 1, value: 8 }),
+            Err(ic_db::Error::Exists)
+        ));
+        assert_eq!(db.get::<Route>(1_u64).unwrap().unwrap().value, 7);
+    }
+}

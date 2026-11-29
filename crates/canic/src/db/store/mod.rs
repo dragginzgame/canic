@@ -159,12 +159,14 @@ macro_rules! db {
 }
 
 /// Connect the application's IC DB log sink and metrics projection on install or reopen.
-/// Schema and single-store mounts call this automatically.
+/// Schema and single-store mounts call this automatically. Native callers use IC DB’s standalone logger.
 #[macro_export]
 macro_rules! attach_db_diagnostics {
     () => {{
         $crate::metrics::register_db_report::<::ic_db::metrics::MetricsStorage>(
             || {
+                // Canic’s log sink reads the IC clock and canister version.
+                #[cfg(target_arch = "wasm32")]
                 ::ic_db::logging::initialize_with_logger($crate::logging::record)
                     .expect("attach DB log sink");
             },

@@ -27,6 +27,14 @@ pub struct ReceiverPolicy {
 
 impl ReceiverPolicy {
     pub(crate) fn validate(&self, slots: &BTreeMap<String, CanisterConfig>) -> Result<()> {
+        self.validate_declaration(slots, false)
+    }
+
+    pub(crate) fn validate_declaration(
+        &self,
+        slots: &BTreeMap<String, CanisterConfig>,
+        fixture: bool,
+    ) -> Result<()> {
         if !slots
             .get(&self.root)
             .is_some_and(|s| s.role.as_deref() == Some("root") && s.parent.is_none())
@@ -52,10 +60,16 @@ impl ReceiverPolicy {
                 )));
             }
         }
+        self.validate_terms(fixture)
+    }
+
+    pub(crate) fn validate_terms(&self, fixture: bool) -> Result<()> {
         self.role
             .parse::<canic::auth::enrollment::types::AuthRole>()
             .map_err(supplier)?;
-        principal(&self.issuer)?;
+        if !(fixture && self.issuer == crate::local_fleet::FIXTURE_ISSUER) {
+            principal(&self.issuer)?;
+        }
         hex32(&self.network_id)?;
         hex32(&self.application_id)?;
         let limits = &self.limits;
@@ -265,17 +279,23 @@ impl FleetConfig {
         {
             return Err(invalid("receiver install differs from the configured Root"));
         }
+        policy.encode_install(root, application)
+    }
+}
+
+impl ReceiverPolicy {
+    pub(crate) fn encode_install(&self, root: &str, application: Vec<u8>) -> Result<Vec<u8>> {
         let root = principal(root)?;
         if root.as_slice().last() != Some(&1) {
             return Err(invalid("receiver needs a Root canister"));
         }
         Install {
             root,
-            issuer: principal(&policy.issuer)?,
-            network: hex32(&policy.network_id)?,
-            audience: hex32(&policy.application_id)?,
-            role: policy.role.clone(),
-            limits: policy.limits.clone(),
+            issuer: principal(&self.issuer)?,
+            network: hex32(&self.network_id)?,
+            audience: hex32(&self.application_id)?,
+            role: self.role.clone(),
+            limits: self.limits.clone(),
             application,
         }
         .encode()

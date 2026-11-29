@@ -23,6 +23,7 @@ name = "example-counter-client"
 path = "client/main.rs"
 
 [features]
+inspection = ["canic/inspection"]
 counter-v2 = []
 incompatible-schema = []
 initially-fenced = []
@@ -39,6 +40,11 @@ serde.workspace = true
 
 [dev-dependencies]
 toko-tooling.workspace = true
+
+[[example]]
+name = "example-counter-wire"
+path = "examples/wire.rs"
+required-features = ["inspection"]
 
 [lints]
 workspace = true

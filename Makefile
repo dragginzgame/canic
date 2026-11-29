@@ -296,6 +296,7 @@ blob-doc:
 
 .PHONY: db-test db-clippy
 db-test:
+	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-schema-role --lib
 	cargo test --locked -p canic --features provisioning,db-store --lib
 	bash scripts/dev/test-db.sh
 

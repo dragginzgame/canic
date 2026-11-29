@@ -13,6 +13,12 @@ mod runtime;
 #[cfg(feature = "local-simulator")]
 pub use runtime::serve;
 
+mod fixture;
+pub(crate) const FIXTURE_ISSUER: &str = "local_fixture";
+mod pools;
+mod startup;
+pub use startup::start;
+
 fn directory(config: &Path, app: &str, fleet: &str) -> PathBuf {
     config
         .parent()
@@ -50,6 +56,23 @@ pub(crate) fn bind(path: &Path, config: &mut Config) -> Result<()> {
                 let binding: Network = store::json(&dir.join("network.json"))?;
                 if !matches!(binding, Network::Local { .. }) {
                     return Err(Error::Blocked("expected a local simulator binding".into()));
+                }
+                if let Some(policy) = &mut decl.policy.receiver_policy
+                    && policy.issuer == FIXTURE_ISSUER
+                {
+                    if !exists(&dir.join("issuer.json"))? {
+                        // Other fleets remain selectable during a first reservation.
+                        continue;
+                    }
+                    let controller = store::json::<String>(&dir.join("controller.json"))?;
+                    policy.issuer = fixture::retained(&dir, &binding, &controller)?
+                        .ok_or_else(|| Error::Blocked(format!("issuer reservation for {app}/{fleet} is incomplete; run canic fleet start")))?;
+                } else if exists(&dir.join("issuer-intent.json"))?
+                    || exists(&dir.join("issuer.json"))?
+                {
+                    return Err(Error::Blocked(format!(
+                        "{app}/{fleet} must use its retained local issuer reservation"
+                    )));
                 }
                 decl.network = FleetNetwork::Bound(binding);
             }

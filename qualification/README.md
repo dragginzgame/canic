@@ -26,12 +26,17 @@ inputs. Each runner selects its own cases and features.
 
 ## Application-owned IC DB
 
-`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and shares the current role’s source and build script. The normal manifest selects IC DB 0.41.0. On PocketIC the role populates both named stores before upgrade, reopens them with the same Canic source, reads a secondary index and records queries and commits through the upgraded engine. A failed reopen with a different allocation roster preserves both stores.
+`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and shares the current role’s source and build script. The normal manifest selects IC DB 0.42.3. On PocketIC the role populates both named stores before upgrade, reopens them with the same Canic source, reads a secondary index and records queries and commits through the upgraded engine. A failed reopen with a different allocation roster preserves both stores.
+
+## Managed local startup
+
+The CLI test `cargo test --locked -p canic-cli --test local_start` exercises failure reporting for an anonymous operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko-new#keep-a-local-project-across-restarts) and [local qualification evidence](../docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
 
 ## Root-managed peer installation and recovery
 
 - For two named singletons, Root installs each service independently. Each per-child `--install-args` file contains its own `ServiceInstall` name, role and application arguments. Root publishes the service after readiness. Both canisters can use the local directory to resolve the opposite name. If installation pauses after the first service, resume the existing operation and install the second in its own slot. The first can report ready while peer-dependent work waits for directory delivery. `bash scripts/dev/test-store.sh directory` exercises Root publication, a missed delivery and a subsequent authenticated peer call.
-- The counter fixture for [Canic #122](https://github.com/dragginzgame/canic/issues/122) uses this named-service workflow. The Relay fixture owns its driver, channel and retry tests. Qualifying pending delivery across **Root-managed upgrades** is tracked in [Canic #123](https://github.com/dragginzgame/canic/issues/123).
+- Relay qualification uses the exact crates.io release in the qualification lockfile. The directory suite runs a native two-peer test that reopens both Canic storage allocations after a lost acknowledgement. Run it alone with `cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --test relay`. The published library archive does not ship the installed demo canister.
+- The counter fixture for [Canic #122](https://github.com/dragginzgame/canic/issues/122) uses this named-service workflow. The Relay fixture owns its driver, channel and retry tests. A [local managed run](../docs/qualification/history.md#root-managed-upgrades-during-a-pending-relay-delivery--2026-11-29) preserved a pending delivery across upgrades of both services. Repeating it from a reviewed Relay fixture is tracked in [Canic #123](https://github.com/dragginzgame/canic/issues/123).
 - For applications that require a peer principal **at install time**, `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings.
 - `bash scripts/dev/test-store.sh db-roles` upgrades a populated Auth-wrapped DB service on a fleet with an active shard pool. Root installs a distinct compatible module with empty reopen arguments. The test checks sole custody, the existing project reservation and authenticated shard lookup.
 - `make growth-test` checks restart after IC install rejection and expiry before install dispatch. `make blob-test` exercises a pooled catalog, separate approval to reopen admission, and preservation of the existing asset.
@@ -271,8 +276,8 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 ## Storage 0.80 adoption
 
-Both workspaces select Wire 0.34.0 for Canic and Auth Wire 0.53.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.116.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.55.0, Blob Storage 0.116.0
-and DB 0.40.0 consume leases from the same application bootstrap. The
+Both workspaces select Wire 0.34.1 for Canic and Auth Wire 0.53.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.116.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.55.0, Blob Storage 0.116.0
+and the current DB witness consume leases from the same application bootstrap. The
 separate Wasm Store 0.14.0 uses Wire 0.34.0 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
@@ -534,10 +539,10 @@ controller guard, Root client selections and absent recorders.
 `Item` schema, stores the installation owner separately, initializes IC DB
 explicitly and supplies synchronous inspect/query/write handlers to
 `canic::mount_db_endpoints!`. The `endpoints` feature supplies the mount. The witness selects
-`db-store` for the IC DB engine. The passive `db::inspection` contract is versioned independently as
+`db-store` for Canic’s mount helpers and declares its own IC DB engine. The passive `db::inspection` contract is versioned independently as
 `method_id("canic.db.status.v1")`. The unit request returns the executable schema fingerprint
 and ordinary admission status, including the incarnation when readable. The application
-obtains both from IC DB. The witness uses IC DB and its schema macros at 0.40.0. Both workspaces resolve one copy of IC DB. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+obtains both from IC DB. The current witness selects IC DB and its schema macros at 0.42.3. The qualification lockfile also retains 0.40.0 for the predecessor build. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

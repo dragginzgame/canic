@@ -81,6 +81,15 @@ pub(crate) fn preview(
     selected: &SelectedFleet,
     controller: &str,
 ) -> Result<FleetPlanning> {
+    placement_plan(config_path, selected, controller, true)
+}
+
+pub(crate) fn placement_plan(
+    config_path: &Path,
+    selected: &SelectedFleet,
+    controller: &str,
+    compact: bool,
+) -> Result<FleetPlanning> {
     let principal = crate::network::principal(controller)?;
     if principal.to_text() != controller
         || principal == ic_platform_types::Principal::anonymous()
@@ -173,7 +182,12 @@ pub(crate) fn preview(
         stored::CONFIGURE_SUBNET_CAPACITY,
     )?);
 
-    if instances.is_none() && workers.is_empty() && standby.is_none() && shards.len() == 1 {
+    if compact
+        && instances.is_none()
+        && workers.is_empty()
+        && standby.is_none()
+        && shards.len() == 1
+    {
         let PoolGrant { approval, request } = shards.remove(0);
         return Ok(FleetPlanning::ShardPool {
             routes: routes
@@ -259,27 +273,7 @@ fn check_inputs<'a>(
     config_path: &Path,
 ) -> Result<BTreeMap<&'a str, u64>> {
     let fleet = &selected.config;
-    // Grant construction checks each pooled component while hashing those same bytes.
-    let now = crate::now()?;
-    let mut deadlines = BTreeMap::new();
-    let shards = fleet
-        .policy
-        .shard_pools
-        .iter()
-        .map(|p| ("shard_pool", &p.component, p.expires_at_ns));
-    let registry = fleet
-        .policy
-        .registry
-        .iter()
-        .map(|p| ("registry", &p.component, p.expires_at_ns));
-    let workers = fleet
-        .policy
-        .worker_pools
-        .iter()
-        .map(|p| ("worker_pool", &p.component, p.expires_at_ns));
-    for (kind, name, deadline) in shards.chain(registry).chain(workers) {
-        deadlines.insert(name.as_str(), check_deadline(kind, deadline, now)?);
-    }
+    let deadlines = placement_deadlines(&fleet.policy)?;
     for (name, slot) in &fleet.canisters {
         if slot.wasm.is_some()
             && !deadlines.contains_key(name.as_str())
@@ -287,6 +281,29 @@ fn check_inputs<'a>(
         {
             checked_wasm(selected, config_path, name)?;
         }
+    }
+    Ok(deadlines)
+}
+
+pub(crate) fn placement_deadlines(
+    policy: &crate::config::FleetPolicy,
+) -> Result<BTreeMap<&str, u64>> {
+    let now = crate::now()?;
+    let mut deadlines = BTreeMap::new();
+    let shards = policy
+        .shard_pools
+        .iter()
+        .map(|p| ("shard_pool", &p.component, p.expires_at_ns));
+    let registry = policy
+        .registry
+        .iter()
+        .map(|p| ("registry", &p.component, p.expires_at_ns));
+    let workers = policy
+        .worker_pools
+        .iter()
+        .map(|p| ("worker_pool", &p.component, p.expires_at_ns));
+    for (kind, name, deadline) in shards.chain(registry).chain(workers) {
+        deadlines.insert(name.as_str(), check_deadline(kind, deadline, now)?);
     }
     Ok(deadlines)
 }

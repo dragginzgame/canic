@@ -136,7 +136,7 @@ impl InspectionClient {
         self.query("canic_db_inspect", payload, timeout).await
     }
 
-    async fn readiness(&self) -> Result<canic::readiness::State> {
+    pub(crate) async fn readiness(&self) -> Result<canic::readiness::State> {
         use canic::readiness::{METHOD, REQUEST_LIMITS, RESPONSE_LIMITS};
         let frame = |direction| canic::method::Frame {
             method: METHOD,

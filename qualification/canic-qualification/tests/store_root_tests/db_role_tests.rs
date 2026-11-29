@@ -893,7 +893,15 @@ async fn shard_reopens_db_and_blob_and_refuses_changes_to_its_supplier_group() {
             root: principal(root),
             parent: principal(parent),
             role: "shard".into(),
-            application: vec![3; 16],
+            application: canic::topology::directory::ServiceInstall {
+                hub_operator: None,
+                funding_operator: Some(principal(root)),
+                name: "shard".into(),
+                role: "shard".into(),
+                application: vec![3; 16],
+            }
+            .encode()
+            .unwrap(),
         }
         .encode()
         .unwrap(),

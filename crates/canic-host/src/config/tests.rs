@@ -262,6 +262,7 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
                 fleets: BTreeMap::from([(
                     selected.fleet.clone(),
                     FleetDeclaration {
+                        local_fixture: None,
                         policy: Default::default(),
                         lifetime: None,
 

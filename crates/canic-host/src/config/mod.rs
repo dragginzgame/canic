@@ -121,6 +121,23 @@ pub enum FleetLifetime {
     Ephemeral,
 }
 
+impl FleetPolicy {
+    pub(crate) fn dynamic_components(&self) -> std::collections::BTreeSet<&str> {
+        self.shard_pools
+            .iter()
+            .map(|pool| pool.component.as_str())
+            .chain(self.worker_pools.iter().map(|pool| pool.component.as_str()))
+            .chain(self.registry.iter().map(|pool| pool.component.as_str()))
+            .chain(
+                self.registry
+                    .iter()
+                    .filter_map(|pool| pool.singleton.as_ref())
+                    .map(|rule| rule.component.as_str()),
+            )
+            .collect()
+    }
+}
+
 /// Fleet policy copied unchanged when resolving a deployment configuration.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -131,6 +148,9 @@ pub struct FleetPolicy {
     /// Optional install-time policy for explicitly selected application roles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver_policy: Option<crate::ReceiverPolicy>,
+    /// Fresh application install bytes for named local receiver services, relative to canic.toml.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub service_install_args: BTreeMap<String, PathBuf>,
     /// Direct child components eligible for subsequent top-ups by their declared parent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub top_up_children: Vec<ChildTopUp>,
@@ -154,10 +174,24 @@ pub struct FleetPolicy {
     pub shard_pools: Vec<ShardPoolConfig>,
 }
 
+/// Trusted application setup for a persistent local development fleet.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalFixture {
+    /// Application executable relative to the configuration file.
+    pub program: PathBuf,
+    /// Application-owned setup inputs. Canic grants no IC authority from these settings.
+    #[serde(default)]
+    pub settings: BTreeMap<String, serde_json::Value>,
+}
+
 /// Deployment inputs for one instance of an app's shared definitions.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetDeclaration {
+    /// Optional application-owned local initialization and readiness check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_fixture: Option<LocalFixture>,
     /// Policies shared by the declaration and the resolved fleet.
     #[serde(flatten)]
     pub policy: FleetPolicy,
@@ -340,6 +374,36 @@ impl Config {
                     }
                     other => other,
                 };
+                for (slot, path) in &config.policy.service_install_args {
+                    let service = definition.canisters.get(slot);
+                    let selected = service.is_some_and(|s| {
+                        s.role.as_ref().is_some_and(|role| {
+                            config.policy.receiver_policy.as_ref().is_some_and(|p| {
+                                s.parent.as_ref() == Some(&p.root) && p.roles.contains(role)
+                            })
+                        })
+                    });
+                    if !selected || path.is_absolute() || path.as_os_str().is_empty() {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.service_install_args.{slot} = {path:?}; expected a relative file for a named receiver directly under Root"
+                        )));
+                    }
+                }
+                if let Some(fixture) = &config.local_fixture {
+                    if config.lifetime.is_some()
+                        || matches!(config.network, FleetNetwork::Bound(Network::Mainnet))
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_fixture requires a persistent local fleet"
+                        )));
+                    }
+                    if fixture.program.as_os_str().is_empty() || fixture.program.is_absolute() {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_fixture.program = {:?}; expected a relative executable path",
+                            fixture.program
+                        )));
+                    }
+                }
                 if let Some(policy) = &config.policy.snapshots {
                     policy.validate().map_err(context)?;
                 }
@@ -369,7 +433,9 @@ impl Config {
                     validate_role_receivers(&slots, &config.policy.role_receivers)
                         .map_err(context)?;
                     if let Some(policy) = &config.policy.receiver_policy {
-                        policy.validate(&slots).map_err(context)?;
+                        policy
+                            .validate_declaration(&slots, config.local_fixture.is_some())
+                            .map_err(context)?;
                     }
                     sharding::validate_pools(
                         &slots,

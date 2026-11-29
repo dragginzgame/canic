@@ -188,9 +188,9 @@ pub(crate) fn list(
         value[if apps_only { "apps" } else { "fleets" }] = serde_json::json!(rows);
         Ok(Output::Json(value))
     } else {
-        let (title, rendered) = if apps_only {
+        let (heading, rendered) = if apps_only {
             (
-                "Configured apps (local declarations)",
+                "Configured apps (local declarations)\n",
                 plain_table(
                     &["APP", "FLEETS", "CONFIG"],
                     &app_rows,
@@ -199,7 +199,7 @@ pub(crate) fn list(
             )
         } else {
             (
-                "Configured fleets (local declarations; slots are not a live canister count)",
+                "",
                 plain_table(
                     &["APP", "FLEET", "SLOTS", "NETWORK", "STATE", "CONFIG"],
                     &fleet_rows,
@@ -214,6 +214,6 @@ pub(crate) fn list(
                 ),
             )
         };
-        Ok(Output::Text(format!("{title}\n{rendered}\n")))
+        Ok(Output::Text(format!("{heading}{rendered}\n")))
     }
 }

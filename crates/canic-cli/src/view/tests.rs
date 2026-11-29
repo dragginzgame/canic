@@ -6,6 +6,26 @@ use std::{
 };
 
 #[test]
+fn application_port_selects_a_served_console_and_accepts_only_a_port_number() {
+    use crate::args::Cli;
+    use clap::Parser as _;
+
+    let parse = |args: &[&str]| {
+        Cli::try_parse_from(
+            ["canic", "fleet", "show"]
+                .into_iter()
+                .chain(args.iter().copied()),
+        )
+    };
+    assert!(parse(&["--serve", "--app-port", "5173"]).is_ok());
+    assert!(parse(&["--app-port", "5173"]).is_err());
+    assert!(parse(&["--serve", "--watch", "--app-port", "5173"]).is_err());
+    for invalid in ["0", "65536", "https://example.org", "5173/?token=x"] {
+        assert!(parse(&["--serve", "--app-port", invalid]).is_err());
+    }
+}
+
+#[test]
 fn opener_handoff_retains_child_without_opening_a_browser() {
     let parent = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

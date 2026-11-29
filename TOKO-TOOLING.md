@@ -30,9 +30,8 @@ the adoption statement to a consumer's `AGENTS.md`, classify existing rules:
 | Explicit defaults | Keep a different choice only where the owning rule explicitly allows it; a prohibition is not a default. |
 | Conflicts requiring an exception | Record the exact rule, affected repository/workflow, reason and maintainer approval in the local overlay before claiming adoption. Existing practice alone is not approval. |
 
-For example, an existing Python workflow needs a scoped exception to the Python
-tooling prohibition. A consumer-specific test command is ordinarily a local
-choice; it must still supply the required validation evidence. Installing the
+For example, consumers choose their test commands and tooling languages. Each
+test command must still supply the required validation evidence. Installing the
 crate or vendoring this file grants no exception and does not activate audits.
 
 - Apply the repository's reviewed snapshot or revision-bound baseline, never a
@@ -1122,8 +1121,14 @@ not enable those conversions. npm SDK Core uses
 adapters own their matching integration stacks and must not impose consumer
 framework dependencies on core development. Follow the
 [core and integration graph boundary](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/rust-workspaces.md#core-and-integration-graph-boundary).
-Do not add Python tooling. Read the applicable
-[workspace/tooling contracts](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/engineering-details.md#rust-workspaces-and-portable-tooling)
+Each repository chooses its tooling languages under this baseline. Prefer languages
+and tools already used there. Choose another, including Python, when it makes the
+workflow simpler to implement, review or operate. Document new prerequisites
+alongside the command that needs them and keep the repository’s usual entry point
+where one exists.
+
+Read the applicable
+[workspace/tooling contracts](https://github.com/dragginzgame/toko-tooling/blob/9308f8ef79d4047ecbc7f96f4cb42f0d28f57c9c/rules/engineering-details.md#rust-workspaces-and-portable-tooling)
 for manifests, dependencies, hooks, installers or shared snapshots, and the
 [Rust hygiene guide](https://github.com/dragginzgame/toko-tooling/blob/3846fcb68e52a00c4a5ee5376c3e4ab8ac1f80af/docs/principles/rust-code-hygiene.md) for Rust implementation.
 

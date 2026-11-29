@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -379,7 +379,7 @@ dependencies = [
  "canic",
  "canic-management-protocol",
  "canic-qualification",
- "ic-db 0.41.0",
+ "ic-db 0.42.3",
  "ic-platform-runtime",
  "ic-storage",
  "ic-testkit",
@@ -402,6 +402,7 @@ dependencies = [
  "canic-management-protocol",
  "ic-platform-runtime",
  "ic-platform-types",
+ "ic-relay",
  "ic-storage",
  "ic-timers",
  "ic-wire",
@@ -434,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -465,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -475,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -493,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -612,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -630,7 +631,7 @@ name = "canic-schema-role"
 version = "0.0.0"
 dependencies = [
  "canic",
- "ic-db 0.41.0",
+ "ic-db 0.42.3",
  "ic-platform-runtime",
  "ic-storage",
  "ic-wire",
@@ -1212,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "clap",
@@ -1226,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "clap",
@@ -1240,31 +1241,31 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.41.0",
+ "ic-db 0.42.3",
  "ic-platform-runtime",
 ]
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
- "ic-db 0.41.0",
+ "ic-db 0.42.3",
  "ic-wire",
  "serde",
 ]
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.282.0"
+version = "0.283.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.41.0",
+ "ic-db 0.42.3",
 ]
 
 [[package]]
@@ -1727,14 +1728,14 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.41.0"
+version = "0.42.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985bdc81ba414d823e7cf64c5a7779ff8eb25bdebfee57076962efa54a39bf5e"
+checksum = "8edf9a9c953bd46634686eeac8c49bad7782ccb2c268eedf2a67d1c1367de37a"
 dependencies = [
  "ctor",
  "ethnum",
  "getrandom 0.4.3",
- "ic-db-macros 0.41.0",
+ "ic-db-macros 0.42.3",
  "ic-logging",
  "ic-metrics",
  "ic-platform-runtime",
@@ -1759,9 +1760,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.41.0"
+version = "0.42.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83c69748a7d7618c1c341a927baadfc62665263c5556c94799a5edffa8b8cf6f"
+checksum = "713810e3d2af91d0aa567dd13aeb63a541f873513586d8aae20fe81f17532f6e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1949,6 +1950,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ic-relay"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fef84599187de869fd5b943ab92bf2df86b5c19f40b3130eee59f2e29cec7fac"
+dependencies = [
+ "ic-platform-types",
+ "ic-storage",
+ "ic-wire",
+ "serde",
+ "serde_bytes",
+]
+
+[[package]]
 name = "ic-storage"
 version = "0.80.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2049,9 +2063,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire"
-version = "0.34.0"
+version = "0.34.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44d006cdf1ce2779bd5643d9febb42164061e6aa066dc44ffb08d8d8800bec74"
+checksum = "2261f18f584f00b1e9bdb2ea75f5317417c7072ef102d32de377dd0a5b448c5d"
 dependencies = [
  "bytemuck",
  "ic-platform-types",
@@ -2064,9 +2078,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire-derive"
-version = "0.34.0"
+version = "0.34.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "addc9e28e21dca2dabda96b93ec39d8fcebc38c4b37524b6a4949e7827573bb1"
+checksum = "5d500cd97dfef13cc3571d26b2b01739e6f483c39264c733cfd25c8d6fa3a238"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3759,9 +3773,9 @@ dependencies = [
 
 [[package]]
 name = "toko-tooling"
-version = "0.46.9"
+version = "0.46.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42cc531ac13934abd2fff578d828bc36166edda0612dc9c6e5fdcbf8af1e6257"
+checksum = "695c663167c3cc8fcf8bb3dacb431899ccb9bfe685c67474b1a5f3dd827eb606"
 
 [[package]]
 name = "toml"

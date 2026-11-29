@@ -19,7 +19,7 @@ impl Serialize for FleetPlan {
     ) -> std::result::Result<S::Ok, S::Error> {
         self.validate().map_err(serde::ser::Error::custom)?;
         let record = ServiceRecord {
-            contract: super::CONTRACT,
+            contract: self.contract(),
             version: self.version,
             root: &self.root,
             children: &self.children,
@@ -33,15 +33,15 @@ impl<'de> Deserialize<'de> for FleetPlan {
         deserializer: D,
     ) -> std::result::Result<Self, D::Error> {
         let r = ServiceRecord::<String, _, _, _>::deserialize(deserializer)?;
-        if r.contract != super::CONTRACT {
-            return Err(serde::de::Error::custom(invalid()));
-        }
         let value = Self {
             version: r.version,
             root: r.root,
             children: r.children,
             store: r.store,
         };
+        if r.contract != value.contract() {
+            return Err(serde::de::Error::custom(invalid()));
+        }
         value.validate().map_err(serde::de::Error::custom)?;
         Ok(value)
     }

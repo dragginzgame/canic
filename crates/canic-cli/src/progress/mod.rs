@@ -1,5 +1,7 @@
 //! Human command outcomes and explicit, shell-safe continuations.
 
+pub(crate) mod startup;
+
 #[cfg(test)]
 mod tests;
 

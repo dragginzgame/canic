@@ -65,15 +65,9 @@ installer, never by editing installed bytes.
   the selected persistence/recovery consumer is a small counter in the fresh
   [demo fleet](docs/demos/demo.md), declared under `apps/examples/counter`. Capture and restore
   are operator-triggered; restore stays fenced until explicit acceptance/reopening.
-  Counter increments are public; the application owns its explicit readiness and
-  fence report. Observing readiness cannot activate or reopen application writes.
-  The counter's local persistence/upgrade witness uses Storage named cells. Managed
-  creation/upgrade through separate Root/Store now has a local installed CLI witness;
-  named counter commands use an optional app-owned native codec. Root qualifies local restoration of a stopped counter through native snapshots.
-  Root mediates separate acceptance and reopening for the installed snapshot counter witness. `fleet call` signs as the selected user, never proxies through
-  Root and never treats controller membership as application permission. Calls
-  retain exact request bytes in the existing journal; resumed signed calls are
-  observation-only, and uncertainty blocks replacement calls to that target.
+  The application owns its public counter, readiness and fence. Readiness alone cannot reopen writes.
+  `fleet call` signs as the selected user. Journal exact request bytes, resume by observation
+  only and block replacements to an uncertain target. Controller membership grants no app permission.
   The profile app is retired from the product; its packages under `qualification/`
   remain regression fixtures for ownership, composition and retained effect paths.
   Apps may have zero fleets;
@@ -151,41 +145,16 @@ such as `hub/`, `shard/` and `schema/` in a multi-crate example.
 Use Rust 1.100.0 and inherited workspace lints. Runtime and Host dependency graphs
 remain separate; do not pull optional supplier runtimes into default applications.
 
-| Owner | Responsibility | Affected checks |
-| --- | --- | --- |
-| `canic` | Endpoint composition and optional local actor adapters | `make test`, `make clippy`, `make doc` |
-| `canic-host`, `canic-cli`, `qualification/canic-greeting-witness` | Native planning, custody and hands-on greeting journey | `make journey-test`, `make journey-clippy`, `make journey-doc` |
-| `apps/examples/counter` | Persistent public counter, explicit owner-only fencing and readiness | `make counter-test`, `make counter-clippy`, `make counter-doc` |
-| `canic-management`, `canic-management-protocol`, `canic-root` | Shared bounded effect engine, passive contracts and explicit Root mounts | `make root-test`, `make root-clippy`, `make root-doc`; `make growth-test` for shared effect boundaries |
-| `qualification/canic-profile-*` | Retained ownership, composition, discovery and autonomous-management fixtures; not a product demo | `make profile-test`, `make profile-clippy`, `make profile-doc` |
-| `ic-wasm-store` supplier; Canic's Root/Host integration | Supplier owns artifacts, pins and admission; Canic owns orchestration | `make store-test`, `make store-clippy`; `make root-doc` covers management contracts |
-| `qualification/canic-asset-catalog` | Installed local Blob/catalog composition | `make blob-test`, `make blob-clippy`, `make blob-doc` |
-| `canic::auth`, `qualification/canic-auth-witness` | Optional issuer/receiver mounts and installed lease-backed Auth composition | `make auth-test`, `make auth-clippy`, `make auth-doc` |
+Select the affected cases from the [qualification guide](qualification/README.md).
+Use synthetic cycles. Never enable `fault-injection` in live deployments.
+`maintenance-candidate` marks qualification builds.
 
-The commands above select scope families; choose their affected cases for ordinary
-changes. `make endpoint-test` owns installed mount/authorization/rollback proofs;
-`make store-readiness-test` owns Store handover/readiness; `make publication-test`
-owns the installed CLI Store workflow. The narrow Store cases are selected through
-`bash scripts/dev/test-store.sh CASE` (dispatch, custody, admission, quiescence,
-maintenance). `bash scripts/dev/test-root.sh profile_store` selects the Store-backed
-profile journey. These fixtures use synthetic cycles. Never select `fault-injection`
-for live deployment; `maintenance-candidate` is a qualification marker.
+Host selects the registry Store runtime as a `cfg(any())` artifact input. Keep
+runtime and protocol versions aligned, including in the runtime archive’s lockfile.
 
-Store implementation, passive protocol and supplier tests live in
-`dragginzgame/ic-wasm-store`. Both workspaces select the crates.io protocol through
-their lockfiles. Host declares the registry runtime as a `cfg(any())` artifact
-input: the builder consumes its source through Cargo metadata without linking it
-into Host. The public builder requires matching runtime/protocol versions and
-uses the runtime archive's packaged lockfile, checking its protocol selection too.
-No sibling checkout, copied runtime or Git fallback is required.
-
-The harness owns explicit `make qualification-setup`; setup and tests share
-`IC_TESTKIT_SERVER_DIRECTORY` (default `target/qualification/server/prepared`).
-Testkit owns client types, held replies, assets and bounded server/instance
-lifetimes. Verify assets offline; only explicit setup downloads. Successful close
-records a deletion attempt, not independent remote deletion proof. Retire probes
-only when their failure cases have a qualified product owner. Exact supplier
-versions and current witnesses belong in manifests, locks and qualification notes.
+Only explicit setup downloads simulator assets. Use the same `IC_TESTKIT_SERVER_DIRECTORY`
+for setup and tests. A successful close records a deletion attempt. Retire probes only
+when a qualified product owner covers their failure cases.
 
 When updating Wire or preparing a release, check the latest published IC DB
 for the optional database adapter. Adopt the compatible release in both
@@ -195,39 +164,17 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 
 ### Supplier composition boundaries
 
-Read the [Blob witness](docs/demos/blob.md) and [Auth contract](docs/demos/auth.md)
-before changing their mounts, retained state or qualification. Those documents,
-manifests/locks and qualification records own exact versions, source captures,
-current journeys and remaining gates; do not substitute sibling working trees.
-
-- Blob owns Service, identity, accounting and maintenance admission; the app owns
-  users, catalog and publication authority. Pass captured callers unchanged and
-  authorize users before invoking trusted application authority. Compose through
-  one Storage bootstrap, preserving participant contributions and explicit create/open.
-  Participant additions/removals require migration, not a second bootstrap.
-- Preserve catalog/Blob rollback, exact maintenance attempts, drain/stop/start and
-  activation custody. Issued effects are observed, never replaced. Readiness does
-  not activate admission; activation requires the matching explicit authorization.
-  Old custody-incomplete endpoints refuse newer records. Host-driven preservation
-  remains closed until its complete contract is qualified. A local fleet witness
-  is not a provider journey.
-- Auth Rust and browser selections have independent, exact qualification identities.
-  Optional mounts stay passive; apps select engines, account authentication,
-  protected authorities and browser binding. Host imports passive types only.
-- Capture caller/time at ingress; preserve directional budgets and synchronous
-  reply rollback. Mounts grant no enrollment, storage or timer authority. Lost
-  volatile replay/revocation state stays closed; fresh enrollment is not recovery.
-  A receiver grant allows application upgrades. Stateful receivers reopen their
-  stable checkpoint and require a fresh Root refresh. Fresh Roots retain and validate each receiver grant and its replay history on reopen.
-  Grant history, including terminal revocation, fences recycling of that receiver.
-  A missing or invalid enrollment store prevents Root from reopening.
-- Issuers own intents/renewal/results/pruning; reconciliation is lookup-only.
-  Local signers do not qualify production keys or external signing recovery.
-  Logout passes the captured caller; account fields are selectors. Browser code
-  uses generated Wire codecs and Auth coordination without its own journal.
-  Browser tests require explicitly prepared tools and remain headless; controller
-  identity cannot replace application ownership. Keep default deployments free
-  of optional Auth until selected.
+- For Blob changes, follow the [Blob witness](docs/demos/blob.md). Pass captured callers
+  unchanged, authorize users before invoking app authority and use one Storage bootstrap.
+  Preserve exact attempts through drain, upgrade and explicit activation. Refuse incomplete
+  predecessor custody. Host-driven preservation requires separate qualification.
+- For Auth changes, follow the [Auth contract](docs/demos/auth.md). Qualify Rust and browser
+  selections independently. Keep optional mounts passive, Host imports passive and default fleets
+  Auth-free. Preserve ingress caller/time, directional budgets and synchronous rollback.
+  Stateful receivers reopen their checkpoint and refresh from Root. Root validates the entire
+  enrollment store on reopen, including replay history and revocations that fence receiver reuse.
+  Reconciliation is lookup-only. Run headless browser tests with explicitly prepared tools.
+- Manifests, locks and qualification records own exact selections and witnesses.
 
 ## CLI and developer experience
 
@@ -238,6 +185,7 @@ current journeys and remaining gates; do not substitute sibling working trees.
   is global. Reject context options that the action does not consume. Infer only a
   sole app, then a sole fleet within it; never infer app identity from a child name.
   Keep discovery bounded and share its catalog between listings, selection and edits.
+- Start or resume local fleets with the developer’s selected nonanonymous local ICP CLI identity. Use Internet Identity for browser sign-in, including local development. Keep the operator’s signing credentials local to the CLI.
 - `make canic` builds and installs on PATH and verifies resolution. User-facing
   commands are `canic ...`, never target-directory paths, PATH edits or aliases.
   Use the prepared default signer; `--icp-bin` is for explicit overrides/fixtures.

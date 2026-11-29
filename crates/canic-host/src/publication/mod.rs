@@ -104,6 +104,17 @@ pub fn create_publication_plan(
     controller: &str,
     input: PublicationInput,
 ) -> Result<(String, Plan)> {
+    retain_publication(journal, wasm, selection, controller, input, None)
+}
+
+pub(crate) fn retain_publication(
+    journal: &Path,
+    wasm: &Path,
+    selection: &SelectedFleet,
+    controller: &str,
+    input: PublicationInput,
+    expected: Option<&protocol::Manifest>,
+) -> Result<(String, Plan)> {
     selection.validate()?;
     let slots = &selection.config.canisters;
     let child = slots
@@ -148,6 +159,14 @@ pub fn create_publication_plan(
         },
     };
     let bytes = store::read(wasm, artifact::MAX_ARTIFACT_BYTES)?;
+    if expected
+        .is_some_and(|approved| release_manifest(binding.release.clone(), &bytes) != *approved)
+    {
+        return Err(Error::Blocked(format!(
+            "{} Wasm differs from the approved pool release",
+            input.canister
+        )));
+    }
     let now = crate::now()?;
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,

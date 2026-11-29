@@ -335,3 +335,39 @@ fn resolved_issuer_requires_the_completed_call_for_this_root_and_fleet() {
     assert!(issuer_pin(&journal, &fleet, "other", &root, &caller).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn startup_resumes_each_original_step_when_a_later_call_is_pending() {
+    let (dir, fleet) = setup();
+    let journal = fleet.journal_path(&dir.join("canic.toml"));
+    let operator = crate::signed::tests::controller();
+    let step = |component, byte| {
+        prepare_startup(
+            &journal,
+            &fleet,
+            "app",
+            &operator,
+            component,
+            Request {
+                method: "approve_child_creation".into(),
+                arguments: vec![byte],
+            },
+        )
+    };
+    let first = step("one", 1).unwrap();
+    let (plan, bytes) = plan::load(&journal.join(&first), &first).unwrap();
+    let effect = journal.join(&first).join("call");
+    std::fs::create_dir(&effect).unwrap();
+    let signed = crate::signed::tests::signed_fixture(
+        &plan,
+        &call(&plan, &bytes).unwrap(),
+        crate::now().unwrap() - 1,
+    );
+    std::fs::write(effect.join("signed.json"), signed).unwrap();
+    std::fs::write(effect.join("reply.bin"), [0]).unwrap();
+    let pending = step("two", 2).unwrap();
+    assert_eq!(step("one", 1).unwrap(), first);
+    assert_eq!(step("two", 2).unwrap(), pending);
+    assert!(matches!(step("one", 3), Err(Error::Blocked(_))));
+    assert!(matches!(step("three", 3), Err(Error::Blocked(_))));
+}

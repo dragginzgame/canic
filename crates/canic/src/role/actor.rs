@@ -340,8 +340,55 @@ struct ShardConfig {
 fn decode_shard(input: &Install) -> Result<ShardConfig, &'static str> {
     let binding = topology::Install::decode(&input.application)?;
     binding.check_root(input.root)?;
+    let incarnation = child_nonce(&binding)?;
     Ok(ShardConfig {
-        nonce: nonce(&binding.application)?,
         binding,
+        nonce: incarnation,
     })
+}
+
+/// A direct-child funding or route declaration wraps the application's install input
+/// with its operator binding before the parent topology is encoded.
+fn child_nonce(binding: &topology::Install) -> Result<[u8; 16], &'static str> {
+    if binding.application.len() == 16 {
+        return nonce(&binding.application);
+    }
+    let service = topology::directory::ServiceInstall::decode(&binding.application)?;
+    if service.role != binding.role {
+        return Err("conflicting installed child role");
+    }
+    nonce(&service.application)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocated_db_child_accepts_its_nonce_inside_the_approved_operator_binding() {
+        let root = Principal::from_slice(&[1, 1]);
+        let mut child = topology::Install {
+            root,
+            parent: Principal::from_slice(&[2, 1]),
+            role: "project".into(),
+            application: vec![7; 16],
+        };
+        assert_eq!(child_nonce(&child), Ok([7; 16]));
+        let mut service = topology::directory::ServiceInstall {
+            funding_operator: Some(Principal::from_slice(&[9, 2])),
+            hub_operator: None,
+            name: "project_instance".into(),
+            role: child.role.clone(),
+            application: child.application.clone(),
+        };
+        child.application = service.encode().unwrap();
+        assert_eq!(child_nonce(&child), Ok([7; 16]));
+        service.application.fill(0);
+        child.application = service.encode().unwrap();
+        assert!(child_nonce(&child).is_err());
+        service.application.fill(7);
+        service.role = "ledger".into();
+        child.application = service.encode().unwrap();
+        assert!(child_nonce(&child).is_err());
+    }
 }

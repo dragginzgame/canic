@@ -137,6 +137,48 @@ pub(crate) fn prepare_for_target(
     command: Vec<String>,
     request: Request,
 ) -> Result<(String, Plan)> {
+    let (plan, arguments) = call_plan(fleet, slot, canister, caller, command, request)?;
+    retain_call(root, plan, &arguments, false)
+}
+
+pub(crate) fn prepare_startup(
+    root: &Path,
+    fleet: &SelectedFleet,
+    slot: &str,
+    controller: &str,
+    component: &str,
+    request: Request,
+) -> Result<String> {
+    let canister = fleet
+        .config
+        .canisters
+        .get(slot)
+        .and_then(|s| s.id.clone())
+        .ok_or_else(|| Error::Invalid(format!("missing installed identity for {slot}")))?;
+    let command = vec![
+        "fleet-start".into(),
+        request.method.clone(),
+        component.into(),
+    ];
+    let (plan, arguments) = call_plan(
+        fleet,
+        slot,
+        canister,
+        controller.to_owned(),
+        command,
+        request,
+    )?;
+    retain_call(root, plan, &arguments, true).map(|(id, _)| id)
+}
+
+fn call_plan(
+    fleet: &SelectedFleet,
+    slot: &str,
+    canister: String,
+    caller: String,
+    command: Vec<String>,
+    request: Request,
+) -> Result<(Plan, Vec<u8>)> {
     let now = crate::now()?;
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,
@@ -160,31 +202,62 @@ pub(crate) fn prepare_for_target(
         }),
     };
     plan.validate()?;
+    Ok((plan, request.arguments))
+}
+
+fn retain_call(root: &Path, plan: Plan, arguments: &[u8], startup: bool) -> Result<(String, Plan)> {
     let held = store::Store::open(root)?;
     let (ids, issues) = crate::fleet::operation_ids(root, false)?;
     if !issues.is_empty() {
         return Err(Error::Invalid("invalid call journal inventory".into()));
     }
+    let proposed = plan.application_call().expect("validated call plan");
+    let mut original = None;
+    let mut unresolved = None;
     for id in ids {
         let dir = held.operation(&id)?;
         if crate::fleet_plan::exists(&dir)? {
             continue;
         }
         let (old, bytes) = plan::load(&dir, &id)?;
-        if let Some(call) = old.application_call()
-            && old.network == plan.network
-            && old.controller == plan.controller
-            && plan
-                .application_call()
-                .is_some_and(|proposed| call.canister == proposed.canister)
+        let Some(call) = old.application_call() else {
+            continue;
+        };
+        if old.network != plan.network {
+            continue;
+        }
+        if startup && old.deployment == plan.deployment && call.command == proposed.command {
+            if original.is_some()
+                || old.controller != plan.controller
+                || call != proposed
+                || bytes != arguments
+            {
+                return Err(Error::Blocked(format!(
+                    "conflicting startup approval {id}; inspect fleet status"
+                )));
+            }
+            let completed = receipt(&dir, &old, &bytes)?.is_some();
+            original = Some((id, old, completed));
+        } else if old.controller == plan.controller
+            && call.canister == proposed.canister
             && receipt(&dir, &old, &bytes)?.is_none()
         {
-            return Err(Error::Blocked(format!(
-                "application call {id} has no retained reply; observe that operation, never issue a replacement"
-            )));
+            unresolved = Some(id);
         }
     }
-    plan::publish_locked(&held, plan, &request.arguments)
+    // A completed earlier step is read-only even when a later step is pending.
+    // Revisit it so startup can reach and observe the original pending operation.
+    if let Some((id, old, completed)) = original
+        && (completed || unresolved.is_none())
+    {
+        return Ok((id, old));
+    }
+    if let Some(id) = unresolved {
+        return Err(Error::Blocked(format!(
+            "application call {id} has no retained reply; observe that operation, never issue a replacement"
+        )));
+    }
+    plan::publish_locked(&held, plan, arguments)
 }
 
 fn call<'a>(plan: &'a Plan, bytes: &[u8]) -> Result<signed::Call<'a>> {

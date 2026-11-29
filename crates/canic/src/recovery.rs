@@ -13,6 +13,7 @@ pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
 
 /// Commands require the application's retained recovery authority.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum Command {
     /// Close public writes at this fresh generation.
     Fence(u64),
