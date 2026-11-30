@@ -20,7 +20,7 @@ async fn pin_delivery_resumes_before_stage() {
     let plan = cli(&dir, &["fleet", "plan", "--controller", "2vxsx-fae"]);
     let id = plan["operation"].as_str().unwrap();
     assert_eq!(
-        plan["fleet_plan"]["children"][0]["receiver_type"],
+        plan["fleet_plan"]["children"][0]["receiver_role"],
         "accounts"
     );
     let path = dir.join("journal").join(id);
