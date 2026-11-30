@@ -5,6 +5,43 @@ use canic::auth::install::{Install, LimitsPolicy};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The fleet can trust a fixed issuer or bind an exact named service before install.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum IssuerSelection {
+    /// Canonical principal, or the explicit local fixture selection.
+    Principal(String),
+    /// Named permanent application service under this fleet's Root.
+    Service {
+        /// Exact service slot.
+        service: String,
+    },
+}
+
+impl IssuerSelection {
+    pub(crate) fn service(&self) -> Option<&str> {
+        match self {
+            Self::Service { service } => Some(service),
+            Self::Principal(_) => None,
+        }
+    }
+
+    pub(crate) fn resolved<'a>(
+        &'a self,
+        slots: &'a BTreeMap<String, CanisterConfig>,
+    ) -> Result<&'a str> {
+        match self {
+            Self::Principal(id) => Ok(id),
+            Self::Service { service } => slots.get(service).and_then(|slot| slot.id.as_deref())
+                .ok_or_else(|| invalid(&format!("receiver_policy.issuer.service = {service:?} requires the installed service principal"))),
+        }
+    }
+
+    pub(crate) fn local_fixture(&self) -> bool {
+        matches!(self, Self::Principal(id) if id == crate::local_fleet::FIXTURE_ISSUER)
+    }
+}
+
 /// Receiver install input. Root authorization for each receiver is a separate operation.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -15,7 +52,7 @@ pub struct ReceiverPolicy {
     #[serde(rename = "types")]
     pub canister_types: Vec<String>,
     /// Trusted credential issuer.
-    pub issuer: String,
+    pub issuer: IssuerSelection,
     /// Credential role accepted from the issuer.
     pub role: String,
     /// Canonical network identifier as lowercase hexadecimal.
@@ -42,6 +79,17 @@ impl ReceiverPolicy {
         {
             return Err(invalid(&format!(
                 "receiver_policy.root = {:?} must name a declared top-level Root",
+                self.root
+            )));
+        }
+        if let Some(service) = self.issuer.service()
+            && !slots.get(service).is_some_and(|s| {
+                s.parent.as_ref() == Some(&self.root)
+                    && s.canister_type.as_deref() != Some("wasm-store")
+            })
+        {
+            return Err(invalid(&format!(
+                "receiver_policy.issuer.service = {service:?} must name a permanent application service under {:?}",
                 self.root
             )));
         }
@@ -74,8 +122,12 @@ impl ReceiverPolicy {
         self.role
             .parse::<canic::auth::enrollment::types::AuthRole>()
             .map_err(supplier)?;
-        if !(fixture && self.issuer == crate::local_fleet::FIXTURE_ISSUER) {
-            principal(&self.issuer)?;
+        match &self.issuer {
+            IssuerSelection::Principal(id) if !(fixture && self.issuer.local_fixture()) => {
+                principal(id)?;
+            }
+            IssuerSelection::Service { service } => crate::config::name(service)?,
+            IssuerSelection::Principal(_) => {}
         }
         hex32(&self.network_id)?;
         hex32(&self.application_id)?;
@@ -109,6 +161,47 @@ impl ReceiverPolicy {
     }
 }
 
+impl crate::SelectedFleet {
+    /// Resolve a later receiver against the service Root actually installed.
+    pub(crate) fn receiver_config(
+        &self,
+        root: &str,
+        inventory: &crate::fleet::Inventory,
+    ) -> Result<std::borrow::Cow<'_, FleetConfig>> {
+        let Some(service) = self
+            .config
+            .policy
+            .receiver_policy
+            .as_ref()
+            .and_then(|p| p.issuer.service())
+        else {
+            return Ok(std::borrow::Cow::Borrowed(&self.config));
+        };
+        let mut records = inventory.records.iter().filter(|(record, network)| {
+            network == &self.config.network
+                && record.management.is_some()
+                && record.deployment.as_ref().is_some_and(|name| {
+                    name.app == self.app && name.fleet == self.fleet && name.canister == service
+                })
+        });
+        let id = records.next().filter(|(record, _)| record.receipt_retained && record.approved_controller == root)
+            .and_then(|(record, _)| record.canister.as_ref())
+            .ok_or_else(|| invalid(&format!("receiver_policy.issuer.service = {service:?} needs a completed installation under Root {root}")))?;
+        let mut config = self.config.clone();
+        let slot = config
+            .canisters
+            .get_mut(service)
+            .ok_or_else(|| invalid("missing issuer slot"))?;
+        if records.next().is_some() || slot.id.as_ref().is_some_and(|declared| declared != id) {
+            return Err(invalid(&format!(
+                "conflicting issuer identities for service {service:?}"
+            )));
+        }
+        slot.id = Some(id.clone());
+        Ok(std::borrow::Cow::Owned(config))
+    }
+}
+
 impl FleetConfig {
     pub(crate) fn resolve_receiver_grants(&mut self) -> Result<()> {
         let Some(policy) = &self.policy.receiver_policy else {
@@ -123,9 +216,21 @@ impl FleetConfig {
             {
                 continue;
             }
+            if let Ok(issuer) = policy.issuer.resolved(&self.canisters) {
+                if grant.issuer.is_empty() {
+                    grant.issuer = issuer.into();
+                } else if grant.issuer != issuer {
+                    return Err(invalid(
+                        "receiver grant issuer conflicts with fleet install policy",
+                    ));
+                }
+            } else if !grant.issuer.is_empty() {
+                return Err(invalid(
+                    "bind the named issuer service before selecting a grant issuer",
+                ));
+            }
             for (value, expected) in [
                 (&mut grant.root, &policy.root),
-                (&mut grant.issuer, &policy.issuer),
                 (&mut grant.role, &policy.role),
                 (&mut grant.network_id, &policy.network_id),
                 (&mut grant.application_id, &policy.application_id),
@@ -286,19 +391,24 @@ impl FleetConfig {
         {
             return Err(invalid("receiver install differs from the configured Root"));
         }
-        policy.encode_install(root, application)
+        policy.encode_install(root, policy.issuer.resolved(&self.canisters)?, application)
     }
 }
 
 impl ReceiverPolicy {
-    pub(crate) fn encode_install(&self, root: &str, application: Vec<u8>) -> Result<Vec<u8>> {
+    pub(crate) fn encode_install(
+        &self,
+        root: &str,
+        issuer: &str,
+        application: Vec<u8>,
+    ) -> Result<Vec<u8>> {
         let root = principal(root)?;
         if root.as_slice().last() != Some(&1) {
             return Err(invalid("receiver needs a Root canister"));
         }
         Install {
             root,
-            issuer: principal(&self.issuer)?,
+            issuer: principal(issuer)?,
             network: hex32(&self.network_id)?,
             audience: hex32(&self.application_id)?,
             role: self.role.clone(),

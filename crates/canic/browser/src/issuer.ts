@@ -19,6 +19,8 @@ const receiverLogout = bodyCodec(receiverLogoutFrame);
 /** Immutable application selection, not authority obtained from request fields. */
 export interface IssuerBinding {
   issuer: Principal;
+  /** True when this issuer also serves receiver sessions for this application. */
+  issuerReceivesSessions: boolean;
   account: Principal;
   /** SDK public key from the selected device; the adapter never takes its signing key. */
   browserKey: ReturnType<Ed25519KeyIdentity['getPublicKey']>;
@@ -48,8 +50,9 @@ export function issuerAdapter(binding: IssuerBinding, update: IssuerUpdate): Iss
   const issuer = binding.issuer.toText(), account = binding.account.toText();
   const browser = Principal.selfAuthenticating(binding.browserKey.toDer()).toText();
   const offset = binding.deadlineOffsetNs;
+  const combined = binding.issuerReceivesSessions;
   if ([binding.issuer, binding.account].some(p => p.isAnonymous())
-    || typeof offset !== 'bigint') throw new IssuerError('binding');
+    || typeof combined !== 'boolean' || typeof offset !== 'bigint') throw new IssuerError('binding');
   // Codec round-trip owns nested grants and identity arrays, before any await.
   const issueBytes = issueCodec.encodeRequest(binding.intent);
   const intent = issueCodec.decodeRequest(issueBytes);
@@ -120,7 +123,18 @@ export function issuerAdapter(binding: IssuerBinding, update: IssuerUpdate): Iss
       if (reply.ok.login_deadline_ns === 0n) throw new IssuerError('deadline');
       // Auth keeps acknowledgement timestamps in the destination clock domain;
       // this is not its separately selected local cleanup deadline.
-      return receiverLogout.encodeResponse({ tag: 'Revoked', value: reply.ok.login_deadline_ns });
+      let until = reply.ok.login_deadline_ns;
+      if (combined) {
+        // Auth schedules one cleanup destination per principal. A combined
+        // service has two independent revocations under that one journal entry.
+        const bytes = await update('canic_logout_portable_session', target, identity, request, signal);
+        check(identity, browser, signal);
+        const session = receiverLogout.decodeResponse(bytes);
+        if (session.tag !== 'Revoked') return bytes;
+        if (session.value === 0n) throw new IssuerError('deadline');
+        if (session.value < until) until = session.value;
+      }
+      return receiverLogout.encodeResponse({ tag: 'Revoked', value: until });
     },
   };
 }

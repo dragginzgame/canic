@@ -135,7 +135,7 @@ async fn start_inner(
         .policy
         .receiver_policy
         .as_ref()
-        .is_some_and(|p| p.issuer == super::FIXTURE_ISSUER);
+        .is_some_and(|p| p.issuer.local_fixture());
     let retained = dir.join("issuer-intent.json");
     if issuer_selected {
         stage(StartupProgress::Stage("Reserve local sign-in issuer"));
@@ -255,10 +255,20 @@ async fn start_inner(
     }
     if let Some(fixture) = &declaration.local_fixture {
         stage(StartupProgress::Working("Initialize application fixture"));
+        let mut policy = selected.config.policy.receiver_policy.clone();
+        if let Some(policy) = &mut policy
+            && let Some(slot) = policy.issuer.service()
+        {
+            policy.issuer = crate::IssuerSelection::Principal(
+                ids.get(slot)
+                    .ok_or_else(|| Error::Blocked(format!("missing installed issuer {slot}")))?
+                    .clone(),
+            );
+        }
         let request = serde_json::json!({"phase":"initialize","connection":value, "settings":fixture.settings, "identity":identity,
             "network":selected.config.network, "icp_bin":signer_path, "state_dir":dir.canonicalize().map_err(supplier)?,
-            "receiver_policy":selected.config.policy.receiver_policy,
-            "issuer":selected.config.policy.receiver_policy.as_ref().map(|p| &p.issuer)});
+            "receiver_policy":policy,
+            "issuer":policy.as_ref().map(|p| &p.issuer)});
         let result: serde_json::Map<String, serde_json::Value> =
             super::fixture::invoke(fixture, path, &dir, &request)?;
         value["fixture"] = result.into();

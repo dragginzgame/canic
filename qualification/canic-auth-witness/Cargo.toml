@@ -18,10 +18,11 @@ database-free-role = ["canic/stateful-role"]
 changed-login-limit = ["session-mount"]
 damaged-checkpoint = ["session-mount"]
 session-mount = []
+threshold-issuer = ["session-mount", "ic-platform-runtime/schnorr"]
 profile = ["dep:canic-profile-worker", "dep:canic-profile-protocol"]
 
 [dependencies]
-canic = { workspace = true, features = ["auth-enrollment", "auth-issuer-stable"] }
+canic = { workspace = true, features = ["auth-enrollment", "auth-issuer"] }
 canic-profile-protocol = { workspace = true, optional = true }
 canic-profile-worker = { workspace = true, optional = true }
 ic-auth = { workspace = true, features = ["issuer-stable"] }

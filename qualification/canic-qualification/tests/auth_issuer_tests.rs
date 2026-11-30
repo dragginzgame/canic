@@ -135,7 +135,7 @@ pub(super) fn claims(value: &Status) -> ic_auth_protocol_types::PortableClaims {
     verified_claims(value, &KEY)
 }
 
-fn verified_claims(
+pub(super) fn verified_claims(
     value: &Status,
     verification_key: &[u8; 32],
 ) -> ic_auth_protocol_types::PortableClaims {

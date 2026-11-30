@@ -1495,6 +1495,13 @@ browser binding are different authorities; request account fields select a login
 but never authenticate it. Complete results retain their original deadlines;
 missing, pruned, pending and unknown evidence remain unresolved.
 
+A fleet can select one named permanent service as its browser issuer with
+`issuer = { service = "user_hub" }` in its receiver policy. A receiver can select its own slot. Root reserves that slot from
+standby first. If standby is empty, the original service creation approval may
+fund one creation bound to that slot. An uncertain creation fences replacement.
+Installation approval binds the retained principal before the receiver policy is
+encoded. Root grants and receiver refresh remain explicit.
+
 The installed witness supplies a bounded lease-backed `StableIssuer`, one explicit
 application account independent of its controller, and a public local Ed25519
 test key. It reserves before real IC entropy, rechecks application permission on
@@ -1502,8 +1509,11 @@ the callback, and commits local signing/result publication with reply encoding.
 A callback trap preserves the earlier unresolved reservation. Renewal uses Auth's
 retained login and sequence owner; no Canic operation database is introduced.
 This implements a narrow portion of [Canic #10](https://github.com/dragginzgame/canic/issues/10).
-Production key custody, Root-governed issuer lifecycle, external signing effects,
-certified publication and the full installed browser journey remain unqualified.
+Local threshold-key qualification covers a canister-bound Ed25519 reference, a
+per-signature fee cap and Auth’s existing admission limits, callback authorization,
+reopen and rotation through explicit receiver enrollment. Platform owns the IC
+fee quote and signing calls. Mainnet deployment and fee measurement, certified
+publication and general Root-governed issuer lifecycle remain separate gates.
 The optional browser adapter generates codecs from these contracts and implements
 Auth's existing issuer/cleanup transport, with original signer roles, captured
 selectors and explicit clock conversion. It owns no journal, scheduler or wallet;

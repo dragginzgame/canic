@@ -132,9 +132,9 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             .await;
         roots.push(root);
     }
-    // Separate issuer and two independent receivers, using two existing single-grant Roots.
-    let mut actors = Vec::new();
-    for authority in [roots[0], roots[0], roots[1]] {
+    // The first application serves profiles, issues credentials, and receives them itself.
+    let mut receivers = Vec::new();
+    for &authority in &roots {
         let actor = pic
             .create_canister_with_settings(Some(installer), None)
             .await;
@@ -146,12 +146,11 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             Some(installer),
         )
         .await;
-        actors.push(actor);
+        receivers.push(actor);
     }
-    let issuer = actors[0];
-    let receivers = &actors[1..];
+    let issuer = receivers[0];
     let mut authorities = Vec::new();
-    for (root, receiver) in roots.iter().zip(receivers) {
+    for (root, receiver) in roots.iter().zip(&receivers) {
         let grant = enrollment::Grant {
             receiver: Principal::from_slice(receiver.as_slice()),
             audience: canic::auth::protocol::model::AudienceId {

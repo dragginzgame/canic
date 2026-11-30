@@ -7,7 +7,7 @@ mod tests;
 mod execution;
 mod policy;
 
-pub use policy::ReceiverPolicy;
+pub use policy::{IssuerSelection, ReceiverPolicy};
 
 use crate::{
     Error, Plan, PlanAction, Result, SelectedFleet, UpgradeTarget, artifact, plan, store, supplier,
@@ -250,6 +250,26 @@ pub fn create_receiver_auth_plan(
         }
     };
     let grant = config.grant(&selected.config)?;
+    if selected.config.receiver_selected(&config.receiver)
+        && let Some(service) = selected
+            .config
+            .policy
+            .receiver_policy
+            .as_ref()
+            .and_then(|p| p.issuer.service())
+    {
+        let inventory = crate::fleet::inventory(journal, true, crate::now()?)?;
+        if !inventory.issues.is_empty() {
+            return Err(Error::Blocked(inventory.issues.join(", ")));
+        }
+        let bound = selected
+            .receiver_config(config.canister(&selected.config, &config.root)?, &inventory)?;
+        if bound.canisters[service].id.as_ref() != Some(&config.issuer) {
+            return Err(invalid(
+                "receiver grant differs from the installed issuer service",
+            ));
+        }
+    }
     let supplied = config
         .root_wasm
         .as_ref()

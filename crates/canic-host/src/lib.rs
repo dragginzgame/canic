@@ -47,8 +47,8 @@ pub use artifact::{
     installed_endpoints,
 };
 pub use auth::{
-    AuthApproval, AuthConfig, AuthReceipt, ReceiverController, ReceiverPolicy, create_auth_plan,
-    create_auth_revocation, create_receiver_auth_plan,
+    AuthApproval, AuthConfig, AuthReceipt, IssuerSelection, ReceiverController, ReceiverPolicy,
+    create_auth_plan, create_auth_revocation, create_receiver_auth_plan,
 };
 pub use canic_management_protocol::Phase as ManagementPhase;
 pub use config::{

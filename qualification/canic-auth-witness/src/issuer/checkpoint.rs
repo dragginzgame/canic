@@ -1,5 +1,5 @@
 //! Persist the qualification signer's protected inputs alongside the supplier checkpoint.
-use super::{Engine, STATE, config, initialize, renewal};
+use super::{Engine, STATE, config, initialize};
 use ic_auth::issuer_memory::IssuerAuthority;
 use ic_platform_runtime::system as api;
 use ic_platform_types::Principal;
@@ -16,8 +16,7 @@ pub(crate) const KEY: &str = "auth.issuer.engine.v1";
 pub(crate) const HOST_KEY: &str = "auth.issuer.host.v1";
 thread_local! { static HOST: RefCell<Option<StableCell<Vec<u8>>>> = const { RefCell::new(None) }; }
 
-// This fixture only uses the one predetermined Ed25519 test key. It has no
-// external signing effects or certification-tree contributions.
+// Each signer build opens its own protected public authority format.
 pub(crate) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) {
     let lease = runtime
         .open_memory(&StableKey::parse(KEY).unwrap())
@@ -32,32 +31,58 @@ pub(crate) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) {
     .expect("open qualification issuer");
     initialize(engine);
     if !fresh {
-        let (account, authority, allowed, signatures): (Principal, IssuerAuthority, bool, u32) =
-            ic_wire::evolution::decode_projected(
-                host.get(),
-                ic_wire::Encoding::Payload,
-                HOST_LIMITS,
-                |record, context| {
-                    record
-                        .extensions
-                        .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
-                    Ok(record.core)
-                },
-            )
-            .expect("issuer signer checkpoint");
+        let record = ic_wire::evolution::decode_projected(
+            host.get(),
+            ic_wire::Encoding::Payload,
+            HOST_LIMITS,
+            |record, context| {
+                record
+                    .extensions
+                    .visit(context, |_, _| Err(ic_wire::Error::Trailing))?;
+                Ok(record.core)
+            },
+        )
+        .expect("issuer signer checkpoint");
+        #[cfg(not(feature = "threshold-issuer"))]
+        let (account, authority, allowed, signatures): (
+            Principal,
+            IssuerAuthority,
+            bool,
+            u32,
+        ) = record;
+        #[cfg(feature = "threshold-issuer")]
+        let (account, authority, allowed, signatures, operator, key): (
+            Principal,
+            IssuerAuthority,
+            bool,
+            u32,
+            Principal,
+            canic::auth::issuer::ThresholdKey,
+        ) = record;
         STATE.with_borrow_mut(|slot| {
             let s = slot.as_mut().unwrap();
-            s.signer = super::SigningKey::from_bytes(&match authority.generation {
-                1 => [7; 32],
-                2 => [17; 32],
-                _ => panic!("unknown test key generation"),
-            });
-            assert_eq!(
-                authority.key_binding_id,
-                super::Ed25519Key::new(s.signer.verifying_key().to_bytes())
-                    .unwrap()
-                    .binding()
-            );
+            #[cfg(not(feature = "threshold-issuer"))]
+            {
+                s.signer = super::SigningKey::from_bytes(&match authority.generation {
+                    1 => [7; 32],
+                    2 => [17; 32],
+                    _ => panic!("unknown test key generation"),
+                });
+                assert_eq!(
+                    authority.key_binding_id,
+                    super::Ed25519Key::new(s.signer.verifying_key().to_bytes())
+                        .unwrap()
+                        .binding()
+                );
+            }
+            #[cfg(feature = "threshold-issuer")]
+            {
+                key.verify(api::canister_self(), authority, key.public_key)
+                    .expect("retained threshold authority");
+                assert_ne!(operator, Principal::anonymous());
+                s.operator = Some(operator);
+                s.key = Some(key);
+            }
             s.account = account;
             s.authority = authority;
             s.allowed = allowed;
@@ -74,8 +99,21 @@ pub(crate) fn seal() {
         s.engine
             .seal(api::canister_version())
             .unwrap_or_else(|err| api::trap(&format!("issuer checkpoint: {err:?}")));
+        #[cfg(feature = "threshold-issuer")]
+        let record = (
+            s.account,
+            s.authority,
+            s.allowed,
+            s.signatures,
+            s.operator.expect("installed signing policy operator"),
+            s.key
+                .as_ref()
+                .expect("initialize threshold authority before upgrade"),
+        );
+        #[cfg(not(feature = "threshold-issuer"))]
+        let record = (s.account, s.authority, s.allowed, s.signatures);
         let bytes = ic_wire::evolution::encode_closed_core(
-            &(s.account, s.authority, s.allowed, s.signatures),
+            &record,
             ic_wire::Encoding::Payload,
             HOST_LIMITS,
         )
@@ -91,7 +129,7 @@ pub(crate) fn seal() {
 fn stale_callback(request: canic::auth::issuer::Renew) -> bool {
     STATE.with_borrow_mut(|slot| {
         let s = slot.as_mut().expect("open issuer");
-        let request = renewal(request).unwrap();
+        let request = ic_auth::issuer_memory::RenewRequest::try_from(request).unwrap();
         let ticket = s
             .engine
             .as_ref()

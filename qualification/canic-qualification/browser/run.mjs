@@ -177,7 +177,7 @@ async function qualify() {
     // Block the real HTTP request, not its decoded reply. The destination cannot
     // acknowledge this attempt; reopening must retain its count and original lease.
     let blocked = 0;
-    await a.route(`**/canister/${config.receivers[0]}/**`, async route => {
+    await a.route(`**/canister/${config.receivers[1]}/**`, async route => {
       blocked++; await route.abort('connectionfailed');
     });
     const unavailable = await a.evaluate(async () => {
@@ -186,7 +186,7 @@ async function qualify() {
         browser: flow.browser, revoke: flow.adapter.revoke }); }
       catch (cause) { error = String(cause); }
       const status = await flow.journal.inspect();
-      const target = status.destinations.find(d => d.canister === flow.config.receivers[0]);
+      const target = status.destinations.find(d => d.canister === flow.config.receivers[1]);
       return { error, phase: status.phase, deadline: String(status.deadlineNs), attempts: target.attempts,
         confirmed: target.confirmedUntilNs !== undefined };
     });
@@ -199,14 +199,14 @@ async function qualify() {
       const result = await canicProfile.cleanupUntilFinished({ journal: flow.journal, generation: flow.generation,
         browser: flow.browser, revoke: flow.adapter.revoke });
       return { before: String(before.deadlineNs), deadline: String(result.deadlineNs), phase: result.phase,
-        beforeAttempts: before.destinations.find(d => d.canister === flow.config.receivers[0]).attempts,
-        afterAttempts: result.destinations.find(d => d.canister === flow.config.receivers[0]).attempts,
+        beforeAttempts: before.destinations.find(d => d.canister === flow.config.receivers[1]).attempts,
+        afterAttempts: result.destinations.find(d => d.canister === flow.config.receivers[1]).attempts,
         confirmed: result.destinations.map(d => d.confirmedUntilNs !== undefined),
         refused: Array.from(await flow.raw('profile_get', flow.targets[0], flow.browser, flow.config.frames.getA)) };
     });
     assert.equal(finished.before, first.deadline); assert.equal(finished.deadline, first.deadline);
     assert.equal(finished.beforeAttempts, 1); assert.equal(finished.afterAttempts, 2);
-    assert.equal(finished.phase, 'finished'); assert.deepEqual(finished.confirmed, [true, true, true]);
+    assert.equal(finished.phase, 'finished'); assert.deepEqual(finished.confirmed, [true, true]);
     assert.deepEqual(finished.refused, config.frames.unauthGet);
     assert.deepEqual(await a.evaluate(async frame => Array.from(await flow.raw(
       'canic_establish_portable_session', flow.targets[0], flow.browser, frame)), retainedProof), config.frames.revoked);
@@ -308,7 +308,7 @@ async function qualify() {
         original: { bytes: Array.from(original.bytes), untilNs: String(original.untilNs) },
         profile: Array.from(await flow.raw('profile_get', flow.targets[0], flow.browser, flow.config.frames.getC)) };
     });
-    assert.equal(after.phase, 'finished'); assert.equal(after.confirmed, true);
+    assert.equal(after.phase, 'finished'); assert.equal(after.confirmed, false, 'no receiver admission exists to acknowledge at the combined issuer');
     assert.equal(after.unknown, true, 'cleanup confirmation does not invent acceptance of the lost issuance result');
     assert.equal(after.deadline, revoked.deadline); assert.deepEqual(after.original, before.original);
     assert.deepEqual(after.profile, config.frames.unauthGet);
@@ -316,6 +316,14 @@ async function qualify() {
     await pending.close(); await cleanup.close();
   });
   await check('replacement login preserves the owner while delayed old-key disposal stays bound to the old login', async () => {
+    // Both receivers need fresh enrollment for the replacement login and the
+    // subsequent targeted revocation, regardless of time spent on earlier cases.
+    const refreshed = await a.evaluate(async () => {
+      const frames = flow.config.frames;
+      return Promise.all(flow.targets.map(async target => Array.from(await flow.raw(
+        frames.refreshMethod, target, canicProfile.key(13), frames.refresh))));
+    });
+    for (const reply of refreshed) assert.deepEqual(reply, config.frames.refreshOk);
     const replaced = await a.evaluate(async () => {
       const old = flow;
       const oldBinding = { generation: old.generation, caller: old.browser.getPrincipal().toText() };

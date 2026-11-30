@@ -33,7 +33,7 @@ function binding(): IssuerBinding {
     login_epoch: 3n, login_id: new Array(32).fill(4),
     browser_public_key: [...browser.getPublicKey().rawKey],
     grants: [{ target: 'profile', scopes: ['read'] }] };
-  return { issuer, account: account.getPrincipal(), browserKey: browser.getPublicKey(),
+  return { issuer, issuerReceivesSessions: false, account: account.getPrincipal(), browserKey: browser.getPublicKey(),
     intent, deadlineOffsetNs: -100n };
 }
 const code = (value: string) => (error: unknown) => error instanceof IssuerError && error.code === value;
@@ -152,6 +152,29 @@ test('logout binds original login and preserves the receiver unit protocol', asy
   await assert.rejects(revoke(issuer, account, unit, signal()), code('binding'));
   await assert.rejects(revoke(issuer, browser, new Uint8Array([0]), signal()));
   assert.deepEqual(seen, ['canic_revoke_portable_login', 'canic_logout_portable_session']);
+});
+
+test('combined cleanup needs both acknowledgements and retains the shorter deadline', async () => {
+  let receiverResult: Uint8Array | undefined;
+  const calls: string[] = [];
+  const { revoke } = issuerAdapter({ ...binding(), issuerReceivesSessions: true }, async (method, target) => {
+    assert.equal(target.toText(), issuer.toText());
+    calls.push(method);
+    if (method === 'canic_revoke_portable_login')
+      return logout.encodeResponse({ ok: { login_deadline_ns: 1000n } });
+    assert.equal(method, 'canic_logout_portable_session');
+    if (!receiverResult) throw new Error('lost receiver reply');
+    return receiverResult;
+  });
+  const attempt = async () => receiver.decodeResponse(await revoke(issuer, browser, receiver.encodeRequest(null), signal()));
+  await assert.rejects(attempt(), /lost receiver reply/);
+  receiverResult = receiver.encodeResponse({ tag: 'Unconfirmed', value: 10n });
+  assert.deepEqual(await attempt(), { tag: 'Unconfirmed', value: 10n });
+  for (const until of [700n, 1500n]) {
+    receiverResult = receiver.encodeResponse({ tag: 'Revoked', value: until });
+    assert.deepEqual(await attempt(), { tag: 'Revoked', value: until < 1000n ? until : 1000n });
+  }
+  assert.equal(calls.length, 8);
 });
 
 test('cancellation fences both sides of the update', async () => {

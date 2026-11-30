@@ -1,4 +1,4 @@
-//! Bounded issuer transport without an issuer engine, key store or lifecycle hooks.
+//! Browser credential issuer endpoints and opt-in stable issuer integration.
 //! Initial issuance/lookup captures the authenticated account caller. Renewal
 //! and its lookup must authenticate the browser against the supplier's retained
 //! login; a request's account is only a selector. Missing evidence is unresolved.
@@ -8,10 +8,19 @@ use ic_auth_wire::wire;
 use serde::{Deserialize, Serialize};
 use wire::{Limits, List};
 
+#[cfg(feature = "auth-issuer")]
+mod stable;
+#[cfg(feature = "auth-issuer")]
+mod threshold;
+#[cfg(feature = "auth-issuer")]
+pub use stable::{Preparation, complete_ed25519, prepare_signature};
+#[cfg(feature = "auth-issuer")]
+pub use threshold::ThresholdKey;
+
 /// Supplier checkpoint for a stable issuer. The app owns the exclusive lease,
 /// its protected issuer policy, signer and certification contributions.
-#[cfg(feature = "auth-issuer-stable")]
-pub use ic_auth::issuer_memory::StableIssuer;
+#[cfg(feature = "auth-issuer")]
+pub use ic_auth::issuer_memory::{self as engine, StableIssuer};
 
 /// Account-authenticated initial issuance.
 pub const ISSUE: u64 = 0x4341_5554_4810;

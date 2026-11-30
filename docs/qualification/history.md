@@ -7,6 +7,16 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## IC threshold Ed25519 issuer — 2026-11-30
+
+An installed service on a local PocketIC application subnet issued credentials using the IC management signer on a fiduciary subnet. The original browser renewed after a stopped upgrade and revalidation of the retained public key. After rotation the replacement signature verified, and receiver admission succeeded after Root replaced its grant and the receiver refreshed. With a zero-cycle cap, the live quote exceeded the allowance and the new intent remained unresolved. The completion count stayed at three. The initial run used a local Platform build. After adopting published Runtime 0.23.30 and Protocol 0.3.12 in both lockfiles, the standard Auth suite built the threshold Wasm and passed all 24 installed cases.
+
+## Named browser issuer on a local fleet — 2026-11-30
+
+A fresh CLI fleet reserved its second application slot as the issuer before installing the first receiver. Root, Store and both receivers verified, and a stop/start reused all four principals. An installed Root test used one existing standby without increasing the subnet canister count. Repeating a paid reservation after dropping the first ingress handle increased the count by exactly one, and both bindings survived Root upgrade and expiry.
+
+In the installed Auth suite a browser renewed its original login after the issuer upgrade. A receiver installed afterward admitted the renewed credential for read access and returned `ScopeRejected` for write access. The separate headless Chromium run passed all eleven profile cases with the local test key.
+
 ## Independent runtime and tools releases — 2026-11-30
 
 A disposable rehearsal prepared tools 0.288.1 and runtime 0.289.0 using the shared release-group adapter. Both locked workspace graphs passed admission after each edit, and Host created a starter with the two distinct versions. The CLI journey ran on PocketIC with Root built from the released v0.288.0 source and its committed lockfile. It resumed an interrupted operation, upgraded an application child, read fleet status and verified the installed Root module hash. Publication selection refused `canic-root` under the tools group.

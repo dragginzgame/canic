@@ -211,6 +211,7 @@ pub fn create_managed_plan(
                 "managed receiver must select the planned Root".into(),
             ));
         }
+        let receiver_config = selection.receiver_config(&root, &inventory)?;
         if role_service {
             let pin = crate::application::issuer_pin(
                 journal,
@@ -219,7 +220,7 @@ pub fn create_managed_plan(
                 &root,
                 &input.controller,
             )?;
-            Some(selection.config.db_service_install_args(
+            Some(receiver_config.db_service_install_args(
                 canister,
                 &root,
                 &arguments.unwrap_or_default(),
@@ -232,11 +233,7 @@ pub fn create_managed_plan(
                 &input.controller,
                 arguments.unwrap_or_default(),
             )?;
-            Some(
-                selection
-                    .config
-                    .receiver_install_args(canister, &root, application)?,
-            )
+            Some(receiver_config.receiver_install_args(canister, &root, application)?)
         }
     } else if input.target.is_none()
         && (selection.config.route_operator_type(canister).is_some()

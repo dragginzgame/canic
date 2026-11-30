@@ -107,7 +107,7 @@ fn bind_local(
                     )));
                 }
                 if let Some(policy) = &mut decl.policy.receiver_policy
-                    && policy.issuer == FIXTURE_ISSUER
+                    && policy.issuer.local_fixture()
                 {
                     if !exists(&dir.join("issuer.json"))? {
                         // Other fleets remain selectable during a first reservation.
@@ -117,8 +117,8 @@ fn bind_local(
                         .as_ref()
                         .ok_or_else(|| Error::Blocked("missing local controller binding".into()))?
                         .principal();
-                    policy.issuer = fixture::retained(&dir, &binding, controller)?
-                        .ok_or_else(|| Error::Blocked(format!("issuer reservation for {app}/{fleet} is incomplete; run canic fleet start")))?;
+                    policy.issuer = crate::IssuerSelection::Principal(fixture::retained(&dir, &binding, controller)?
+                        .ok_or_else(|| Error::Blocked(format!("issuer reservation for {app}/{fleet} is incomplete; run canic fleet start")))?);
                 } else if exists(&dir.join("issuer-intent.json"))?
                     || exists(&dir.join("issuer.json"))?
                 {

@@ -13,6 +13,9 @@ use canic_management_protocol::{
 use ic_platform_protocol::management as mgmt;
 use ic_platform_types::Principal;
 
+mod service;
+pub use service::reserve_service;
+pub(super) use service::validate_reservations;
 pub mod policy;
 pub mod transfer;
 
@@ -117,6 +120,7 @@ pub fn list(
                 Asset::ReservedChild(id, _) => (Some(id), "reserved for service"),
             };
             let source = match source {
+                Source::Service(_) => "service creation",
                 Source::Automatic(_) => "automatic refill",
                 Source::Refill(_) => "manual refill",
                 Source::Imported(..) => "import",
@@ -467,6 +471,9 @@ pub fn reserve_child(
             } else {
                 Err(Refusal::Occupied)
             };
+        }
+        if pools.reservations.contains_key(&slot) {
+            return Err(Refusal::Occupied);
         }
         if (service_index > count
             && ChildId::service(service_index - 1)

@@ -29,6 +29,11 @@ Ed25519 device. The adapter checks the original intent's raw key against this
 public key and derives the browser principal using the SDK. A restored intent
 for another device fails at construction, before transport. On reopening, use
 the original intent, issuer, account and clock offset with the retained device.
+Set `issuerReceivesSessions` from the deployment and retain that selection for
+the login. Select true when the issuer also exposes receiver sessions. Auth
+schedules one cleanup per principal. For a combined service the adapter revokes
+both the login and the receiver session, and acknowledges the shorter of the two
+confirmed deadlines. A missing receiver acknowledgement keeps cleanup unconfirmed.
 
 Pass `adapter.transport` to Auth's `SessionCoordinator` issuer configuration and
 `adapter.revoke` to `cleanupOnce`/`cleanupUntilFinished`. Auth owns readiness,
@@ -59,7 +64,7 @@ ceilings. Rust endpoints retain their separate allocation/node/depth accounting;
 Wire explicitly does not translate Rust allocation budgets into a JavaScript heap
 limit. HTTP/body transport limits remain with the supplier transport, not this codec.
 
-Seven focused cases cover a mismatched device key, native Rust frame parity, original selectors and signer
+Eight focused cases cover a mismatched device key, native Rust frame parity, original selectors and signer
 roles, unchanged credential bytes/deadlines, unavailable/malformed/oversized or
 wrong-direction replies, lost reply without fallback, cleanup mapping, cancellation
 and a real Auth HTTP signature with one submission. The HTTP loss case uses an

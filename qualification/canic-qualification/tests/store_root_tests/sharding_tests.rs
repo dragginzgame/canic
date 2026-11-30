@@ -2507,3 +2507,136 @@ async fn reserved_children_keep_immutable_peer_principals_across_partial_install
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn named_service_reservations_survive_lost_replies_and_reopen() {
+    use canic::{
+        method::Contract,
+        sharding::standby::{Asset, Refill, RefillStandby},
+    };
+    use management::application::{ReserveService, ServiceReservation};
+
+    let (mut server, owner) = support::instance(&canic_qualification::server_directory()).await;
+    let pic = owner.client();
+    let operator = CanisterId::self_authenticating(b"service reservation operator");
+    let id = pic
+        .create_canister_with_settings(Some(operator), None)
+        .await;
+    let root = Client { pic, id, operator };
+    let wasm = std::fs::read(artifacts().join("root.wasm")).unwrap();
+    let bootstrap = stored::RootBootstrap {
+        services: 2,
+        max_children: 2,
+        allow_large_subnet: false,
+    };
+    pic.install_canister(
+        id,
+        wasm.clone(),
+        ic_wire::evolution::encode_closed_core(
+            &bootstrap,
+            ic_wire::Encoding::Payload,
+            management::LIMITS,
+        )
+        .unwrap(),
+        Some(operator),
+    )
+    .await;
+    pic.add_cycles(id, 10_000_000_000_000).await;
+    root.update::<_, Result<(), management::Refusal>>(
+        "configure_subnet_capacity",
+        stored::CONFIGURE_SUBNET_CAPACITY,
+        &stored::SubnetCapacity {
+            root: id.to_text(),
+            max_children: 2,
+            allow_large_subnet: false,
+        },
+        stored::LIMITS,
+    )
+    .await
+    .unwrap();
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let terms = ServiceReservation {
+        fleet: [2; 32],
+        creation: management::Approval {
+            manager: id.to_text(),
+            creation_cycles: management::CREATION_CYCLES,
+            execute_at_ns: now,
+            expires_at_ns: now + 120_000_000_000,
+            module_hash: [3; 32],
+        },
+    };
+    let asset = root
+        .update::<_, Result<Asset, StandbyPoolError>>(
+            RefillStandby::NAME,
+            RefillStandby::ID,
+            &Refill {
+                root: id.to_text().parse().unwrap(),
+                sequence: 0,
+                cycles: management::CREATION_CYCLES,
+                expires_at_ns: terms.creation.expires_at_ns,
+            },
+            RefillStandby::REPLY,
+        )
+        .await
+        .unwrap();
+    let Asset::Empty(spare) = asset else {
+        panic!("expected ready spare")
+    };
+    let subnet = pic.get_subnet(id).await.unwrap();
+    let count = async || pic.get_subnet_metrics(subnet).await.unwrap().num_canisters;
+    let before = count().await;
+    let bind = async |slot, value| {
+        root.update::<_, Result<Option<String>, management::Refusal>>(
+            ReserveService::NAME,
+            ReserveService::ID,
+            &Request { slot, value },
+            ReserveService::REPLY,
+        )
+        .await
+    };
+    assert_eq!(
+        bind(ChildId::SECOND, terms.clone()).await,
+        Ok(Some(spare.to_text()))
+    );
+    assert_eq!(count().await, before);
+    let request = ReserveService::encode_request(&Request {
+        slot: ChildId::FIRST,
+        value: terms.clone(),
+    })
+    .unwrap();
+    // Drop the first ingress handle. A competing controller call sees the
+    // original pending operation or the original principal.
+    let _lost = pic
+        .submit_call(id, operator, ReserveService::NAME, request)
+        .await
+        .unwrap();
+    let concurrent = bind(ChildId::FIRST, terms.clone()).await.unwrap();
+    for _ in 0..6 {
+        pic.tick().await;
+    }
+    let created = bind(ChildId::FIRST, terms.clone()).await.unwrap().unwrap();
+    assert!(concurrent.is_none_or(|p| p == created));
+    assert_ne!(created, spare.to_text());
+    assert_eq!(count().await, before + 1);
+    canic_qualification::upgrade_stopped(pic, id, wasm, vec![], Some(operator))
+        .await
+        .unwrap();
+    pic.advance_time(Duration::from_secs(180)).await;
+    assert_eq!(bind(ChildId::FIRST, terms.clone()).await, Ok(Some(created)));
+    assert_eq!(
+        bind(ChildId::SECOND, terms.clone()).await,
+        Ok(Some(spare.to_text()))
+    );
+    let mut other = terms;
+    other.fleet[0] ^= 1;
+    assert_eq!(
+        bind(ChildId::FIRST, other).await,
+        Err(management::Refusal::Binding)
+    );
+    assert_eq!(count().await, before + 1);
+    assert_eq!(
+        owner.close(Duration::from_secs(10)).await,
+        ic_testkit::server::Deletion::Attempted
+    );
+    assert!(server.stop().unwrap().process.cleanup.is_empty());
+}

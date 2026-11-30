@@ -491,6 +491,7 @@ fn admit(
                 (Some((index, principal)), Some(expected)) if principal == expected => {
                     Ok(sharding::Acquisition::Reserve { index, principal })
                 }
+                (None, None) if pools.reservations.contains_key(&slot) => Err(Refusal::Occupied),
                 (None, None) => pools.acquisition().map_err(|_| Refusal::Occupied),
                 _ => Err(Refusal::Binding),
             }

@@ -241,8 +241,9 @@ CANIC_AUTH_BROWSER_EXECUTABLE=/absolute/path/to/chromium make auth-profile-test
 
 This downloads no browser and runs headless, with no desktop windows. The browser
 uses the real Platform SDK and Auth coordinator/journal against the simulator's
-HTTP gateway with an explicit root key. A separate issuer and two existing
-Roots each admit one independent receiver. The single-Root test below exercises
+HTTP gateway with an explicit root key. The first profile canister issues credentials and also accepts them for its own
+profile endpoints. A second profile canister accepts the same issuer. Each
+receiver has an explicit Root grant. The single-Root test below exercises
 the hub and shard topology separately. Qualification keys are public fixed seeds.
 
 Eleven browser cases cover lost issuance, renewal and admission replies across renderer
@@ -743,9 +744,69 @@ Applications using `canic/auth-enrollment` mount
 The `storage` macro argument is the bootstrap function. The installed qualification checks that changing the maximum login lifetime
 in the successor executable causes reopen to fail.
 
-Issuers select `canic/auth-issuer-stable`, pass a dedicated lease to
+Issuers select `canic/auth-issuer`, pass a dedicated lease to
 `auth::issuer::StableIssuer`, and seal their signing policy with the engine.
 Root retains its own grant and revocation obligations. The installed witness
 uses local Ed25519 signing and checks unresolved operations across restart.
 
 The installed Root upgrade witness exercises active and revoked receivers. Host compares the retained enrollment commitment across managed maintenance.
+
+## Managed browser issuer contract (#156)
+
+The local threshold Ed25519 witness uses Platform’s management adapter. The service retains
+its key reference, public authority binding and issuer records. Initial setup
+binds the public key to the service. Reopening requires the retained binding.
+Each fresh issue or renewal uses the IC’s quoted Ed25519 fee. The issuer checks
+the quote against the operator-approved per-signature cycle cap before dispatch
+and attaches the quoted amount. Auth’s existing issuance limits bound admission.
+A retained retry or reconciliation performs no paid signing call.
+Rotation requires an explicit new authority and receiver refresh. The application
+owns account verification and allowed grants, including when it also receives
+credentials. An uncertain signature is lookup-only. A snapshot contains no
+private signing seed.
+
+Legacy Canic revision `377fbceb3994c9d1f3033979ef4e4ce9e6b85801`,
+`crates/canic-auth/src/ops/issuer/issuance/tests/retry/mod.rs`, tested reuse
+of an existing nonce and refusal after clock rollback, expiry or a key change.
+Keep that retry boundary across asynchronous threshold signing. The ordinary browser fixture uses a local test key. The separate installed threshold
+witness on PocketIC calls `schnorr_public_key` and `sign_with_schnorr`.
+It issues and renews a browser credential, rotates to a new derivation path, and
+requires Root’s explicit key replacement and a receiver refresh for admission.
+After upgrade it checks the retained record, then requires a successful lookup
+of the same IC public key before admitting new signing work. No mainnet fee
+or mainnet service availability was measured.
+
+Set `issuer = { service = "user_hub" }` in the fleet’s `receiver_policy` to use
+the named permanent service. The service may also receive credentials. Root
+reserves its principal before installing the first receiver. It takes an
+available standby, or spends the service’s original creation budget once.
+The fleet journal binds the returned principal into each selected install.
+Resume the same approval after an interruption. An unresolved creation keeps
+its slot occupied. Receiver grants and refresh remain separate operations.
+
+### Mounting issuance on an application
+
+Enable `canic/auth-issuer` on the application crate. Use the existing
+`mount_auth_issuer_endpoints!` handlers. In the issue and renewal handlers call
+`input.prepare` with the stable engine, captured caller, current authority and
+application permission check. Return a retained result immediately. For a fresh
+ticket obtain entropy and call `prepare_signature`, rechecking the account and
+scopes against the retained intent. Sign the SHA-256 digest of the returned
+claims and pass the response to `complete_ed25519`. An asynchronous signer
+requires another application permission and deadline check on callback.
+For threshold custody, persist `ThresholdKey` with the protected authority and
+engine checkpoint. Derive the public key with `ThresholdKey::path(generation)`
+under the service’s own principal. Check it with `ThresholdKey::verify`.
+Platform Runtime’s `schnorr` feature exposes `schnorr::sign_ed25519`; supply its trusted
+key name, path, the claims digest and the retained maximum fee. Its transport
+issues one management call. An unknown result stays in the Auth journal.
+The application supplies its current permission check to `complete_ed25519`
+when the callback returns. Lookup calls `input.reconcile`. Logout calls `input.revoke`.
+
+Use the application's existing storage bootstrap to allocate the issuer lease.
+Create `StableIssuer` at install, seal it before upgrade and reopen it with the
+same configuration and protected key binding afterward. The local
+[issuer fixture](../../qualification/canic-auth-witness/src/issuer/mod.rs) and
+[checkpoint hooks](../../qualification/canic-auth-witness/src/issuer/checkpoint.rs)
+show these calls together. The application selects its signer. Mounting issuer
+endpoints makes no threshold-signing call.

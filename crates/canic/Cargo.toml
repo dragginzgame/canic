@@ -1,6 +1,6 @@
 [package]
 name = "canic"
-version = "0.291.0"
+version = "0.292.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -22,7 +22,7 @@ auth-enrollment = [
     "raw-rand",
     "dep:sha2",
 ]
-auth-issuer-stable = ["auth", "ic-auth/issuer-stable"]
+auth-issuer = ["auth", "ic-auth/issuer-stable", "dep:ic-platform", "dep:sha2"]
 blob = [
     "endpoints",
     "dep:ic-blob-storage",

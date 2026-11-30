@@ -140,6 +140,7 @@ fn worker_claim<'a>(
 }
 
 fn validate_inventory(pools: &Pools) {
+    standby::validate_reservations(pools);
     let standby = &pools.standby;
     let returns = &pools.returns;
     if pools.capacity.is_none() {
@@ -155,7 +156,7 @@ fn validate_inventory(pools: &Pools) {
     let mut refill_sequence = 0;
     let mut principals = std::collections::BTreeSet::new();
     let mut slots = std::collections::BTreeSet::new();
-    for (origin, asset) in standby {
+    for (index, (origin, asset)) in standby.iter().enumerate() {
         use canic::sharding::standby::Asset;
         let principal = match asset {
             Asset::Issued => None,
@@ -214,6 +215,10 @@ fn validate_inventory(pools: &Pools) {
             );
         }
         match origin {
+            Source::Service(raw) => assert_eq!(
+                pools.reservations[&ChildId::from_raw(*raw)].1 as usize,
+                index
+            ),
             Source::Refill(approval) => {
                 assert!(
                     approval.root == api::canister_self()

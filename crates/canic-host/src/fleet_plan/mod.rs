@@ -6,6 +6,7 @@ mod tests;
 mod cancellation;
 mod convergence;
 mod history;
+mod issuer_service;
 mod record;
 mod releases;
 pub(crate) mod role_key;
@@ -128,6 +129,8 @@ pub struct FleetStore {
 /// One fleet Root, its Wasm Store and permanent application children under the approved subnet limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FleetPlan {
+    /// Permanent service whose reserved principal binds receiver installations.
+    pub issuer_service: Option<String>,
     /// Fleet envelope format, independent of existing single-canister plan formats.
     pub version: u32,
     /// Exact Root creation/install approval; its budget also funds the child's grant.
@@ -178,6 +181,9 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
+        if self.issuer_service.is_some() {
+            return "canic:sparse/named-issuer-fleet-plan.v1";
+        }
         if self
             .children
             .iter()
@@ -230,6 +236,21 @@ impl FleetPlan {
         {
             return Err(invalid());
         }
+        if let Some(service) = &self.issuer_service
+            && (!self
+                .children
+                .iter()
+                .any(|c| c.deployment.canister == *service)
+                || !matches!(
+                    self.root.action,
+                    crate::PlanAction::Create {
+                        bootstrap: Some(_),
+                        ..
+                    }
+                ))
+        {
+            return Err(invalid());
+        }
         for (_, child) in self.children() {
             child.deployment.validate()?;
             if child.deployment.app != root.app
@@ -254,7 +275,8 @@ impl FleetPlan {
             }
             if let Some(receiver) = &child.receiver {
                 receiver.policy.validate_terms(false)?;
-                if receiver.policy.root != root.canister
+                if receiver.policy.issuer.service() != self.issuer_service.as_deref()
+                    || receiver.policy.root != root.canister
                     || receiver.application.len()
                         > canic_management_protocol::application::MAX_ARGUMENT_BYTES
                     || child.receiver_type.as_ref().is_some_and(|canister_type| {
@@ -377,6 +399,17 @@ impl FleetPlan {
         } else {
             application
         };
+        let reserved = if self.issuer_service.is_some() {
+            Some(issuer_service::retained(dir, self, receipt)?)
+        } else {
+            None
+        };
+        if self.issuer_service.as_ref() == Some(&definition.deployment.canister)
+            && let crate::PlanAction::CreateChild(owner) = &mut plan.action
+        {
+            owner.reserved_child.clone_from(&reserved);
+            owner.child_evidence_only = true;
+        }
         let arguments = if let Some(input) = &definition.receiver {
             let inner = if definition.receiver_type.is_some()
                 || definition.route_operator_type.is_some()
@@ -388,7 +421,15 @@ impl FleetPlan {
             } else {
                 application
             };
-            Some(input.policy.encode_install(&receipt.canister, inner)?)
+            let issuer = match &input.policy.issuer {
+                crate::IssuerSelection::Principal(id) => id,
+                crate::IssuerSelection::Service { .. } => reserved.as_ref().ok_or_else(invalid)?,
+            };
+            Some(
+                input
+                    .policy
+                    .encode_install(&receipt.canister, issuer, inner)?,
+            )
         } else {
             definition.service_install(&self.root.controller, application)?
         };
@@ -561,7 +602,14 @@ pub(crate) fn plan_fleet_for(
         }
         return crate::config::sharding::preview(config_path, selected, controller);
     }
-    if !initial_only && selected.config.policy.receiver_policy.is_some() {
+    if !initial_only
+        && selected
+            .config
+            .policy
+            .receiver_policy
+            .as_ref()
+            .is_some_and(|p| p.issuer.service().is_none())
+    {
         return Err(Error::Invalid("receiver install requires a resolved Root; bootstrap infrastructure and plan named Store-backed children".into()));
     }
     let slots = &selected.config.canisters;
@@ -634,6 +682,20 @@ pub(crate) fn plan_fleet_for(
             "the selected Root is missing required role issuance endpoints".into(),
         ));
     }
+    if let Some(service) = selected
+        .config
+        .policy
+        .receiver_policy
+        .as_ref()
+        .and_then(|p| p.issuer.service())
+        && !methods
+            .iter()
+            .any(|m| m.mode == "update" && m.name == "reserve_service")
+    {
+        return Err(Error::Invalid(format!(
+            "receiver_policy.issuer.service = {service:?} requires Root with reserve_service"
+        )));
+    }
     let mut child_bytes: Vec<_> = children
         .iter()
         .map(|(name, _)| {
@@ -656,13 +718,22 @@ pub(crate) fn plan_fleet_for(
         fleet: selected.fleet.clone(),
         canister: slot.into(),
     };
+    let issuer_service = selected
+        .config
+        .policy
+        .receiver_policy
+        .as_ref()
+        .and_then(|p| p.issuer.service())
+        .map(str::to_owned);
     let root = Plan {
         version: plan::APPROVAL_VERSION,
         network: selected.config.network.clone(),
         controller: controller.into(),
         artifact: artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?,
         action: crate::PlanAction::Create {
-            bootstrap: (selected.config.policy.subnet_child_limit.is_some() || children.len() > 3)
+            bootstrap: (issuer_service.is_some()
+                || selected.config.policy.subnet_child_limit.is_some()
+                || children.len() > 3)
                 .then_some(canic_management_protocol::stored::RootBootstrap {
                     services: u32::try_from(children.len()).map_err(|_| invalid())?,
                     max_children: limit,
@@ -760,6 +831,7 @@ pub(crate) fn plan_fleet_for(
         })
     };
     let mut value = FleetPlan {
+        issuer_service,
         version: plan::APPROVAL_VERSION,
         children: (0..children.len()).map(definition).collect::<Result<_>>()?,
         root,
@@ -877,6 +949,11 @@ pub(crate) fn plan_fleet_for(
         (value.children, child_bytes) = definitions.into_iter().unzip();
         for (index, child) in value.children.iter_mut().enumerate() {
             child.slot = ChildId::service(index).ok_or_else(invalid)?;
+        }
+        if old.issuer_service != value.issuer_service {
+            return Err(Error::Blocked(
+                "changing the approved issuer service requires a fresh fleet".into(),
+            ));
         }
         // Replanning cannot change receiver or operator authority.
         for (child, retained) in value.children.iter().zip(&old.children) {
@@ -1097,6 +1174,9 @@ pub(crate) async fn execute(
         }
     } else {
         releases::apply(dir, &value, &root, &store, identity, icp).await?;
+        if value.issuer_service.is_some() {
+            issuer_service::prepare(dir, &value, &root, identity, icp).await?;
+        }
         if value
             .children
             .iter()

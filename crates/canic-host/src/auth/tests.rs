@@ -500,7 +500,7 @@ fn receiver_grant_inherits_only_install_identity_and_preserves_its_own_authority
     config.policy.receiver_policy = Some(ReceiverPolicy {
         root: original.root.clone(),
         canister_types: vec!["hub".into()],
-        issuer: original.issuer.clone(),
+        issuer: crate::IssuerSelection::Principal(original.issuer.clone()),
         role: original.role.clone(),
         network_id: original.network_id.clone(),
         application_id: original.application_id.clone(),

@@ -12,7 +12,11 @@ use ic_platform_runtime::system as api;
 /// Refuses changed bindings, invalid metadata, time or capacity.
 /// # Panics
 /// Traps for noncontrollers or failed durable writes.
-pub(super) fn stage(slot: ChildId, input: stored::Stage<Approval>) -> Result<Status, Refusal> {
+pub(super) fn stage(
+    slot: ChildId,
+    target: Option<ic_platform_types::Principal>,
+    input: stored::Stage<Approval>,
+) -> Result<Status, Refusal> {
     assert!(api::is_controller(&api::caller()), "controller required");
     if input.reference.upgrade_hooks {
         return Err(Refusal::Binding);
@@ -36,7 +40,7 @@ pub(super) fn stage(slot: ChildId, input: stored::Stage<Approval>) -> Result<Sta
     delivery::admit(&input.reference, &input.approval.module_hash)?;
     let creation = delivery::retained(slot, stored::STAGE, &input);
     super::admit(
-        super::Origin::Permanent(None),
+        super::Origin::Permanent(target),
         slot,
         input.approval,
         Artifact::Stored(stored::Sources {

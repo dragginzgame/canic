@@ -2,6 +2,10 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.292.0] - 2026-11-30
+
+Applications can mount a browser credential issuer backed by an IC threshold Ed25519 key. Root can reserve a named permanent issuer before installing its receivers. DB-backed examples use IC DB 0.47.0.
+
 ## [0.291.0] - 2026-11-30
 
 ### ⚠️ Breaking

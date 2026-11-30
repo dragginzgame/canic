@@ -6,6 +6,7 @@ mod auth_issuer_tests;
 mod auth_logout_tests;
 mod auth_single_root_tests;
 mod auth_stable_tests;
+mod auth_threshold_tests;
 mod credential;
 
 use canic::auth::protocol::wire as auth_wire;
@@ -148,6 +149,19 @@ async fn fixture(cross_subnet: bool) -> Fixture {
 }
 
 async fn fixture_with_lifetime(cross_subnet: bool, lifetime: Duration) -> Fixture {
+    fixture_with_builder(
+        cross_subnet,
+        lifetime,
+        PocketIcBuilder::new().with_application_subnet(),
+    )
+    .await
+}
+
+async fn fixture_with_builder(
+    cross_subnet: bool,
+    lifetime: Duration,
+    builder: PocketIcBuilder,
+) -> Fixture {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
@@ -157,7 +171,6 @@ async fn fixture_with_lifetime(cross_subnet: bool, lifetime: Duration) -> Fixtur
         .expect("make auth-test builds witness");
     let server = PreparedServer::check(&canic_qualification::server_directory())
         .expect("make qualification-setup");
-    let builder = PocketIcBuilder::new().with_application_subnet();
     let builder = if cross_subnet {
         builder.with_application_subnet()
     } else {

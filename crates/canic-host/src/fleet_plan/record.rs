@@ -9,7 +9,7 @@ pub(super) struct RetainedReceiverPolicy {
     root: String,
     #[serde(rename = "roles")]
     canister_types: Vec<String>,
-    issuer: String,
+    issuer: crate::IssuerSelection,
     role: String,
     network_id: String,
     application_id: String,
@@ -19,6 +19,8 @@ pub(super) struct RetainedReceiverPolicy {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ServiceRecord<Name, Root, Children, Store> {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    issuer_service: Option<String>,
     contract: Name,
     version: u32,
     root: Root,
@@ -33,6 +35,7 @@ impl Serialize for FleetPlan {
     ) -> std::result::Result<S::Ok, S::Error> {
         self.validate().map_err(serde::ser::Error::custom)?;
         let record = ServiceRecord {
+            issuer_service: self.issuer_service.clone(),
             contract: self.contract(),
             version: self.version,
             root: &self.root,
@@ -48,6 +51,7 @@ impl<'de> Deserialize<'de> for FleetPlan {
     ) -> std::result::Result<Self, D::Error> {
         let r = ServiceRecord::<String, _, _, _>::deserialize(deserializer)?;
         let value = Self {
+            issuer_service: r.issuer_service,
             version: r.version,
             root: r.root,
             children: r.children,

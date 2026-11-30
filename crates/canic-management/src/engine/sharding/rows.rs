@@ -32,6 +32,7 @@ pub(super) enum Key {
     SingletonChild([u8; 32]),
     Worker(String),
     WorkerClaim(String, [u8; 4]),
+    ServiceReservation(ChildId),
 }
 
 fn encode(value: &impl Serialize) -> Vec<u8> {
@@ -76,6 +77,9 @@ impl PlacementRows {
             let bytes = entry.value();
             let b = bytes.as_slice();
             match decode(entry.key()) {
+                Key::ServiceReservation(slot) => {
+                    pools.reservations.insert(slot, decode(b));
+                }
                 Key::Capacity => pools.capacity = Some(decode(b)),
                 Key::Permanent(id) => {
                     let () = decode(b);

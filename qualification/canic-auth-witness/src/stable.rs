@@ -31,12 +31,24 @@ thread_local! {
     static RESTORED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-fn on_init(_: &Install) {
+fn on_init(_input: &Install) {
+    #[cfg(feature = "threshold-issuer")]
+    crate::issuer::install_operator(&_input.application);
     RESTORED.set(Some(false));
 }
 
 fn on_post_upgrade() {
     RESTORED.set(Some(true));
+}
+
+canic::mount_readiness_endpoint!(readiness);
+
+fn readiness() -> canic::readiness::State {
+    if RESTORED.get().is_some() {
+        canic::readiness::State::Ready
+    } else {
+        canic::readiness::State::Fenced
+    }
 }
 
 // restored

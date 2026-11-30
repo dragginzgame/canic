@@ -328,3 +328,12 @@ fn reserve_child(
         .map_err(|_| canic_management_protocol::Refusal::Binding)?;
     sharding::standby::reserve_child(input.slot, id)
 }
+
+#[canic::update(contract = canic_management_protocol::application::ReserveService, guard = require_controller)]
+async fn reserve_service(
+    input: canic_management_protocol::children::Request<
+        canic_management_protocol::application::ServiceReservation,
+    >,
+) -> Result<Option<String>, canic_management_protocol::Refusal> {
+    sharding::standby::reserve_service(input.slot, input.value).await
+}

@@ -2,6 +2,10 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.291.0] - 2026-11-30
+
+Receiver policy can select a permanent issuer by service name. Local fleet startup resolves its reserved principal before installing the receivers.
+
 ## [0.290.0] - 2026-11-30
 
 ### ⚠️ Breaking

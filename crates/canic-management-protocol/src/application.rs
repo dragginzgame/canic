@@ -359,3 +359,24 @@ impl canic::method::Contract for ReserveChild {
 
 /// Admit installation into the exact reserved principal under an ordinary child plan.
 pub const STAGE_RESERVED: u64 = ic_wire::method_id("canic.root.stage_reserved_child.v1");
+
+/// Authority for reserving one service principal before encoding its installation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ServiceReservation {
+    /// Digest of the fleet approval owning this service creation.
+    pub fleet: [u8; 32],
+    /// Original slot's manager, module, creation budget and dispatch window.
+    pub creation: crate::Approval,
+}
+
+/// Select standby first, or spend the approved service creation debit once.
+#[cfg(feature = "endpoints")]
+pub struct ReserveService;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ReserveService {
+    const ID: u64 = ic_wire::method_id("canic.root.reserve_service.v1");
+    const NAME: &'static str = "reserve_service";
+    type Input = crate::children::Request<ServiceReservation>;
+    /// None means the one creation was issued without a known principal.
+    type Output = Result<Option<String>, crate::Refusal>;
+}

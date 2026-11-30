@@ -794,7 +794,7 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     fleet.config.policy.receiver_policy = Some(crate::ReceiverPolicy {
         root: "root".into(),
         canister_types: vec!["app".into()],
-        issuer: issuer.into(),
+        issuer: crate::IssuerSelection::Principal(issuer.into()),
         role: "user".into(),
         network_id: "11".repeat(32),
         application_id: "22".repeat(32),

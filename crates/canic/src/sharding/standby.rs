@@ -95,6 +95,8 @@ pub enum Source {
     Automatic(Refill),
     /// Worker created against its hub’s allowance, then released to the fleet.
     Worker(super::ShardTarget),
+    /// Paid creation already charged to this permanent service slot.
+    Service(u32),
 }
 
 /// Original outcome of one refill. Issued entries continue to consume capacity.

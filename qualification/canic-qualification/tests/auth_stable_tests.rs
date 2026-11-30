@@ -154,6 +154,12 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
     let issued = issuer_test::call(&f, issuer_test::account(), issuer::ISSUE, &issue)
         .await
         .unwrap();
+    let mut other_login = issuer_test::request(2);
+    other_login.login_id = [2; 32];
+    other_login.browser_public_key = SigningKey::from_bytes(&[12; 32]).verifying_key().to_bytes();
+    let original = issuer_test::call(&f, issuer_test::account(), issuer::ISSUE, &other_login)
+        .await
+        .unwrap();
     let renewal = issuer_test::renew(&issue, 1);
     let method_frame = |method: &str, direction| canic::method::Frame {
         method: ic_wire::method_id(method),
@@ -251,7 +257,89 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         )
         .unwrap()
     );
-    assert_eq!(issuer_test::observe(&f).await.signatures, 1);
+    let next = issuer_test::renew(&other_login, 1);
+    let renewed = issuer_test::call(&f, issuer_test::browser(&other_login), issuer::RENEW, &next)
+        .await
+        .unwrap();
+    assert_eq!(
+        issuer_test::claims(&renewed).login_deadline_ns,
+        issuer_test::claims(&original).login_deadline_ns
+    );
+    assert_eq!(
+        issuer_test::claims(&renewed).browser_public_key,
+        other_login.browser_public_key
+    );
+    assert_ne!(original, renewed);
+    assert_eq!(
+        issuer_test::call(&f, issuer_test::browser(&other_login), issuer::RENEW, &next).await,
+        Ok(renewed.clone())
+    );
+
+    // A receiver added after the issuer upgrade admits the same browser independently.
+    let later = pic
+        .create_canister_with_settings(Some(f.installer), None)
+        .await;
+    pic.add_cycles(later, 3_000_000_000_000).await;
+    let mut install = Install::decode(&args).unwrap();
+    install.issuer = issuer_test::principal(target);
+    pic.install_canister(
+        later,
+        wasm.clone(),
+        install.encode().unwrap(),
+        Some(f.installer),
+    )
+    .await;
+    let mut later_grant = grant.clone();
+    later_grant.receiver = issuer_test::principal(later);
+    later_grant.issuer = install.issuer;
+    let reply = pic
+        .update_call(
+            f.root,
+            f.installer,
+            "grant_auth_access",
+            enrollment_request(enrollment::CONFIGURE, &later_grant),
+        )
+        .await
+        .unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply).unwrap();
+    receiver_refresh(pic, later, f.installer).await.unwrap();
+    let issuer::Status::Issued { credential, .. } = renewed else {
+        panic!("expected renewed proof")
+    };
+    let mut proof = SessionInput {
+        credential,
+        scopes: auth_wire::List::new(vec![auth_wire::Text::new("write".into()).unwrap()]).unwrap(),
+        ttl_secs: Some(30),
+    };
+    let device = issuer_test::browser(&other_login);
+    pic.advance_time(Duration::from_secs(3)).await;
+    assert_eq!(
+        admit(
+            pic,
+            later,
+            device,
+            &EstablishSession::encode_request(&proof).unwrap()
+        )
+        .await,
+        Err(AdmissionRefusal::ScopeRejected)
+    );
+    pic.advance_time(Duration::from_secs(3)).await;
+    proof.scopes =
+        auth_wire::List::new(other_login.grants.as_slice()[0].scopes.as_slice().to_vec()).unwrap();
+    let later_session = admit(
+        pic,
+        later,
+        device,
+        &EstablishSession::encode_request(&proof).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(later_session.issuer, install.issuer);
+    assert_eq!(
+        later_session.subject,
+        issuer_test::principal(issuer_test::account())
+    );
+    assert_eq!(issuer_test::observe(&f).await.signatures, 3);
     assert!(read(pic, target, browser).await.is_err());
     receiver_refresh(pic, target, f.installer).await.unwrap();
     assert_eq!(read(pic, target, browser).await.unwrap(), session);

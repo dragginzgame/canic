@@ -386,7 +386,7 @@ pub fn stage_child_creation(
     input: application::Creation,
 ) -> Result<canic_management_protocol::Status, canic_management_protocol::Refusal> {
     match input {
-        application::Deployment::Stored(value) => super::stored_api::stage(slot, value),
+        application::Deployment::Stored(value) => super::stored_api::stage(slot, None, value),
         application::Deployment::Application(value) => stage(slot, None, value),
     }
 }
@@ -530,6 +530,9 @@ pub fn stage_reserved_child(
     });
     if assigned != Some(principal) {
         return Err(Refusal::Binding);
+    }
+    if !input.source.reference.upgrade_hooks && input.arguments.as_slice().is_empty() {
+        return super::stored_api::stage(slot, Some(principal), input.source);
     }
     stage(slot, Some(principal), input)
 }

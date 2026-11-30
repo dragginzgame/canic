@@ -80,6 +80,13 @@ pub(super) struct Pools {
     singleton: Option<singleton::Registry>,
     workers: BTreeMap<String, workers::Workers>,
     standby: standby::Inventory,
+    pub(super) reservations: BTreeMap<
+        ChildId,
+        (
+            canic_management_protocol::application::ServiceReservation,
+            u32,
+        ),
+    >,
 }
 
 #[derive(Serialize, Deserialize)]
