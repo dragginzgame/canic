@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn failed_fixture_keeps_stderr_in_an_operator_only_log() {
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         let config = dir.path().join("canic.toml");
         let program = dir.path().join("fixture.sh");
         std::fs::write(&config, "").unwrap();
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn issuer_receipt_requires_its_original_network_and_operator() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         let network = Network::Local {
             url: "http://localhost:54321/".into(),
             root_key: "11".repeat(133),

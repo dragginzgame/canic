@@ -185,8 +185,9 @@ impl State {
     fn service_count(&self) -> usize {
         self.journal
             .rows()
-            .last_key_value()
-            .and_then(|(id, _)| id.service_index())
+            .keys()
+            .rev()
+            .find_map(|id| id.service_index())
             .map_or(0, |index| index + 1)
     }
 

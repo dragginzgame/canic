@@ -32,7 +32,16 @@ use ic_platform_types::Principal;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const SLOT_COUNT: usize = ChildId::SLOT_COUNT;
+// Width of the retained shard ledger. Entries follow SHARDS order, independent
+// of the raw slot used in child journals and approvals.
+const SLOT_COUNT: usize = 16;
+
+fn shard_index(slot: ChildId) -> usize {
+    ChildId::SHARDS
+        .iter()
+        .position(|id| *id == slot)
+        .expect("shared shard slot")
+}
 
 #[derive(Serialize, Deserialize)]
 struct Ledger {
@@ -47,7 +56,7 @@ impl Ledger {
     fn allocated_slots(&self) -> impl Iterator<Item = ChildId> {
         ChildId::SHARDS
             .into_iter()
-            .filter(|slot| self.generations[slot.index()].is_some())
+            .filter(|slot| self.generations[shard_index(*slot)].is_some())
     }
 }
 
@@ -102,12 +111,10 @@ impl Pools {
     }
 
     fn shard_at(&self, slot: ChildId) -> Option<&Ledger> {
-        self.shards.values().find(|ledger| {
-            ledger
-                .generations
-                .get(slot.index())
-                .is_some_and(Option::is_some)
-        })
+        let index = ChildId::SHARDS.iter().position(|id| *id == slot)?;
+        self.shards
+            .values()
+            .find(|ledger| ledger.generations.get(index).is_some_and(Option::is_some))
     }
 
     pub(super) fn reserved_child(&self, slot: ChildId) -> Option<(usize, Principal)> {
@@ -528,7 +535,7 @@ fn resolve(
         slot: u32::try_from(slot.index()).unwrap(),
         generation,
     };
-    let principal = ledger.principals[slot.index()].as_deref();
+    let principal = ledger.principals[shard_index(slot)].as_deref();
     if state.pools.retirements.contains_key(&slot) {
         return Placement::Unavailable(allocation, principal.map(str::to_owned));
     }
@@ -586,21 +593,20 @@ pub(super) fn bind_ready(slot: ChildId, pid: &str) {
                         .put(&Key::WorkerClaim(name.clone(), ordinal(index)), claim);
                 }
             }
-        } else if let Some(ledger) = state
-            .pools
-            .shards
-            .values_mut()
-            .find(|l| l.generations.get(slot.index()).is_some_and(Option::is_some))
-        {
-            let index = slot.index();
-            if bind(
+        } else if let Some(index) = ChildId::SHARDS.iter().position(|id| *id == slot)
+            && let Some(ledger) = state
+                .pools
+                .shards
+                .values_mut()
+                .find(|l| l.generations[index].is_some())
+            && bind(
                 ledger.generations[index].unwrap(),
                 &mut ledger.principals[index],
-            ) {
-                state
-                    .pool
-                    .put(&Key::Shard(ledger.approval.pool.clone()), ledger);
-            }
+            )
+        {
+            state
+                .pool
+                .put(&Key::Shard(ledger.approval.pool.clone()), ledger);
         }
     });
 }
@@ -615,7 +621,7 @@ fn allocate_shard(pool: &str, ordinal: u8, paid: Option<payment::Settlement>) ->
                 state,
                 ledger,
                 *slot,
-                ledger.generations[slot.index()].expect("retained allocation"),
+                ledger.generations[shard_index(*slot)].expect("retained allocation"),
             ));
         }
         if usize::from(ordinal) != ledger.ordinals.len() {
@@ -625,7 +631,7 @@ fn allocate_shard(pool: &str, ordinal: u8, paid: Option<payment::Settlement>) ->
         key[0] = ordinal;
         let mut free = None;
         for slot in pools.shard_slots(ledger) {
-            if let Some(generation) = ledger.generations[slot.index()] {
+            if let Some(generation) = ledger.generations[shard_index(slot)] {
                 if !pools.draining.contains_key(&slot)
                     && !matches!(
                         resolve(state, ledger, slot, generation),
@@ -682,7 +688,7 @@ fn allocate_shard(pool: &str, ordinal: u8, paid: Option<payment::Settlement>) ->
         let state = s.as_mut().unwrap();
         let ledger = state.pools.shards.get_mut(pool).unwrap();
         ledger.ordinals.push(slot);
-        ledger.generations[slot.index()] = Some(generation);
+        ledger.generations[shard_index(slot)] = Some(generation);
         state.pool.put(&Key::Shard(pool.to_owned()), ledger);
         resolve(state, &state.pools.shards[pool], slot, generation)
     })
@@ -841,7 +847,7 @@ pub(super) fn validate_claims(state: &super::State) {
         if let Some((ledger, generation)) = pools.shard_at(slot).and_then(|ledger| {
             ledger
                 .generations
-                .get(slot.index())
+                .get(shard_index(slot))
                 .copied()
                 .flatten()
                 .map(|generation| (ledger, generation))
@@ -850,7 +856,7 @@ pub(super) fn validate_claims(state: &super::State) {
                 state,
                 slot,
                 generation,
-                ledger.principals[slot.index()].as_deref(),
+                ledger.principals[shard_index(slot)].as_deref(),
                 &ledger.approval.reference,
                 &ledger.approval.arguments,
             );
@@ -1085,7 +1091,7 @@ pub(super) fn assigned_role(
                 )
             } else {
                 let ledger = state.pools.shard_at(slot).ok_or(RoleError::Unassigned)?;
-                let index = slot.index();
+                let index = shard_index(slot);
                 (
                     ledger.generations[index],
                     &ledger.principals[index],

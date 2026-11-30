@@ -149,7 +149,7 @@ creation_budget=1000
             )
             .unwrap(),
         );
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         let journal = dir.path().join("journal");
         let start = |who, config: &mut FleetDeclaration| bind(dir.path(), &journal, who, config);
         let mut first = declaration.clone();
@@ -200,7 +200,7 @@ creation_budget=1000
     fn local_start_honors_explicit_deadlines_and_shorter_windows() {
         let config: crate::Config = toml::from_str(SOURCE).unwrap();
         let mut declaration = config.apps["user-directory"].fleets["local"].clone();
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         let journal = dir.path().join("journal");
         let absolute = crate::now().unwrap() + 60_000_000_000;
         declaration.policy.shard_pools[0].expires_at_ns = Some(absolute);
@@ -224,7 +224,7 @@ creation_budget=1000
             Some(absolute)
         );
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         declaration.policy.shard_pools[0].expires_at_ns = None;
         declaration.local_placement_window_secs = Some(60);
         let deadline = bind(

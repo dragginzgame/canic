@@ -1520,6 +1520,49 @@ async fn grant_with_child(
     (hub, approval)
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn ten_shared_shards_keep_their_routes_across_root_reopen() {
+    let (_, binary) = support::inputs();
+    let (mut server, owner) = support::instance(&binary).await;
+    let pic = owner.client();
+    let wasm = std::fs::read(artifacts().join("root.wasm")).unwrap();
+    let (root, store) = readiness_tests::fixture_with_root(pic, wasm.clone()).await;
+    let (hub, mut grant) = fresh_user_shard_grant(&root, &store).await;
+    grant.max_shards = 10;
+    grant.creation_budget = 10 * management::CREATION_CYCLES;
+    super::configure_routes(&root, hub, "user_shard", 1)
+        .await
+        .unwrap();
+    configure(&root, &grant).await.unwrap();
+    let mut routes = Vec::new();
+    let mut principals = std::collections::BTreeSet::new();
+    for n in 0..10u8 {
+        let account = CanisterId::self_authenticating([n]);
+        assert!(matches!(
+            user(pic, hub, account, "signup").await,
+            Placement::Pending(_)
+        ));
+        settle(pic).await;
+        let route = user(pic, hub, account, "signup").await;
+        let Placement::Assigned(_, principal) = &route else {
+            panic!("shard {n}: {route:?}")
+        };
+        assert!(principals.insert(principal.clone()));
+        routes.push((account, route));
+    }
+    canic_qualification::upgrade_stopped(pic, root.id, wasm, vec![], Some(root.operator))
+        .await
+        .unwrap();
+    for (account, route) in routes {
+        assert_eq!(user(pic, hub, account, "signup").await, route);
+    }
+    assert_eq!(
+        owner.close(Duration::from_secs(10)).await,
+        ic_testkit::server::Deletion::Attempted
+    );
+    assert!(server.stop().unwrap().process.cleanup.is_empty());
+}
+
 // Call Root directly as the approved hub, before any application provisioning.
 #[tokio::test(flavor = "current_thread")]
 async fn approved_hub_recovers_its_first_growth_ordinal() {

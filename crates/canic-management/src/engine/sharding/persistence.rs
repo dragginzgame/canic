@@ -3,6 +3,7 @@ use super::{
     Pools, api, capacity, check_shard_topology, compatible, standby, valid_limits,
     validate_instance,
 };
+use crate::engine::sharding::shard_index;
 use canic::sharding::standby::Source;
 use canic_management_protocol::{CREATION_CYCLES, children::ChildId, stored};
 use ic_platform_types::Principal;
@@ -12,8 +13,8 @@ pub(super) fn validate(pools: &Pools) {
         let ledger = pools.shard_at(slot).expect("draining pool");
         assert!(
             ChildId::SHARDS.contains(&slot)
-                && ledger.generations[slot.index()].as_ref() == Some(generation)
-                && ledger.principals[slot.index()].is_some()
+                && ledger.generations[shard_index(slot)].as_ref() == Some(generation)
+                && ledger.principals[shard_index(slot)].is_some()
         );
     }
     if !pools.permanent.is_empty() {
@@ -309,7 +310,7 @@ fn validate_inventory(pools: &Pools) {
             ChildId::SHARDS.contains(&slot)
                 && slot.index() as u32 == target.allocation.slot
                 && pools.draining.get(&slot) == Some(&target.allocation.generation)
-                && ledger.principals[slot.index()].as_deref()
+                && ledger.principals[shard_index(slot)].as_deref()
                     == Some(r.input.approval.child.as_str())
                 && pools.evacuated.contains(&slot)
                 && r.input.approval.root == api::canister_self().to_text()

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## [0.287.0] - 2026-11-30
+
+### 🔧 Shared shards and offline Wire export
+
+One Root can now allocate ten shared shards across its approved pools. With a configured sharded fleet, inspect its declared limits offline.
+
+```sh
+canic fleet show --app toko
+```
+
+From a workspace with declared app build recipes, export the TypeScript client to a new directory or check the reviewed Wire baseline. Both commands read the app independently of running fleets and retained placement approvals.
+
+```sh
+canic app export-wire --app toko --out generated-client
+canic app check-wire --app toko
+```
+
 ## [0.286.0] - 2026-11-29
 
 ### 🔧 Fleet CLI and dependencies

@@ -1581,6 +1581,9 @@ journey at `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` without its role catalogue
 
 ### Legacy placement and peer authority for Toko (#52 and #53)
 
+Root supports ten shared shard identities across its pools (#148). The first eight and the dedicated and permanent child IDs retain their original raw slots. The two additional shards use the top two raw IDs and a distinct binary identity tag. The shard ledger records them in its existing ninth and tenth array entries. Retained ordinals identify prior allocations across growth and reopen.
+
+
 The predecessor fixture already declares both kinds of placement needed by
 Toko. Its user hub shares shards by capacity. Its index hub resolves a named
 key to a dedicated instance. Both declare child roles and separate per-parent

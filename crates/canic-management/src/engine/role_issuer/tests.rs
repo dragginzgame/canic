@@ -2,10 +2,10 @@ use super::*;
 
 #[test]
 fn complete_issuer_record_fits_storage_budget() {
-    let entries = ChildId::SHARDS.map(|id| {
+    let entries = std::array::from_fn::<_, { ChildId::SHARDS.len() }, _>(|index| {
         (
             Principal::from_slice(&[1; 29]),
-            [u8::try_from(id.index()).unwrap(); 32],
+            [u8::try_from(index).unwrap(); 32],
             u64::MAX,
         )
     });

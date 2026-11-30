@@ -1,5 +1,6 @@
 //! Each uncertain effect resumes by observation under the original approval.
 use super::{ChildRetirement, Retirement, RetirementPhase as P, Stage};
+use crate::engine::sharding::shard_index;
 use crate::engine::sharding::{Key, ordinal};
 use crate::engine::{
     self, STATE, api, delivery, management,
@@ -64,7 +65,7 @@ pub async fn retire(
             || approval.child != subject.to_text()
             || s.pools.capacity.is_none()
             || !ChildId::SHARDS.contains(&slot)
-            || ledger.principals[slot.index()].as_deref() != Some(&approval.child)
+            || ledger.principals[shard_index(slot)].as_deref() != Some(&approval.child)
             || s.pools.draining.get(&slot) != Some(&approval.generation)
             || !s.pools.evacuated.contains(&slot)
             || input.reference.store != ledger.approval.reference.store

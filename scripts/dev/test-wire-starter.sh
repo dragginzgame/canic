@@ -80,6 +80,40 @@ if grep -Fq 'provider_ping' mixed-client/*.ts; then
 fi
 # The mandatory reader has a typed reply in the starter baseline.
 jq -e '.app.canic_logs.mode == "query" and .app.canic_metrics.mode == "query" and (.app.canic_metrics.reply.schema | length > 1)' "$baseline" >/dev/null
+test ! -e .canic
+# A running fleet with different approval terms must not affect client generation.
+cat >>canic.toml <<'TOML'
+
+[apps.sample.fleets.local.network]
+kind = "Local"
+TOML
+python3 - "$repo" <<'PY'
+import fcntl
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+fleet = Path(".canic/local/sample/local")
+fleet.mkdir(parents=True)
+(fleet / "ready").touch()
+(fleet / "network.json").write_text(json.dumps(dict(
+    kind="Local", url="http://localhost:4943/", routing_canister="aaaaa-aa",
+    root_key="00" * 133,
+)))
+binding = fleet / "controller.json"
+original = json.dumps(dict(controller="operator", seconds=60, first_start_ns=1,
+                           expires_at_ns=60000000001, terms="original")).encode()
+binding.write_bytes(original)
+with (fleet / "owner.lock").open("w") as owner:
+    fcntl.flock(owner, fcntl.LOCK_EX)
+    cli = ["cargo", "run", "--quiet", "--locked", "--manifest-path",
+           f"{sys.argv[1]}/Cargo.toml", "-p", "canic-cli", "--"]
+    subprocess.run(cli + ["app", "export-wire", "--out", "client-with-local-fleet"], check=True)
+    assert Path("client-with-local-fleet/service-0.ts").is_file()
+    assert binding.read_bytes() == original
+PY
+
 # Field-only change in a disposable actor. Every export name, mode and ID must survive.
 sed -i.bak 's/pub message: String/pub message: String, pub revision: u32/;s/message: format!/revision: 1, message: format!/' starter-app/src/lib.rs
 generated=$(candidate)
@@ -100,4 +134,3 @@ if check >"$scratch/result" 2>&1; then
     exit 1
 fi
 grep -F "disagree with Wasm exports" "$scratch/result"
-test ! -e .canic

@@ -320,7 +320,7 @@ mod observation_tests {
 
     #[test]
     fn status_can_observe_a_running_fleet_after_placement_edits() {
-        let workspace = tempfile::tempdir().unwrap();
+        let workspace = crate::tests::temp_workspace();
         let path = workspace.path().join("canic.toml");
         fs::write(
             &path,

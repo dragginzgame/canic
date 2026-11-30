@@ -1,5 +1,6 @@
 //! Placement-only drain and exact releases by the approved hub.
 use super::{ChildId, Ledger, STATE, api};
+use crate::engine::sharding::shard_index;
 use canic::sharding::{ShardError, ShardTarget};
 
 impl Ledger {
@@ -8,7 +9,7 @@ impl Ledger {
             .into_iter()
             .find(|s| s.index() as u32 == target.allocation.slot)
             .ok_or(ShardError::UnknownShard)?;
-        let index = slot.index();
+        let index = shard_index(slot);
         if self.generations[index] != Some(target.allocation.generation)
             || self.principals[index].as_deref() != Some(&target.shard.to_text())
         {
@@ -73,6 +74,6 @@ pub(super) fn closed_assignment(
         };
         expected == generation
             && pools.evacuated.contains(slot)
-            && ledger.principals[slot.index()].as_deref() == Some(principal.as_str())
+            && ledger.principals[shard_index(*slot)].as_deref() == Some(principal.as_str())
     })
 }

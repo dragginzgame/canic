@@ -22,6 +22,16 @@ fn services_round_trip_and_prior_ids_refuse() {
 fn placement_slots_round_trip_and_cannot_enter_ordinary_requests() {
     for slot in ChildId::INSTANCES.into_iter().chain(ChildId::SHARDS) {
         assert!(slot.service_index().is_none());
+        assert_eq!(ChildId::placement(slot.index()), Some(slot));
+        if slot.index() >= ChildId::FIRST.index() {
+            let legacy = ic_wire::evolution::encode_closed_core(
+                &(73_u8, slot.index() as u32),
+                ic_wire::Encoding::Payload,
+                crate::LIMITS,
+            )
+            .unwrap();
+            assert!(crate::tests::decode_payload::<ChildId>(&legacy, crate::LIMITS).is_err());
+        }
         let frame = ic_wire::Encoding::Payload;
         let id = ic_wire::evolution::encode_closed_core(&slot, frame, crate::LIMITS).unwrap();
         assert_eq!(

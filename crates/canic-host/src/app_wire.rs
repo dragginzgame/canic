@@ -44,7 +44,7 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
     let base = path
         .parent()
         .ok_or_else(|| Error::Invalid("config needs a parent directory".into()))?;
-    let config = crate::load_config(&path)?;
+    let config = crate::config::load_build_config(&path, selected)?;
     let (app, declaration) = config.select_app(selected)?;
     let baseline = base.join("wire-baseline").join(app).join("contracts.json");
     let mut inventories = BTreeMap::new();

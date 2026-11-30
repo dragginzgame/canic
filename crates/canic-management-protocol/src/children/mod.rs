@@ -64,19 +64,22 @@ pub enum ObservedStatus {
     Upgrade(crate::upgrade::Status),
 }
 
-/// A Root-local identity. Placement slots occupy a bounded namespace below service slots.
+/// A Root-local identity. The initial placement range and extended shard slots are reserved.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ChildId(u32);
 
 impl ChildId {
-    /// Number of placement slots across both allocation policies.
-    pub const SLOT_COUNT: usize = 16;
+    // The first sixteen raw IDs already belong to placement. Services grow upward
+    // from 16, so reserve extended shard identities at the opposite end.
+    const EXTENDED_SHARDS: u32 = u32::MAX - 1;
+    /// Number of placement identities across both lists. Raw IDs are sparse.
+    pub const SLOT_COUNT: usize = Self::SHARDS.len() + Self::INSTANCES.len();
     /// First permanent service.
-    pub const FIRST: Self = Self(Self::SLOT_COUNT as u32);
+    pub const FIRST: Self = Self(16);
     /// Second permanent service.
     pub const SECOND: Self = Self(Self::FIRST.0 + 1);
     /// Shared-shard identities in HRW order.
-    pub const SHARDS: [Self; 8] = [
+    pub const SHARDS: [Self; 10] = [
         Self(0),
         Self(1),
         Self(2),
@@ -85,6 +88,8 @@ impl ChildId {
         Self(5),
         Self(6),
         Self(7),
+        Self(Self::EXTENDED_SHARDS),
+        Self(u32::MAX),
     ];
     /// Dedicated instance identities in claim order.
     pub const INSTANCES: [Self; 8] = [
@@ -98,22 +103,36 @@ impl ChildId {
         Self(15),
     ];
 
+    // Older Roots must refuse an extended placement ID in signed requests.
+    const fn domain(self) -> u8 {
+        if self.0 >= Self::EXTENDED_SHARDS {
+            74
+        } else {
+            73
+        }
+    }
+
     /// Permanent service ordinal.
     #[must_use]
     pub fn service_index(self) -> Option<usize> {
-        self.index().checked_sub(Self::SLOT_COUNT)
+        if self.0 >= Self::EXTENDED_SHARDS {
+            return None;
+        }
+        self.index().checked_sub(Self::FIRST.index())
     }
 
     /// Select a permanent service by ordinal.
     #[must_use]
     pub fn service(index: usize) -> Option<Self> {
-        Some(Self(u32::try_from(index).ok()?.checked_add(Self::FIRST.0)?))
+        let raw = u32::try_from(index).ok()?.checked_add(Self::FIRST.0)?;
+        (raw < Self::EXTENDED_SHARDS).then_some(Self(raw))
     }
 
     /// Select an allocation from its placement slot.
     #[must_use]
     pub fn placement(index: usize) -> Option<Self> {
-        (index < Self::SLOT_COUNT).then_some(Self(index as u32))
+        let raw = u32::try_from(index).ok()?;
+        (!(Self::FIRST.0..Self::EXTENDED_SHARDS).contains(&raw)).then_some(Self(raw))
     }
 
     /// Reopen either namespace from its retained raw slot.
@@ -129,9 +148,6 @@ impl ChildId {
     }
 }
 
-// The discriminator precedes the slot so superseded positional approvals refuse.
-const ID_DOMAIN: u8 = 73;
-
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Slot {
@@ -141,13 +157,13 @@ enum Slot {
 impl Serialize for ChildId {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if serializer.is_human_readable() {
-            let slot = match self.0.checked_sub(Self::FIRST.0) {
-                Some(ordinal) => Slot::Service(ordinal),
+            let slot = match self.service_index() {
+                Some(ordinal) => Slot::Service(ordinal as u32),
                 None => Slot::Placement(self.0),
             };
             slot.serialize(serializer)
         } else {
-            (ID_DOMAIN, self.0).serialize(serializer)
+            (self.domain(), self.0).serialize(serializer)
         }
     }
 }
@@ -161,7 +177,7 @@ impl<'de> Deserialize<'de> for ChildId {
             .ok_or_else(|| serde::de::Error::custom("invalid child slot"));
         }
         let (domain, raw) = <(u8, u32)>::deserialize(deserializer)?;
-        if domain != ID_DOMAIN {
+        if domain != Self(raw).domain() {
             return Err(serde::de::Error::custom("unknown child identity"));
         }
         Ok(Self(raw))

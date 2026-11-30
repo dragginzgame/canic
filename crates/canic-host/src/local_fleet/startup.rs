@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn lost_operator_binding_cannot_be_replaced_on_resume() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::tests::temp_workspace();
         let journal = dir.path().join("journal");
         let config: crate::Config =
             toml::from_str(include_str!("../../../../apps/examples/counter/canic.toml")).unwrap();

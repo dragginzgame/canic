@@ -36,7 +36,7 @@ See the [executor contract](../design/canic-system-design.md#backup-signing-and-
 The installed local witness is `bash scripts/dev/test-root.sh snapshot::` after simulator
 preparation. This is not yet a Backup CLI workflow or an upgrade for existing fleets.
 
-Ordinary fleet plans add permanent services under the fleet ceiling. Root accepts a positive 32-bit fleet backstop. Its placement lists currently hold eight shared shards and eight dedicated instances or workers. The fleet owner sets `subnet_child_limit` and approves the shared ceiling
+Ordinary fleet plans add permanent services under the fleet ceiling. Root accepts a positive 32-bit fleet backstop. Its placement lists currently hold ten shared shards and eight dedicated instances or workers. The fleet owner sets `subnet_child_limit` and approves the shared ceiling
 on Root before raising either pool above two. Existing fleets keep their grants
 until the controller explicitly raises them. Root-created infrastructure consumes a child slot. The starter’s Store is created
 by the operator and subsequently handed to Root, so it consumes no Root creation slot.

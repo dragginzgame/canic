@@ -80,7 +80,7 @@ fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
 
 #[test]
 fn catalog_and_selection_share_declared_identity_and_reject_duplicates() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let dir = temp.path().to_path_buf();
     let local = dir.join("canic.toml");
     let nested = dir.join("starter/canic.toml");
@@ -153,7 +153,7 @@ pub(super) fn config() -> SelectedFleet {
 
 #[test]
 fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let dir = temp.path().to_path_buf();
     for child in [
         "target",
@@ -184,7 +184,7 @@ fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
 
 #[test]
 fn workspace_examples_share_selection_and_refuse_ambiguous_app_names() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let dir = temp.path().to_path_buf();
     let app = dir.join("apps/examples/counter");
     std::fs::create_dir_all(&app).unwrap();
@@ -199,7 +199,7 @@ fn workspace_examples_share_selection_and_refuse_ambiguous_app_names() {
 
 #[test]
 fn discovery_does_not_follow_child_symlinks() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let dir = temp.path().to_path_buf();
     let source = directory();
     init_app(&source.join("canic.toml"), "demo").unwrap();
@@ -839,7 +839,7 @@ expires_at_ns = 1800000000000000000
     for invalid in [
         source.replace("store = { id", "typo = { id"),
         source.replace("ryjl3-tyaaa-aaaaa-aaaba-cai", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
-        source.replace("max_shards = 2", "max_shards = 9"),
+        source.replace("max_shards = 2", "max_shards = 11"),
     ] {
         assert!(
             toml::from_str::<Config>(&invalid)
@@ -919,6 +919,10 @@ creation_budget = 2000000000000
     .unwrap()
     .validate()
     .unwrap();
+    toml::from_str::<Config>(&source.replace("max_shards = 2", "max_shards = 10"))
+        .unwrap()
+        .validate()
+        .unwrap();
     for invalid in [
         expanded.replace("increase_from = 2", "increase_from = 0"),
         expanded.replace("increase_from = 2", "increase_from = 3"),
@@ -926,7 +930,7 @@ creation_budget = 2000000000000
         expanded.replace("subnet_child_limit = 8", "subnet_child_limit = 0"),
         source.replace("keys_per_shard = 1", "keys_per_shard = 0"),
         source.replace("keys_per_shard = 1", "keys_per_shard = 100001"),
-        source.replace("max_shards = 2", "max_shards = 9"),
+        source.replace("max_shards = 2", "max_shards = 11"),
         source.replace("kind = \"Local\"", "kind = \"Local\", url = \"http://localhost:8000\""),
         source.replace("[[apps.toko.fleets.local.shard_pools]]", "[apps.toko.fleets.local.canisters]\nhub = { id = \"aaaaa-aa\" }\n[[apps.toko.fleets.local.shard_pools]]"),
     ] {
@@ -1642,7 +1646,7 @@ wasm = "artifacts/hub.wasm"
 
 #[test]
 fn adding_first_managed_child_recomputes_both_supplied_recipes() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let path = temp.path().join("canic.toml");
     std::fs::write(&path, "[apps.demo]\n# Managed infrastructure\n").unwrap();
     let config = add_app_canister(
@@ -1813,7 +1817,7 @@ download_principals = ["renrk-eyaaa-aaaaa-aaada-cai"]
 
 #[test]
 fn checkout_selection_and_initialization_share_app_ownership() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = crate::tests::temp_workspace();
     let root = temp.path();
     // Git worktrees use a file for this marker.
     std::fs::write(root.join(".git"), "gitdir: /worktree").unwrap();

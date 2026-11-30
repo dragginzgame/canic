@@ -1,6 +1,12 @@
 use crate::{Error, Network, PlanInput, create_plan, plan, store};
 use std::path::PathBuf;
 
+// macOS exposes its temporary directory via /var. Use its physical path for
+// workspaces that exercise the Host's symlink-refusing filesystem operations.
+pub(crate) fn temp_workspace() -> tempfile::TempDir {
+    tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
+}
+
 pub(crate) fn directory() -> PathBuf {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
