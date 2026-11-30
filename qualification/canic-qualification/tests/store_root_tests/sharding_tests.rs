@@ -882,8 +882,8 @@ expires_at_ns = {}
         .await;
     assert_eq!(stale, Err(management::Refusal::Occupied));
     for change in [
-        stored::IncreasePoolLimit::Instances(projects.clone(), 9),
-        stored::IncreasePoolLimit::Shards(approval.clone(), 9),
+        stored::IncreasePoolLimit::Instances(projects.clone(), stored::MAX_INSTANCES + 1),
+        stored::IncreasePoolLimit::Shards(approval.clone(), stored::MAX_SHARDS + 1),
     ] {
         let result: Result<(), management::Refusal> = root
             .update(
