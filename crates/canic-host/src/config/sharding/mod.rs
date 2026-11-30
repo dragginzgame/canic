@@ -84,19 +84,7 @@ pub struct SingletonConfig {
     pub creation_budget: u64,
 }
 
-/// Named surplus canisters on one network with the same release authority.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StandbyImports {
-    /// Source network: `ic` or `local`. Must match the fleet.
-    pub network: String,
-    /// Ordered canister principals to reserve.
-    pub principals: Vec<String>,
-    /// Former fleet Root required to release every principal in this group.
-    pub previous_root: Option<String>,
-}
-
-/// Operator declaration resolved to Root's ordered, per-principal approval.
+/// Standing refill and admission terms declared by the fleet.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StandbyPoolConfig {
@@ -110,49 +98,17 @@ pub struct StandbyPoolConfig {
     pub expires_at_ns: u64,
     /// Cycle floor for each imported canister.
     pub minimum_import_cycles: std::num::NonZeroU64,
-    /// Explicit network and principals for each import group.
-    #[serde(default)]
-    pub imports: Vec<StandbyImports>,
 }
 
 impl StandbyPoolConfig {
-    pub(super) fn resolve(&self, network: &super::FleetNetwork) -> Result<stored::StandbyPolicy> {
-        let expected = match network {
-            super::FleetNetwork::Bound(crate::Network::Mainnet) => "ic",
-            super::FleetNetwork::Bound(crate::Network::Local { .. })
-            | super::FleetNetwork::Unbound(_) => "local",
-        };
-        let mut imports = Vec::new();
-        for (index, group) in self.imports.iter().enumerate() {
-            if group.network != expected {
-                return Err(Error::Invalid(format!(
-                    "standby_pool.imports[{index}].network = {:?}; this fleet requires {expected:?}",
-                    group.network
-                )));
-            }
-            if group.principals.is_empty() {
-                return Err(Error::Invalid(format!(
-                    "standby_pool.imports[{index}].principals requires at least one canister"
-                )));
-            }
-            imports.extend(
-                group
-                    .principals
-                    .iter()
-                    .map(|principal| stored::StandbyImport {
-                        principal: principal.clone(),
-                        previous_root: group.previous_root.clone(),
-                    }),
-            );
-        }
-        Ok(stored::StandbyPolicy {
+    pub(super) fn resolve(&self) -> stored::StandbyPolicy {
+        stored::StandbyPolicy {
             root: self.root.clone(),
             minimum_available: self.min_available_spares,
             maximum_creations: self.maximum_creations,
             expires_at_ns: self.expires_at_ns,
             minimum_import_cycles: self.minimum_import_cycles,
-            imports,
-        })
+        }
     }
 }
 
@@ -304,7 +260,6 @@ fn validate_capacity(
         for (label, count) in [
             ("min_available_spares", usize::from(p.minimum_available)),
             ("maximum_creations", usize::from(p.maximum_creations)),
-            ("imports", p.imports.len()),
         ] {
             if count > reserve_limit as usize && count <= cap as usize {
                 return Err(Error::Invalid(format!(
@@ -325,25 +280,6 @@ fn validate_capacity(
                 "standby_pool.root = {:?} must match pool {component:?}.root = {root:?}",
                 p.root
             )));
-        }
-        let mut seen = std::collections::BTreeSet::new();
-        for candidate in &p.imports {
-            let text = &candidate.principal;
-            if let Some(previous) = &candidate.previous_root {
-                let id = crate::network::principal(previous)?;
-                if id.as_slice().last() != Some(&1) || previous == text || id.to_text() != *previous
-                {
-                    return Err(Error::Invalid(format!(
-                        "invalid standby_pool previous_root {previous} for {text}"
-                    )));
-                }
-            }
-            let id = crate::network::principal(text)?;
-            if id.to_text() != *text || id.as_slice().last() != Some(&1) || !seen.insert(id) {
-                return Err(Error::Invalid(format!(
-                    "standby_pool.imports contains invalid or duplicate principal {text}"
-                )));
-            }
         }
     }
     for (pool, field, count, previous) in shards

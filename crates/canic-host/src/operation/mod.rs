@@ -23,7 +23,7 @@ use std::path::Path;
 
 const LEDGER: &str = "um5iw-rqaaa-aaaaq-qaaba-cai";
 const LEDGER_FEE: u64 = 100_000_000;
-const DECODE: Limits = Limits {
+pub(crate) const DECODE: Limits = Limits {
     bytes: 2 * 1024 * 1024,
     header: 4096,
     types: 256,

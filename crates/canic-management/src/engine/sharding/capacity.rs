@@ -89,48 +89,57 @@ pub fn configure_subnet_capacity(capacity: stored::SubnetCapacity) -> Result<(),
             );
             return Ok(());
         }
-        if let Some(initial) = state.metadata.bootstrap
-            && capacity.max_children > initial.max_children
-            && !(capacity.allow_large_subnet
-                && capacity.max_children > stored::DEFAULT_SUBNET_CHILD_LIMIT)
-        {
-            return Err(Refusal::Occupied);
-        }
-        let permanent: std::collections::BTreeSet<_> = state
-            .journal
-            .rows()
-            .keys()
-            .copied()
-            .filter(|slot| {
-                slot.service_index().is_some()
-                    && state.journal.rows()[slot].0.approval.is_some()
-                    && state.pools.shard_at(*slot).is_none()
-            })
-            .collect();
-        if state.pools.used() + permanent.len() > capacity.max_children as usize
-            || state
-                .pools
-                .shards
-                .values()
-                .any(|l| u32::from(l.approval.max_shards) > capacity.max_children)
-            || state
-                .pools
-                .instances
-                .as_ref()
-                .is_some_and(|p| u32::from(p.max_instances) > capacity.max_children)
-        {
-            return Err(Refusal::Occupied);
-        }
-        state.pools.capacity = Some(capacity);
-        for slot in permanent {
-            super::retain_permanent(state, slot);
-        }
-        state.pool.put(
-            &super::Key::Capacity,
-            state.pools.capacity.as_ref().unwrap(),
-        );
-        Ok(())
+        initialize(state, capacity, 0)
     })
+}
+
+// Include the candidate in admission before making an initial ceiling durable.
+pub(super) fn initialize(
+    state: &mut crate::engine::State,
+    capacity: stored::SubnetCapacity,
+    additional: usize,
+) -> Result<(), Refusal> {
+    if let Some(initial) = state.metadata.bootstrap
+        && capacity.max_children > initial.max_children
+        && !(capacity.allow_large_subnet
+            && capacity.max_children > stored::DEFAULT_SUBNET_CHILD_LIMIT)
+    {
+        return Err(Refusal::Occupied);
+    }
+    let permanent: std::collections::BTreeSet<_> = state
+        .journal
+        .rows()
+        .keys()
+        .copied()
+        .filter(|slot| {
+            slot.service_index().is_some()
+                && state.journal.rows()[slot].0.approval.is_some()
+                && state.pools.shard_at(*slot).is_none()
+        })
+        .collect();
+    if state.pools.occupied_slots() + permanent.len() + additional > capacity.max_children as usize
+        || state
+            .pools
+            .shards
+            .values()
+            .any(|l| u32::from(l.approval.max_shards) > capacity.max_children)
+        || state
+            .pools
+            .instances
+            .as_ref()
+            .is_some_and(|p| u32::from(p.max_instances) > capacity.max_children)
+    {
+        return Err(Refusal::Occupied);
+    }
+    state.pools.capacity = Some(capacity);
+    for slot in permanent {
+        super::retain_permanent(state, slot);
+    }
+    state.pool.put(
+        &super::Key::Capacity,
+        state.pools.capacity.as_ref().unwrap(),
+    );
+    Ok(())
 }
 
 /// Raise a pool count against its exact previous terms, retaining all existing liabilities.

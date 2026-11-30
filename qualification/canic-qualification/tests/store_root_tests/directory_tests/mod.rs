@@ -383,6 +383,11 @@ async fn installed_publication(scenario: Scenario) {
     };
     let prefilled = matches!(scenario, Scenario::Capacity(4));
     if prefilled {
+        let counts = capacity::counts(&root).await;
+        assert_eq!(
+            (counts.ready, counts.refill),
+            (0, stored::RefillStatus::Unconfigured)
+        );
         capacity::approve(&root, 4).await;
         let policy = stored::StandbyPolicy {
             root: root.id.to_text(),
@@ -390,7 +395,6 @@ async fn installed_publication(scenario: Scenario) {
             maximum_creations: 4,
             expires_at_ns: source.approval.expires_at_ns,
             minimum_import_cycles: 1u64.try_into().unwrap(),
-            imports: vec![],
         };
         root.update::<_, Result<(), StandbyPoolError>>(
             "configure_standby",
@@ -402,6 +406,22 @@ async fn installed_publication(scenario: Scenario) {
         .unwrap();
         settle(pic).await;
         assert_eq!(capacity::counts(&root).await.ready, 4);
+        let list = async |caller, offset| {
+            pic.query_call(
+                root.id,
+                caller,
+                stored::ListStandby::NAME,
+                stored::ListStandby::encode_request(&offset).unwrap(),
+            )
+            .await
+        };
+        assert!(list(CanisterId::anonymous(), 0).await.is_err());
+        let (rows, next) =
+            stored::ListStandby::decode_reply(&list(root.operator, 1).await.unwrap()).unwrap();
+        assert_eq!((rows.len(), next), (3, None));
+        assert!(rows.iter().all(|r| r.state == "ready"
+            && r.source == "automatic refill"
+            && r.principal.is_some()));
     }
     stage(ChildId::FIRST, named("accounts_hub")).await.unwrap();
     if matches!(scenario, Scenario::Capacity(1)) {

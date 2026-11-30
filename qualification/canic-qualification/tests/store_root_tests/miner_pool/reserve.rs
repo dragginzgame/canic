@@ -60,11 +60,6 @@ async fn fleet_reserve_fills_replenishes_and_imports_once() {
             maximum_creations: 3,
             expires_at_ns: spending_deadline,
             minimum_import_cycles: 1_000_000u64.try_into().unwrap(),
-            imports: vec![canic_host::StandbyImports {
-                network: "local".into(),
-                principals: vec![spare.to_text()],
-                previous_root: Some(registry.to_text()),
-            }],
         });
     })
     .await;
@@ -72,6 +67,22 @@ async fn fleet_reserve_fills_replenishes_and_imports_once() {
     let pic = root.pic;
     configure(root, &fleet.capacity, &fleet.workers).await;
     let grant = fleet.standby.unwrap();
+    let adopt = async |principal: CanisterId, previous_root: Option<CanisterId>| {
+        root.update::<_, Result<Asset, StandbyPoolError>>(
+            stored::AdoptStandby::NAME,
+            stored::AdoptStandby::ID,
+            &stored::StandbyImport {
+                already_held: false,
+                max_children: stored::DEFAULT_SUBNET_CHILD_LIMIT,
+                minimum_cycles: 1_000_000_u64.try_into().unwrap(),
+                principal: principal.to_text(),
+                previous_root: previous_root.map(|p| p.to_text()),
+            },
+            stored::AdoptStandby::REPLY,
+        )
+        .await
+    };
+    adopt(spare, Some(registry)).await.unwrap();
     let approve = async |p: &stored::StandbyPolicy| {
         root.update::<_, Result<(), StandbyPoolError>>(
             "configure_standby",
@@ -124,7 +135,7 @@ async fn fleet_reserve_fills_replenishes_and_imports_once() {
     assert!(matches!(
         inspect().await.as_slice(),
         [
-            (Source::Imported(_), Asset::AwaitingRelease(_)),
+            (Source::Imported(..), Asset::AwaitingRelease(_)),
             (Source::Automatic(_), Asset::Empty(_)),
             (Source::Automatic(_), Asset::Empty(_))
         ]
@@ -236,7 +247,7 @@ async fn fleet_reserve_fills_replenishes_and_imports_once() {
     reopen().await;
     approve(&grant.approval).await.unwrap();
     assert!(
-        matches!(inspect().await.first(),Some((Source::Imported(id),Asset::Available(asset,_))) if *id==imported && id==asset)
+        matches!(inspect().await.first(),Some((Source::Imported(id, ..),Asset::Available(asset,_))) if *id==imported && id==asset)
     );
     assert!(matches!(claim(2).await, Placement::Pending(_)));
     settle(pic).await;
@@ -256,16 +267,8 @@ async fn fleet_reserve_fills_replenishes_and_imports_once() {
         .await
         .unwrap();
     pic.add_cycles(foreign, 1_000_000_000_000).await;
-    let mut extended = grant.approval.clone();
-    extended.imports.push(stored::StandbyImport {
-        principal: extra.to_text(),
-        previous_root: None,
-    });
-    extended.imports.push(stored::StandbyImport {
-        principal: foreign.to_text(),
-        previous_root: None,
-    });
-    approve(&extended).await.unwrap();
+    adopt(extra, None).await.unwrap();
+    adopt(foreign, None).await.unwrap();
     approve(&grant.approval).await.unwrap();
     let extra_id: <ImportStandby as Contract>::Input = extra.to_text().parse().unwrap();
     let before_release = inspect().await;
@@ -414,25 +417,25 @@ async fn two_roots_hold_spare_until_destination_confirms_custody() {
             .await
     };
     assert!(export(approval).await.is_err());
-    destination
-        .update::<_, Result<(), StandbyPoolError>>(
-            "configure_standby",
-            stored::CONFIGURE_STANDBY,
-            &stored::StandbyPolicy {
-                root: destination.id.to_text(),
-                minimum_available: 0,
-                maximum_creations: 0,
-                expires_at_ns: deadline,
-                minimum_import_cycles: 1_000_000u64.try_into().unwrap(),
-                imports: vec![stored::StandbyImport {
-                    principal: spare.to_text(),
-                    previous_root: Some(source.id.to_text()),
-                }],
-            },
-            stored::LIMITS,
-        )
-        .await
-        .unwrap();
+    let candidate = stored::StandbyImport {
+        already_held: false,
+        max_children: stored::DEFAULT_SUBNET_CHILD_LIMIT,
+        minimum_cycles: 1_000_000_u64.try_into().unwrap(),
+        principal: spare.to_text(),
+        previous_root: Some(source.id.to_text()),
+    };
+    let reserve = async || {
+        destination
+            .update::<_, Result<Asset, StandbyPoolError>>(
+                stored::AdoptStandby::NAME,
+                stored::AdoptStandby::ID,
+                &candidate,
+                stored::AdoptStandby::REPLY,
+            )
+            .await
+    };
+    assert_eq!(reserve().await.unwrap(), Asset::AwaitingRelease(spare));
+    assert_eq!(reserve().await.unwrap(), Asset::AwaitingRelease(spare));
     assert!(
         pic.update_call(
             source.id,
@@ -489,7 +492,10 @@ async fn two_roots_hold_spare_until_destination_confirms_custody() {
     assert!(matches!(import().await,Asset::Quarantined(p,_) if p==spare));
     upgrade(&destination).await;
     assert_eq!(export(approval).await.unwrap(), TransferPhase::Confirmed);
-    assert!(matches!(refill(1).await.unwrap(),Asset::Empty(p) if p!=spare));
+    let Asset::Empty(source_spare) = refill(1).await.unwrap() else {
+        panic!("source refill")
+    };
+    assert_ne!(spare, source_spare);
     upgrade(&source).await;
     assert_eq!(export(approval).await.unwrap(), TransferPhase::Confirmed);
     pic.advance_time(Duration::from_secs(7200)).await;
@@ -503,9 +509,40 @@ async fn two_roots_hold_spare_until_destination_confirms_custody() {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     let root_subnet = pic.topology().await.get_nns().unwrap();
-    let gateway = owner.client_mut().make_live(None).await;
     let directory = artifacts().join(format!("spare-report-{}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
+    let (signer, account) = canic_qualification::isolated_signer(&directory, "adopter");
+    let operator = CanisterId::from_text(account).unwrap();
+    let cli_root = pic
+        .create_canister_with_settings(Some(operator), None)
+        .await;
+    pic.add_cycles(cli_root, 10_000_000_000_000).await;
+    pic.install_canister(cli_root, wasm.clone(), vec![], Some(operator))
+        .await;
+    let manual = pic
+        .create_canister_with_settings(Some(operator), None)
+        .await;
+    pic.add_cycles(manual, 1_000_000_000_000).await;
+    let extra_manual = pic
+        .create_canister_with_settings(Some(operator), None)
+        .await;
+    pic.add_cycles(extra_manual, 1_000_000_000_000).await;
+    let source_root = source.id;
+    pic.set_controllers(source_root, Some(source.operator), vec![operator])
+        .await
+        .unwrap();
+    let occupied = pic
+        .create_canister_with_settings(Some(cli_root), None)
+        .await;
+    pic.add_cycles(occupied, 1_000_000_000_000).await;
+    pic.install_canister(
+        occupied,
+        wat::parse_str("(module)").unwrap(),
+        vec![],
+        Some(cli_root),
+    )
+    .await;
+    let gateway = owner.client_mut().make_live(None).await;
     let config = directory.join("canic.toml");
     std::fs::write(&config,format!(r#"
 [apps.demo.canisters.app]
@@ -522,7 +559,7 @@ expires_at_ns = {deadline}
 minimum_import_cycles = 1000000
 "#)).unwrap();
     let cli = std::env::var_os("CANIC_CLI").expect("make miner-test supplies the built CLI");
-    let result = std::process::Command::new(cli)
+    let result = std::process::Command::new(&cli)
         .args(["fleet", "status", "--config"])
         .arg(&config)
         .output()
@@ -534,9 +571,89 @@ minimum_import_cycles = 1000000
     );
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(
-        output.contains("Standby pool: 1 ready · target 0 · target met"),
+        output.contains("Standby pool: 1 ready · automatic refill not configured"),
         "{output}"
     );
+    let text = std::fs::read_to_string(&config)
+        .unwrap()
+        .replace(&destination_id, &cli_root.to_text());
+    std::fs::write(
+        &config,
+        text.split("[apps.demo.fleets.local.standby_pool]")
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    let list = directory.join("candidates.txt");
+    std::fs::write(&list, format!("{occupied}\n{manual}\n{manual}\n")).unwrap();
+    let adopt = || {
+        std::process::Command::new(&cli)
+            .args(["--json", "fleet", "adopt", "--config"])
+            .arg(&config)
+            .arg("--file")
+            .arg(&list)
+            .args(["--identity", "adopter", "--icp-bin"])
+            .arg(&signer)
+            .output()
+            .unwrap()
+    };
+    let first = adopt();
+    assert!(!first.status.success());
+    let rows: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 2, "{rows}");
+    assert!(
+        rows[0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("installed code"),
+        "{rows}"
+    );
+    assert!(rows[1]["state"]["Quarantined"].is_array(), "{rows}");
+    let again: serde_json::Value = serde_json::from_slice(&adopt().stdout).unwrap();
+    assert_eq!(rows, again);
+    std::fs::write(&list, extra_manual.to_text()).unwrap();
+    let refused: serde_json::Value = serde_json::from_slice(&adopt().stdout).unwrap();
+    assert!(
+        refused[0]["error"].as_str().unwrap().contains("capacity"),
+        "{refused}"
+    );
+    let text = std::fs::read_to_string(&config)
+        .unwrap()
+        .replace("subnet_child_limit = 1", "subnet_child_limit = 2");
+    std::fs::write(&config, text).unwrap();
+    let transfer = || {
+        std::process::Command::new(&cli)
+            .args(["--json", "fleet", "adopt", "--config"])
+            .arg(&config)
+            .args([
+                "--previous-root",
+                &source_root.to_text(),
+                "--identity",
+                "adopter",
+                "--source-identity",
+                "adopter",
+                "--icp-bin",
+            ])
+            .arg(&signer)
+            .arg(source_spare.to_text())
+            .output()
+            .unwrap()
+    };
+    let first = transfer();
+    assert!(
+        first.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&first.stdout),
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let confirmed: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert!(
+        confirmed[0]["state"]["Quarantined"].is_array(),
+        "{confirmed}"
+    );
+    let second = transfer();
+    assert!(second.status.success());
+    assert_eq!(first.stdout, second.stdout);
     owner.client_mut().stop_live().await;
     assert_eq!(
         owner.close(Duration::from_secs(10)).await,

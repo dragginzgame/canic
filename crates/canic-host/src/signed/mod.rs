@@ -665,3 +665,29 @@ pub(crate) async fn custody_page(
     )
     .await
 }
+
+/// Retain the exact signed ingress selected by the per-principal adoption operation.
+pub(super) async fn adoption_call(
+    path: &Path,
+    network: &crate::Network,
+    operator: &str,
+    identity: &str,
+    icp: &Path,
+    call: &Call<'_>,
+    client: &ReadClient,
+) -> Result<Vec<u8>> {
+    execute_with(
+        path,
+        &Authority {
+            network,
+            controller: operator,
+            expires_at_ns: retained_deadline(path)?,
+        },
+        call,
+        identity,
+        icp,
+        client,
+        true,
+    )
+    .await
+}

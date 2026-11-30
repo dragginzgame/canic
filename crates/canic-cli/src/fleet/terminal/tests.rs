@@ -742,4 +742,20 @@ minimum_import_cycles = 1
     ] {
         assert!(output.contains("1 ready · target 3 · creation allowance spent · 4/4 automatic creations used · configured minimum 2"));
     }
+    snapshot.configuration.as_mut().unwrap().config.standby_pool = None;
+    let counts = snapshot.spare_counts.as_mut().unwrap();
+    counts.refill = canic_management_protocol::stored::RefillStatus::Unconfigured;
+    for ready in [0, 2] {
+        snapshot.spare_counts.as_mut().unwrap().ready = ready;
+        for output in [
+            render(&snapshot, &[], false, false),
+            super::super::render(&snapshot, ""),
+        ] {
+            assert!(output.contains(&format!(
+                "Standby pool: {ready} ready · automatic refill not configured"
+            )));
+        }
+    }
+    snapshot.spare_counts = None;
+    assert!(render(&snapshot, &[], false, false).contains("Standby pool: ready count unknown"));
 }

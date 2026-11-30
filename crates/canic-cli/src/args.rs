@@ -307,6 +307,29 @@ pub(super) enum ArtifactCommand {
 
 #[derive(Subcommand)]
 pub(super) enum FleetCommand {
+    /// Adopt existing empty canisters into this fleet's standby pool.
+    #[command(group(clap::ArgGroup::new("candidates").args(["principals", "file"]).required(true)))]
+    Adopt {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+        /// Existing canister principals on the Root's subnet.
+        #[arg(value_name="PRINCIPAL", num_args=1..)]
+        principals: Vec<String>,
+        /// Read one principal per line.
+        #[arg(long, value_name = "FILE")]
+        file: Option<PathBuf>,
+        /// Source fleet Root responsible for releasing these principals.
+        #[arg(long)]
+        previous_root: Option<String>,
+        /// Destination Root controller's ICP identity (defaults to the selected account).
+        #[arg(long)]
+        identity: Option<String>,
+        /// Source Root controller's ICP identity when different.
+        #[arg(long, requires = "previous_root")]
+        source_identity: Option<String>,
+        #[command(flatten)]
+        signer: SignerArgs,
+    },
     /// Review exact optional Auth configuration and revocation approvals.
     #[command(subcommand)]
     Auth(FleetAuthCommand),
@@ -464,6 +487,14 @@ pub(super) enum FleetCommand {
     Show {
         #[command(flatten)]
         selection: CanisterConfigArgs,
+    },
+    /// List Root's standby inventory with each principal, source and current state.
+    StandbyPool {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+        /// Sign the query with this Root controller's PEM.
+        #[arg(long, value_name = "PEM")]
+        identity: PathBuf,
     },
     /// Observe the live fleet, or inspect one operation's retained progress offline.
     #[command(group(clap::ArgGroup::new("viewer").args(["open", "serve", "watch"]).multiple(true)))]

@@ -626,6 +626,121 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             view::serve(report, *port, *open)?;
             Ok(serde_json::json!({"viewer": "stopped"}))
         }
+        FleetCommand::Adopt {
+            selection,
+            principals,
+            file,
+            identity,
+            previous_root,
+            source_identity,
+            signer,
+        } => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            let fleet = canic_host::load_config(&path)?
+                .select(selection.app.as_deref(), selection.fleet.as_deref())?;
+            let values = if let Some(file) = file {
+                std::fs::read_to_string(file)
+                    .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", file.display())))?
+                    .lines()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            } else {
+                principals.clone()
+            };
+            if values.is_empty() {
+                return Err(Error::Invalid(
+                    "adoption requires at least one principal".into(),
+                ));
+            }
+            let results = canic_host::adoption::adopt(
+                &fleet,
+                &fleet.journal_path(&path),
+                &values,
+                previous_root.as_deref(),
+                identity.as_deref(),
+                source_identity.as_deref(),
+                &signer.icp_bin,
+            )
+            .await?;
+            let partial = results.iter().any(|r| r.error.is_some());
+            let output = if cli.json {
+                Output::Json(serde_json::json!(results))
+            } else {
+                let rows = results
+                    .into_iter()
+                    .map(|r| {
+                        let state = match (r.state, r.error) {
+                            (_, Some(error)) => error,
+                            (
+                                Some(canic::sharding::standby::Asset::Quarantined(_, deadline)),
+                                _,
+                            ) => format!(
+                                "quarantined until {} · rerun to admit",
+                                status::utc(deadline)
+                            ),
+                            (Some(canic::sharding::standby::Asset::Available(..)), _) => {
+                                "ready".into()
+                            }
+                            (Some(other), _) => format!("{other:?}"),
+                            (None, None) => "unknown".into(),
+                        };
+                        [r.principal, state]
+                    })
+                    .collect::<Vec<_>>();
+                Output::Text(format!(
+                    "{}\n",
+                    ic_host_text::plain_table(
+                        &["PRINCIPAL", "RESULT"],
+                        &rows,
+                        &[ic_host_text::Alignment::Left; 2]
+                    )
+                ))
+            };
+            return Ok(if partial {
+                Output::Partial(Box::new(output))
+            } else {
+                output
+            });
+        }
+        FleetCommand::StandbyPool {
+            selection,
+            identity,
+        } => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            let (fleet, _) = canic_host::local_fleet::select_for_status(
+                &path,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+            )?;
+            let rows = canic_host::fleet_standby_pool(&fleet, &fleet.journal_path(&path), identity)
+                .await?;
+            if cli.json {
+                return Ok(Output::Json(serde_json::json!(rows)));
+            }
+            if rows.is_empty() {
+                return Ok(Output::Text("Standby inventory is empty.\n".into()));
+            }
+            let table = rows
+                .into_iter()
+                .map(|r| {
+                    [
+                        r.principal.unwrap_or_else(|| "pending".into()),
+                        r.source,
+                        r.state,
+                    ]
+                })
+                .collect::<Vec<_>>();
+            return Ok(Output::Text(format!(
+                "{}\n",
+                ic_host_text::plain_table(
+                    &["PRINCIPAL", "SOURCE", "STATE"],
+                    &table,
+                    &[ic_host_text::Alignment::Left; 3]
+                )
+            )));
+        }
         FleetCommand::Show { selection } => {
             return catalog::fleet_show(
                 &selection.config.path(selection.app.as_deref())?,

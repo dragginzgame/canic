@@ -735,7 +735,6 @@ async fn return_and_reuse(prepaid: bool) {
                 maximum_creations: 0,
                 expires_at_ns: deadline,
                 minimum_import_cycles: 1u64.try_into().unwrap(),
-                imports: vec![],
             },
             stored::LIMITS,
         )

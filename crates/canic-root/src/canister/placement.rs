@@ -217,13 +217,14 @@ async fn retire_released_child(
 fn configure_standby(
     policy: stored::StandbyPolicy,
 ) -> Result<(), canic::sharding::standby::StandbyPoolError> {
-    for text in &policy.imports {
-        crate::auth::require_no_worker_grant(text.principal.parse().map_err(|_| {
-            canic::sharding::standby::StandbyPoolError::InvalidApproval(text.principal.clone())
-        })?)
-        .map_err(canic::sharding::standby::StandbyPoolError::CustodyOccupied)?;
-    }
     sharding::standby::policy::configure(policy)
+}
+
+#[canic::update(contract = stored::AdoptStandby, guard = require_controller)]
+async fn adopt_standby(
+    input: stored::StandbyImport,
+) -> Result<canic::sharding::standby::Asset, canic::sharding::standby::StandbyPoolError> {
+    sharding::standby::policy::adopt(&input, crate::auth::require_no_worker_grant).await
 }
 
 // import_standby
@@ -264,6 +265,11 @@ fn observe_standby_handoff(
     id: ic_platform_types::Principal,
 ) -> Result<canic::sharding::standby::Asset, canic::sharding::standby::StandbyPoolError> {
     sharding::standby::policy::handoff_status(id)
+}
+
+#[canic::query(contract = stored::ListStandby, guard = require_controller)]
+fn list_standby(start: u32) -> (Vec<stored::StandbyRow>, Option<u32>) {
+    sharding::standby::list(start)
 }
 
 // standby_status

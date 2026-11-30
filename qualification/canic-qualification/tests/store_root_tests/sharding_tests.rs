@@ -1943,7 +1943,6 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
             maximum_creations: 0,
             expires_at_ns: grant.expires_at_ns,
             minimum_import_cycles: 1_u64.try_into().unwrap(),
-            imports: vec![],
         },
         stored::LIMITS,
     )

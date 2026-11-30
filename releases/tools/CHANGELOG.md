@@ -1,5 +1,30 @@
 # Canic tools changelog
 
+The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
+
+## [0.289.0] - 2026-11-30
+
+### ⚠️ Breaking
+
+Remove `standby_pool.imports` from `canic.toml`. Supply candidate principals to `canic fleet adopt`. The fleet declaration still sets the subnet ceiling, minimum adoption balance and automatic refill policy. Adoption requires a fresh Root with the updated protocol. [Runtime release notes](../runtime/CHANGELOG.md)
+
+### ▶️ Try it
+
+From a configured fleet, use the selected ICP account to adopt an empty, running canister on Root’s subnet. For bulk adoption, supply a file with one principal per line. Use `--previous-root` for spares held by another managed Root.
+
+```sh
+canic fleet adopt --app toko PRINCIPAL
+canic fleet adopt --app toko --file canisters.txt
+canic fleet adopt --app toko --previous-root SOURCE_ROOT --file canisters.txt
+```
+
+The command reports each candidate independently. Rerun it after the reported quarantine cutoff to admit eligible spares. Check availability publicly or use a Root controller PEM to see principals and states.
+
+```sh
+canic fleet status --app toko
+canic fleet standby-pool --app toko --identity controller.pem
+```
+
 ## [0.288.2] - 2026-11-30
 
 ### 🛠️ Operator tools

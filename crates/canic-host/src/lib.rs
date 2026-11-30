@@ -10,6 +10,7 @@ mod app_wire;
 mod wire_export;
 pub use app_wire::{check_wire, wire_manifest};
 pub use wire_export::export_wire;
+pub mod adoption;
 pub mod application;
 mod artifact;
 mod auth;
@@ -54,15 +55,15 @@ pub use config::{
     AppConfig, BuildInput, CanisterBinding, CanisterConfig, CanisterDefinition, ChildTopUp, Config,
     DeploymentName, DiscoveredConfig, FleetConfig, FleetDeclaration, FleetLifetime, FleetNetwork,
     FleetPolicy, LocalFrontend, PoolGrant, RegistryConfig, SelectedFleet, ShardPoolConfig,
-    SingletonConfig, SnapshotConfig, StandbyImports, StandbyPoolConfig, UnboundLocal,
-    WorkerPoolConfig, add_app_canister, bind_canister, create_configured_plan, discover_configs,
-    init_app, init_config, init_fleet, init_local_fleet, init_workspace_app, load_config,
-    load_declarations, resolve_config_path,
+    SingletonConfig, SnapshotConfig, StandbyPoolConfig, UnboundLocal, WorkerPoolConfig,
+    add_app_canister, bind_canister, create_configured_plan, discover_configs, init_app,
+    init_config, init_fleet, init_local_fleet, init_workspace_app, load_config, load_declarations,
+    resolve_config_path,
 };
 pub use fleet::{
     Availability, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
-    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_with_config, fleet_with_identity,
-    fleet_with_managers, save_fleet_report,
+    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_standby_pool, fleet_with_config,
+    fleet_with_identity, fleet_with_managers, save_fleet_report,
 };
 pub use fleet_plan::{
     Cancellation, CreatedCanister, FleetChild, FleetPlan, FleetPlanning, FleetReceiver, FleetStore,

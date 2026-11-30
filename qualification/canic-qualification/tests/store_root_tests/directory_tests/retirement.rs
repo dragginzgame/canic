@@ -59,6 +59,11 @@ pub(super) async fn exercise(
             .await
             .unwrap();
         assert!(matches!(asset, Asset::Empty(_)));
+        let counts = super::capacity::counts(root).await;
+        assert_eq!(
+            (counts.ready, counts.refill),
+            (1, stored::RefillStatus::Unconfigured)
+        );
     }
     crate::store_root_tests::configure_routes(root, user, "users", if from_spare { 2 } else { 1 })
         .await

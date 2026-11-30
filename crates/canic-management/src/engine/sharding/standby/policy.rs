@@ -1,4 +1,4 @@
-//! One controller approval owns initial fill, replenishment and external handoff.
+//! Fleet refill policy and per-principal adoption reservations.
 use super::super::{Key, ordinal};
 use super::{Asset, Refill, STATE, Source, api, available, create_issued, reserved_cycles};
 use crate::engine::{MANAGEMENT_LIMITS, sharding};
@@ -21,47 +21,16 @@ pub(in crate::engine) fn validate(p: &StandbyPolicy, cap: u32) -> Result<(), Sta
     if p.root != api::canister_self().to_text()
         || p.minimum_available > cap
         || p.maximum_creations > cap
-        || p.imports.len() > usize::from(cap)
         || p.expires_at_ns == 0
     {
         return Err(StandbyPoolError::InvalidApproval(
             "standby pool bounds differ from the addressed Root and subnet ceiling".into(),
         ));
     }
-    let mut ids = std::collections::BTreeSet::new();
-    for candidate in &p.imports {
-        let text = &candidate.principal;
-        if let Some(previous) = &candidate.previous_root {
-            let old: Principal = previous
-                .parse()
-                .map_err(|_| StandbyPoolError::InvalidApproval("invalid former Root".into()))?;
-            if old.as_slice().last() != Some(&1)
-                || old.to_text() != *previous
-                || old == api::canister_self()
-                || previous == text
-            {
-                return Err(StandbyPoolError::InvalidApproval(format!(
-                    "invalid former Root {previous} for {text}"
-                )));
-            }
-        }
-        let id: Principal = text
-            .parse()
-            .map_err(|_| StandbyPoolError::InvalidApproval("invalid import principal".into()))?;
-        if id.to_text() != *text
-            || id == api::canister_self()
-            || id.as_slice().last() != Some(&1)
-            || !ids.insert(id)
-        {
-            return Err(StandbyPoolError::InvalidApproval(format!(
-                "invalid or duplicate import {text}"
-            )));
-        }
-    }
     Ok(())
 }
 
-/// Reserve approved external slots and arm one demand-driven fill.
+/// Retain standing refill terms and arm a demand-driven fill.
 /// # Errors
 /// Refuses changed terms, competing custody and capacity overflow.
 /// # Panics
@@ -79,105 +48,182 @@ pub fn configure(policy: StandbyPolicy) -> Result<(), StandbyPoolError> {
             .ok_or_else(|| StandbyPoolError::Capacity("configure subnet capacity first".into()))?
             .max_children;
         validate(&policy, cap)?;
-        // Appending named candidates cannot renew paid creations or change a
-        // prior principal's release authority. An older approval is a replay.
-        let added = if let Some(old) = &pools.reserve_policy {
-            let same_allowance = policy.root == old.root
-                && policy.minimum_available == old.minimum_available
-                && policy.maximum_creations == old.maximum_creations
-                && policy.expires_at_ns == old.expires_at_ns
-                && policy.minimum_import_cycles == old.minimum_import_cycles;
-            if !same_allowance {
-                return Err(StandbyPoolError::ApprovalConflict(
-                    "standby pool approval differs".into(),
-                ));
-            }
-            if old.imports.starts_with(&policy.imports) {
-                return Ok(());
-            }
-            policy
-                .imports
-                .strip_prefix(old.imports.as_slice())
-                .ok_or_else(|| {
-                    StandbyPoolError::ApprovalConflict(
-                        "import list must retain original candidates".into(),
-                    )
-                })?
-        } else {
-            policy.imports.as_slice()
-        };
-        if pools.occupied_slots() + added.len() > cap as usize {
-            return Err(StandbyPoolError::Capacity(
-                "imports exceed remaining physical capacity".into(),
-            ));
-        }
-        if !added.is_empty()
-            && (pools
-                .standby
-                .iter()
-                .any(|(_, a)| matches!(a, Asset::Issued))
-                || s.journal
-                    .rows()
-                    .values()
-                    .any(|j| j.0.attempts[0] > 0 && j.0.worker.is_none()))
+        if pools
+            .reserve_policy
+            .as_ref()
+            .is_some_and(|old| old != &policy)
         {
-            return Err(StandbyPoolError::CustodyOccupied(
-                "unresolved creation prevents proving import uniqueness".into(),
-            ));
-        }
-        for candidate in added {
-            let text = &candidate.principal;
-            if s.journal
-                .rows()
-                .values()
-                .any(|j| j.0.worker.as_ref() == Some(text))
-                || s.artifact
-                    .rows()
-                    .values()
-                    .filter_map(|a| a.sources())
-                    .any(|a| a.creation.reference.store == *text)
-                || pools.standby.iter().any(|(_, a)| match a {
-                    Asset::Issued => false,
-                    Asset::ReservedChild(id, _)
-                    | Asset::Transfer(id, ..)
-                    | Asset::AwaitingRelease(id)
-                    | Asset::Empty(id)
-                    | Asset::Quarantined(id, _)
-                    | Asset::AwaitingHandoff(id)
-                    | Asset::Available(id, _)
-                    | Asset::Claimed(id, _)
-                    | Asset::Released(id, _)
-                    | Asset::Reset(id, ..) => id.to_text() == *text,
-                })
-            {
-                return Err(StandbyPoolError::CustodyOccupied(
-                    "import principal already belongs to this fleet".into(),
-                ));
-            }
-        }
-        let start = pools.standby.len();
-        for candidate in added {
-            let text = &candidate.principal;
-            let id = text.parse().expect("validated principal");
-            pools.standby.push((
-                Source::Imported(id),
-                if candidate.previous_root.is_some() {
-                    Asset::AwaitingRelease(id)
-                } else {
-                    Asset::AwaitingHandoff(id)
-                },
+            return Err(StandbyPoolError::ApprovalConflict(
+                "standby pool approval differs".into(),
             ));
         }
         pools.reserve_policy = Some(policy);
         s.pool
             .put(&Key::StandbyPolicy, pools.reserve_policy.as_ref().unwrap());
-        for (i, entry) in pools.standby.iter().enumerate().skip(start) {
-            s.pool.put(&Key::Standby(ordinal(i)), entry);
-        }
         Ok(())
     })?;
     wake();
     Ok(())
+}
+
+/// Reserve the exact candidate before any handoff. Retries observe the retained row.
+/// # Errors
+/// Refuses conflicting provenance, occupied capacity and unresolved custody.
+/// # Panics
+/// Requires an opened Root and its controller.
+pub async fn adopt(
+    candidate: &canic_management_protocol::stored::StandbyImport,
+    check_grant: fn(Principal) -> Result<(), String>,
+) -> Result<Asset, StandbyPoolError> {
+    let caller = api::caller();
+    assert!(api::is_controller(&caller));
+    let parse = |text: &str| {
+        text.parse::<Principal>()
+            .ok()
+            .filter(|p| {
+                p.to_text() == text && p.as_slice().last() == Some(&1) && *p != api::canister_self()
+            })
+            .ok_or_else(|| {
+                StandbyPoolError::InvalidApproval(format!("invalid adoption principal {text}"))
+            })
+    };
+    let id = parse(&candidate.principal)?;
+    let former = candidate.previous_root.as_deref().map(parse).transpose()?;
+    if former == Some(id) {
+        return Err(StandbyPoolError::InvalidApproval(
+            "candidate cannot be its own former Root".into(),
+        ));
+    }
+    let verify = candidate.already_held
+        && STATE.with_borrow(|s| {
+            !s.as_ref()
+                .unwrap()
+                .pools
+                .standby
+                .iter()
+                .any(|(source, _)| matches!(source,Source::Imported(p,..) if *p==id))
+        });
+    if verify {
+        if former.is_some() {
+            return Err(StandbyPoolError::WrongAsset(
+                "former Root must release the candidate before destination custody".into(),
+            ));
+        }
+        verify_candidate(id, candidate.minimum_cycles, caller).await?;
+    }
+    check_grant(id).map_err(StandbyPoolError::CustodyOccupied)?;
+    sharding::admit_pool_change(true)
+        .map_err(|e| StandbyPoolError::CustodyOccupied(format!("{e:?}")))?;
+    STATE.with_borrow_mut(|s| {
+        let s = s.as_mut().unwrap();
+        let pools = &mut s.pools;
+        for (source, asset) in &pools.standby {
+            if let Source::Imported(p, original, floor) = source
+                && *p == id
+            {
+                if former != *original || *floor != candidate.minimum_cycles {
+                    return Err(StandbyPoolError::ApprovalConflict(
+                        "previous Root or balance floor differs from original adoption".into(),
+                    ));
+                }
+                return Ok(asset.clone());
+            }
+        }
+        let used = if pools.capacity.is_some() {
+            pools.occupied_slots()
+        } else {
+            s.admitted
+        };
+        if used >= candidate.max_children as usize || (pools.capacity.is_some() && pools.full()) {
+            return Err(StandbyPoolError::Capacity(
+                "no remaining subnet capacity".into(),
+            ));
+        }
+        if pools
+            .standby
+            .iter()
+            .any(|(_, a)| matches!(a, Asset::Issued))
+            || s.journal
+                .rows()
+                .values()
+                .any(|j| j.0.attempts[0] > 0 && j.0.worker.is_none())
+        {
+            return Err(StandbyPoolError::CustodyOccupied(
+                "unresolved creation prevents proving import uniqueness".into(),
+            ));
+        }
+        let text = &candidate.principal;
+        if s.journal
+            .rows()
+            .values()
+            .any(|j| j.0.worker.as_ref() == Some(text))
+            || s.artifact
+                .rows()
+                .values()
+                .filter_map(|a| a.sources())
+                .any(|a| a.creation.reference.store == *text)
+            || pools.standby.iter().any(|(_, a)| match a {
+                Asset::Issued => false,
+                Asset::ReservedChild(id, _)
+                | Asset::Transfer(id, ..)
+                | Asset::AwaitingRelease(id)
+                | Asset::Empty(id)
+                | Asset::Quarantined(id, _)
+                | Asset::AwaitingHandoff(id)
+                | Asset::Available(id, _)
+                | Asset::Claimed(id, _)
+                | Asset::Released(id, _)
+                | Asset::Reset(id, ..) => id.to_text() == *text,
+            })
+        {
+            return Err(StandbyPoolError::CustodyOccupied(
+                "import principal already belongs to this fleet".into(),
+            ));
+        }
+        let floor = pools
+            .reserve_policy
+            .as_ref()
+            .map_or(std::num::NonZeroU64::MIN, |p| p.minimum_import_cycles);
+        if candidate.minimum_cycles < floor {
+            return Err(StandbyPoolError::BalanceBelowMinimum(format!(
+                "adoption requests a floor of {} cycles; Root requires at least {floor}",
+                candidate.minimum_cycles
+            )));
+        }
+        if pools.capacity.is_none() {
+            // First adoption reuses the installation ceiling and includes all previously admitted services.
+            let bootstrap = s.metadata.bootstrap;
+            let capacity = canic_management_protocol::stored::SubnetCapacity {
+                root: api::canister_self().to_text(),
+                max_children: bootstrap.map_or(
+                    canic_management_protocol::stored::DEFAULT_SUBNET_CHILD_LIMIT,
+                    |b| b.max_children,
+                ),
+                allow_large_subnet: bootstrap.is_some_and(|b| b.allow_large_subnet),
+            };
+            sharding::capacity::initialize(s, capacity, 1).map_err(|e| {
+                StandbyPoolError::Capacity(format!("subnet ceiling prevents adoption: {e:?}"))
+            })?;
+        }
+        let pools = &mut s.pools;
+        let asset = if verify {
+            Asset::Quarantined(
+                id,
+                api::time().saturating_add(canic::topology::attestation::LIFETIME_NS),
+            )
+        } else if former.is_some() {
+            Asset::AwaitingRelease(id)
+        } else {
+            Asset::AwaitingHandoff(id)
+        };
+        let i = pools.standby.len();
+        pools.standby.push((
+            Source::Imported(id, former, candidate.minimum_cycles),
+            asset.clone(),
+        ));
+        s.pool.put(&Key::Standby(ordinal(i)), &pools.standby[i]);
+        Ok(asset)
+    })
 }
 
 /// Uncertified aggregate report; uses the same eligibility rules as the refill timer.
@@ -186,7 +232,6 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
     use canic_management_protocol::stored::{RefillStatus, SpareCounts};
     STATE.with_borrow(|s| {
         let pools = &s.as_ref()?.pools;
-        let p = pools.reserve_policy.as_ref()?;
         let mut ready = 0;
         let mut issued = 0;
         let mut paid = 0;
@@ -195,6 +240,15 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
             issued += u32::from(matches!(asset, Asset::Issued));
             paid += u8::from(matches!(source, Source::Automatic(_)));
         }
+        let Some(p) = &pools.reserve_policy else {
+            return Some(SpareCounts {
+                ready,
+                creations_used: paid,
+                min_available_spares: 0,
+                maximum_creations: 0,
+                refill: RefillStatus::Unconfigured,
+            });
+        };
         let refill = if ready >= u32::from(p.minimum_available) {
             RefillStatus::AtTarget
         } else if ready + issued >= u32::from(p.minimum_available) {
@@ -225,17 +279,17 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
 }
 
 fn demand() -> Option<Refill> {
+    let expires_at_ns =
+        STATE.with_borrow(|s| Some(s.as_ref()?.pools.reserve_policy.as_ref()?.expires_at_ns))?;
     let counts = spare_counts()?;
     if counts.refill != canic_management_protocol::stored::RefillStatus::Due {
         return None;
     }
-    STATE.with_borrow(|s| {
-        Some(Refill {
-            root: api::canister_self(),
-            sequence: counts.creations_used,
-            cycles: CREATION_CYCLES,
-            expires_at_ns: s.as_ref()?.pools.reserve_policy.as_ref()?.expires_at_ns,
-        })
+    Some(Refill {
+        root: api::canister_self(),
+        sequence: counts.creations_used,
+        cycles: CREATION_CYCLES,
+        expires_at_ns,
     })
 }
 
@@ -310,13 +364,11 @@ pub fn import_caller() -> Result<(), &'static str> {
     let caller = api::caller();
     if api::is_controller(&caller)
         || STATE.with_borrow(|s| {
-            s.as_ref()
-                .and_then(|s| s.pools.reserve_policy.as_ref())
-                .is_some_and(|p| {
-                    p.imports
-                        .iter()
-                        .any(|i| i.previous_root.as_deref() == Some(&caller.to_text()))
-                })
+            s.as_ref().is_some_and(|s| {
+                s.pools.standby.iter().any(
+                |(source, _)| matches!(source, Source::Imported(_, Some(old), _) if *old==caller),
+            )
+            })
         })
     {
         Ok(())
@@ -334,20 +386,7 @@ pub fn handoff_status(id: Principal) -> Result<Asset, StandbyPoolError> {
             .as_ref()
             .ok_or_else(|| StandbyPoolError::NotConfigured("Root not opened".into()))?
             .pools;
-        if !pools.reserve_policy.as_ref().is_some_and(|policy| {
-            policy.imports.iter().any(|i| {
-                i.principal == id.to_text()
-                    && i.previous_root.as_deref() == Some(&api::caller().to_text())
-            })
-        }) {
-            return Err(StandbyPoolError::WrongAsset(
-                "no reservation for this source Root and spare".into(),
-            ));
-        }
-        pools
-            .standby
-            .iter()
-            .find(|(source, _)| source == &Source::Imported(id))
+        pools.standby.iter().find(|(source, _)| matches!(source, Source::Imported(p, Some(old), _) if *p==id && *old==api::caller()))
             .map(|(_, asset)| asset.clone())
             .ok_or_else(|| StandbyPoolError::WrongAsset("missing import custody".into()))
     })
@@ -362,28 +401,19 @@ pub async fn import(id: Principal) -> Result<Asset, StandbyPoolError> {
     let caller = api::caller();
     let (index, before, floor, former) = STATE.with_borrow(|s| {
         let pools = &s.as_ref().unwrap().pools;
-        let policy = pools.reserve_policy.as_ref().ok_or_else(|| {
-            StandbyPoolError::NotConfigured("standby pool is not configured".into())
-        })?;
-        let candidate = policy
-            .imports
-            .iter()
-            .find(|i| i.principal == id.to_text())
-            .ok_or_else(|| {
-                StandbyPoolError::NotConfigured("principal is not approved for import".into())
-            })?;
-        let (index, (_, asset)) = pools
+        pools
             .standby
             .iter()
             .enumerate()
-            .find(|(_, (source, _))| source == &Source::Imported(id))
-            .expect("approved candidate");
-        Ok::<_, StandbyPoolError>((
-            index,
-            asset.clone(),
-            policy.minimum_import_cycles,
-            candidate.previous_root.as_deref() == Some(&caller.to_text()),
-        ))
+            .find_map(|(index, (source, asset))| match source {
+                Source::Imported(p, old, floor) if *p == id => {
+                    Some((index, asset.clone(), *floor, *old == Some(caller)))
+                }
+                _ => None,
+            })
+            .ok_or_else(|| {
+                StandbyPoolError::WrongAsset("principal has no adoption reservation".into())
+            })
     })?;
     if former && matches!(before, Asset::AwaitingRelease(_)) {
         sharding::admit_pool_change(false)
@@ -408,6 +438,39 @@ pub async fn import(id: Principal) -> Result<Asset, StandbyPoolError> {
         Asset::Quarantined(_, deadline) if api::time() >= deadline => {}
         _ => return Ok(before),
     }
+    let balance = verify_candidate(id, floor, caller).await?;
+    sharding::admit_pool_change(false)
+        .map_err(|e| StandbyPoolError::CustodyOccupied(format!("{e:?}")))?;
+    STATE.with_borrow_mut(|s| {
+        let s = s.as_mut().unwrap();
+        let entry = &mut s.pools.standby[index].1;
+        if *entry == before {
+            *entry = if matches!(before, Asset::AwaitingHandoff(_)) {
+                Asset::Quarantined(
+                    id,
+                    api::time().saturating_add(canic::topology::attestation::LIFETIME_NS),
+                )
+            } else {
+                Asset::Available(id, balance)
+            };
+            let result = entry.clone();
+            if available(&result).is_some() {
+                super::log_surplus(&s.pools);
+            }
+            s.pool
+                .put(&Key::Standby(ordinal(index)), &s.pools.standby[index]);
+            Ok(result)
+        } else {
+            Ok(entry.clone())
+        }
+    })
+}
+
+async fn verify_candidate(
+    id: Principal,
+    floor: std::num::NonZeroU64,
+    caller: Principal,
+) -> Result<u128, StandbyPoolError> {
     let root_subnet = subnet(api::canister_self()).await?;
     let candidate_subnet = subnet(id).await?;
     if root_subnet != candidate_subnet {
@@ -441,29 +504,5 @@ pub async fn import(id: Principal) -> Result<Asset, StandbyPoolError> {
             floor.get()
         )));
     }
-    sharding::admit_pool_change(false)
-        .map_err(|e| StandbyPoolError::CustodyOccupied(format!("{e:?}")))?;
-    STATE.with_borrow_mut(|s| {
-        let s = s.as_mut().unwrap();
-        let entry = &mut s.pools.standby[index].1;
-        if *entry == before {
-            *entry = if matches!(before, Asset::AwaitingHandoff(_)) {
-                Asset::Quarantined(
-                    id,
-                    api::time().saturating_add(canic::topology::attestation::LIFETIME_NS),
-                )
-            } else {
-                Asset::Available(id, balance)
-            };
-            let result = entry.clone();
-            if available(&result).is_some() {
-                super::log_surplus(&s.pools);
-            }
-            s.pool
-                .put(&Key::Standby(ordinal(index)), &s.pools.standby[index]);
-            Ok(result)
-        } else {
-            Ok(entry.clone())
-        }
-    })
+    Ok(balance)
 }

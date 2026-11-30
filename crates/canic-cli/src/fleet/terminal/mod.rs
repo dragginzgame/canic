@@ -45,25 +45,16 @@ pub(crate) fn render(
         } else {
             output.push_str("Frontend: not configured\n");
         }
-        if let Some(policy) = &config.config.standby_pool {
+        writeln!(output, "Standby pool: {}", super::spare_summary(snapshot)).expect("String write");
+        if details && let Some(policy) = &config.config.standby_pool {
             writeln!(
                 output,
-                "Standby pool: {}",
-                super::spare_summary(snapshot, policy.minimum_available)
+                "  Configured owner {} · creation allowance {} · expires at {} Unix ns",
+                escape(&policy.root),
+                policy.maximum_creations,
+                policy.expires_at_ns
             )
             .expect("String write");
-            if details {
-                writeln!(
-                    output,
-                    "  Configured owner {} · creation allowance {} · expires at {} Unix ns",
-                    escape(&policy.root),
-                    policy.maximum_creations,
-                    policy.expires_at_ns
-                )
-                .expect("String write");
-            }
-        } else {
-            output.push_str("Standby pool: not configured\n");
         }
         if let Some(warning) = &snapshot.placement_warning {
             writeln!(output, "Placement: {}", escape(warning)).expect("String write");
@@ -86,6 +77,8 @@ pub(crate) fn render(
                 .expect("writing to String");
             }
         }
+    } else {
+        writeln!(output, "Standby pool: {}", super::spare_summary(snapshot)).expect("String write");
     }
     let mut networks = BTreeMap::<_, Vec<_>>::new();
     for canister in &snapshot.canisters {

@@ -69,6 +69,74 @@ pub fn inspect() -> Vec<(Source, Asset)> {
     STATE.with_borrow(|s| s.as_ref().unwrap().pools.standby.clone())
 }
 
+/// Read a bounded page from the controller inventory, including pending creations.
+/// # Panics
+/// Requires an opened Root and its controller.
+#[must_use]
+pub fn list(
+    start: u32,
+) -> (
+    Vec<canic_management_protocol::stored::StandbyRow>,
+    Option<u32>,
+) {
+    use canic_management_protocol::stored::StandbyRow;
+    assert!(api::is_controller(&api::caller()));
+    STATE.with_borrow(|s| {
+        let pools = &s.as_ref().unwrap().pools;
+        let mut rows = Vec::new();
+        for (index, (source, asset)) in pools
+            .standby
+            .iter()
+            .enumerate()
+            .skip(start as usize)
+            .take(32)
+        {
+            let (id, state) = match asset {
+                Asset::Issued => (None, "creation issued"),
+                Asset::Empty(id) | Asset::Available(id, _) => (
+                    Some(id),
+                    if pools.reserved_for_payment(index) {
+                        "reserved for payment"
+                    } else {
+                        "ready"
+                    },
+                ),
+                Asset::Claimed(id, _) => (Some(id), "claimed"),
+                Asset::Released(id, _) => (Some(id), "released"),
+                Asset::Reset(id, ..) => (Some(id), "reset in progress"),
+                Asset::AwaitingHandoff(id) => (Some(id), "awaiting handoff"),
+                Asset::AwaitingRelease(id) => (Some(id), "awaiting release"),
+                Asset::Quarantined(id, _) => (Some(id), "quarantined"),
+                Asset::Transfer(id, _, _, phase) => (
+                    Some(id),
+                    match phase {
+                        canic::sharding::standby::TransferPhase::Confirmed => "transferred",
+                        _ => "transfer in progress",
+                    },
+                ),
+                Asset::ReservedChild(id, _) => (Some(id), "reserved for service"),
+            };
+            let source = match source {
+                Source::Automatic(_) => "automatic refill",
+                Source::Refill(_) => "manual refill",
+                Source::Imported(..) => "import",
+                Source::Worker(_) => "worker",
+                Source::Shard(_) => "shard",
+            };
+            rows.push(StandbyRow {
+                principal: id.map(Principal::to_text),
+                state: state.into(),
+                source: source.into(),
+            });
+        }
+        let next = start as usize + rows.len();
+        (
+            rows,
+            (next < pools.standby.len()).then(|| u32::try_from(next).expect("standby ordinal")),
+        )
+    })
+}
+
 /// Create a fresh empty canister under one expiring, replayable approval.
 /// # Errors
 /// Refuses changed or out-of-sequence authority, insufficient funding or exhausted capacity.

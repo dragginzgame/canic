@@ -159,18 +159,12 @@ fn pool_terms(
             p.minimum_available, p.maximum_creations, p.expires_at_ns
         )
         .unwrap();
-        for candidate in &p.imports {
-            let id = &candidate.principal;
-            writeln!(
-                text,
-                "  Import {id} · minimum {} cycles",
-                p.minimum_import_cycles
-            )
-            .unwrap();
-            if let Some(previous) = &candidate.previous_root {
-                writeln!(text, "    Previous Root: {}", escape(previous)).unwrap();
-            }
-        }
+        writeln!(
+            text,
+            "Minimum adoption balance: {} cycles",
+            p.minimum_import_cycles
+        )
+        .unwrap();
     }
     for change in increases {
         use canic_management_protocol::stored::IncreasePoolLimit;
@@ -693,7 +687,7 @@ fn deadline(ns: u64) -> String {
     format!("{} ({relative})", utc(ns))
 }
 
-fn utc(ns: u64) -> String {
+pub(crate) fn utc(ns: u64) -> String {
     // Every u64 nanosecond timestamp fits within Time's supported calendar range.
     let date = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ns))
         .expect("u64 nanoseconds are within the supported UTC range");

@@ -989,7 +989,7 @@ fn ephemeral_fleet_requires_fresh_bindings_and_journal() {
 }
 
 #[test]
-fn standby_only_fleet_resolves_root_and_frames_the_configured_import() {
+fn standby_only_fleet_resolves_root_and_frames_the_refill_policy() {
     use canic_management_protocol::stored;
     let source = r#"
 [apps.reserve.canisters.app]
@@ -1004,9 +1004,6 @@ min_available_spares = 2
 maximum_creations = 3
 expires_at_ns = 1800000000000000000
 minimum_import_cycles = 500000000000
-[[apps.reserve.fleets.local.standby_pool.imports]]
-network = "ic"
-principals = ["ryjl3-tyaaa-aaaaa-aaaba-cai", "r7inp-6aaaa-aaaaa-aaabq-cai"]
 "#;
     let config: Config = toml::from_str(source).unwrap();
     let selected = config.select(None, None).unwrap();
@@ -1074,49 +1071,25 @@ principals = ["ryjl3-tyaaa-aaaaa-aaaba-cai", "r7inp-6aaaa-aaaaa-aaabq-cai"]
     )
     .unwrap();
     assert_eq!(decoded, grant.approval);
-    assert_eq!(decoded.minimum_available, 2);
-    assert_eq!(decoded.imports.len(), 2);
-    assert_eq!(decoded.imports[1].principal, "r7inp-6aaaa-aaaaa-aaabq-cai");
-    assert!(
-        toml::from_str::<Config>(&source.replace("network = \"ic\"\n", ""))
-            .unwrap_err()
-            .to_string()
-            .contains("network")
-    );
-    for (net, imports) in [("Mainnet", "local"), ("Local", "ic")] {
-        let mut wrong = source
-            .replace("Mainnet", net)
-            .replace("network = \"ic\"", &format!("network = {imports:?}"));
-        if net == "Local" {
-            wrong=wrong.replace("[apps.reserve.fleets.local.canisters]\nroot = { id = \"rrkah-fqaaa-aaaaa-aaaaq-cai\" }\n","");
-        }
-        assert!(
-            toml::from_str::<Config>(&wrong)
-                .unwrap()
-                .validate()
-                .unwrap_err()
-                .to_string()
-                .contains("standby_pool.imports[0].network")
-        );
-    }
-    assert_eq!(decoded.imports[0].previous_root, None);
-    let self_handoff: Config =
-        toml::from_str(&format!("{source}previous_root = '{}'\n", decoded.root)).unwrap();
-    let selected = self_handoff.select(None, None).unwrap();
-    let error = sharding::preview(
-        Path::new("canic.toml"),
-        &selected,
-        "r7inp-6aaaa-aaaaa-aaabq-cai",
+    // The superseded refill approval included candidate identities after the spending terms.
+    let old = canic::method::encode_frame(
+        &(
+            &decoded.root,
+            decoded.minimum_available,
+            decoded.maximum_creations,
+            decoded.expires_at_ns,
+            decoded.minimum_import_cycles,
+            Vec::<(String, Option<String>)>::new(),
+        ),
+        canic::method::Frame {
+            method: ic_wire::method_id("configure_standby"),
+            direction: ic_wire::Direction::Request,
+        },
+        stored::LIMITS,
     )
-    .unwrap_err()
-    .to_string();
-    assert!(
-        error.contains(&format!(
-            "previous_root = {} for {} matches the destination Root",
-            decoded.root, decoded.imports[0].principal
-        )),
-        "{error}"
-    );
+    .unwrap();
+    assert!(<stored::ConfigureStandby as canic::method::Contract>::decode_request(&old).is_err());
+    assert_eq!(decoded.minimum_available, 2);
     let larger: Config = toml::from_str(
         &source
             .replace("subnet_child_limit = 4", "subnet_child_limit = 255")

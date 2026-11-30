@@ -151,8 +151,7 @@ fn validate_inventory(pools: &Pools) {
                 && pools.reserve_policy.is_none()
         );
     }
-    // Each acquisition origin has its own lifetime bound. Exported rows remain receipts.
-    assert!(standby.len() <= 5 * usize::from(stored::MAX_STANDBY_POOL_ENTRIES));
+    // Imported rows and completed exports accumulate independently of paid refill limits.
     let mut refill_sequence = 0;
     let mut principals = std::collections::BTreeSet::new();
     let mut slots = std::collections::BTreeSet::new();
@@ -179,20 +178,10 @@ fn validate_inventory(pools: &Pools) {
             | Asset::AwaitingHandoff(id)
             | Asset::Quarantined(id, _) => Some(id),
             Asset::Available(id, balance) => {
-                if matches!(origin, Source::Imported(_))
+                if let Source::Imported(_, _, floor) = origin
                     && !returns.iter().any(|r| r.target.shard == *id)
                 {
-                    assert!(
-                        *balance
-                            >= u128::from(
-                                pools
-                                    .reserve_policy
-                                    .as_ref()
-                                    .unwrap()
-                                    .minimum_import_cycles
-                                    .get()
-                            )
-                    );
+                    assert!(*balance >= u128::from(floor.get()));
                 } else {
                     let last = returns
                         .iter()
@@ -233,14 +222,12 @@ fn validate_inventory(pools: &Pools) {
                 );
                 refill_sequence += 1;
             }
-            Source::Imported(id) => {
+            Source::Imported(id, former, _) => {
                 assert_eq!(principal, Some(id));
-                assert!(
-                    pools
-                        .reserve_policy
-                        .as_ref()
-                        .is_some_and(|p| p.imports.iter().any(|i| i.principal == id.to_text()))
-                );
+                assert_ne!(*id, api::canister_self());
+                assert!(former.is_none_or(|old| old != *id
+                    && old != api::canister_self()
+                    && old.as_slice().last() == Some(&1)));
             }
             Source::Automatic(a) => assert!(
                 pools
@@ -340,16 +327,9 @@ fn validate_inventory(pools: &Pools) {
                     | canic::sharding::standby::Asset::AwaitingHandoff(_)
                     | canic::sharding::standby::Asset::Quarantined(..)
             ) {
-                assert!(matches!(source, Source::Imported(_)));
+                assert!(matches!(source, Source::Imported(..)));
             }
         }
         assert!(automatic <= policy.maximum_creations);
-        assert_eq!(
-            policy.imports.len(),
-            standby
-                .iter()
-                .filter(|(s, _)| matches!(s, Source::Imported(_)))
-                .count()
-        );
     }
 }

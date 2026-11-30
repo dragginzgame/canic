@@ -31,10 +31,18 @@ fn frontend_state(snapshot: &Fleet) -> &'static str {
     }
 }
 
-fn spare_summary(snapshot: &Fleet, configured: u8) -> String {
+fn spare_summary(snapshot: &Fleet) -> String {
+    let configured = snapshot
+        .configuration
+        .as_ref()
+        .and_then(|c| c.config.standby_pool.as_ref())
+        .map(|p| p.minimum_available);
     use canic_management_protocol::stored::RefillStatus;
     if let Some(counts) = &snapshot.spare_counts {
         let refill = match counts.refill {
+            RefillStatus::Unconfigured => {
+                return format!("{} ready · automatic refill not configured", counts.ready);
+            }
             RefillStatus::AtTarget => "target met",
             RefillStatus::AwaitingCreation => "awaiting creation",
             RefillStatus::AllowanceSpent => "creation allowance spent",
@@ -51,12 +59,16 @@ fn spare_summary(snapshot: &Fleet, configured: u8) -> String {
             counts.creations_used,
             counts.maximum_creations
         );
-        if configured != counts.min_available_spares {
+        if let Some(configured) = configured
+            && configured != counts.min_available_spares
+        {
             write!(line, " · configured minimum {configured}").expect("String write");
         }
         line
-    } else {
+    } else if let Some(configured) = configured {
         format!("ready count unknown · configured minimum {configured}")
+    } else {
+        "ready count unknown".into()
     }
 }
 
@@ -118,6 +130,7 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
         snapshot.finished_at_ns, snapshot.finished_at_ns / 1_000_000_000,
         snapshot.canisters.len(), snapshot.operations.iter().map(|operation| &operation.operation).collect::<std::collections::BTreeSet<_>>().len(), snapshot.issues.len()
     ).expect("writing to a String");
+    write!(html, "<p>Standby pool: {}</p>", spare_summary(snapshot)).expect("String write");
     if let Some(config) = &snapshot.configuration {
         write!(html, "<h2>App: {}</h2><h3>Fleet: {}</h3><p>Local declarations; deployment evidence is shown separately.</p><p>Configured network: {}</p>", escape(&config.app), escape(&config.fleet), escape(&configured_network(config))).expect("writing to String");
         if let Some(port) = config.frontend_port {
@@ -125,15 +138,6 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
         } else {
             html.push_str("<p>Frontend: not configured</p>");
         }
-        write!(
-            html,
-            "<p>Standby pool: {}</p>",
-            config.config.standby_pool.as_ref().map_or_else(
-                || "not configured".into(),
-                |policy| spare_summary(snapshot, policy.minimum_available)
-            )
-        )
-        .expect("String write");
         if let Some(warning) = &snapshot.placement_warning {
             write!(html, "<p>Placement: {}</p>", escape(warning)).expect("String write");
         }

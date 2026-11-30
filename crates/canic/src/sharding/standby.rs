@@ -90,7 +90,7 @@ pub enum Source {
     /// An existing shard donated its physical slot after verified retirement.
     Shard(super::ShardTarget),
     /// Operator supplied unassigned canister.
-    Imported(Principal),
+    Imported(Principal, Option<Principal>, std::num::NonZeroU64),
     /// Root created this entry against the standby pool allowance.
     Automatic(Refill),
     /// Worker created against its hub’s allowance, then released to the fleet.

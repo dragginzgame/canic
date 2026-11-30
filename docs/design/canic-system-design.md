@@ -314,7 +314,7 @@ Root endpoint for arbitrary application calls/fencing/activation.
 Fresh Root stores child journals in `manager.child_journal_pages.v1`, artifact manifests in
 `manager.child_artifact_pages.v1`, snapshot operations in `manager.target_snapshots.v1`,
 and bootstrap and Store metadata in the `manager.metadata_pages.v1` table. Placement
-records have their own table, `manager.placement_rows.v1`. Reopen requires the exact selected membership. The old
+records have their own table, `manager.placement_rows.v2`. Reopen requires the exact selected membership. The old
 aggregate layout requires its original executable. Commit encoded rows synchronously at existing mutation sites, before dispatch or
 callback completion, and trap on failure; no pre-upgrade flush is introduced.
 The CLI now generates a standalone greeting workspace whose artifact passes that
@@ -2913,8 +2913,8 @@ documents the cost of polling a healthy pool.
 
 #### Standby minimum, replenishment and surplus imports
 
-The fleet chooses its spare target, paid creation allowance and approved imports.
-Each source supports up to 255 entries within the subnet ceiling. The aggregate
+The fleet sets its spare target and paid creation allowance. The operator adopts existing principals separately.
+Paid refill allowances support up to 255 creations. Adoptions use the fleet subnet ceiling. The aggregate
 available count includes all sources. Each application payer retains one funding
 grant per approved direct child without a fixed child count. Per-edge budgets,
 installation generations and pending debits still govern payment.
@@ -2943,20 +2943,11 @@ maintenance study measured 312 no-work checks on a healthy pool. Reconstruct
 demand on Root reopen and rearm on inventory changes; a healthy fleet should
 leave its refill timer idle.
 
-A configured sharding Root accepts the minimum, lifetime `maximum_creations`,
-absolute `expires_at_ns`, `minimum_import_cycles` and exact `imports` through
-the controller’s `configure_standby` approval. Each paid creation spends one
-count at the fixed Canic creation debit before dispatch. A lost creation reply
-remains issued. Replaying the approval can wake a funded deficit after a manual
-cycles deposit. The operator may append principals with the original terms,
-including after the spending deadline. Prior approvals cannot remove candidates
-or refresh the spending allowance. Each pending import occupies a physical slot.
-Only a claimable asset or an issued creation covers the refill target.
+The standby policy retains refill terms and the minimum adoption balance. A controller uses `canic fleet adopt` to reserve each exact candidate before handing over control. Each inventory row retains its provenance and minimum balance. Bulk input is a list of independent operations. Repeating the command advances the same principals through quarantine. Without a refill policy the default admission floor is one cycle. First adoption activates capacity accounting using Root’s installation ceiling, including permanent services already admitted. Each new reservation also checks the selected fleet declaration’s ceiling. The fresh-fleet hard cut removes candidate lists from both the policy and the declaration.
 
-In `canic.toml`, each standby import group names its network and lists its
-canister principals in order. Host rejects a missing or mismatched network
-before planning, then expands the groups into the existing Root approval.
-An operator who knows the previous fleet declares its `previous_root` on the group.
+Fleet status reports claimable inventory publicly and the controller can list individual rows. Store installation still precedes local placement setup.
+
+An operator who knows the previous fleet selects it with `--previous-root` for the adoption.
 That actual Root must call `import_standby(principal)` on the destination to
 release the candidate. The operator owns the provenance declaration; Canic
 cannot discover all prior fleets from current canister status. For a managed export the source controller names one claimable spare and one

@@ -219,6 +219,30 @@ pub enum RefillStatus {
     Underfunded,
     /// Eligible to create a spare.
     Due,
+    /// No automatic refill policy has been approved.
+    Unconfigured,
+}
+
+/// Controller-visible projection of one retained standby inventory row.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StandbyRow {
+    /// Principal, once known.
+    pub principal: Option<String>,
+    /// How Root acquired this entry.
+    pub source: String,
+    /// Current custody or reservation state.
+    pub state: String,
+}
+
+/// Controller query over consecutive retained inventory rows.
+#[cfg(feature = "standby-pool")]
+pub struct ListStandby;
+#[cfg(feature = "standby-pool")]
+impl canic::method::Contract for ListStandby {
+    const NAME: &'static str = "list_standby";
+    const ID: u64 = ic_wire::method_id("canic.root.list_standby.v1");
+    type Input = u32;
+    type Output = (Vec<StandbyRow>, Option<u32>);
 }
 
 #[cfg(feature = "standby-pool")]
@@ -236,6 +260,12 @@ impl canic::method::Contract for ReadStandbyStatus {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct StandbyImport {
+    /// Verify a new candidate already under destination custody before reserving a slot.
+    pub already_held: bool,
+    /// Fleet declaration ceiling for this admission. Cannot raise Root's retained ceiling.
+    pub max_children: u32,
+    /// Minimum balance bound to this adoption at reservation.
+    pub minimum_cycles: std::num::NonZeroU64,
     /// Exact canister principal.
     pub principal: String,
     /// Former fleet Root which must explicitly release this candidate.
@@ -243,7 +273,19 @@ pub struct StandbyImport {
     pub previous_root: Option<String>,
 }
 
-/// One immutable standby pool approval. Imports identify unassigned, externally released assets.
+/// Reserve one exact candidate independently of automatic refill authority.
+#[cfg(feature = "standby-pool")]
+pub struct AdoptStandby;
+#[cfg(feature = "standby-pool")]
+impl canic::method::Contract for AdoptStandby {
+    const NAME: &'static str = "adopt_standby";
+    const ID: u64 = ic_wire::method_id("canic.root.adopt_standby.v1");
+    type Input = StandbyImport;
+    type Output =
+        Result<canic::sharding::standby::Asset, canic::sharding::standby::StandbyPoolError>;
+}
+
+/// Standing standby pool policy.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct StandbyPolicy {
@@ -257,9 +299,6 @@ pub struct StandbyPolicy {
     pub expires_at_ns: u64,
     /// Least observed cycle balance of a surplus canister at admission.
     pub minimum_import_cycles: std::num::NonZeroU64,
-    /// Exact surplus principals released to this fleet by their former owner.
-    #[serde(default)]
-    pub imports: Vec<StandbyImport>,
 }
 
 /// Default managed-child backstop for one Root on its subnet.
@@ -283,7 +322,7 @@ impl SubnetCapacity {
     }
 }
 /// Approve the fleet standby pool target and paid creation allowance.
-pub const CONFIGURE_STANDBY: u64 = ic_wire::method_id("configure_standby");
+pub const CONFIGURE_STANDBY: u64 = ic_wire::method_id("canic.root.configure_standby_policy.v1");
 
 #[cfg(feature = "standby-pool")]
 /// Controller's exact standby pool policy.

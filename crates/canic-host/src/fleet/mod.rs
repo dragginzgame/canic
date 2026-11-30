@@ -5,6 +5,7 @@ mod report;
 
 mod metrics;
 mod spares;
+pub use spares::fleet_standby_pool;
 mod stores;
 
 use crate::{Error, Network, Result, network, operation, store, supplier};
@@ -47,7 +48,6 @@ pub struct Fleet {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frontend_listening: Option<bool>,
     /// Anonymous Root query. Absent when the fleet has no observed reserve.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub spare_counts: Option<canic_management_protocol::stored::SpareCounts>,
     /// Optional, explicitly selected mainnet default wallet; separate from canister balances.
     pub wallet: Option<crate::Wallet>,

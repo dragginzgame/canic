@@ -3,7 +3,7 @@ use canic_host::Plan;
 
 #[test]
 fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
-    use canic_management_protocol::stored::{StandbyImport, StandbyPolicy};
+    use canic_management_protocol::stored::StandbyPolicy;
 
     let policy = StandbyPolicy {
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
@@ -11,10 +11,6 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
         maximum_creations: 3,
         expires_at_ns: 123,
         minimum_import_cycles: 17.try_into().unwrap(),
-        imports: vec![StandbyImport {
-            principal: "ryjl3-tyaaa-aaaaa-aaaba-cai".into(),
-            previous_root: Some("r7inp-6aaaa-aaaaa-aaabq-cai".into()),
-        }],
     };
     let plan = canic_host::FleetPlanning::PlacementPools {
         routes: Default::default(),
@@ -41,8 +37,7 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
         "Controller: operator",
         "Standby pool Root: rrkah-fqaaa-aaaaa-aaaaq-cai",
         "Min available spares: 2 (subnet fleet) · at most 3 automatic creations · deadline 123 Unix ns",
-        "Import ryjl3-tyaaa-aaaaa-aaaba-cai · minimum 17 cycles",
-        "Previous Root: r7inp-6aaaa-aaaaa-aaabq-cai",
+        "Minimum adoption balance: 17 cycles",
     ] {
         assert!(output.contains(line), "{output}");
     }

@@ -96,17 +96,9 @@ maximum_creations = 3
 expires_at_ns = 1_800_000_000_000_000_000
 minimum_import_cycles = 500_000_000_000
 
-[[apps.miner-pool.fleets.local.standby_pool.imports]]
-network = "local"
-principals = ["<first-canister-principal>", "<second-canister-principal>"]
 ```
 
-Replace the placeholders with surplus canisters you control. Omit the imports
-table when there are no candidates. Each group requires `network = "ic"` for
-mainnet or `network = "local"` for a local fleet. When the previous fleet is
-known, put its `previous_root` on the group; use separate groups for different
-former Roots.
-Review the resolved principals, spending ceiling and deadline before submission.
+Review the spending ceiling and deadline before submitting the refill policy.
 Set `IDENTITY` to the controller signer name and run these commands from the configured fleet directory.
 
 ```sh
@@ -125,38 +117,15 @@ creation, including an uncertain one, and stops dispatching at its creation
 allowance, spending deadline or physical subnet ceiling. Manual refills have
 their own approvals. A fleet can import with `maximum_creations = 0`.
 
-After approval, an existing controller must hand the **running, uninstalled**
-candidate to Root as its sole controller. Both subnet Registry lookups must
-be available. A declared former Root must also send its release to the
-destination. The controller then runs the following command twice, once to
-begin quarantine and again after two hours to verify and admit the canister.
+Use the selected operator's ICP account to adopt existing empty, running canisters on Root's subnet. Supply one principal or a file with one principal per line. Root retains a separate reservation for each. The command verifies an operator-owned candidate before handing sole control to Root. Root checks custody, code, snapshots and balance at the start and end of the two-hour quarantine. Rerun the same command after the cutoff. A refused row leaves other candidates free to proceed.
 
 ```sh
-canic fleet call --canister root --identity "$IDENTITY" import-standby "$PRINCIPAL"
+canic fleet adopt --app miner-pool PRINCIPAL
+canic fleet adopt --app miner-pool --file canisters.txt
 ```
 
-A stopped or underfunded candidate stays quarantined. For a low balance, top it
-up and repeat the same import. Restarting a stopped candidate requires its IC
-controller, which at this point is Root. The import command only observes it.
+For a spare held by another fleet, name its Root. The source checks the destination reservation and releases that exact spare. When the source and destination operators use different ICP accounts, select the source account with `--source-identity`.
 
-Canic validates each import group against the fleet network before planning.
-The selected local fleet supplies the replica and trust key.
-
-Append additional candidates to the original list and review and submit the
-updated approval. Exact retries preserve earlier handoffs and spending.
-`make miner-test` exercises this workflow with a local simulator.
-
-### Moving an empty spare between managed fleets
-
-Approve the destination import with the source principal as `previous_root`.
-From the source fleet, call `export-standby SPARE DESTINATION_ROOT DEADLINE_NS`
-as its controller. Choose a deadline within ten minutes. The source checks the
-destination reservation and subnet, reserves the spare, and issues one
-sole-controller change. While pending the spare still consumes source capacity
-and cannot be claimed by a source worker.
-
-Call `import-standby SPARE` on the destination to verify sole empty custody and
-start quarantine. Repeat the original export on the source to record confirmation
-and free its slot. The destination still waits two hours before admission.
-An uncertain controller change stays issued. If the deadline passes before
-dispatch, a reserved spare stays blocked for operator investigation.
+```sh
+canic fleet adopt --app miner-pool --previous-root SOURCE_ROOT --file canisters.txt
+```

@@ -1,5 +1,22 @@
 # Canic runtime changelog
 
+Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
+
+## [0.290.0] - 2026-11-30
+
+### ⚠️ Breaking
+
+Install a fresh Root. The placement storage format and standby refill approval have changed. Roots installed with the new format preserve adoption reservations across subsequent upgrades.
+
+### ➕ Added
+
+- A controller can adopt existing canisters with automatic refill disabled. Root retains the principal, former Root when supplied, minimum balance and two-hour quarantine cutoff for each reservation.
+- Root reports the ready count publicly, including when no refill policy exists. Controllers can query individual inventory entries in pages of 32.
+
+### 📦 Suppliers
+
+DB-backed examples and qualification now use IC DB and its schema macros at 0.45.0. Generated schemas expose field declaration order and support opt-in auto-incrementing Nat32 and Nat64 primary keys. The upgrade refusal fixture retains its frozen 0.40.0 engine.
+
 ## [0.289.0] - 2026-11-30
 
 ### 📦 Suppliers

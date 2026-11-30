@@ -429,26 +429,6 @@ fn standby_grant(
                 p.root
             ))
         })?;
-    if let Some(import) = p
-        .imports
-        .iter()
-        .find(|i| i.previous_root.as_ref() == Some(&binding))
-    {
-        return Err(Error::Invalid(format!(
-            "standby_pool.imports previous_root = {binding} for {} matches the destination Root; previous_root must name a different Root for a handoff",
-            import.principal
-        )));
-    }
-    if p.imports.iter().any(|id| {
-        fleet
-            .canisters
-            .values()
-            .any(|c| c.id.as_ref() == Some(&id.principal))
-    }) {
-        return Err(Error::Invalid(
-            "standby_pool.imports conflicts with a bound fleet canister".into(),
-        ));
-    }
     let mut policy = p.clone();
     policy.root = binding;
     grant(policy, stored::CONFIGURE_STANDBY)

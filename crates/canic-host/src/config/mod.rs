@@ -21,7 +21,7 @@ pub use discovery::{DiscoveredConfig, discover_configs, init_workspace_app, reso
 pub use funding::ChildTopUp;
 use serde::{Deserialize, Serialize};
 pub use sharding::{
-    PoolGrant, RegistryConfig, ShardPoolConfig, SingletonConfig, StandbyImports, StandbyPoolConfig,
+    PoolGrant, RegistryConfig, ShardPoolConfig, SingletonConfig, StandbyPoolConfig,
     WorkerPoolConfig,
 };
 use std::{
@@ -524,7 +524,7 @@ impl Config {
                         &config.policy.shard_pools,
                         config.policy.registry.as_ref(),
                         &config.policy.worker_pools,
-                        config.standby_policy().map_err(context)?.as_ref(),
+                        config.standby_policy().as_ref(),
                     )
                     .map_err(context)?;
                     total += slots.len();
@@ -612,11 +612,8 @@ impl FleetDeclaration {
         }
     }
 
-    fn standby_policy(&self) -> Result<Option<canic_management_protocol::stored::StandbyPolicy>> {
-        self.standby_pool
-            .as_ref()
-            .map(|pool| pool.resolve(&self.network))
-            .transpose()
+    fn standby_policy(&self) -> Option<canic_management_protocol::stored::StandbyPolicy> {
+        self.standby_pool.as_ref().map(StandbyPoolConfig::resolve)
     }
 
     /// Bind this ephemeral declaration in memory to the current simulator and its journal.
@@ -661,7 +658,7 @@ impl AppConfig {
         };
         let mut config = FleetConfig {
             policy: fleet.policy.clone(),
-            standby_pool: fleet.standby_policy()?,
+            standby_pool: fleet.standby_policy(),
             auth: fleet.auth.clone(),
             network: network.clone(),
             journal: fleet.journal.clone(),

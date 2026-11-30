@@ -24,10 +24,6 @@ async fn never_granted_root_preserves_standby_import_policy_after_upgrade() {
         maximum_creations: 0,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 60_000_000_000,
         minimum_import_cycles: 1_u64.try_into().unwrap(),
-        imports: vec![stored::StandbyImport {
-            principal: spare.to_text(),
-            previous_root: None,
-        }],
     };
     root.update::<_, Result<(), management::Refusal>>(
         "configure_subnet_capacity",
@@ -49,9 +45,27 @@ async fn never_granted_root_preserves_standby_import_policy_after_upgrade() {
     )
     .await
     .unwrap();
+    let reserve = async || {
+        root.update::<_, Result<canic::sharding::standby::Asset, StandbyPoolError>>(
+            stored::AdoptStandby::NAME,
+            stored::AdoptStandby::ID,
+            &stored::StandbyImport {
+                already_held: false,
+                max_children: stored::DEFAULT_SUBNET_CHILD_LIMIT,
+                minimum_cycles: 1_000_000_u64.try_into().unwrap(),
+                principal: spare.to_text(),
+                previous_root: None,
+            },
+            stored::AdoptStandby::REPLY,
+        )
+        .await
+        .unwrap()
+    };
+    let original = reserve().await;
     pic.upgrade_canister(root.id, wasm, vec![], Some(root.operator))
         .await
         .unwrap();
+    assert_eq!(original, reserve().await);
     let result: Result<(), StandbyPoolError> = root
         .update(
             "configure_standby",
