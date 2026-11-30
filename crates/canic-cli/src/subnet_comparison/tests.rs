@@ -52,13 +52,7 @@ fn subnet_comparison_cli_scopes_explicit_candidates() {
         .is_ok()
     );
     assert!(Cli::try_parse_from(["canic", "fleet", "compare-subnets", "aaaaa-aa"]).is_err());
-    for forbidden in [
-        "--state-dir",
-        "--identity",
-        "--no-config",
-        "--watch",
-        "--serve",
-    ] {
+    for forbidden in ["--state-dir", "--identity", "--watch", "--serve"] {
         assert!(
             Cli::try_parse_from([
                 "canic",

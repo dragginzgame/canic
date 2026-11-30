@@ -286,15 +286,8 @@ fn incomplete_or_conflicting_record_authority_is_rejected_at_decode() {
 }
 
 #[test]
-fn scan_json_refuses_retired_approval_fields() {
+fn scan_json_round_trips_absence_and_refuses_malformed_input() {
     use canic_management_protocol::store_maintenance::Preservation;
-    let historical = serde_json::json!({
-        "catalog": {"quota": {"reserved_bytes": 8, "releases": 2},
-            "reserved_bytes": 8, "releases": 1, "artifacts": 1, "chunks": 1},
-        "after": {"name": "app", "version": "v1"},
-        "observed": 1, "digest": ([7; 32]), "complete": true
-    });
-    assert!(serde_json::from_value::<Option<Preservation>>(historical).is_err());
     let entries = None::<Preservation>;
     let value = serde_json::to_value(&entries).unwrap();
     assert!(value.is_null());

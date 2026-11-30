@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## [0.288.0] - 2026-11-30
+
+### 📦 IC supplier updates
+
+The product and qualification workspaces now select Auth 0.56.0, Blob Storage and Blob Wire 0.117.0, and Wasm Store and its protocol 0.15.0. The product manifest now requires Entropy 0.7.3, already selected by both lockfiles. Relay qualification uses the 0.2.1 registry library and its matching demo source.
+
+Use fresh state for all three upgraded services. Auth issuers and receivers must move together, with fresh enrollment and credentials. Existing Blob instances and Wasm Stores require their original artifacts.
+
+### 🔧 Fleet journals and database sessions
+
+With a declared fleet, inspect its status by app and fleet. To inspect a retained journal directly, supply its directory.
+
+```sh
+canic fleet status --app toko --fleet local
+canic fleet status --state-dir JOURNAL OPERATION
+```
+
+Single-store database mounts now expose `session()` for reads and commits. Multiple handles share the attached database across synchronous application calls.
+
 ## [0.287.0] - 2026-11-30
 
 ### 🔧 Shared shards and offline Wire export

@@ -37,7 +37,7 @@ The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonym
 - For two named singletons, Root installs each service independently. Each per-child `--install-args` file contains its own `ServiceInstall` name, role and application arguments. Root publishes the service after readiness. Both canisters can use the local directory to resolve the opposite name. If installation pauses after the first service, resume the existing operation and install the second in its own slot. The first can report ready while peer-dependent work waits for directory delivery. `bash scripts/dev/test-store.sh directory` exercises Root publication, a missed delivery and a subsequent authenticated peer call.
 - The installed DB-role singleton test declares its dedicated project as the recurring payer for its ledger. Root installs the project with the DB nonce and operator binding, the project reports ready, and only the installed operator passes funding administration. The project buys and recovers its ledger after a lost acknowledgement. Run `bash scripts/dev/test-store.sh db-roles`.
 - Relay qualification uses the exact crates.io release in the qualification lockfile. The directory suite runs a native two-peer test that reopens both Canic storage allocations after a lost acknowledgement. Run it alone with `cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --test relay`. The published library archive does not ship the installed demo canister.
-- To exercise upgrades through Root and Store, prepare PocketIC with `make qualification-setup`, then run `bash scripts/dev/test-store.sh relay /path/to/ic-relay` from the Canic root. The checkout must contain the [Relay v0.2.0 commit](https://github.com/dragginzgame/ic-relay/tree/2d9634acd5241767767bb820ec12ea0577125daf). The runner extracts the qualification source from that Git object, builds it against the crates.io library selected in Canic’s qualification lock, and generates workload frames with Relay’s own contract. It requires Git, Python 3.11+ and the Wasm build tools. The test fills the pending outbox, upgrades both named services, then retries delivery and checks that the counter stays at one. [Installed evidence](../docs/qualification/history.md#root-managed-upgrades-during-a-pending-relay-delivery--2026-11-29)
+- To exercise upgrades through Root and Store, prepare PocketIC with `make qualification-setup`, then run `bash scripts/dev/test-store.sh relay /path/to/ic-relay` from the Canic root. The checkout must contain the [Relay v0.2.1 commit](https://github.com/dragginzgame/ic-relay/tree/cd39a8f4b045caa37846ec4d95478642b3499b4f). The runner extracts the qualification source from that Git object, builds it against the crates.io library selected in Canic’s qualification lock, and generates workload frames with Relay’s own contract. It requires Git, Python 3.11+ and the Wasm build tools. The test fills the pending outbox, upgrades both named services, then retries delivery and checks that the counter stays at one. [Installed evidence](../docs/qualification/history.md#root-managed-upgrades-during-a-pending-relay-delivery--2026-11-29)
 - For applications that require a peer principal **at install time**, `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings.
 - `bash scripts/dev/test-store.sh db-roles` upgrades a populated Auth-wrapped DB service on a fleet with an active shard pool. Root installs a distinct compatible module with empty reopen arguments. The test checks sole custody, the existing project reservation and authenticated shard lookup.
 - `make growth-test` checks restart after IC install rejection and expiry before install dispatch. `make blob-test` exercises a pooled catalog, separate approval to reopen admission, and preservation of the existing asset.
@@ -277,9 +277,11 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 ## Storage 0.80 adoption
 
-Both workspaces select Wire 0.34.1 for Canic and Auth Wire 0.53.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.116.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.55.0, Blob Storage 0.116.0
+Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
+
+Both workspaces select Wire 0.34.2 for Canic and Auth Wire 0.53.2 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.117.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.56.0, Blob Storage 0.117.0
 and the current DB witness consume leases from the same application bootstrap. The
-separate Wasm Store 0.14.0 uses Wire 0.34.0 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
+separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
 
@@ -645,7 +647,7 @@ hook, pass `Some(original_incarnation)` on install and `None` on upgrade:
 users::attach(&host, incarnation);
 ```
 
-An authorized handler can use `users::with(|db| get_me(db, &identity))`.
+An authorized handler obtains a handle with `users::session()`. It can read with `session.get::<User>(id)?` or commit a batch with `session.commit(batch)?`.
 The application computes the incarnation only on install. A Storage or DB refusal
 traps the lifecycle message. The helper exports no endpoints. Applications that
 need to inspect a fenced database can handle IC DB's open result directly.

@@ -348,6 +348,9 @@ fn source_ownership_refuses_fleet_overrides_unknown_bindings_and_old_layout() {
     unknown["apps"]["hello"]["fleets"]["demo"]["canisters"]["unknown"] =
         serde_json::json!({"id":"aaaaa-aa"});
     invalid.push(unknown);
+    let mut unknown = base.clone();
+    unknown["apps"]["hello"]["fleets"]["demo"]["unknown_field"] = true.into();
+    invalid.push(unknown);
     let mut old = base;
     old["version"] = 2.into();
     invalid.push(old);
@@ -1711,15 +1714,6 @@ fn standard_root_build_is_shared_across_fleets() {
             .features
             .is_empty()
     );
-}
-
-#[test]
-fn retired_backup_table_is_refused() {
-    let source = "[apps.counter.fleets.demo]
-network = {kind = 'Mainnet'}
-[apps.counter.fleets.demo.backup]
-storage = 'local'";
-    assert!(toml::from_str::<Config>(source).is_err());
 }
 
 #[test]

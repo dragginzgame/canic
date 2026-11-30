@@ -355,8 +355,7 @@ mod controls {
         batch.replace(&row)?;
         outer.commit(batch)?;
         assert_eq!(item(51, 7)?.unwrap().score, 51);
-        drop(outer);
-        assert_eq!(database::store::with(|db| db.incarnation()), [91; 16]);
+        assert_eq!(outer.read()?.incarnation(), [91; 16]);
         Ok(())
     }
 

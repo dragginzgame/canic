@@ -615,8 +615,7 @@ membership and upgrades outside the selected fleet before retaining a new plan.
 Approval still binds the exact network, target, artifact, controller and budget;
 mutable config cannot change those inputs during apply or recovery. These local
 selection checks are not an authorization boundary against an operator who
-already controls the signing identity. `--no-config` uses explicit retained
-plans; it does not bypass signature, controller, deadline or evidence checks.
+already controls the signing identity. `fleet status --state-dir JOURNAL` inspects an explicitly selected journal. Applying, reconciling or cancelling an operation requires its configured fleet.
 
 ### Approval and admission contract
 

@@ -24,7 +24,7 @@ fn artifact_list_has_its_own_scope_and_no_effect_arguments() {
         ])
         .is_ok()
     );
-    for extra in ["--identity", "--canister", "--no-config", "--open"] {
+    for extra in ["--identity", "--canister", "--open"] {
         assert!(Cli::try_parse_from(["canic", "fleet", "artifact", "list", extra]).is_err());
     }
     assert!(Cli::try_parse_from(["canic", "fleet", "artifacts"]).is_err());

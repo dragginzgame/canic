@@ -674,9 +674,9 @@ and after installation. Schedule it while refreshes and grant changes are quiet.
 
 Fresh stateful Auth installations use stable leases exclusively. Existing 0.50 owners require their original executables. A receiver upgrade seals the checkpoint and the next executable reopens it before an authenticated Root refresh.
 
-Auth 0.55.0 uses Postcard directly for issuer and receiver checkpoints. Start populated issuers and receivers with fresh Auth state and require users to authenticate again. The engine refuses checkpoints written by 0.54.4 and earlier. Renewal operation IDs also use a new Auth-specific hash domain.
+Auth 0.56.0 uses a new portable-claims signing domain and rejects earlier claims and stable issuer and receiver checkpoints. Upgrade issuers and receivers together on fresh Auth state, enroll the receivers, and obtain new browser credentials.
 
-Both lockfiles select registry engine `ic-auth` 0.55.0, `ic-auth-wire` 0.53.0 and
+Both lockfiles select registry engine `ic-auth` 0.56.0, `ic-auth-wire` 0.53.2 and
 `ic-auth-protocol-types` 0.44.3. The private browser client is packed from the
 independently qualified supplier revision `831d6051d73837041cffb5bdbff5ced47516a505`. Session
 admission and read replies carry the verified optional `ext` field (up to

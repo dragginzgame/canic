@@ -20,7 +20,6 @@ fn application_commands_require_identity_and_reject_journal_only_mode() {
         "increment",
     ];
     assert!(Cli::try_parse_from(args).is_ok());
-    assert!(Cli::try_parse_from(args.into_iter().chain(["--no-config"])).is_err());
     assert!(
         Cli::try_parse_from(["canic", "fleet", "call", "--canister", "app", "increment"]).is_err()
     );
@@ -194,8 +193,6 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
             let mut args = command.to_vec();
             args.extend(["--state-dir", journal.to_str().unwrap(), selector, "typo"]);
             refuses(&path, &args, message).await;
-            args.push("--no-config");
-            assert!(Cli::try_parse_from(std::iter::once("canic").chain(args)).is_err());
         }
     }
 
@@ -407,6 +404,20 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
             std::fs::read(root.join(format!(".canic/apps/hello/fleets/{fleet}/{id}/module.wasm")))
                 .unwrap(),
             b"\0asm\x01\0\0\0"
+        );
+        let journal = root.join(".canic/apps/hello/fleets").join(fleet);
+        let configured = json(&["fleet", "status", id, "--config", config, "--fleet", fleet]).await;
+        assert_eq!(configured["operation"], id);
+        assert_eq!(
+            json(&[
+                "fleet",
+                "status",
+                id,
+                "--state-dir",
+                journal.to_str().unwrap()
+            ])
+            .await,
+            configured
         );
         operations.push(id.to_string());
         let conflicting = Cli::try_parse_from(
@@ -1318,12 +1329,7 @@ fn commands_reject_context_they_do_not_use() {
 #[test]
 fn managed_planning_arguments_require_the_named_child_context() {
     let base = ["canic", "fleet", "plan", "--controller", "2vxsx-fae"];
-    for args in [
-        vec!["--root-module", "00"],
-        vec!["--canister", "app", "--root-module", "00", "--no-config"],
-    ] {
-        assert!(Cli::try_parse_from(base.into_iter().chain(args)).is_err());
-    }
+    assert!(Cli::try_parse_from(base.into_iter().chain(["--root-module", "00"])).is_err());
     // Dispatch also belongs to a whole-fleet plan; config-dependent admission is in Host.
     assert!(Cli::try_parse_from(base.into_iter().chain(["--execute-at", "123"])).is_ok());
     assert!(
@@ -1402,7 +1408,6 @@ fn publication_requires_exact_store_authority_and_refuses_deployment_options() {
         vec!["--cycles", "0"],
         vec!["--target", "id", "--previous-module", "hash"],
         vec!["--execute-at", "1"],
-        vec!["--no-config"],
     ] {
         assert!(Cli::try_parse_from(base.into_iter().chain(authority).chain(extra)).is_err());
     }

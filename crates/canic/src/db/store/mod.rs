@@ -14,7 +14,7 @@ pub use ic_storage::{DefaultMemoryImpl, MemoryRuntime, StableKey};
 macro_rules! __canic_db_store_type {
     () => {
         use ::ic_db::{Database, DatabaseSession, Schema};
-        use std::cell::RefCell;
+        use std::cell::OnceCell;
         use $crate::db::store::StableKey;
 
         use $crate::db::store::{DefaultMemoryImpl, MemoryRuntime};
@@ -23,13 +23,7 @@ macro_rules! __canic_db_store_type {
         struct Store {
             key: &'static str,
             schema: fn() -> Schema,
-            database: RefCell<Option<Attachment>>,
-        }
-
-        // Both forms own the same lease. Keep legacy calls allocation-free until a session is requested.
-        enum Attachment {
-            Exclusive(Database),
-            Shared(DatabaseSession),
+            database: OnceCell<DatabaseSession>,
         }
 
         impl Store {
@@ -38,7 +32,7 @@ macro_rules! __canic_db_store_type {
                 Self {
                     key,
                     schema,
-                    database: RefCell::new(None),
+                    database: OnceCell::new(),
                 }
             }
 
@@ -53,66 +47,42 @@ macro_rules! __canic_db_store_type {
                 host: &MemoryRuntime<DefaultMemoryImpl>,
                 incarnation: Option<[u8; 16]>,
             ) {
-                let mut slot = self.database.borrow_mut();
-                assert!(slot.is_none(), "database already attached: {}", self.key);
+                assert!(
+                    self.database.get().is_none(),
+                    "database already attached: {}",
+                    self.key
+                );
                 let key = StableKey::parse(self.key).expect("database allocation key");
                 let memory = host.open_memory(&key).expect("database allocation");
                 let schema = (self.schema)();
-                *slot = Some(Attachment::Exclusive(match incarnation {
+                let db = match incarnation {
                     Some(id) => {
                         Database::create(memory, schema, id).expect("create declared database")
                     }
                     None => Database::open(memory, schema).expect("reopen declared database"),
-                }));
+                };
+                assert!(
+                    self.database.set(DatabaseSession::new(db)).is_ok(),
+                    "database already attached: {}",
+                    self.key
+                );
             }
 
             /// Obtain a handle without borrowing database contents.
             /// # Panics
-            /// Traps before lifecycle attachment or during an exclusive store callback.
+            /// Traps before lifecycle attachment.
             #[must_use]
             pub fn session(&self) -> DatabaseSession {
-                let mut slot = self
-                    .database
-                    .try_borrow_mut()
-                    .expect("database is in use by an exclusive store callback");
-                if let Some(Attachment::Shared(session)) = slot.as_ref() {
-                    return session.clone();
-                }
-                let Some(Attachment::Exclusive(db)) = slot.take() else {
-                    panic!("database lifecycle has not run: {}", self.key);
-                };
-                let session = DatabaseSession::new(db);
-                *slot = Some(Attachment::Shared(session.clone()));
-                session
-            }
-
-            /// Borrow the attached database for one synchronous application operation.
-            ///
-            /// # Panics
-            /// Traps before attachment, during nested legacy access or while session handles are live.
-            pub fn with<R>(&self, operation: impl FnOnce(&mut Database) -> R) -> R {
-                let mut slot = self.database.borrow_mut();
-                if let Some(Attachment::Shared(session)) =
-                    slot.take_if(|attachment| matches!(attachment, Attachment::Shared(_)))
-                {
-                    *slot = Some(match session.try_into_database() {
-                        Ok(db) => Attachment::Exclusive(db),
-                        Err(session) => Attachment::Shared(session),
-                    });
-                }
-                match slot.as_mut() {
-                    Some(Attachment::Exclusive(db)) => operation(db),
-                    Some(Attachment::Shared(_)) => {
-                        panic!("drop database sessions before legacy access")
-                    }
-                    None => panic!("database lifecycle has not run"),
-                }
+                self.database
+                    .get()
+                    .unwrap_or_else(|| panic!("database lifecycle has not run: {}", self.key))
+                    .clone()
             }
         }
     };
 }
 
-/// Declare an actor-local database module with `attach` and synchronous `with`.
+/// Declare an actor-local database module with `attach` and `session`.
 /// Supply the stable key and schema function owned by the custom lifecycle.
 /// Use `mount_db!` for a compiled canister schema.
 #[macro_export]
@@ -133,18 +103,13 @@ macro_rules! declare_db_store {
 
             /// Obtain a session for this attached database.
             /// # Panics
-            /// Traps before attachment or during an exclusive store callback.
+            /// Traps before attachment.
             #[must_use]
-            #[allow(dead_code, reason = "Mounted consumers may use only the exclusive API")]
             pub fn session() -> DatabaseSession {
                 STORE.with(Store::session)
             }
 
-            /// Borrow the attached database for a synchronous operation.
-            #[allow(dead_code, reason = "Mounted consumers may use only the session API")]
-            pub fn with<R>(op: impl FnOnce(&mut Database) -> R) -> R {
-                STORE.with(|s| s.with(op))
-            }
+
         }
     };
 }

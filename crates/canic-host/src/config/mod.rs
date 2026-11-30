@@ -1117,7 +1117,7 @@ impl SelectedFleet {
         if !self.contains(&operation, &network, &self.known_targets(&records))
             || network != self.config.network
         {
-            return Err(Error::Invalid("operation does not belong to the selected app/fleet; select its fleet or inspect the original journal with --no-config".into()));
+            return Err(Error::Invalid("operation does not belong to the selected app/fleet; select its fleet or inspect the original journal with canic fleet status --state-dir JOURNAL OPERATION".into()));
         }
         Ok(())
     }

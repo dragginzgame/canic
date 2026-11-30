@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "clap",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "clap",
@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1261,7 +1261,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "ic-db 0.42.5",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.287.0"
+version = "0.288.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1641,9 +1641,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth"
-version = "0.55.1"
+version = "0.56.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb0c568942b14269fef0cef656e937d30f0caa850fd34cd6f116c1e0b9ef8a51"
+checksum = "03b6ce03a565db867ae73141030b807d130be4351d9dbb02d215b87e1fa53f1e"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-platform",
@@ -1666,9 +1666,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth-wire"
-version = "0.53.1"
+version = "0.53.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2e34717887abc31a95038102b49c1a53a733361718d0534e6ab64e007c5d39d"
+checksum = "d0770027db590c4b0917c210edf0de97ef7b0e469da71db0065a3d5ffa60ebd2"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-wire",
@@ -1677,9 +1677,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage"
-version = "0.116.1"
+version = "0.117.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4040b2bf3687caec59e5bdfe29d1d3d8cfea14f4ac587bc14183b20fbf2202e2"
+checksum = "d1e986ca1c8940b6d274baaea0930f57e13d8ddd0360d43a06add0a503a4626d"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1692,9 +1692,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage-wire"
-version = "0.116.1"
+version = "0.117.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d28cedf4468326ee156141834535671790e41753de91f9a2292e3b4dfb7d1d7"
+checksum = "2431302b67b448529d9ed652356029da380a91e92df07be31b722fb9031b0dbd"
 dependencies = [
  "ic-blob-storage",
  "ic-platform-types",
@@ -1781,9 +1781,9 @@ dependencies = [
 
 [[package]]
 name = "ic-entropy"
-version = "0.7.2"
+version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8b6e1b8ea96d45d848b04bc248356a23df505523062f211dd4b5f6739daa8f8"
+checksum = "dfca6c40243ce5dbe8a12bd8e9ce3c2f5a43e4bc6c098950cfe7b357d3f5ae88"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1848,9 +1848,9 @@ dependencies = [
 
 [[package]]
 name = "ic-logging"
-version = "0.26.1"
+version = "0.26.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa1e6f0da39e5ce6799e6d3fe76a7de346a761a8cac25008d44edefabffb55a9"
+checksum = "3e6aef3124d919ae66798cf41317a9119c4be3aaa9a8568fbfb8bf6ac8aff29b"
 
 [[package]]
 name = "ic-management-canister-types"
@@ -1865,9 +1865,9 @@ dependencies = [
 
 [[package]]
 name = "ic-metrics"
-version = "0.30.24"
+version = "0.30.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "149a94c72f04c4ba1a81d5f1009ba4e7fa025909fe2af43eaeac9fff7056e385"
+checksum = "31fb8c5ed27d621bbf44e5ebf5667be40aa807c437b62de3386996fdf67688ed"
 
 [[package]]
 name = "ic-platform"
@@ -1961,9 +1961,9 @@ dependencies = [
 
 [[package]]
 name = "ic-relay"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "871a4b05b840790b4a986deebf7a17a3118e5c5a66e2311069bcac43027326a8"
+checksum = "85f670763b3693e7a4a00a1393977e9fb811132f67720d6b85ae39699f937d52"
 dependencies = [
  "ic-platform-types",
  "ic-storage",
@@ -2044,9 +2044,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14eaf0c2a015e93eae51a7de0e13089d56d9d5df958ac902f60c90fe744bd6c5"
+checksum = "1085db144ff897ddbbf9019ce52e1a4d390229443c4f0221c2cd1543c2ab54fa"
 dependencies = [
  "ic-platform-protocol",
  "ic-platform-runtime",
@@ -2061,9 +2061,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store-protocol"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59ab9283e0e93f79bb178c6cdf8ba1750fb4a00eace27a23142b26bdb9292452"
+checksum = "3ed917a5d734b135ba476ddcd54222643249b23a8e0ffd786059350f6bb29981"
 dependencies = [
  "ic-wire",
  "serde",

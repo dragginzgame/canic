@@ -33,9 +33,6 @@ pub(crate) fn next(
 ) -> String {
     let mut parts = vec!["canic".into(), "fleet".into(), action.into(), quote(digest)];
     if let Some(scope) = command.scope() {
-        if scope.no_config {
-            parts.push("--no-config".into());
-        }
         for (flag, value) in [
             ("--config", scope.config.as_deref()),
             ("--state-dir", scope.state_dir.as_deref()),

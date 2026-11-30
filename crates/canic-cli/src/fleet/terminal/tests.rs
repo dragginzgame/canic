@@ -259,7 +259,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
         "approval expired",
         "target: unresolved",
         "signed_attempt_retained_outcome_unknown",
-        "canic fleet status --no-config original-operation",
+        "canic fleet status --state-dir JOURNAL original-operation",
         "PARTIAL INVENTORY",
         "not verified on-chain",
     ] {
@@ -356,7 +356,6 @@ async fn fleet_command_selects_text_or_json_without_a_browser() {
         "canic",
         "fleet",
         "status",
-        "--no-config",
         "--state-dir",
         directory.to_str().unwrap(),
     ];

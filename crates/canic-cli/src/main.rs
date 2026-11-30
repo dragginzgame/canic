@@ -424,12 +424,8 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             cycles,
             scope,
         } => {
-            let (config_path, configuration, state_dir) = scope.resolve()?;
-            let config = configuration.as_ref().ok_or_else(|| {
-                Error::Invalid(
-                    "fleet plan requires an app and fleet with Root and Wasm Store".into(),
-                )
-            })?;
+            let (config_path, selected, state_dir) = scope.resolve()?;
+            let config = &selected;
             let controller = match (controller, identity) {
                 (Some(controller), None) => controller.clone(),
                 (None, Some(identity)) => canic_host::signing_principal(identity, &signer.icp_bin)?,
@@ -616,10 +612,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             scope,
             ..
         } => {
-            let (_, selected, state_dir) = scope.resolve_with(|path, app, fleet| {
-                canic_host::local_fleet::select_for_status(path, app, fleet)
-                    .map(|(selected, _)| selected)
-            })?;
+            let (_, selected, state_dir, _) = scope.resolve_status()?;
             if let Some(selected) = selected {
                 selected.check_operation(&state_dir, digest)?;
             }
@@ -659,14 +652,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             watch,
             scope,
         } => {
-            let mut discrepancy = None;
-            let (config_path, configuration, state_dir) =
-                scope.resolve_with(|path, app, fleet| {
-                    let (selected, issue) =
-                        canic_host::local_fleet::select_for_status(path, app, fleet)?;
-                    discrepancy = issue;
-                    Ok(selected)
-                })?;
+            let (config_path, configuration, state_dir, discrepancy) = scope.resolve_status()?;
             let session = canic_host::InspectionSession::new(identity.as_deref())?;
             let collect = || async {
                 let mut snapshot = fleet::collect(

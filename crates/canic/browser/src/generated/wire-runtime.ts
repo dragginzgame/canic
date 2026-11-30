@@ -4,7 +4,11 @@
 export const schemaFormat = 'ic-wire-sparse-v1';
 export class WireError extends Error {
   override name = 'WireError';
-  constructor(readonly code: 'limit' | 'malformed' | 'identity' | 'value' | 'incompatible') { super(`wire ${code}`); }
+  constructor(
+    readonly code: 'limit' | 'malformed' | 'identity' | 'value' | 'incompatible',
+    readonly reason?: 'short_header' | 'trailing_bytes',
+    message = `wire ${code}`,
+  ) { super(message); }
 }
 type Field = { name: string; value: Schema };
 type Variant = Field & { id: number };
@@ -496,7 +500,26 @@ function readValue(schema: Schema, input: Reader, budget: Budget, depth: number,
     default: return fail('value');
   }
 }
-function decodeError(error: unknown): never { if (error instanceof WireError) throw error; return fail('malformed'); }
+function decodePayload(
+  bytes: Uint8Array, schema: Schema, types: Types, checks: Checks,
+  nodes: number, depth: number, frameId?: bigint,
+): unknown {
+  try {
+    const input = new Reader(bytes, frameId === undefined ? 0 : headerBytes);
+    if (frameId !== undefined && input.view.getBigUint64(2, true) !== frameId) return fail('identity');
+    const budget = new Budget(nodes, depth);
+    const value = read(schema, input, budget, 1, types, checks);
+    if (input.offset !== bytes.length) {
+      const extra = bytes.length - input.offset;
+      throw new WireError('malformed', 'trailing_bytes', `${extra} trailing byte${extra === 1 ? '' : 's'} after the decoded value.`);
+    }
+    if (budget.incompatible !== 0) return fail('incompatible');
+    return value;
+  } catch (error) {
+    if (error instanceof WireError) throw error;
+    return fail('malformed');
+  }
+}
 
 // Factories consume generated private metadata. They do not validate arbitrary
 // external schemas or clone/protect objects supplied by a custom trusted caller.
@@ -513,14 +536,7 @@ export function createPayloadCodec(metadata: unknown, registry: unknown = {}, ch
     decode(bytes: Uint8Array): unknown {
       if (!isTypedArray(bytes, Uint8Array)) return fail('value');
       if (bytes.length > meta.bytes) return fail('limit');
-      try {
-        const input = new Reader(bytes);
-        const budget = new Budget(meta.nodes, meta.depth);
-        const value = read(schema, input, budget, 1, types,checks);
-        if (input.offset !== bytes.length) return fail('malformed');
-        if (budget.incompatible !== 0) return fail('incompatible');
-        return value;
-      } catch (error) { return decodeError(error); }
+      return decodePayload(bytes, schema, types, checks, meta.nodes, meta.depth);
     }
   };
 }
@@ -541,17 +557,16 @@ export function createCodec(metadata: unknown, registry: unknown = {}, checks:Ch
   function decode(bytes: Uint8Array, direction: 0 | 1): unknown {
     if (!isTypedArray(bytes, Uint8Array)) return fail('value');
     if (bytes.length > (direction ? meta.responseBytes : meta.requestBytes)) return fail('limit');
-    if (bytes.length < headerBytes) return fail('malformed');
+    if (bytes.length < headerBytes) {
+      const frame = direction === 0 ? 'Request' : 'Response';
+      throw new WireError('malformed', 'short_header', `${frame} frame is too short (expected at least ${headerBytes} bytes, received ${bytes.length}).`);
+    }
     if (bytes[0] !== 73 || bytes[1] !== 87 || bytes[10] !== direction) return fail('identity');
-    try {
-      const input = new Reader(bytes, headerBytes);
-      if (input.view.getBigUint64(2, true) !== id) return fail('identity');
-      const budget = new Budget(direction ? meta.responseNodes : meta.requestNodes, direction ? meta.responseDepth : meta.requestDepth);
-      const value = read(direction ? response : request, input, budget, 1, types,checks);
-      if (input.offset !== bytes.length) return fail('malformed');
-      if (budget.incompatible !== 0) return fail('incompatible');
-      return value;
-    } catch (error) { return decodeError(error); }
+    return decodePayload(
+      bytes, direction ? response : request, types, checks,
+      direction ? meta.responseNodes : meta.requestNodes,
+      direction ? meta.responseDepth : meta.requestDepth, id,
+    );
   }
   return { encodeRequest: (value: unknown) => encode(value, 0), decodeRequest: (bytes: Uint8Array) => decode(bytes, 0), encodeResponse: (value: unknown) => encode(value, 1), decodeResponse: (bytes: Uint8Array) => decode(bytes, 1) };
 }

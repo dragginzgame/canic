@@ -713,7 +713,7 @@ pub async fn fleet_with_identity(
         if let Some(config) = configuration {
             if !config.contains(&operation, &network, &known) {
                 if operation.deployment.is_none() && operation.canister.is_none() {
-                    issues.push(format!("{id}: unassigned legacy operation remains in this journal; inspect with --no-config status {id}"));
+                    issues.push(format!("{id}: unassigned legacy operation remains in this journal; inspect with canic fleet status --state-dir JOURNAL {id}"));
                 }
                 continue;
             }

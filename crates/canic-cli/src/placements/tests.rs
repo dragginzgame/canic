@@ -17,13 +17,7 @@ fn placements_command_selects_config_only() {
         ])
         .is_ok()
     );
-    for forbidden in [
-        "--state-dir",
-        "--identity",
-        "--no-config",
-        "--watch",
-        "--serve",
-    ] {
+    for forbidden in ["--state-dir", "--identity", "--watch", "--serve"] {
         assert!(Cli::try_parse_from(["canic", "fleet", "placements", forbidden]).is_err());
     }
 }

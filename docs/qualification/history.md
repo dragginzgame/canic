@@ -7,6 +7,10 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Fresh Auth, Blob and Wasm Store installs — 2026-11-30
+
+Both workspace lockfiles selected Auth 0.56.0, Auth Wire 0.53.2, Blob Storage and Blob Wire 0.117.0, Entropy 0.7.3, and Wasm Store and its protocol 0.15.0. The installed Auth suite passed 23 cases, and the separately run headless browser profile verified credential issuance, recovery and logout. The installed Blob suite passed 13 cases. The Store suite passed 73 cases, and the separate Relay 0.2.1 fixture preserved pending delivery across managed upgrades. These runs used fresh backing for the new supplier formats.
+
 ## Discoverable Toko local preparation — 2026-11-29
 
 The installed CLI listed a fresh Toko test declaration before any inputs existed. A headless start ran Toko’s preparation against its existing tool cache, built the first per-fleet catalog, and verified Root, Store, discovery hub, project registry and user hub on a disposable simulator. After a clean stop, removing the generated frontend link exercised repair on the next start. All installation input hashes and the five principal bindings matched. CLI regressions also check that a busy frontend port refuses before preparation and that a lost retained catalog blocks regeneration. [Canic #143](https://github.com/dragginzgame/canic/issues/143)

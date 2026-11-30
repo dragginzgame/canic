@@ -110,80 +110,73 @@ impl ConfigArgs {
 
 #[derive(Args)]
 pub(super) struct FleetScope {
-    /// Override the journal (default .canic/apps/APP/fleets/FLEET); without config, .canic.
+    /// Select a journal directory. For status, this alone inspects that journal directly.
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
     /// Select a canic.toml outside normal workspace discovery.
     #[arg(long, value_name = "PATH", value_parser = canonical_declaration)]
     pub(super) config: Option<PathBuf>,
     /// Select an app; required when the config has multiple apps.
-    #[arg(long, conflicts_with = "no_config")]
+    #[arg(long)]
     pub(super) app: Option<String>,
     /// Select a fleet within the app; required when the app has multiple fleets.
-    #[arg(long, conflicts_with = "no_config")]
+    #[arg(long)]
     pub(super) fleet: Option<String>,
-    /// Ignore canic.toml and use the legacy .canic journal unless --state-dir is supplied.
-    #[arg(long, conflicts_with = "config")]
-    pub(super) no_config: bool,
 }
 
 impl FleetScope {
-    pub(super) fn resolve(
-        &self,
-    ) -> canic_host::Result<(PathBuf, Option<canic_host::SelectedFleet>, PathBuf)> {
-        self.resolve_with(|path, app, fleet| canic_host::load_config(path)?.select(app, fleet))
+    fn config_path(&self) -> canic_host::Result<PathBuf> {
+        canic_host::resolve_config_path(
+            std::path::Path::new(""),
+            self.config.as_deref(),
+            self.app.as_deref(),
+        )
     }
 
-    pub(super) fn resolve_with(
+    fn journal(&self, path: &std::path::Path, fleet: &canic_host::SelectedFleet) -> PathBuf {
+        self.state_dir
+            .clone()
+            .unwrap_or_else(|| fleet.journal_path(path))
+    }
+
+    pub(super) fn resolve(
         &self,
-        select: impl FnOnce(
-            &std::path::Path,
-            Option<&str>,
-            Option<&str>,
-        ) -> canic_host::Result<canic_host::SelectedFleet>,
-    ) -> canic_host::Result<(PathBuf, Option<canic_host::SelectedFleet>, PathBuf)> {
-        let config_path = if self.no_config {
-            PathBuf::from("canic.toml")
-        } else {
-            canic_host::resolve_config_path(
-                std::path::Path::new(""),
-                self.config.as_deref(),
-                self.app.as_deref(),
-            )?
-        };
-        let selected = if !self.no_config
-            && (self.config.is_some()
-                || config_path
-                    .try_exists()
-                    .map_err(|error| canic_host::Error::Supplier(Box::new(error)))?)
+    ) -> canic_host::Result<(PathBuf, canic_host::SelectedFleet, PathBuf)> {
+        let path = self.config_path()?;
+        let selected =
+            canic_host::load_config(&path)?.select(self.app.as_deref(), self.fleet.as_deref())?;
+        let journal = self.journal(&path, &selected);
+        Ok((path, selected, journal))
+    }
+
+    pub(super) fn resolve_status(
+        &self,
+    ) -> canic_host::Result<(
+        PathBuf,
+        Option<canic_host::SelectedFleet>,
+        PathBuf,
+        Option<String>,
+    )> {
+        if let Some(journal) = &self.state_dir
+            && self.config.is_none()
+            && self.app.is_none()
+            && self.fleet.is_none()
         {
-            Some(select(
-                &config_path,
-                self.app.as_deref(),
-                self.fleet.as_deref(),
-            )?)
-        } else {
-            if self.app.is_some() || self.fleet.is_some() {
-                return Err(canic_host::Error::Invalid(
-                    "app/fleet selection requires a config".into(),
-                ));
-            }
-            None
-        };
-        let journal = self.state_dir.clone().unwrap_or_else(|| {
-            selected.as_ref().map_or_else(
-                || PathBuf::from(".canic"),
-                |fleet| fleet.journal_path(&config_path),
-            )
-        });
-        Ok((config_path, selected, journal))
+            return Ok((PathBuf::new(), None, journal.clone(), None));
+        }
+        let path = self.config_path()?;
+        let (selected, warning) = canic_host::local_fleet::select_for_status(
+            &path,
+            self.app.as_deref(),
+            self.fleet.as_deref(),
+        )?;
+        let journal = self.journal(&path, &selected);
+        Ok((path, Some(selected), journal, warning))
     }
 
     pub(super) fn operation_dir(&self, digest: &str) -> canic_host::Result<PathBuf> {
         let (_, selected, journal) = self.resolve()?;
-        if let Some(fleet) = selected {
-            fleet.check_operation(&journal, digest)?;
-        }
+        selected.check_operation(&journal, digest)?;
         Ok(journal)
     }
 }
@@ -399,7 +392,7 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         scope: FleetScope,
         /// App-defined slot for deployment or artifact publication; repeats reuse its plan.
-        #[arg(long, value_name = "SLOT", conflicts_with = "no_config")]
+        #[arg(long, value_name = "SLOT")]
         canister: Option<String>,
         /// Local Wasm input; omit for a named canister with an app-defined Wasm path.
         #[arg(long, value_name = "WASM_FILE")]

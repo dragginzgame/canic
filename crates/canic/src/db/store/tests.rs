@@ -46,7 +46,7 @@ fn open_requires_existing_database_and_preserves_neighbor_and_incarnation() {
     let host = bootstrap(false);
     let store = Store::new(KEY, schema);
     store.attach(&host, None);
-    assert_eq!(store.with(|db| db.incarnation()), [9; 16]);
+    assert_eq!(store.session().read().unwrap().incarnation(), [9; 16]);
     assert_eq!(
         host.allocation_id(&StableKey::parse(KEY).unwrap()),
         Some(id)
@@ -103,14 +103,11 @@ fn supplier_created_rows_and_parent_binding_survive_strict_open() {
     let host = bootstrap(false);
     let incompatible = Store::new(KEY, || Schema::new(&[Other::SCHEMA]).unwrap());
     assert!(catch_unwind(AssertUnwindSafe(|| incompatible.attach(&host, None))).is_err());
-    assert!(catch_unwind(AssertUnwindSafe(|| incompatible.with(|_| ()))).is_err());
+    assert!(catch_unwind(AssertUnwindSafe(|| incompatible.session())).is_err());
     let store = Store::new(KEY, schema);
     store.attach(&host, None);
-    assert_eq!(
-        store.with(|db| db.get::<Item>(42_u64).unwrap().unwrap().id),
-        42
-    );
-    assert_eq!(store.with(|db| db.incarnation()), [7; 16]);
+    assert_eq!(store.session().get::<Item>(42_u64).unwrap().unwrap().id, 42);
+    assert_eq!(store.session().read().unwrap().incarnation(), [7; 16]);
     assert_eq!(
         [
             host.allocation_id(&db_key).unwrap(),
@@ -150,10 +147,8 @@ fn independent_handles_share_typed_rows_and_refuse_conflicting_access() {
     batch.insert(&Item { id: 1 }).unwrap();
     batch.insert(&Other { id: 2 }).unwrap();
     outer.commit(batch).unwrap();
-    assert!(catch_unwind(AssertUnwindSafe(|| store.with(|_| ()))).is_err());
     assert_eq!(helper.get::<Item>(1).unwrap().unwrap().id, 1);
     assert_eq!(helper.get::<Other>(2).unwrap().unwrap().id, 2);
     drop((outer, helper));
-    assert!(catch_unwind(AssertUnwindSafe(|| store.with(|_| store.session()))).is_err());
     assert_eq!(store.session().get::<Item>(1).unwrap().unwrap().id, 1);
 }

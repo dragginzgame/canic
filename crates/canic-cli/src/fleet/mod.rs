@@ -368,7 +368,7 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
 
 fn status_command(snapshot: &Fleet, operation: &str) -> String {
     snapshot.configuration.as_ref().map_or_else(
-        || format!("canic fleet status --no-config {operation}"),
+        || format!("canic fleet status --state-dir JOURNAL {operation}"),
         |config| {
             format!(
                 "canic fleet status --app {} --fleet {} {operation}",
