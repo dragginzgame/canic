@@ -3,7 +3,7 @@
 set -euo pipefail
 checkout=${1:?expected an IC Relay Git checkout}
 out=${2:?expected an absolute artifact directory}
-revision=cd39a8f4b045caa37846ec4d95478642b3499b4f
+revision=7203b2c39c7a01c1b2ea427586d97bcdb7999f3c
 source=$(mktemp -d "$out/relay-source.XXXXXXXX")
 trap 'rm -rf -- "$source"' EXIT
 git -C "$checkout" archive "$revision" qualification LICENSE.md | tar -x -C "$source"

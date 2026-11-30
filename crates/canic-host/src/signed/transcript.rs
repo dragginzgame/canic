@@ -1,10 +1,9 @@
-//! Present interactive signer output while omitting ICP 1.7's offline handoff.
-use nix::pty::openpty;
+//! Present interactive signer output while omitting the routine ICP sign-only handoff.
 use std::{
-    fs::File,
-    io::{self, IsTerminal, Read, Write},
-    os::fd::OwnedFd,
+    io::{self, Write},
     process::{Command, ExitStatus},
+    sync::atomic::AtomicBool,
+    time::Duration,
 };
 
 pub(super) fn run(mut command: Command) -> io::Result<ExitStatus> {
@@ -14,90 +13,84 @@ pub(super) fn run(mut command: Command) -> io::Result<ExitStatus> {
     {
         return command.status();
     }
-    // Dialoguer checks whether stderr is a terminal, then disables echo and
-    // reads the password on the inherited input terminal. Only output is relayed.
-    quiet(command, io::stderr().is_terminal(), &mut io::stderr())
+    quiet(command, &mut io::stderr())
 }
 
-fn quiet(mut command: Command, terminal: bool, output: &mut impl Write) -> io::Result<ExitStatus> {
-    let (mut reader, writer) = if terminal {
-        let pair = openpty(None, None)?;
-        // OwnedFd::try_clone sets close-on-exec. The signer only needs fd 2.
-        (
-            File::from(pair.master.try_clone()?),
-            File::from(pair.slave.try_clone()?),
-        )
-    } else {
-        let (read, write) = io::pipe()?;
-        (
-            File::from(OwnedFd::from(read)),
-            File::from(OwnedFd::from(write)),
-        )
-    };
-    let mut child = command.env("NO_COLOR", "1").stderr(writer).spawn()?;
-    drop(command);
-    let forwarded = forward(&mut reader, output, terminal);
-    drop(reader);
-    if let Err(error) = forwarded {
-        // A disconnected display may have lost a password prompt.
-        let _ = child.kill();
-        child.wait()?;
-        return Err(error);
+fn quiet(mut command: Command, output: &mut impl Write) -> io::Result<ExitStatus> {
+    let mut transcript = Transcript::default();
+    // Signing may wait for a person. Only a partial prefix survives between chunks.
+    let report = ic_host_process::run_foreground(
+        command.env("NO_COLOR", "1"),
+        usize::MAX,
+        Duration::MAX,
+        &AtomicBool::new(false),
+        |bytes| transcript.forward(bytes, output),
+    );
+    if report.cleanup.is_empty() {
+        if let (None, Some(status)) = (&report.failure, report.status) {
+            output.write_all(&transcript.prefix)?;
+            output.flush()?;
+            return Ok(status);
+        }
+        if let Some(
+            ic_host_process::Failure::Io(error)
+            | ic_host_process::Failure::Observer { cause: error, .. },
+        ) = report.failure
+        {
+            return Err(error);
+        }
     }
-    child.wait()
+    Err(io::Error::other(crate::process::CaptureFailure {
+        report,
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    }))
 }
 
-// Bound the lookahead to one known prefix. Unrecognized output, including a
-// password prompt without a newline, is forwarded immediately.
-fn forward(reader: &mut impl Read, output: &mut impl Write, terminal: bool) -> io::Result<()> {
-    const ROUTINE: &[&[u8]] = &[
-        b"Signed the update call to '",
-        b"It can be submitted between ",
-        b"Written to ",
-        b"WARN no Candid interface was available, so the message carries none;",
-    ];
-    let mut prefix = Vec::new();
-    let mut routine_line = 0;
-    let mut suppress = None;
-    let mut buffer = [0; 4096];
-    loop {
-        let count = match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(count) => count,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            // Linux signals the last slave closing with EIO; Darwin returns EOF.
-            Err(e) if terminal && e.raw_os_error() == Some(nix::errno::Errno::EIO as i32) => break,
-            Err(e) => return Err(e),
-        };
-        let mut visible = Vec::with_capacity(count);
-        for &byte in &buffer[..count] {
-            match suppress {
+// Bound the lookahead to one known prefix. Prompts without newlines pass immediately.
+#[derive(Default)]
+struct Transcript {
+    prefix: Vec<u8>,
+    routine_line: usize,
+    suppress: Option<bool>,
+}
+
+impl Transcript {
+    fn forward(&mut self, bytes: &[u8], output: &mut impl Write) -> io::Result<()> {
+        const ROUTINE: &[&[u8]] = &[
+            b"Signed the update call to '",
+            b"It can be submitted between ",
+            b"Written to ",
+            b"WARN no Candid interface was available, so the message carries none;",
+        ];
+        let mut visible = Vec::with_capacity(bytes.len());
+        for &byte in bytes {
+            match self.suppress {
                 None => {
-                    prefix.push(byte);
-                    if prefix == ROUTINE[routine_line] {
-                        suppress = Some(true);
-                        prefix.clear();
-                    } else if !ROUTINE[routine_line].starts_with(&prefix) {
-                        suppress = Some(false);
-                        visible.append(&mut prefix);
+                    self.prefix.push(byte);
+                    if self.prefix == ROUTINE[self.routine_line] {
+                        self.suppress = Some(true);
+                        self.prefix.clear();
+                    } else if !ROUTINE[self.routine_line].starts_with(&self.prefix) {
+                        self.suppress = Some(false);
+                        visible.append(&mut self.prefix);
                     }
                 }
                 Some(false) => visible.push(byte),
                 Some(true) => (),
             }
             if byte == b'\n' {
-                routine_line = if suppress == Some(true) {
-                    (routine_line + 1) % ROUTINE.len()
+                self.routine_line = if self.suppress == Some(true) {
+                    (self.routine_line + 1) % ROUTINE.len()
                 } else {
                     0
                 };
-                suppress = None;
+                self.suppress = None;
             }
         }
         output.write_all(&visible)?;
-        output.flush()?;
+        output.flush()
     }
-    output.write_all(&prefix)
 }
 
 #[cfg(test)]
@@ -105,27 +98,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn interactive_signer_gets_a_terminal_and_its_prompt_arrives_before_input() {
-        let (answer, mut input) = io::pipe().unwrap();
-        let mut signer = Command::new("bash");
-        signer.stdin(answer).args(["-c", r#"
-            test -t 2 || exit 10
-            printf 'Touch your signing device: ' >&2
-            read -r -t 5 reply && test "$reply" = confirmed || exit 11
-            printf "\nSigned the update call to 'test'\nIt can be submitted between a and b\nWritten to attempt.json\nWARN no Candid interface was available, so the message carries none; ...\n" >&2
-        "#]);
-        let (mut progress, mut display) = io::pipe().unwrap();
-        std::thread::scope(|scope| {
-            let signer = scope.spawn(move || quiet(signer, true, &mut display).unwrap());
-            let mut prompt = [0; b"Touch your signing device: ".len()];
-            progress.read_exact(&mut prompt).unwrap();
-            assert_eq!(&prompt, b"Touch your signing device: ");
-            writeln!(input, "confirmed").unwrap();
-            assert!(signer.join().unwrap().success());
-            let mut remaining = String::new();
-            progress.read_to_string(&mut remaining).unwrap();
-            assert!(remaining.trim().is_empty(), "{remaining}");
-        });
+    fn partial_chunks_forward_the_prompt_before_the_routine_lines() {
+        let mut transcript = Transcript::default();
+        let mut display = Vec::new();
+        let prompt = b"Touch your signing device: ";
+        transcript.forward(prompt, &mut display).unwrap();
+        assert_eq!(display, prompt);
+        for byte in b"\nSigned the update call to 'test'\nIt can be submitted between a and b\nWritten to attempt.json\nWARN no Candid interface was available, so the message carries none; ...\n" {
+            transcript.forward(std::slice::from_ref(byte), &mut display).unwrap();
+        }
+        assert_eq!(display, [prompt.as_slice(), b"\n"].concat());
+    }
+
+    #[test]
+    fn missing_signer_preserves_the_spawn_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let command = Command::new(directory.path().join("missing-signer"));
+        assert_eq!(
+            quiet(command, &mut Vec::new()).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
     }
 
     #[test]
@@ -133,13 +125,16 @@ mod tests {
         let mut signer = Command::new("sh");
         signer.args([
             "-c",
-            "printf 'Written to recovery log\nkey unavailable' >&2; exit 23",
+            "printf 'signer stdout'; printf 'Written to recovery log\nkey unavailable\nSig' >&2; exit 23",
         ]);
+        let stdout = tempfile::tempfile().unwrap();
+        signer.stdout(stdout.try_clone().unwrap());
         let mut diagnostic = Vec::new();
-        assert_eq!(
-            quiet(signer, false, &mut diagnostic).unwrap().code(),
-            Some(23)
-        );
-        assert_eq!(diagnostic, b"Written to recovery log\nkey unavailable");
+        assert_eq!(quiet(signer, &mut diagnostic).unwrap().code(), Some(23));
+        assert_eq!(diagnostic, b"Written to recovery log\nkey unavailable\nSig");
+        use std::os::unix::fs::FileExt;
+        let mut bytes = [0; 13];
+        stdout.read_exact_at(&mut bytes, 0).unwrap();
+        assert_eq!(&bytes, b"signer stdout");
     }
 }

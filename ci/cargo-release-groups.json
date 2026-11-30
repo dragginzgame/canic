@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "qualification_workspace": "qualification",
+  "groups": [
+    {
+      "name": "runtime",
+      "primary": "canic-root",
+      "version": "package",
+      "members": [
+        "canic-macros",
+        "canic",
+        "canic-dormant",
+        "canic-management-protocol",
+        "canic-management",
+        "canic-root",
+        "example-counter",
+        "example-metrics",
+        "example-miner-pool-hub",
+        "example-miner-pool-miner",
+        "example-notebook",
+        "example-user-directory-hub",
+        "example-user-directory-schema",
+        "example-user-directory-shard",
+        "example-template"
+      ],
+      "changelog": "releases/runtime/CHANGELOG.md",
+      "dependencies": [
+        "canic",
+        "canic-macros",
+        "canic-management",
+        "canic-management-protocol",
+        "example-user-directory-schema"
+      ]
+    },
+    {
+      "name": "tools",
+      "primary": "canic-cli",
+      "version": "package",
+      "members": [
+        "canic-host",
+        "canic-cli"
+      ],
+      "changelog": "releases/tools/CHANGELOG.md",
+      "dependencies": [
+        "canic-host"
+      ]
+    }
+  ]
+}

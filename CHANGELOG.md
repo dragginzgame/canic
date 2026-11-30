@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+See the [runtime changelog](releases/runtime/CHANGELOG.md) and [tools changelog](releases/tools/CHANGELOG.md) for releases after the split. The shared release history through 0.288.0 follows.
 
 ## [0.288.0] - 2026-11-30
 

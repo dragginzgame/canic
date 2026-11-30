@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic-macros",
  "clap",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.288.0"
+version = "0.288.1"
 dependencies = [
  "canic",
  "canic-host",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "canic-dormant"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.288.0"
+version = "0.288.1"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -372,7 +372,6 @@ dependencies = [
  "ic-wasm-store",
  "ic-wasm-store-protocol",
  "ic-wire",
- "nix",
  "reqwest",
  "semver",
  "serde",
@@ -391,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -402,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -421,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -436,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -933,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "clap",
@@ -948,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "example-metrics"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "clap",
@@ -958,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "clap",
@@ -973,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-miner"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -986,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "example-notebook"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -999,7 +998,7 @@ dependencies = [
 
 [[package]]
 name = "example-template"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "serde",
@@ -1008,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "clap",
@@ -1022,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "ic-db",
@@ -1033,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.288.0"
+version = "0.289.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1486,9 +1485,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.42.5"
+version = "0.43.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6e6bbd77721100666978af493022ccde23d5937c4723bf5ab92593f2f83df57"
+checksum = "71f028395e97e48e99c9ef8ca061485af76676761de0d0de6c29cfc63da08f66"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1507,9 +1506,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.42.5"
+version = "0.43.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee9ae05e79d9b32cf764ed94091f7c87b61fe5b16fb1ec1e1bab6676e016ddf5"
+checksum = "9fc657bddd7bd079613c1ad606e32eb9a51f8330e08598273e1dc480f6968f87"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1572,9 +1571,9 @@ dependencies = [
 
 [[package]]
 name = "ic-jobs"
-version = "0.39.16"
+version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02a823f9467375532af977381d0b6583f65138958ad4b0cf3fa7ac2335397482"
+checksum = "29b7ca131d57bb6269b2146122073272d159074d4c28952418012bf8a46935bf"
 dependencies = [
  "chrono",
  "ic-metrics",
@@ -1765,9 +1764,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1085db144ff897ddbbf9019ce52e1a4d390229443c4f0221c2cd1543c2ab54fa"
+checksum = "b6cdeac6490806dad0493c41adc2d57c984cc3e5f99b68264b688dc17a50292f"
 dependencies = [
  "ic-platform-protocol",
  "ic-platform-runtime",
@@ -1782,9 +1781,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store-protocol"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ed917a5d734b135ba476ddcd54222643249b23a8e0ffd786059350f6bb29981"
+checksum = "4ccc0bf36a3c8e4b4848585e7fb5d4872bdd99241aba0b0037660427b7811b21"
 dependencies = [
  "ic-wire",
  "serde",
@@ -2210,18 +2209,6 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "nix"
-version = "0.31.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
-dependencies = [
- "bitflags",
- "cfg-if",
- "cfg_aliases",
- "libc",
 ]
 
 [[package]]

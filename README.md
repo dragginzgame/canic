@@ -85,7 +85,25 @@ This reads public ICP and cycles-ledger balances for the Canic operator's defaul
 
 ## Development
 
-`make help` lists repository commands. Run the focused checks for the component you change. `make ci` runs the full local gate. `make publication-admission` runs release checks in a clean delivery checkout with a prepared simulator. Eligible product packages are listed in `CARGO_PUBLISH_PACKAGES` in the Makefile. Example and qualification packages stay private.
+`make help` lists repository commands. Run the focused checks for the component you change. `make ci` runs the full local gate.
+
+### Release groups
+
+Choose `tools` for Host, the CLI and its embedded console, or `runtime` for the SDK, macros, management crates, Dormant and Root. Examples follow the runtime version and stay private. The qualification workspace keeps its own package versions. A tools release leaves deployed fleets on their installed Wasm.
+
+```sh
+make deps-list
+make RELEASE_GROUP=tools release-prepare VERSION=0.288.1
+```
+
+Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. The complete existing qualification gate applies to either group. Tools also run the current CLI against the released Root from the historical `v0.288.0` tag and its locked dependencies. Keep that tag available in the release checkout and advance the compatibility fixture deliberately when the supported baseline changes.
+
+```sh
+make RELEASE_GROUP=tools publish-check
+make RELEASE_GROUP=tools publish
+```
+
+When a new command requires a newer Root contract, identify the required runtime version in that command’s diagnostic. Keep existing commands usable on the supported baseline. Release new runtime packages before tools that depend on them. A fleet owner separately approves any deployed Root upgrade.
 
 - [Qualification guide](qualification/README.md) for test commands and the guarantees each suite exercises.
 - [System design](docs/design/canic-system-design.md) for ownership, scope and recovery contracts.

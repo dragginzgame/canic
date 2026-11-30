@@ -7,6 +7,14 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Independent runtime and tools releases — 2026-11-30
+
+A disposable rehearsal prepared tools 0.288.1 and runtime 0.289.0 using the shared release-group adapter. Both locked workspace graphs passed admission after each edit, and Host created a starter with the two distinct versions. The CLI journey ran on PocketIC with Root built from the released v0.288.0 source and its committed lockfile. It resumed an interrupted operation, upgraded an application child, read fleet status and verified the installed Root module hash. Publication selection refused `canic-root` under the tools group.
+
+## IC DB 0.43.0 and Relay 0.2.2 — 2026-11-30
+
+The installed DB witness passed four cases and the DB role suite passed eight. Upgrading a populated IC DB 0.40.0 fixture to 0.43.0 failed during reopen and preserved its stable bytes and readable rows. A fresh 0.43.0 role reopened both named stores and continued writing. The native Relay 0.2.2 witness and the Root-managed counter upgrade both preserved a pending delivery across peer restarts without applying it twice.
+
 ## Fresh Auth, Blob and Wasm Store installs — 2026-11-30
 
 Both workspace lockfiles selected Auth 0.56.0, Auth Wire 0.53.2, Blob Storage and Blob Wire 0.117.0, Entropy 0.7.3, and Wasm Store and its protocol 0.15.0. The installed Auth suite passed 23 cases, and the separately run headless browser profile verified credential issuance, recovery and logout. The installed Blob suite passed 13 cases. The Store suite passed 73 cases, and the separate Relay 0.2.1 fixture preserved pending delivery across managed upgrades. These runs used fresh backing for the new supplier formats.

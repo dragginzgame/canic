@@ -198,12 +198,12 @@ together through `bash scripts/dev/test-store.sh db-roles`.
   `fleet status --watch` use localhost; add `--open` only on explicit request and use
   the normal external browser.
 - Each user-facing increment includes a few short fenced `sh` examples near the
-  current root changelog entry, with prerequisites and effects. Keep launches opt-in.
+  current owning release group changelog entry, with prerequisites and effects. Keep launches opt-in.
 
 ## Delivery and checks
 
 - A maintainer request to “deploy” authorizes the GitHub release commit and tag
-  and crates.io publication of every eligible product package. A live fleet
+  and crates.io publication of eligible product packages in the selected release group. A live fleet
   deployment requires a named fleet.
 - Follow the shared [Toko Tooling release contract](TOKO-TOOLING.md#release-execution-and-recovery).
   Qualify and publish the captured release commit with its committed `Cargo.lock`

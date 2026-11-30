@@ -1,6 +1,6 @@
 [package]
 name = "canic-host"
-version.workspace = true
+version = "0.288.1"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -31,7 +31,6 @@ ic-query-topology.workspace = true
 ic-testkit = { workspace = true, optional = true, features = ["managed-server"] }
 ic-wasm-store-protocol.workspace = true
 ic-wire = { workspace = true, features = ["service-client"] }
-nix.workspace = true
 reqwest = { workspace = true, optional = true }
 semver.workspace = true
 serde.workspace = true

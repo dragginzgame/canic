@@ -1,6 +1,6 @@
 [package]
 name = "canic-cli"
-version.workspace = true
+version = "0.288.1"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

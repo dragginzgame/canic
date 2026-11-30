@@ -131,6 +131,11 @@ async fn deploy_call_resume_and_upgrade() {
         &["fleet", "status", "--html", report.to_str().unwrap()],
     );
     assert_eq!(view["canisters"].as_array().unwrap().len(), 3);
+    let root_id = CanisterId::from_text(created["root"]["canister"].as_str().unwrap()).unwrap();
+    let installed = owner.client().canister_status(root_id, None).await.unwrap();
+    let expected =
+        canic_management_protocol::digest(&std::fs::read(artifacts.join("root.wasm")).unwrap());
+    assert_eq!(installed.module_hash, Some(expected.to_vec()));
     assert!(
         std::fs::read_to_string(report)
             .unwrap()

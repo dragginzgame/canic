@@ -62,7 +62,20 @@ fn files(app: &str, source: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
         .get("workspace")
         .and_then(|value| value.get("package"))
         .ok_or_else(|| Error::Invalid("Canic source requires a workspace package policy".into()))?;
-    if package.get("version").and_then(toml::Value::as_str) != Some(env!("CARGO_PKG_VERSION")) {
+    let host = manifest(&source.join("crates/canic-host/Cargo.toml"))?;
+    let version = host
+        .get("package")
+        .and_then(|package| package.get("version"));
+    let host_version = if version
+        .and_then(|v| v.get("workspace"))
+        .and_then(toml::Value::as_bool)
+        == Some(true)
+    {
+        package.get("version").and_then(toml::Value::as_str)
+    } else {
+        version.and_then(toml::Value::as_str)
+    };
+    if host_version != Some(env!("CARGO_PKG_VERSION")) {
         return Err(Error::Invalid(
             "select a Canic source checkout matching this CLI version".into(),
         ));

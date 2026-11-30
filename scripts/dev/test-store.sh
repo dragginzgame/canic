@@ -62,7 +62,7 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
         if grep -q '^ic-db' <<<"$tree"; then echo "$feature unexpectedly selects IC DB" >&2; exit 1; fi
     done
     cargo build "${role_args[@]}" --features database-free-role --example database-free-role --release
-    for pair in canic-schema-role-previous:0.40.0 canic-schema-role:0.42.5; do
+    for pair in canic-schema-role-previous:0.40.0 canic-schema-role:0.43.0; do
         tree=$(cargo tree --locked --manifest-path qualification/Cargo.toml -p "${pair%:*}" --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p}')
         engines=$(awk '$1 == "ic-db" { print $2 }' <<<"$tree" | sort -u)
         [[ "$engines" == "v${pair#*:}" ]] || { echo "$pair selects engines: $engines" >&2; exit 1; }

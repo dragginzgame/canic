@@ -11,8 +11,8 @@
     "file": "qualification/Cargo.toml",
     "rule": "cargo-exact",
     "subject": "ic-relay",
-    "value": "=0.2.0",
-    "reason": "The peer qualification fixtures and workload frames use the matching reviewed Relay v0.2.0 source.",
+    "value": "=0.2.2",
+    "reason": "The peer qualification fixtures and workload frames use the matching reviewed Relay v0.2.2 source.",
     "evidence": "qualification/README.md"
   }
 ]
