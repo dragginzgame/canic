@@ -27,7 +27,7 @@ fn supply_root(app: &mut AppConfig) {
     if slots.contains_key("root")
         || slots
             .values()
-            .any(|slot| slot.role.as_deref() == Some("root"))
+            .any(|slot| slot.canister_type.as_deref() == Some("root"))
     {
         return;
     }
@@ -42,7 +42,7 @@ fn supply_root(app: &mut AppConfig) {
     slots.insert(
         "root".into(),
         CanisterDefinition {
-            role: Some("root".into()),
+            canister_type: Some("root".into()),
             parent: None,
             wasm: Some("artifacts/root.wasm".into()),
             build: Some(BuildInput {
@@ -69,15 +69,15 @@ impl TryFrom<SourceConfig> for Config {
             supply_root(&mut app);
             let slots = &mut app.canisters;
             let invalid = |reason: &str| Error::Invalid(format!("apps.{name}.canisters: {reason}"));
-            let mut roots = slots
-                .iter()
-                .filter(|(_, slot)| slot.role.as_deref() == Some("root") && slot.parent.is_none());
+            let mut roots = slots.iter().filter(|(_, slot)| {
+                slot.canister_type.as_deref() == Some("root") && slot.parent.is_none()
+            });
             let Some((root_name, root)) = roots.next() else {
-                return Err(invalid("expected one top-level canister with role root"));
+                return Err(invalid("expected one top-level canister with type root"));
             };
             if roots.next().is_some() {
                 return Err(invalid(
-                    "multiple top-level canisters have role root; expected one",
+                    "multiple top-level canisters have type root; expected one",
                 ));
             }
             let manifest = root.build.as_ref().map_or_else(
@@ -86,7 +86,7 @@ impl TryFrom<SourceConfig> for Config {
             );
             let parent = root_name.clone();
             let store = CanisterDefinition {
-                role: Some("wasm-store".into()),
+                canister_type: Some("wasm-store".into()),
                 parent: Some(parent),
                 wasm: Some("artifacts/wasm_store.wasm".into()),
                 build: Some(BuildInput {
@@ -98,11 +98,10 @@ impl TryFrom<SourceConfig> for Config {
                 }),
             };
             if slots.get("store").is_some_and(|declared| {
-                declared.role != store.role || declared.parent != store.parent
-            }) || slots
-                .iter()
-                .any(|(name, slot)| name != "store" && slot.role.as_deref() == Some("wasm-store"))
-            {
+                declared.canister_type != store.canister_type || declared.parent != store.parent
+            }) || slots.iter().any(|(name, slot)| {
+                name != "store" && slot.canister_type.as_deref() == Some("wasm-store")
+            }) {
                 return Err(invalid("conflicts with the mandatory supplied store slot"));
             }
             slots.entry("store".into()).or_insert(store);

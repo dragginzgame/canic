@@ -30,7 +30,7 @@ fn placements_unbound_output_is_explicit_and_escaped() {
         observation: None,
         slots: vec![PlacementSlot {
             name: "worker".into(),
-            role: Some("worker".into()),
+            canister_type: Some("worker".into()),
             parent: Some("root".into()),
             canister_id: None,
             observation_index: None,
@@ -120,7 +120,7 @@ fn placements_mixed_evidence_keeps_unknowns_out_of_observed_subnet_counts() {
     let mut slots: Vec<_> = (0..5)
         .map(|i| PlacementSlot {
             name: format!("slot{i}"),
-            role: None,
+            canister_type: None,
             parent: None,
             canister_id: Some(canister.to_string()),
             observation_index: Some(i),
@@ -128,7 +128,7 @@ fn placements_mixed_evidence_keeps_unknowns_out_of_observed_subnet_counts() {
         .collect();
     slots.push(PlacementSlot {
         name: "unbound".into(),
-        role: None,
+        canister_type: None,
         parent: None,
         canister_id: None,
         observation_index: None,

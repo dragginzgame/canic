@@ -2961,7 +2961,7 @@
                 }
               },
               {
-                "name": "role",
+                "name": "canister_type",
                 "value": {
                   "k": "ref",
                   "name": "Wire_String_76e26e9121e02e46"
@@ -3013,7 +3013,7 @@
                 }
               },
               {
-                "name": "role",
+                "name": "canister_type",
                 "value": {
                   "k": "ref",
                   "name": "Wire_String_76e26e9121e02e46"
@@ -3495,7 +3495,7 @@
                 }
               },
               {
-                "name": "role",
+                "name": "canister_type",
                 "value": {
                   "k": "ref",
                   "name": "Wire_String_76e26e9121e02e46"
@@ -3931,7 +3931,7 @@
                 }
               },
               {
-                "name": "role",
+                "name": "canister_type",
                 "value": {
                   "k": "ref",
                   "name": "Wire_String_76e26e9121e02e46"

@@ -22,7 +22,7 @@ struct HubConfig {
     network: [u8; 32],
     fleet: [u8; 32],
     #[cfg(feature = "role-attestation")]
-    service_role: String,
+    service_type: String,
     #[cfg(feature = "role-attestation")]
     issuer_key: [u8; 32],
 }
@@ -90,14 +90,14 @@ impl HubConfig {
 #[doc(hidden)]
 fn decode_hub(input: &Install) -> Result<HubConfig, &'static str> {
     #[cfg(feature = "role-attestation")]
-    let (operator, nonce, service_role, issuer_key) = {
+    let (operator, nonce, service_type, issuer_key) = {
         crate::guard::require_sender(input.root)?;
         let service = topology::directory::ServiceInstall::decode(&input.application)?;
         let bindings = topology::directory::DbService::decode(&service.application)?;
         (
             service.hub_operator,
             bindings.nonce,
-            service.role,
+            service.canister_type,
             bindings.issuer_key,
         )
     };
@@ -113,7 +113,7 @@ fn decode_hub(input: &Install) -> Result<HubConfig, &'static str> {
         operator,
         nonce,
         #[cfg(feature = "role-attestation")]
-        service_role,
+        service_type,
         #[cfg(feature = "role-attestation")]
         issuer_key,
         root: input.root,
@@ -178,7 +178,7 @@ pub fn open_hub(
     {
         use topology::directory::retained::{DIRECTORY, Index};
         DIRECTORY.set(Some(if initial.is_some() {
-            Index::install(&host, &directory, &config.service_role)
+            Index::install(&host, &directory, &config.service_type)
         } else {
             Index::open(&host, &directory)
         }));
@@ -354,8 +354,8 @@ fn child_nonce(binding: &topology::Install) -> Result<[u8; 16], &'static str> {
         return nonce(&binding.application);
     }
     let service = topology::directory::ServiceInstall::decode(&binding.application)?;
-    if service.role != binding.role {
-        return Err("conflicting installed child role");
+    if service.canister_type != binding.canister_type {
+        return Err("conflicting installed child type");
     }
     nonce(&service.application)
 }
@@ -370,7 +370,7 @@ mod tests {
         let mut child = topology::Install {
             root,
             parent: Principal::from_slice(&[2, 1]),
-            role: "project".into(),
+            canister_type: "project".into(),
             application: vec![7; 16],
         };
         assert_eq!(child_nonce(&child), Ok([7; 16]));
@@ -378,7 +378,7 @@ mod tests {
             funding_operator: Some(Principal::from_slice(&[9, 2])),
             hub_operator: None,
             name: "project_instance".into(),
-            role: child.role.clone(),
+            canister_type: child.canister_type.clone(),
             application: child.application.clone(),
         };
         child.application = service.encode().unwrap();
@@ -387,7 +387,7 @@ mod tests {
         child.application = service.encode().unwrap();
         assert!(child_nonce(&child).is_err());
         service.application.fill(7);
-        service.role = "ledger".into();
+        service.canister_type = "ledger".into();
         child.application = service.encode().unwrap();
         assert!(child_nonce(&child).is_err());
     }

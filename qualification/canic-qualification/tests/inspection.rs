@@ -195,7 +195,7 @@ mod role_layout {
         type Query = protocol::visits;
         assert_eq!(Query::NAME, "visits");
         assert_eq!(Query::ID, wire::method_id("visits"));
-        assert_eq!(Query::ROLES, &["user_shard"]);
+        assert_eq!(Query::CANISTER_TYPES, &["user_shard"]);
         assert_eq!(Query::REQUEST.bytes, canic::method::LIMITS.bytes);
         assert_eq!(Query::REPLY.bytes, Query::REQUEST.bytes);
         let frame = |direction| canic::method::Frame {
@@ -233,7 +233,7 @@ mod role_layout {
         type Output = Option<String>;
     }
     impl RoleMethod for Explicit {
-        const ROLES: &'static [&'static str] = &["project"];
+        const CANISTER_TYPES: &'static [&'static str] = &["project"];
     }
 
     #[canic::query(attested_method = Explicit)]
@@ -241,7 +241,7 @@ mod role_layout {
         None
     }
 
-    #[canic::query(roles = Explicit::ROLES, reply_limits = Explicit::REPLY)]
+    #[canic::query(canister_types = Explicit::CANISTER_TYPES, reply_limits = Explicit::REPLY)]
     fn inline_lookup(_: u64) -> Option<String> {
         None
     }

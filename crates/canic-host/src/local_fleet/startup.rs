@@ -268,7 +268,7 @@ async fn start_inner(
         .iter()
         .filter(|(name, _)| {
             !matches!(
-                selected.config.canisters[*name].role.as_deref(),
+                selected.config.canisters[*name].canister_type.as_deref(),
                 Some("root" | "wasm-store")
             )
         })
@@ -374,7 +374,7 @@ async fn installed_services(
             .get(name)
             .ok_or_else(|| Error::Blocked(format!("missing installed service {name}")))?;
         let wasm = crate::artifact::inspect(&selected.wasm_path(path, name, None)?)?;
-        let root = slot.role.as_deref() == Some("root");
+        let root = slot.canister_type.as_deref() == Some("root");
         let expected = if root {
             controller
         } else {
@@ -382,7 +382,7 @@ async fn installed_services(
                 .config
                 .canisters
                 .iter()
-                .find(|(_, s)| s.role.as_deref() == Some("root"))
+                .find(|(_, s)| s.canister_type.as_deref() == Some("root"))
                 .and_then(|(n, _)| ids.get(n))
                 .ok_or_else(|| Error::Blocked("missing installed Root".into()))?;
             root.as_str()

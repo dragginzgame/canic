@@ -62,7 +62,7 @@ The maintainer's 2026-11-14 workflow review admits the following product outcome
 These refine the destination; they do not claim that today's CLI implements them
 or require replacing the existing mainnet demos before their successor qualifies.
 
-- Define the app's artifacts, roles and permitted relationships once. Instantiate
+- Define the app's artifacts, canister types and permitted relationships once. Instantiate
   that definition in several fleets with distinct networks, identities and budgets.
 - Generate a small buildable Rust application with one application canister
   controlled by one Root/management owner. Support a persistent local development
@@ -155,17 +155,19 @@ An app owns code and application semantics; a fleet owns one deployment's select
 network, canister membership, management policy and bounded effect authority.
 Several fleets may use the same network and executable. One fleet may eventually
 span several subnets; neither network nor subnet is an app or fleet identity.
-Canister roles describe responsibilities inside that deployment, not additional
-ownership levels. An external controller or service is a relationship, not an
+Canister type is the application classification, such as `user_hub` or `project`.
+Use `type` in canic.toml, `--type` on the CLI and `canister_type` in Rust.
+Auth uses `role` for the granted capacity of the authenticated caller. Issuer
+and receiver describe which side of credential issuance or verification a canister implements. An external controller or service is a relationship, not an
 implicitly owned fleet member. Within a declaration, the same canister under the
 same exact network binding cannot belong to two fleets. Shared services require
 explicit external references when that consumer need is admitted.
 
-Preserve the useful legacy distinction between a canister's application role,
+Preserve the useful legacy distinction between a canister's application type,
 its immediate parent in the application tree, and its IC controller set. A
 manager remains a manager when it controls children. Routing from an entry to a
 worker does not itself establish parentage. Current concrete fleet declarations
-may carry optional `role` and `parent` slot references; parents must exist in
+may carry optional `type` and `parent` slot references; parents must exist in
 the same fleet and the tree must be acyclic. These fields support inspection
 before deployment as well as the deployed view. They are descriptive, not
 spawn grants or controller policy, and do not modify an existing approved plan.
@@ -242,7 +244,7 @@ Start with Contracts, Host and CLI for the passive/planning journey; retain `can
 
 Use direct functions and domain modules first. A module may contain its transition function, record schema and effects together when that makes its ownership legible. Thin endpoint adapters authenticate and decode; a domain transition validates current state and decides the next action; an effect adapter performs one external attempt; its completion returns to the same domain. Do not force every request through eight directories or mirror every DTO into a view, model and storage type without a representation reason.
 
-### Infrastructure roles
+### Infrastructure canister types
 
 The design calls for the operator to bootstrap Root and for Root to install every other canister in its managed
 fleet, including the Wasm Store, service hubs and dynamically allocated children.
@@ -255,7 +257,7 @@ Host publishes the approved releases for the application children. Root uses tho
 
 Root maintenance qualification checks the installed module hash and the retained child and Store evidence. The public status format keeps its historical qualification field for decoding prior records.
 
-The generated managed starter has one Root/management owner controlling a Wasm Store and one application canister. The Store is an infrastructure role, separate from application allocation cardinality. Retain an explicit external controller for Root's maintenance and recovery; show that principal as controller metadata outside the canister tree. Qualify the exact graph before deployment. Across subnets, globally scarce budgets and membership changes may justify a coordination owner, while executors retain local custody and finite delegated authority. A Coordinator, when selected, must not be needed for every continuation of previously admitted local work.
+The generated managed starter has one Root/management owner controlling a Wasm Store and one application canister. The Store is an infrastructure canister type, separate from application allocation cardinality. Retain an explicit external controller for Root's maintenance and recovery; show that principal as controller metadata outside the canister tree. Qualify the exact graph before deployment. Across subnets, globally scarce budgets and membership changes may justify a coordination owner, while executors retain local custody and finite delegated authority. A Coordinator, when selected, must not be needed for every continuation of previously admitted local work.
 
 Application canisters remain freeform: they own their data model, public methods,
 authorization and lifecycle composition. They may opt into Canic's endpoint mounts,
@@ -359,7 +361,7 @@ Every Root serves child creation, placement and direct-child top-ups. Fleet decl
 
 ### Repository and workspace boundary
 
-Keep Canic's CLI, Host, management contracts and runtime orchestration in one product workspace. CLI depends on Host, Host depends on passive Contracts, and the application runtime depends on Contracts and selected suppliers. Host communicates with deployed roles through contracts without depending on their runtime implementations. Add role crates when the topology requires separately compiled artifacts, and adapter crates with their first complete consumer journey.
+Keep Canic's CLI, Host, management contracts and runtime orchestration in one product workspace. CLI depends on Host, Host depends on passive Contracts, and the application runtime depends on Contracts and selected suppliers. Host communicates with deployed canisters through contracts without depending on their runtime implementations. Add role crates when the topology requires separately compiled artifacts, and adapter crates with their first complete consumer journey.
 
 For consumer applications, prefer thin canister hosts under
 `apps/<app>/<crate>/` backed by an application library under `crates/<app>/`.
@@ -551,7 +553,7 @@ Separate three categories of input by writer; this does not require three files 
 - Local execution settings: credential references, paths, tool configuration and presentation. Secrets never enter canister configuration or artifact metadata.
 
 The application specification is reusable across fleets: fleets reference its
-logical components rather than copying artifact/role/child definitions. Concrete
+logical components rather than copying artifact/type/child definitions. Concrete
 allocations, network trust, placement, funding and controller assignments remain
 fleet-owned. The generated starter and whole-fleet planner consume this same
 model. Migration from today's concrete slot declarations must preserve retained
@@ -597,7 +599,7 @@ The compiler validates the explicit deployment graph, normalizes sets and produc
 Keep semantic configuration identity separate from source-file identity. Reformatting a file should not change its meaning; exact source bytes still belong to build evidence when a build can consume them. After approval, the exact compiled plan and selected schema are immutable.
 
 The implemented unversioned declaration has reusable definitions at
-`apps.APP.canisters.SLOT` (role, parent and optional Wasm input) and existing-ID
+`apps.APP.canisters.SLOT` (`type`, `parent` and optional Wasm input) and existing-ID
 bindings at `apps.APP.fleets.FLEET.canisters.SLOT`. Every fleet resolves the shared
 definitions; its bindings cannot override topology or artifacts. Network and
 journal path remain fleet-owned. Wasm paths resolve beside the config; exact
@@ -653,7 +655,7 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | Inspect one app’s fleets and canister tree | `canic app show`, optionally `--app APP` or `--config PATH` |
 | List local declarations | `canic app list`, `canic fleet list`, optionally `--app APP` for fleets |
 | Add a deployment declaration | `canic fleet init FLEET --app APP --network NETWORK` resolves the app definitions with no existing-ID bindings, without creating canisters or journals |
-| Define reusable canisters | `canic app canister add SLOT --app APP [--role ROLE] [--parent SLOT] [--wasm PATH]`, `canic app canister list --app APP`; app-owned topology and artifact inputs, shared by all fleets |
+| Define reusable canisters | `canic app canister add SLOT --app APP [--type TYPE] [--parent SLOT] [--wasm PATH]`, `canic app canister list --app APP`; app-owned topology and artifact inputs, shared by all fleets |
 | Bind and list deployment identities | `canic fleet canister bind SLOT --app APP --fleet FLEET --id PRINCIPAL`, `canic fleet canister list --app APP --fleet FLEET`; observation declarations only, never controller or deployment approval; unknown definitions, occupied bindings and conflicting membership refuse |
 | Review and execute a starter fleet or one deployment | `canic fleet plan --controller PRINCIPAL` selects fleet creation, publication or the next installation approval; `--canister SLOT` selects one deployment; `canic fleet apply DIGEST` resumes that exact approval |
 | Investigate or continue the original operation | `canic fleet status DIGEST`, `canic fleet apply DIGEST` |
@@ -838,14 +840,14 @@ Executors own bounded indexed asset tables. Useful states are held, preparing, r
 
 Retain these four application patterns as admitted product requirements. They
 describe cardinality and assignment, independently of physical subnet placement,
-application role, immediate parentage and IC controller authority. They are
+canister type, immediate parentage and IC controller authority. They are
 optional compositions over the same allocation, funding, readiness, discovery
 and upgrade owners; their names do not require four runtime engines or preserve
 legacy configuration syntax.
 
 | Pattern | Meaning and example | Required identity and maintenance behavior |
 | --- | --- | --- |
-| Singleton | At most one live allocation of a declared role per concrete parent; for example, a project's settings canister | Concurrent creation resolves the same admitted slot. Upgrade preserves its identity and application state. A singleton under each project is not a Fleet-wide singleton. |
+| Singleton | At most one live allocation of a declared type per concrete parent; for example, a project's settings canister | Concurrent creation resolves the same admitted slot. Upgrade preserves its identity and application state. A singleton under each project is not a Fleet-wide singleton. |
 | Scaling workers (legacy `replica`) | Bounded interchangeable workers serving equivalent requests | Retain worker identities and capacity accounting. Qualify bounded rollout, drain and readiness before routing new work. The name grants no data replication, leader election or failover semantics. |
 | Shards | Many application keys share each capacity-bounded canister; for example, user records across user shards | Retain each key's exact allocation through growth and upgrades. Application lifecycle preserves shard contents; Canic does not silently move existing keys when capacity changes. |
 | Registry (legacy placement index) | Each admitted key selects one dedicated canister within its declared scope; for example, one project canister per project ID | Repeated resolution returns the same allocation. Concurrent creation shares retained pending work. Upgrade preserves the key binding, principal and application state. |
@@ -882,7 +884,7 @@ For a project's singleton ledger, Root supplies the canister and remains its sol
 IC controller. Only Root can install or replace its Wasm. The project requests
 its own ledger and manages its application operations. The operator approves
 code changes through Root and has no direct controller entry on the ledger.
-One registry-wide approval pins the singleton role, Store release, count, creation budget and deadline. Root identifies the requesting project by its ready registry allocation. The project pays for its ledger. A fleet can separately enable ongoing top-ups from the project to its ledger.
+One registry-wide approval pins the singleton type, Store release, count, creation budget and deadline. Root identifies the requesting project by its ready registry allocation. The project pays for its ledger. A fleet can separately enable ongoing top-ups from the project to its ledger.
 The installed `root_installs_separate_ledgers_for_two_registry_projects` witness
 has two real projects quote, pay for and recover their own ledgers. Each project
 sees its own ledger in its direct children. A separate exact child-funding approval
@@ -891,7 +893,7 @@ ledger retains singleton claims by the parent allocation's generation and refuse
 older pool formats.
 The same key in a different parent or Fleet is not automatically the same instance.
 A Fleet-wide uniqueness promise needs an explicit authoritative owner and cannot
-be inferred from a role name or a per-parent limit. Application authentication and
+be inferred from a type name or a per-parent limit. Application authentication and
 admission precede key allocation; bound key size, retained claims, instance count
 and funding exposure. Fresh caller identities must not create unbounded demand.
 
@@ -1233,22 +1235,22 @@ Keep lifecycle state distinct from operation progress and scheduler activity. A 
 ### Cascading discovery and subtree operations
 
 Adapt the legacy behavior as three narrow responsibilities: authenticated
-topology/direct-child projection, locally readable role/service discovery, and
+topology/direct-child projection, locally readable type/service discovery, and
 operational-state propagation. They share committed allocation identities, not
-one universal mutable snapshot. Directory lookup returns all exact role matches
+one universal mutable snapshot. Directory lookup returns all exact type matches
 in deterministic path order within its explicit scope; a unique-target request
 refuses ambiguity. Discovery neither grants access nor proves live readiness.
 
 Propagate validated bindings to affected descendants after admission/activation;
 do not require applications to wire every principal manually. Preserve exact
-parent, receiver, role, allocation generation, revision and content commitments.
+parent, receiver, type, allocation generation, revision and content commitments.
 Exact replay is harmless; conflicting or stale projections refuse. Dynamic
 children join through the same publication owner. Global directories, Coordinator
 and legacy Store-specific topology transport are not prerequisites.
 
 The first managed fleet has one service directory. Root publishes a named
 service from its own retained successful installation and the service's admitted
-role and readiness evidence. A configured principal or a placement grant alone
+type and readiness evidence. A configured principal or a placement grant alone
 cannot publish a service. A child can receive the directory without becoming a service: adding a
 shard, project instance or worker leaves the shared index unchanged. Each parent
 owns its direct-child records. Avoid copying a pool's potentially thousands of
@@ -1261,10 +1263,10 @@ bindings, acknowledgements and withdrawn installations as separately keyed
 records with no topology child-count limit. This fresh-install layout preserves
 the parent, generation and delayed-replay checks from legacy `377fbce` above.
 
-The first one-hop publisher reads the named service and role from the exact
+The first one-hop publisher reads the named service and type from the exact
 Store-backed installation arguments. Only ordinary permanent slots with committed
 readiness contribute. For this append-only set the number of published services
-is a monotonic revision. Root reconstructs it on reopen. A published hub keeps its service name, role and principal for the life of the fleet.
+is a monotonic revision. Root reconstructs it on reopen. A published hub keeps its service name, type and principal for the life of the fleet.
 Code upgrades use that principal. Legacy `377fbce` explicitly refuses authority
 replacement and removal during scale-out in
 `crates/canic-core/src/ops/fleet_registry/tests.rs`
@@ -1277,23 +1279,23 @@ records. A failed recipient keeps its previous revision while other recipients
 can advance. The operator can replay the current expected revision to a named
 recipient after recovery. When an unnamed child becomes ready, Root delivers the current revision only along the path to that child. Sibling branches receive updates on directory changes, Root reopen or an explicit replay. Root builds each branch
 from its ready installation records; each addressed hop carries the principal,
-app role and creation operation. A recipient verifies the actual sender against
+app type and creation operation. A recipient verifies the actual sender against
 its retained publisher, checks its own identity, and forwards the remaining path.
 Before awaiting the child it records the child binding. Only a successful reply
 for the same installation and current revision advances its acknowledgement.
 Replaying the branch after a missed reply is safe. A pass makes no fleet-wide completion claim.
 
-Legacy `377fbce` validates the receiver, its immediate parent and its role, then
+Legacy `377fbce` validates the receiver, its immediate parent and its type, then
 forwards only the remaining path to the next declared child. Its topology
 validation regressions reject missing child rows, conflicting ownership and
-role mismatches. State fanout visits all direct children and records unconfirmed
+type mismatches. State fanout visits all direct children and records unconfirmed
 outcomes separately. The approved directory cascade keeps child membership
 with the hub: Root supplies installed, ready child identities and the hub owns
-their directory acknowledgements. Fresh child install frames bind Root, parent and application role. The recipient
-retains its role in stable storage and checks the addressed principal and role
+their directory acknowledgements. Fresh child install frames bind Root, parent and application type. The recipient
+retains its type in stable storage and checks the addressed principal and type
 on each directory delivery, including for unnamed children. This is a hard cut
 for the child install frame and local topology cells. No predecessor migration
-or role inference from directory membership is admitted.
+or type inference from directory membership is admitted.
 A new permanent creation that supplies a child topology frame must name the
 actual installing Root and a parent with a ready creation record in that Root’s
 journal before Root reserves the slot. Controller status alone cannot establish
@@ -1304,7 +1306,7 @@ and [state fanout](https://github.com/dragginzgame/canic-legacy/blob/377fbce/cra
 Qualify the stored directory and topology cascade in a Canic fleet before
 adding Toko peer admission. Exercise a lookup inside the installed application:
 a Host inventory reconstructed from Root's public child reports proves only
-operator discovery. The installed recipient uses `Directory::unique_by_role`
+operator discovery. The installed recipient uses `Directory::unique_by_type`
 when an application needs one target. This adapts the missing/ambiguous-role
 regression from legacy `377fbce`,
 `crates/canic-host/src/protocol_binding/installed/tests.rs`, to a local,
@@ -1315,11 +1317,11 @@ binding; it cannot demonstrate directory updates. Publish a newly installed name
 one branch is unavailable, retain that branch's unconfirmed result, and replay
 the original delivery after recovery. After upgrading a recipient, verify its
 local lookup, its own parent and direct children, and refusal of an older or
-conflicting revision. Repeated roles must remain individually discoverable.
+conflicting revision. Repeated types must remain individually discoverable.
 
 A subtree operation binds its selected root, tree revision, complete bounded
 target set, action and operation generation. Authorize the request at its owner
-and authenticate each propagation hop; neither a role nor an IC controller edge
+and authenticate each propagation hop; neither a type nor an IC controller edge
 substitutes for application parentage. Fence overlapping transitions and new child
 admission while capturing the target set. Later children must inherit the active
 restrictions before publication; they cannot silently enlarge an approved upgrade
@@ -1334,7 +1336,7 @@ stop/start is a separate management effect, not a synonym for logical suspension
 Subtree upgrades use section 13's persistent release and management-effect custody;
 a state cascade cannot install code or imply an atomic distributed upgrade.
 
-First qualify two sibling branches, a grandchild, repeated roles, a failed/lost
+First qualify two sibling branches, a grandchild, repeated types, a failed/lost
 reply and retry, stale delivery, upgrade recovery and concurrent child admission.
 The [legacy evaluation](../qualification/history.md#cascading-and-workflow-scope-review)
 records source/history evidence and the differences needing new qualification.
@@ -1585,7 +1587,7 @@ Root supports ten shared shard identities across its pools (#148). The first eig
 
 The predecessor fixture already declares both kinds of placement needed by
 Toko. Its user hub shares shards by capacity. Its index hub resolves a named
-key to a dedicated instance. Both declare child roles and separate per-parent
+key to a dedicated instance. Both declare child types and separate per-parent
 spawn grants. Use the sharding behavior for accounts and the index behavior
 for project creation requests. A project key identifies one child for its
 lifetime. A shard capacity setting describes how many keys may share a child.
@@ -1739,9 +1741,9 @@ issuance. Shared shards retain their existing drain and retirement contract;
 dedicated instances and named services require a separately approved retirement
 path before managed recycling. Workers do not participate in role issuance.
 The receiver verifies the signature locally.
-At fresh Store-backed fleet bootstrap, `role_receivers` names the permanent
+At fresh Store-backed fleet bootstrap, `attestation_receivers` names the permanent
 services whose install frames must contain the prepared key. The approved
-fleet digest covers the Root executable, receiver names and service roles.
+fleet digest covers the Root executable, receiver names and service types.
 After Store publication, Host checks Root control and module hash, signs
 `prepare_role_key` once using the existing attempt journal, and resolves the
 retained reply into each selected child's exact install frame. Apply resumes
@@ -1749,7 +1751,7 @@ from that result. The role-enabled child observation covers installation
 evidence only. Legacy whole-Root maintenance observations stay fenced.
 
 For a Root that already exists, a DB hub can select both the Auth receiver policy
-and `role_receivers`. The operator calls `prepare-role-key` on the resolved Root.
+and `attestation_receivers`. The operator calls `prepare-role-key` on the resolved Root.
 Host verifies the retained signed attempt for this fleet, Root and controller.
 The named child approval embeds its 16-byte database nonce and that 32-byte issuer
 key in the named service frame inside the Auth install envelope. Root checks its
@@ -1767,11 +1769,11 @@ uses its retained Root and a locally resolved service name for a role-bound call
 A role receiver decodes its `ServiceInstall` and uses
 `RoleVerifier::new(installing_root, &install.application)?.attach()?` during
 install or strict reopen. A query or update may declare its role list on the
-handler, for example `#[canic::update(roles = &[PROJECT, PROJECT_REGISTRY])]`.
+handler, for example `#[canic::update(canister_types = &[PROJECT, PROJECT_REGISTRY])]`.
 The ordinary endpoint rules derive its name, Wire ID, request and reply types
 and budgets. Use `limits` and `reply_limits` for an application’s directional
 budgets. An empty list denies everyone. Each caller presents one proof of its
-installed role. Roles sharing a method must have the same authority over its input.
+installed type. Canister types sharing a method must have the same authority over its input.
 
 An explicit shared `RoleMethod` can still own a fixed Wire ID and both budgets
 through `attested_method = M`. Both declarations decode the effective request as
@@ -1879,7 +1881,7 @@ admission and controller custody still require evidence. Retry resumes the
 approved handover to that same destination.
 The first acceptance test must distinguish the actual shard from a canister
 presenting a copied proof and reject a proof issued for a different receiver.
-[Legacy installed role-attestation regression](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/qualification/canic-tests/src/pic/fleet_registry/role_attestation/mod.rs).
+[Legacy installed type-attestation regression](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/qualification/canic-tests/src/pic/fleet_registry/role_attestation/mod.rs).
 
 ### Stateful hub and shard setup
 
@@ -2626,17 +2628,17 @@ the complete child and Store upgrade histories.
 ```toml
 [apps.user-directory.fleets.local.snapshots]
 enabled = true
-roles = ["user_shard"]
+types = ["user_shard"]
 download_principals = [] # Optional. Empty keeps reads controller-only.
 ```
 
 Use one fleet-scoped policy table. `enabled = false` pauses all automatic
-captures while retaining the role selection. With snapshots enabled, omitting
-`roles` includes every eligible application child, including children without a
-declared role. A supplied list selects only the named application roles. Reject
-empty lists, duplicate names, undeclared roles and infrastructure roles during
+captures while retaining the type selection. With snapshots enabled, omitting
+`types` includes every eligible application child, including children without a
+declared type. A supplied list selects only the named canister types. Reject
+empty lists, duplicate names, undeclared and infrastructure canister types during
 planning. The proposed default for a newly approved fleet is enabled with all
-eligible roles. Host shows the effective policy in the fleet plan. Root retains
+eligible types. Host shows the effective policy in the fleet plan. Root retains
 the approved policy across upgrades. An existing fleet without an approved
 policy starts scheduling only after its operator applies one.
 
@@ -2649,7 +2651,7 @@ canister, including earlier and manual captures. It permits listing and reading
 metadata and data. Restore and deletion remain controller operations. The
 publication of a child's backup time carries no download authority.
 
-Today the `snapshots` table accepts `roles` and `download_principals`. The
+Today the `snapshots` table accepts `types` and `download_principals`. The
 `enabled` field above belongs to the planned automatic scheduler. Apply the
 reviewed list to each ready permanent child with the controller's signed
 `configure_snapshot_readers` call. Root verifies the target against retained
@@ -2780,7 +2782,7 @@ A bounded-wait call can lose unaccepted cycles on `SYS_UNKNOWN`. [IC message exe
 The funded placement client distinguishes an excessive local attachment, the original
 transport or codec error, and a decoded Root refusal. After a lost settlement reply,
 query the same demand and ceiling with zero attached cycles to recover its receipt.
-A project reads its acknowledged singleton locally by role. A closed directory, no
+A project reads its acknowledged singleton locally by type. A closed directory, no
 acknowledged match and multiple matches are distinct lookup failures.
 
 Reserve handoff and refill errors distinguish an issued effect from a policy refusal.
@@ -3014,7 +3016,7 @@ that a child is running or that the application's frontend is available.
 
 The first runnable multi-canister demo must include a small browser-based fleet view, delivered with that increment and no later than M2. This is an admitted team-feedback requirement. A local host-served, read-only view is sufficient initially; it uses the same inventory and operation evidence as the CLI and requires no additional infrastructure canister.
 
-Show the actual deployed demo fleet: canister names, principals and roles; distinguish controller relationships from application call/routing relationships. Selecting a canister shows observed lifecycle/readiness, installed module identity, cycles where available, and related deployment or recovery operations. Label the network, observation time and evidence source; missing, stale and unreachable observations remain visibly distinct from healthy or failed states. Do not infer routing relationships or successful effects from a diagram layout.
+Show the actual deployed demo fleet: canister names, principals and canister types; distinguish controller relationships from application call/routing relationships. Selecting a canister shows observed lifecycle/readiness, installed module identity, cycles where available, and related deployment or recovery operations. Label the network, observation time and evidence source; missing, stale and unreachable observations remain visibly distinct from healthy or failed states. Do not infer routing relationships or successful effects from a diagram layout.
 
 The team exercise deploys the demo, opens the view, invokes the application, and inspects a worker installation or upgrade. The interrupted-effect exercise must expose the pending/uncertain operation and its eventual retained outcome. As M3 adds autonomous workers, refreshing the same view must discover them and preserve visibility of blocked exposure. Document the launch command and repeatable local/mainnet exercise for each supported deployment path; a static mock diagram does not satisfy the gate.
 
@@ -3143,7 +3145,7 @@ A future architectural home does not move a Consumer-gated row into the backlog.
 | Facade, start/build macros, endpoint macros | Canic owns actor/endpoint declarations; Platform owns generic IC entrypoint macros; Wire owns codecs, sections 4, 10, 12 | Required — thin explicit composition | Generated exports match declarations; one Platform execution path; no separate Wire endpoint owner |
 | Runtime core and universal layers | Replace with owned domain modules, sections 2–4 | Required — small runtime only | Small leaf dependency and Wasm graph |
 | Contracts, identifiers and DTOs | Retain bounded semantics; reduce redundant representations, sections 3, 12 | Required — protocols actually spoken | Codec bounds and identity tests |
-| App config, roles, capabilities and environment | Replace redundant controls with explicit selections and derived facts, section 5 | Required — minimal input model | Invalid combinations fail before effects |
+| App config, canister types, capabilities and environment | Replace redundant controls with explicit selections and derived facts, section 5 | Required — minimal input model | Invalid combinations fail before effects |
 | Specs, groups and deployments | Reusable app definition instantiated by fleets, sections 3, 5, 8 | Required — app blueprint and explicit instances; generic groups remain consumer-gated | Two fleets share definitions without sharing identities, journals or budgets |
 | Coordinator and Registry | Conditional global authority with bounded delegation, sections 4, 6, 8 | Consumer-gated — global constraints | Demonstrated global constraint and membership/reservation concurrency |
 | Root control plane | One surviving Root/management owner controls the generated starter's app, sections 4, 7–9 | Required — selected starter topology; general executor behavior still needs qualification | Installed management journey and custody/artifact availability during operator absence |
@@ -3157,7 +3159,7 @@ A future architectural home does not move a Consumer-gated row into the backlog.
 | Scaling workers | Bounded interchangeable workers over shared allocation, sections 8–10 | Required — optional building block; general pools consumer-gated | Capacity race, idle quiescence, drain/readiness and bounded rollout; no implied data replication |
 | Sharding | Composable shared-capacity assignment; application owns data movement, section 8 | Required — optional building block qualified with a selected consumer; general policies consumer-gated | Commit-time capacity, stable assignments across upgrade, old release cannot alter replacement |
 | Registry | One dedicated allocation per scoped key, section 8 | Required — optional building block qualified with a selected consumer | Same-key concurrency, exact pending recovery, wrong-parent refusal and binding/data preservation across upgrade |
-| Service publication and Group Directory | Cascading generation-bound projections and scoped local lookup, sections 3, 8, 10 | Required — tree discovery; global directory consumer-gated | Dynamic children, repeated roles, exact replay and stale/conflicting projection refusal |
+| Service publication and Group Directory | Cascading generation-bound projections and scoped local lookup, sections 3, 8, 10 | Required — tree discovery; global directory consumer-gated | Dynamic children, repeated types, exact replay and stale/conflicting projection refusal |
 | Caller/topology access checks and RPC replay | Retain explicit authority and effect identity, sections 6–7, 12 | Required — selected commands and effects | Wrong caller, stale generation and duplicate |
 | Optional IC Relay communication | Independent supplier plus explicit Canic adapter alongside direct calls, sections 11–12 | Supplier-owned — design admitted; narrow multi-canister pilot before adoption | Managed lifecycle/recovery proof and measured direct-call comparison; no automatic fallback |
 | Inspect-message and payload limits | One generated endpoint catalog, section 6 | Required — endpoint enforcement and bounds | Bypass still denied at endpoint |

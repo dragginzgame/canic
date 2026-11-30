@@ -15,7 +15,7 @@ pub(super) fn selection() -> SelectedFleet {
                 "root".into(),
                 CanisterConfig {
                     id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    role: Some("root".into()),
+                    canister_type: Some("root".into()),
                     ..Default::default()
                 },
             ),
@@ -23,7 +23,7 @@ pub(super) fn selection() -> SelectedFleet {
                 "store".into(),
                 CanisterConfig {
                     id: Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into()),
-                    role: Some("wasm-store".into()),
+                    canister_type: Some("wasm-store".into()),
                     parent: Some("root".into()),
                     ..Default::default()
                 },

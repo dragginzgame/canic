@@ -16,7 +16,7 @@ pub(super) async fn exercise(
     let grant = stored::SingletonGrant {
         receiver: None,
         registry: project.to_text(),
-        role: "project_ledger".into(),
+        canister_type: "project_ledger".into(),
         maximum: 2,
         creation_budget: 2 * management::CREATION_CYCLES,
         expires_at_ns: source.approval.expires_at_ns,
@@ -132,7 +132,7 @@ pub(super) async fn exercise(
                 .find(|entry| entry.canister == child.to_text())
                 .unwrap();
             assert_eq!(entry.parent.as_deref(), Some(parent.to_text().as_str()));
-            assert_eq!(entry.role.as_deref(), Some("project_ledger"));
+            assert_eq!(entry.canister_type.as_deref(), Some("project_ledger"));
         }
     }
 

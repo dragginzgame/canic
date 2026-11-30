@@ -40,7 +40,7 @@ pub(super) async fn second_terminal(
     let path = dir.path().join("canic.toml");
     // Read the unbound harness declaration independently of any developer's local fleet.
     let declared = dir.path().join("declaration.toml");
-    std::fs::write(&declared, "[apps.counter.canisters.project]\nrole = 'project'\nparent = 'root'\n[apps.counter.fleets.local]\nlifetime = 'ephemeral'\nnetwork = { kind = 'Local' }\n").unwrap();
+    std::fs::write(&declared, "[apps.counter.canisters.project]\ntype = 'project'\nparent = 'root'\n[apps.counter.fleets.local]\nlifetime = 'ephemeral'\nnetwork = { kind = 'Local' }\n").unwrap();
     let mut definition = canic_host::load_config(&declared).unwrap();
     let app = definition.apps.get_mut("counter").unwrap();
     let wasm = artifacts().join("directory.wasm").canonicalize().unwrap();
@@ -76,13 +76,13 @@ pub(super) async fn second_terminal(
     let live_project = rows
         .iter()
         .find_map(|row| {
-            (row["installation"]["role"] == "project_ledger")
+            (row["installation"]["canister_type"] == "project_ledger")
                 .then(|| row["installation"]["parent"].as_str())
                 .flatten()
                 .filter(|parent| {
                     rows.iter().any(|candidate| {
                         candidate["canister"] == *parent
-                            && candidate["installation"]["role"] == "project"
+                            && candidate["installation"]["canister_type"] == "project"
                     })
                 })
         })
@@ -148,7 +148,7 @@ pub(super) async fn second_terminal(
     assert!(
         canisters
             .iter()
-            .any(|c| c["installation"]["role"] == "project_ledger"
+            .any(|c| c["installation"]["canister_type"] == "project_ledger"
                 && c["installation"]["parent"] == project.to_text())
     );
     let terminal = call(&[]);

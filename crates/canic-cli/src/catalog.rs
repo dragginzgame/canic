@@ -28,7 +28,7 @@ fn app_canister_table(definition: &canic_host::AppConfig) -> String {
         let item = &definition.canisters[name];
         [
             format!("{prefix}{name}"),
-            crate::topology::role_label(item.role.as_deref().unwrap_or("—")).into(),
+            crate::topology::type_label(item.canister_type.as_deref().unwrap_or("—")).into(),
             item.wasm
                 .as_ref()
                 .map_or_else(|| "—".into(), |path| path.display().to_string()),
@@ -36,7 +36,7 @@ fn app_canister_table(definition: &canic_host::AppConfig) -> String {
     })
     .collect();
     plain_table(
-        &["CANISTER", "ROLE", "WASM INPUT"],
+        &["CANISTER", "TYPE", "WASM INPUT"],
         &rows,
         &[Alignment::Left; 3],
     )
@@ -167,13 +167,13 @@ fn render_slots(
         let config = &canisters[slot];
         [
             format!("{prefix}{slot}"),
-            crate::topology::role_label(config.role.as_deref().unwrap_or("—")).into(),
+            crate::topology::type_label(config.canister_type.as_deref().unwrap_or("—")).into(),
             config.id.clone().unwrap_or_else(|| "—".into()),
         ]
     })
     .collect();
     let table = plain_table(
-        &["CANISTER", "ROLE", "PRINCIPAL"],
+        &["CANISTER", "TYPE", "PRINCIPAL"],
         &rows,
         &[Alignment::Left; 3],
     );

@@ -18,12 +18,12 @@ pub(super) async fn exercise(
     from_spare: bool,
 ) {
     let pic = root.pic;
-    let args = |parent: CanisterId, role: &str, application: Vec<u8>| {
+    let args = |parent: CanisterId, canister_type: &str, application: Vec<u8>| {
         management::application::Arguments::new(
             canic::topology::Install {
                 root: root.id.to_text().parse().unwrap(),
                 parent: parent.to_text().parse().unwrap(),
-                role: role.into(),
+                canister_type: canister_type.into(),
                 application,
             }
             .encode()

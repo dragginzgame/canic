@@ -33,9 +33,9 @@ fn concurrent_first_app_initializers_cannot_replace_a_winner() {
 #[test]
 fn toml_edits_preserve_comments_and_existing_values_in_supported_table_forms() {
     for declarations in [
-        "[apps.demo.canisters.app]\nrole = 'entry' # role note\nwasm = '''artifacts/app.wasm'''\n",
-        "[apps.demo]\ncanisters = { app = { role = 'entry', wasm = '''artifacts/app.wasm''' } } # role note\n",
-        "[apps.demo]\ncanisters.app.role = 'entry' # role note\ncanisters.app.wasm = '''artifacts/app.wasm'''\n",
+        "[apps.demo.canisters.app]\ntype = 'entry' # type note\nwasm = '''artifacts/app.wasm'''\n",
+        "[apps.demo]\ncanisters = { app = { type = 'entry', wasm = '''artifacts/app.wasm''' } } # type note\n",
+        "[apps.demo]\ncanisters.app.type = 'entry' # type note\ncanisters.app.wasm = '''artifacts/app.wasm'''\n",
     ] {
         let dir = directory();
         let path = dir.join("canic.toml");
@@ -68,7 +68,7 @@ fn toml_edits_preserve_comments_and_existing_values_in_supported_table_forms() {
         let updated = std::fs::read_to_string(&path).unwrap();
         for preserved in [
             "# Application notes",
-            "# role note",
+            "# type note",
             "# Deployment notes",
             "# trust note",
             "# bindings note",

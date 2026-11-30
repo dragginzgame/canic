@@ -12,7 +12,7 @@ fn checked_wasm(selected: &SelectedFleet, config: &Path, component: &str) -> Res
         &selected.wasm_path(config, component, None)?,
         artifact::MAX_ARTIFACT_BYTES,
     )?;
-    if selected.config.funding_operator_role(component).is_some() {
+    if selected.config.funding_operator_type(component).is_some() {
         use canic::method::Contract;
         let methods = artifact::exported_methods(&bytes)?;
         for required in [
@@ -240,12 +240,12 @@ pub(crate) fn placement_plan(
                 )
             })
             .transpose()?;
-        let role = fleet.canisters[&rule.component]
-            .role
+        let canister_type = fleet.canisters[&rule.component]
+            .canister_type
             .clone()
             .ok_or_else(|| {
                 Error::Invalid(format!(
-                    "singleton {:?} needs a declared role",
+                    "singleton {:?} needs a declared type",
                     rule.component
                 ))
             })?;
@@ -256,7 +256,7 @@ pub(crate) fn placement_plan(
             stored::SingletonGrant {
                 receiver,
                 registry: registry.approval.hub.clone(),
-                role,
+                canister_type,
                 reference: stored::Reference {
                     upgrade_hooks,
                     store: registry.approval.reference.store.clone(),
@@ -297,7 +297,7 @@ fn check_inputs<'a>(
     for (name, slot) in &fleet.canisters {
         if slot.wasm.is_some()
             && !deadlines.contains_key(name.as_str())
-            && !matches!(slot.role.as_deref(), Some("root" | "wasm-store"))
+            && !matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
         {
             checked_wasm(selected, config_path, name)?;
         }
@@ -421,7 +421,7 @@ fn standby_grant(
     let binding = fleet
         .canisters
         .get(&p.root)
-        .filter(|c| c.role.as_deref() == Some("root"))
+        .filter(|c| c.canister_type.as_deref() == Some("root"))
         .and_then(|c| c.id.clone())
         .ok_or_else(|| {
             Error::Invalid(format!(

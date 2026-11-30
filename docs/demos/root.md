@@ -86,7 +86,7 @@ For a generated starter with only its original application, declare a second
 instance of the same package, then build and plan:
 
 ```sh
-canic app canister add worker --app starter --parent root --role worker \
+canic app canister add worker --app starter --parent root --type worker \
   --wasm artifacts/worker.wasm --manifest Cargo.toml --package starter-app
 canic app build --app starter --canister worker
 canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
@@ -215,7 +215,7 @@ instance of the generated greeting package with its own artifact output:
 ```sh
 canic app init siblings --source siblings
 canic fleet init mainnet --app siblings --network ic
-canic app canister add worker --app siblings --parent root --role worker --wasm artifacts/worker.wasm --manifest Cargo.toml --package starter-app
+canic app canister add worker --app siblings --parent root --type worker --wasm artifacts/worker.wasm --manifest Cargo.toml --package starter-app
 canic app build --app siblings
 canic fleet plan --app siblings --identity canic-mainnet
 ```
@@ -260,13 +260,13 @@ The Toko harness writes the path to its bound `canic.toml` in `target/dev-fleet.
 CONFIG=$(jq -er '.canic_config' target/dev-fleet.json)
 canic fleet status --config "$CONFIG" --identity "$PEM"
 canic fleet status --config "$CONFIG" --identity "$PEM" --json > /tmp/toko-inventory.json
-jq -r '.canisters[] | [.installation.role, .canister, .installation.parent] | @tsv' /tmp/toko-inventory.json
+jq -r '.canisters[] | [.installation.canister_type, .canister, .installation.parent] | @tsv' /tmp/toko-inventory.json
 ```
 
 After creating a Project in the app, repeat the inventory command. For a fleet with one Project, select its principal from Root's installation evidence and inspect the deployed surface. For multiple Projects, choose the appropriate row from the inventory.
 
 ```sh
-PROJECT=$(jq -er '[.canisters[] | select(.installation.role == "project") | .canister] | if length == 1 then .[0] else error("select a project from the inventory") end' /tmp/toko-inventory.json)
+PROJECT=$(jq -er '[.canisters[] | select(.installation.canister_type == "project") | .canister] | if length == 1 then .[0] else error("select a project from the inventory") end' /tmp/toko-inventory.json)
 canic fleet status --config "$CONFIG" --identity "$PEM" --canister "$PROJECT" --json |
   jq '{artifact, artifact_error, blob_methods: [.endpoints[]? | select(.name | startswith("canic_blob"))], diagnostics}'
 ```
@@ -355,7 +355,7 @@ implemented; its own completed child can receive successive upgrades below. Pres
 
 ### Managed child upgrades
 
-On fresh fleets, the child Wasm declares managed upgrade hooks by exporting both controller-only update endpoints. Root retains the role’s policy with the approved Store release. Ordinary children can accept installation arguments and reopen with an empty upgrade payload. Hooked children have a separate attempt number and can also accept an empty upgrade payload. The named child plan accepts `--upgrade-attempt`. Whole-fleet creation and placement grants bind the same hook policy. Whole-fleet convergence directs hooked upgrades to the named plan for the exact attempt and argument bytes.
+On fresh fleets, the child Wasm declares managed upgrade hooks by exporting both controller-only update endpoints. Root retains the canister type’s policy with the approved Store release. Ordinary children can accept installation arguments and reopen with an empty upgrade payload. Hooked children have a separate attempt number and can also accept an empty upgrade payload. The named child plan accepts `--upgrade-attempt`. Whole-fleet creation and placement grants bind the same hook policy. Whole-fleet convergence directs hooked upgrades to the named plan for the exact attempt and argument bytes.
 
 On fresh fleets with Canic Root 0.280.0 or later, Root records whether the IC definitively rejected an install or the deadline passed after stop and before install dispatch. For either outcome the controller can approve `restart-failed-child` with the exact upgrade, failure and a fresh deadline. Root verifies the stopped child, its previous module and controller set before starting it. A lost install reply remains observation-only.
 
@@ -447,7 +447,7 @@ mainnet Root or application.
 ## Reuse the app in another fleet
 
 From an existing generated project, choose an unused fleet name. These commands
-only add and inspect declarations; the second fleet shares the app's role, parent
+only add and inspect declarations; the second fleet shares the app's type, parent
 and Wasm definitions but starts with no canister identities or journal:
 
 ```sh

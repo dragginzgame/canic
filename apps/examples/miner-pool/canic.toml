@@ -1,13 +1,13 @@
 [apps.miner-pool]
 
 [apps.miner-pool.canisters.pool]
-role = "pool"
+type = "pool"
 parent = "root"
 wasm = "artifacts/pool.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-miner-pool-hub", client = "example-miner-pool-client" }
 
 [apps.miner-pool.canisters.miner]
-role = "miner"
+type = "miner"
 parent = "pool"
 wasm = "artifacts/miner.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-miner-pool-miner" }

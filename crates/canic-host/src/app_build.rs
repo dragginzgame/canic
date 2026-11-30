@@ -14,9 +14,9 @@ pub struct BuiltCanister {
     pub version: String,
     /// Shared app definition name.
     pub canister: String,
-    /// Role declared by the application for this slot.
+    /// Canister type declared by the application for this slot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
+    pub canister_type: Option<String>,
     /// Output path relative to the invoking directory.
     pub wasm: PathBuf,
     /// Exact built bytes.
@@ -168,13 +168,13 @@ pub fn build_app(
             endpoint_count,
             canic_endpoint_count,
             modules,
-        } = crate::artifact::build_for_role(
+        } = crate::artifact::build_for_type(
             &manifest,
             &source,
             &recipe.package,
             features,
             Some(&output),
-            definition.role.as_deref(),
+            definition.canister_type.as_deref(),
             Some(&children),
         )?;
         let client = recipe
@@ -196,7 +196,7 @@ pub fn build_app(
             version,
             canister: name.clone(),
             parent: definition.parent.clone(),
-            role: definition.role.clone(),
+            canister_type: definition.canister_type.clone(),
             endpoint_count,
             canic_endpoint_count,
             modules,

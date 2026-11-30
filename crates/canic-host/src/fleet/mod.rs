@@ -744,7 +744,7 @@ pub async fn fleet_with_identity(
         for (slot, declaration) in &config.config.canisters {
             if let Some(id) = &declaration.id {
                 if identity.is_some()
-                    && declaration.role.as_deref() == Some("root")
+                    && declaration.canister_type.as_deref() == Some("root")
                     && declaration.parent.is_none()
                 {
                     selected.insert(id.clone());

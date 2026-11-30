@@ -51,7 +51,7 @@ additional readers access to all of its retained snapshots, add this table to
 
 ```toml
 [apps.counter.fleets.local.snapshots]
-roles = ["app"]
+types = ["app"]
 download_principals = []
 ```
 

@@ -36,6 +36,7 @@ pub struct CreatedCanister {
 #[serde(deny_unknown_fields)]
 pub struct FleetReceiver {
     /// Enrollment configuration retained in the fleet approval.
+    #[serde(with = "record::RetainedReceiverPolicy")]
     pub policy: crate::ReceiverPolicy,
     /// Raw application input; an attested DB service requires its 16-byte nonce.
     pub application: Vec<u8>,
@@ -45,7 +46,7 @@ pub struct FleetReceiver {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetChild {
-    /// Both upgrade hooks are exported by this exact role Wasm.
+    /// Both upgrade hooks are exported by this exact canister Wasm.
     pub upgrade_hooks: bool,
     /// Permanent runtime child identity, independent of config ordering.
     pub slot: ChildId,
@@ -57,9 +58,10 @@ pub struct FleetChild {
     pub artifact: Artifact,
     /// Immutable release in this fleet's approved Store.
     pub release: ic_wasm_store_protocol::Manifest,
-    /// Resolve this service role and Root public key into the approved install.
+    /// Resolve this service type and Root public key into the approved install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub receiver_role: Option<String>,
+    #[serde(rename = "receiver_role")]
+    pub receiver_type: Option<String>,
     /// Exact installation payload for a permanent service without a receiver envelope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install_input: Option<Vec<u8>>,
@@ -68,10 +70,12 @@ pub struct FleetChild {
     pub receiver: Option<FleetReceiver>,
     /// Include a route administration grant for the fleet operator in the hub installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub route_operator_role: Option<String>,
+    #[serde(rename = "route_operator_role")]
+    pub route_operator_type: Option<String>,
     /// Bind the operator for payment administration on this service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub funding_operator_role: Option<String>,
+    #[serde(rename = "funding_operator_role")]
+    pub funding_operator_type: Option<String>,
     /// Child attachment drawn from Root's funded budget, not another host debit.
     pub creation_cycles: u64,
     /// Earliest autonomous dispatch; admission must precede this time.
@@ -80,25 +84,25 @@ pub struct FleetChild {
 
 impl FleetChild {
     fn service_install(&self, controller: &str, application: Vec<u8>) -> Result<Option<Vec<u8>>> {
-        let mut roles = [
-            &self.receiver_role,
-            &self.route_operator_role,
-            &self.funding_operator_role,
+        let mut types = [
+            &self.receiver_type,
+            &self.route_operator_type,
+            &self.funding_operator_type,
         ]
         .into_iter()
         .flatten();
-        let Some(role) = roles.next() else {
+        let Some(canister_type) = types.next() else {
             return Ok(self.install_input.as_ref().map(|_| application));
         };
-        if roles.any(|other| other != role) {
+        if types.any(|other| other != canister_type) {
             return Err(invalid());
         }
         let controller = crate::network::principal(controller)?;
         canic::topology::directory::ServiceInstall {
-            funding_operator: self.funding_operator_role.as_ref().map(|_| controller),
-            hub_operator: self.route_operator_role.as_ref().map(|_| controller),
+            funding_operator: self.funding_operator_type.as_ref().map(|_| controller),
+            hub_operator: self.route_operator_type.as_ref().map(|_| controller),
             name: self.deployment.canister.clone(),
-            role: role.clone(),
+            canister_type: canister_type.clone(),
             application,
         }
         .encode()
@@ -243,7 +247,7 @@ impl FleetPlan {
             }
             if child.install_input.as_ref().is_some_and(|bytes| {
                 child.receiver.is_some()
-                    || child.receiver_role.is_some()
+                    || child.receiver_type.is_some()
                     || bytes.len() > canic_management_protocol::application::MAX_ARGUMENT_BYTES
             }) {
                 return Err(invalid());
@@ -253,8 +257,8 @@ impl FleetPlan {
                 if receiver.policy.root != root.canister
                     || receiver.application.len()
                         > canic_management_protocol::application::MAX_ARGUMENT_BYTES
-                    || child.receiver_role.as_ref().is_some_and(|role| {
-                        !receiver.policy.roles.contains(role)
+                    || child.receiver_type.as_ref().is_some_and(|canister_type| {
+                        !receiver.policy.canister_types.contains(canister_type)
                             || receiver.application.len() != 16
                             || receiver.application == [0; 16]
                     })
@@ -347,7 +351,7 @@ impl FleetPlan {
         if self
             .children
             .iter()
-            .any(|child| child.receiver_role.is_some())
+            .any(|child| child.receiver_type.is_some())
             && let crate::PlanAction::CreateChild(owner) = &mut plan.action
         {
             owner.child_evidence_only = true;
@@ -358,7 +362,7 @@ impl FleetPlan {
             || definition.install_input.clone().unwrap_or_default(),
             |input| input.application.clone(),
         );
-        let application = if definition.receiver_role.is_some() {
+        let application = if definition.receiver_type.is_some() {
             let key = role_key::retained(dir, self, receipt)?;
             if definition.receiver.is_some() {
                 canic::topology::directory::DbService {
@@ -374,9 +378,9 @@ impl FleetPlan {
             application
         };
         let arguments = if let Some(input) = &definition.receiver {
-            let inner = if definition.receiver_role.is_some()
-                || definition.route_operator_role.is_some()
-                || definition.funding_operator_role.is_some()
+            let inner = if definition.receiver_type.is_some()
+                || definition.route_operator_type.is_some()
+                || definition.funding_operator_type.is_some()
             {
                 definition
                     .service_install(&self.root.controller, application)?
@@ -563,7 +567,7 @@ pub(crate) fn plan_fleet_for(
     let slots = &selected.config.canisters;
     let mut stores = slots
         .iter()
-        .filter(|(_, s)| s.role.as_deref() == Some("wasm-store"));
+        .filter(|(_, s)| s.canister_type.as_deref() == Some("wasm-store"));
     let (store_name, store_slot) = stores
         .next()
         .ok_or_else(|| Error::Invalid("fleet requires a Wasm Store under Root".into()))?;
@@ -572,12 +576,12 @@ pub(crate) fn plan_fleet_for(
     }
     let (root_name, _) = slots
         .iter()
-        .find(|(_, s)| s.role.as_deref() == Some("root") && s.parent.is_none())
+        .find(|(_, s)| s.canister_type.as_deref() == Some("root") && s.parent.is_none())
         .ok_or_else(invalid)?;
     let children: Vec<_> = slots
         .iter()
         .filter(|(_, s)| {
-            s.parent.as_ref() == Some(root_name) && s.role.as_deref() != Some("wasm-store")
+            s.parent.as_ref() == Some(root_name) && s.canister_type.as_deref() != Some("wasm-store")
         })
         .collect();
     let limit = selected
@@ -612,7 +616,7 @@ pub(crate) fn plan_fleet_for(
         artifact::MAX_ARTIFACT_BYTES,
     )?;
     let methods = artifact::exported_methods(&root_bytes)?;
-    if !selected.config.policy.role_receivers.is_empty()
+    if !selected.config.policy.attestation_receivers.is_empty()
         && [
             "prepare_role_key",
             "issue_role_proof",
@@ -710,17 +714,21 @@ pub(crate) fn plan_fleet_for(
                     &child_bytes[index],
                 )
             },
-            funding_operator_role: selected
+            funding_operator_type: selected
                 .config
-                .funding_operator_role(children[index].0)
+                .funding_operator_type(children[index].0)
                 .map(str::to_owned),
-            route_operator_role: selected
+            route_operator_type: selected
                 .config
-                .route_operator_role(children[index].0)
+                .route_operator_type(children[index].0)
                 .map(str::to_owned),
             receiver: if selected.config.receiver_selected(children[index].0) {
                 let application = install_input.take().unwrap_or_default();
-                if selected.config.policy.role_receivers.contains(component)
+                if selected
+                    .config
+                    .policy
+                    .attestation_receivers
+                    .contains(component)
                     && (application.len() != 16 || application == [0; 16])
                 {
                     return Err(Error::Invalid(format!(
@@ -740,12 +748,12 @@ pub(crate) fn plan_fleet_for(
                 None
             },
             install_input,
-            receiver_role: selected
+            receiver_type: selected
                 .config
                 .policy
-                .role_receivers
+                .attestation_receivers
                 .contains(children[index].0)
-                .then(|| children[index].1.role.clone())
+                .then(|| children[index].1.canister_type.clone())
                 .flatten(),
             creation_cycles: canic_management_protocol::CREATION_CYCLES,
             execute_at_ns: dispatch,
@@ -874,9 +882,9 @@ pub(crate) fn plan_fleet_for(
         for (child, retained) in value.children.iter().zip(&old.children) {
             if child.install_input != retained.install_input
                 || child.receiver != retained.receiver
-                || child.receiver_role != retained.receiver_role
-                || child.route_operator_role != retained.route_operator_role
-                || child.funding_operator_role != retained.funding_operator_role
+                || child.receiver_type != retained.receiver_type
+                || child.route_operator_type != retained.route_operator_type
+                || child.funding_operator_type != retained.funding_operator_type
             {
                 return Err(Error::Blocked(
                     "changing installed service input or receiver trust requires a separate approval".into(),
@@ -886,7 +894,7 @@ pub(crate) fn plan_fleet_for(
         if old.children.len() < value.children.len()
             && value.children[old.children.len()..]
                 .iter()
-                .any(|c| c.receiver_role.is_some() || c.receiver.is_some())
+                .any(|c| c.receiver_type.is_some() || c.receiver.is_some())
         {
             return Err(Error::Blocked(
                 "adding receiver trust after bootstrap needs a separately approved installation"
@@ -1092,7 +1100,7 @@ pub(crate) async fn execute(
         if value
             .children
             .iter()
-            .any(|child| child.receiver_role.is_some())
+            .any(|child| child.receiver_type.is_some())
         {
             role_key::prepare(dir, &value, &root, identity, icp).await?;
         }

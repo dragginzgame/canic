@@ -61,7 +61,7 @@ fn service_directory() -> Result<Directory, RedeliveryError> {
         {
             services.push(Service {
                 name: named.name,
-                role: named.role,
+                canister_type: named.canister_type,
                 canister: super::worker(&status),
             });
         }
@@ -105,7 +105,7 @@ fn paths(recipient: &Service) -> Vec<Vec<Hop>> {
                     shard_pool: None,
                     canister,
                     generation,
-                    role: recipient.role.clone(),
+                    canister_type: recipient.canister_type.clone(),
                 });
             } else if let Some(Binding::Child(binding)) = binding(artifact) {
                 children.entry(binding.parent).or_default().push(Hop {
@@ -115,7 +115,7 @@ fn paths(recipient: &Service) -> Vec<Vec<Hop>> {
                     shard_pool: None,
                     canister,
                     generation,
-                    role: binding.role,
+                    canister_type: binding.canister_type,
                 });
             }
         }
@@ -274,15 +274,17 @@ pub fn list_children(
             if state.pools.withdrawn(slot) {
                 continue;
             }
-            let (role, parent) = match state.artifact.rows().get(&slot).and_then(binding) {
-                Some(Binding::Service(service)) => (Some(service.role), None),
-                Some(Binding::Child(child)) => (Some(child.role), Some(child.parent.to_text())),
+            let (canister_type, parent) = match state.artifact.rows().get(&slot).and_then(binding) {
+                Some(Binding::Service(service)) => (Some(service.canister_type), None),
+                Some(Binding::Child(child)) => {
+                    (Some(child.canister_type), Some(child.parent.to_text()))
+                }
                 None => (None, None),
             };
             rows.push(InstalledChild {
                 slot,
                 canister: canister.clone(),
-                role,
+                canister_type,
                 parent,
                 phase: journal.0.phase,
             });

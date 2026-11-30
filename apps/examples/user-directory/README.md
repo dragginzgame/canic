@@ -3,7 +3,7 @@
 The shared `schema` crate builds both databases. Its model binds `Route` to the
 hub's `Routes` store and `User` to the shard's `Accounts` store. Each actor passes
 its canister schema type to `mount_db!`. Keep the declared store key when upgrading a
-populated role. IC DB routes each typed query to its declared store.
+populated canister. IC DB routes each typed query to its declared store.
 The separate receiver lifecycle retains the installed topology. For a shard,
 `parent_storage_key` names the stable cell holding the parent principal selected
 by the fleet’s approved install.

@@ -42,9 +42,9 @@ pub fn create_store_plan(
         .as_ref()
         .and_then(|p| selection.config.canisters.get(p))
         .ok_or_else(|| Error::Invalid("Store requires a declared Root parent".into()))?;
-    if slot.role.as_deref() != Some("wasm-store")
+    if slot.canister_type.as_deref() != Some("wasm-store")
         || slot.id.is_some()
-        || root.role.as_deref() != Some("root")
+        || root.canister_type.as_deref() != Some("root")
         || root.parent.is_some()
         || input.network != selection.config.network
         || input.target.is_some()

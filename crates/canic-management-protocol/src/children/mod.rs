@@ -12,8 +12,8 @@ pub struct InstalledChild {
     pub slot: ChildId,
     /// Principal returned by the management canister.
     pub canister: String,
-    /// Assigned service or placement role when supplied at installation.
-    pub role: Option<String>,
+    /// Assigned canister type when supplied at installation.
+    pub canister_type: Option<String>,
     /// Immediate application parent when the install binding identifies it.
     pub parent: Option<String>,
     /// Last recorded creation phase. Current availability requires a separate observation.

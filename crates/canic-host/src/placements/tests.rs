@@ -16,7 +16,7 @@ fn selected() -> SelectedFleet {
                 "root".into(),
                 CanisterConfig {
                     id: Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into()),
-                    role: Some("root".into()),
+                    canister_type: Some("root".into()),
                     ..Default::default()
                 },
             ),

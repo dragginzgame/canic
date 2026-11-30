@@ -49,7 +49,7 @@ fn starter_config_resolves_supplied_root_store_and_generated_app_without_effects
     let selected = loaded.select(None, None).unwrap();
     assert_eq!(selected.app, "hello");
     let store = &selected.config.canisters["store"];
-    assert_eq!(store.role.as_deref(), Some("wasm-store"));
+    assert_eq!(store.canister_type.as_deref(), Some("wasm-store"));
     assert_eq!(store.parent.as_deref(), Some("root"));
     let recipe = loaded.apps["hello"].canisters["store"]
         .build
@@ -66,7 +66,7 @@ fn starter_config_resolves_supplied_root_store_and_generated_app_without_effects
         Some("root")
     );
     assert_eq!(
-        selected.config.canisters["root"].role.as_deref(),
+        selected.config.canisters["root"].canister_type.as_deref(),
         Some("root")
     );
     assert!(
@@ -139,7 +139,7 @@ fn app_build_fixture(path: &Path) -> crate::config::SourceConfig {
 fn app_build_refuses_explicit_infrastructure_before_running_recipes() {
     let directory = crate::tests::directory();
     let path = directory.join("canic.toml");
-    for (slot, role) in [
+    for (slot, canister_type) in [
         ("root", "custom"),
         ("wasm-store", "custom"),
         ("wasm_store", "custom"),
@@ -150,7 +150,7 @@ fn app_build_refuses_explicit_infrastructure_before_running_recipes() {
         ("custom", "coordinator"),
     ] {
         std::fs::write(&path, format!(
-            "[apps.demo.canisters.app]\nparent = \"root\"\n[apps.demo.canisters.{slot}]\nrole = {role:?}\n"
+            "[apps.demo.canisters.app]\nparent = \"root\"\n[apps.demo.canisters.{slot}]\ntype = {canister_type:?}\n"
         )).unwrap();
         let error = crate::build_app(&path, None, Some("app"))
             .unwrap_err()

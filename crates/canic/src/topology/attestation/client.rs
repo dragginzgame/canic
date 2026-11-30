@@ -9,7 +9,7 @@ use std::{cell::RefCell, marker::PhantomData};
 /// A shared role method requires proof admission on its receiver.
 ///
 /// ```compile_fail,E0283
-/// #[canic::attested_method(roles = &["project"])]
+/// #[canic::attested_method(canister_types = &["project"])]
 /// fn announce() {}
 /// type Shared = announce;
 /// #[canic::update(contract = Shared, name = "announce")]
@@ -17,7 +17,7 @@ use std::{cell::RefCell, marker::PhantomData};
 /// ```
 pub trait RoleMethod: Contract {
     /// Accept a proof of any listed role. An empty slice admits no caller.
-    const ROLES: &'static [&'static str];
+    const CANISTER_TYPES: &'static [&'static str];
 }
 
 /// Wire frame shared by the mounted receiver and its caller.
@@ -72,7 +72,7 @@ impl RoleCalls {
         claim.root == self.root
             && claim.subject == system::canister_self()
             && claim.receiver == receiver
-            && M::ROLES.contains(&claim.role.as_str())
+            && M::CANISTER_TYPES.contains(&claim.canister_type.as_str())
             && now >= claim.issued_at_ns
             && claim.expiry().is_ok_and(|expiry| now < expiry)
     }

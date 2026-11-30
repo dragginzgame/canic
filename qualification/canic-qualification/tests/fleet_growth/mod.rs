@@ -39,16 +39,16 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
     let app = std::fs::read(assets.join("app.wasm")).unwrap();
     std::fs::write(dir.join("app.wasm"), &app).unwrap();
     let mut config = json!({"apps":{"demo":{
-        "canisters":{"root":{"role":"root","wasm":assets.join("root.wasm")},
-            "app":{"role":"app","parent":"root","wasm":dir.join("app.wasm")}},
+        "canisters":{"root":{"type":"root","wasm":assets.join("root.wasm")},
+            "app":{"type":"app","parent":"root","wasm":dir.join("app.wasm")}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,
             "root_key":hex(&owner.client().root_key().await.unwrap()), "root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(),
             "routing_canister":routing.to_text()},"journal":"journal","canisters":{}}}
     }}});
     config["apps"]["demo"]["canisters"]["registry"] =
-        json!({"parent":"root","role":"registry","wasm":dir.join("app.wasm")});
+        json!({"parent":"root","type":"registry","wasm":dir.join("app.wasm")});
     config["apps"]["demo"]["canisters"]["store"] =
-        json!({"role":"wasm-store","parent":"root","wasm":assets.join("store.wasm")});
+        json!({"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")});
     let save = |config: &Value| {
         std::fs::write(dir.join("canic.toml"), toml::to_string(config).unwrap()).unwrap()
     };
@@ -121,7 +121,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
             "aaa",
             "--parent",
             "root",
-            "--role",
+            "--type",
             "worker",
             "--wasm",
             "worker.wasm",

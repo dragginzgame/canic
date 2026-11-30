@@ -359,7 +359,7 @@ example uses a disposable issuer; bind the fixture's actual issuer before planni
 ```toml
 [apps.toko.fleets.local.receiver_policy]
 root = "root"
-roles = ["user_hub", "user_shard"]
+types = ["user_hub", "user_shard"]
 issuer = "rrkah-fqaaa-aaaaa-aaaaq-cai"
 role = "user"
 network_id = "1111111111111111111111111111111111111111111111111111111111111111"
@@ -371,7 +371,7 @@ max_proof_ttl_ns = 60000000000
 max_admitted_logins = 10_000
 ```
 
-`roles` selects app canister roles. The singular `role` selects the credential
+`types` selects app canister types. The `role` field selects the credential
 role they accept. Receivers inherit the IC Auth starting profile. Set
 `limits.max_sessions` for physical sessions and `limits.max_admitted_logins`
 for retained (issuer, account, device slot) rows. The supplier defaults are 100,000 sessions and 125,000 retained device slots. Session expiry and logout retain the device-generation fence until its protection deadline. Auth can then reclaim the slot. A full

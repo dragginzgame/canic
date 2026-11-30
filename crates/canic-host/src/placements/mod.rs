@@ -41,7 +41,7 @@ pub struct PlacementSlot {
     /// Application-local slot name.
     pub name: String,
     /// Declared application responsibility, not controller identity.
-    pub role: Option<String>,
+    pub canister_type: Option<String>,
     /// Declared parent slot, not subnet or controller identity.
     pub parent: Option<String>,
     /// Configured mainnet identity; None is an unbound slot.
@@ -103,7 +103,7 @@ where
         };
         slots.push(PlacementSlot {
             name: name.clone(),
-            role: slot.role.clone(),
+            canister_type: slot.canister_type.clone(),
             parent: slot.parent.clone(),
             canister_id: slot.id.clone(),
             observation_index,

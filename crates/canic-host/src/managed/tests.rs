@@ -16,7 +16,7 @@ fn selection() -> SelectedFleet {
                 "root".into(),
                 CanisterConfig {
                     id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    role: Some("root".into()),
+                    canister_type: Some("root".into()),
                     ..Default::default()
                 },
             ),
@@ -904,7 +904,7 @@ fn assert_application_arguments(
             funding_operator: None,
             hub_operator: None,
             name: "accounts_hub".into(),
-            role: "hub".into(),
+            canister_type: "hub".into(),
             application: vec![key; 32],
         }
         .encode()

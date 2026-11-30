@@ -32,11 +32,10 @@ fn root_binding<'a>(
     selected: &SelectedFleet,
     operations: impl Iterator<Item = &'a FleetOperation>,
 ) -> Result<Option<String>> {
-    let Some((root, slot)) = selected
-        .config
-        .canisters
-        .iter()
-        .find(|(_, slot)| slot.role.as_deref() == Some("root") && slot.parent.is_none())
+    let Some((root, slot)) =
+        selected.config.canisters.iter().find(|(_, slot)| {
+            slot.canister_type.as_deref() == Some("root") && slot.parent.is_none()
+        })
     else {
         return Ok(None);
     };

@@ -84,7 +84,7 @@ async fn deploy_call_resume_and_upgrade() {
         .unwrap();
     }
     std::fs::copy(wasm, artifacts.join("backend.wasm")).unwrap();
-    let config = serde_json::json!({"apps":{"hello":{"canisters":{"backend":{"role":"greeting","parent":"root","wasm":"artifacts/backend.wasm"}},
+    let config = serde_json::json!({"apps":{"hello":{"canisters":{"backend":{"type":"greeting","parent":"root","wasm":"artifacts/backend.wasm"}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":root_key,"root_subnet":root_subnet,"routing_canister":routing_canister}}}}}});
     std::fs::write(root.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
     let plan = || cli(&root, &["fleet", "plan", "--identity", "anonymous"]);

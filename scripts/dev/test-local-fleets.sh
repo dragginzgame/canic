@@ -10,7 +10,7 @@ mkdir -p apps/examples/counter
 cat > apps/examples/counter/canic.toml <<TOML
 [apps.counter.canisters.counter]
 parent = "root"
-role = "app"
+type = "app"
 wasm = "artifacts/app.wasm"
 build = { manifest = "$repo/Cargo.toml", package = "example-counter", client = "example-counter-client" }
 TOML

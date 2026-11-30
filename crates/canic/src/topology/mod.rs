@@ -5,37 +5,37 @@ pub mod directory;
 mod service;
 pub mod worker;
 #[cfg(feature = "role-attestation")]
-pub use service::{attach_role_calls, call_service, call_service_by_role};
+pub use service::{attach_role_calls, call_service, call_service_by_type};
 pub mod dormancy;
 
 use ic_platform_types::Principal;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "storage")]
-pub use actor::{attach_parent, parent, role};
+pub use actor::{attach_parent, canister_type, parent};
 
-/// Local lookup of an acknowledged child by role.
+/// Local lookup of an acknowledged child by canister type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum SingletonLookupError {
     /// The application has not opened its directory.
     DirectoryUnavailable,
-    /// No direct child of this role has acknowledged a delivery.
+    /// No direct child of this canister type has acknowledged a delivery.
     NotFound,
-    /// Multiple acknowledged children have the requested role.
+    /// Multiple acknowledged children have the requested canister type.
     Ambiguous,
 }
 
-/// Read the sole acknowledged direct child of this role from the local directory.
+/// Read the sole acknowledged direct child of this canister type from the local directory.
 /// # Errors
-/// Distinguishes a closed directory, an absent acknowledgement and an ambiguous role.
+/// Distinguishes a closed directory, an absent acknowledgement and an ambiguous canister type.
 #[cfg(feature = "storage")]
-pub fn acknowledged_singleton(role: &str) -> Result<Principal, SingletonLookupError> {
+pub fn acknowledged_singleton(canister_type: &str) -> Result<Principal, SingletonLookupError> {
     directory::retained::DIRECTORY.with_borrow(|directory| {
         let index = directory
             .as_ref()
             .ok_or(SingletonLookupError::DirectoryUnavailable)?;
-        let mut children = index.acknowledged_children(role);
+        let mut children = index.acknowledged_children(canister_type);
         let child = children.next().ok_or(SingletonLookupError::NotFound)?;
         if children.next().is_some() {
             return Err(SingletonLookupError::Ambiguous);
@@ -67,13 +67,13 @@ pub struct Install {
     /// Application's approved immediate parent.
     pub parent: Principal,
     /// Role selected by the application definition.
-    pub role: String,
+    pub canister_type: String,
     /// Inner application arguments, e.g. a nonce.
     pub application: Vec<u8>,
 }
 impl Install {
     fn validate(&self) -> Result<(), &'static str> {
-        directory::check_name(&self.role)?;
+        directory::check_name(&self.canister_type)?;
         if self.root == self.parent
             || self.root.as_slice().last() != Some(&1)
             || self.parent.as_slice().last() != Some(&1)
@@ -166,12 +166,12 @@ mod actor {
     #[derive(serde::Serialize, serde::Deserialize)]
     struct Identity {
         parent: Principal,
-        role: String,
+        canister_type: String,
     }
 
     thread_local! { static IDENTITY: OnceCell<Identity> = const {OnceCell::new()}; }
 
-    /// Create or reopen the receiver's parent and role in its named allocation.
+    /// Create or reopen the receiver's parent and canister type in its named allocation.
     /// # Panics
     /// Traps on an invalid install, duplicate attachment or invalid retained identity.
     pub fn attach_parent<M: MemoryBacking>(
@@ -182,16 +182,17 @@ mod actor {
         let initial = install.map(|input| {
             let identity = Identity {
                 parent: input.installing_parent(),
-                role: input.role.clone(),
+                canister_type: input.canister_type.clone(),
             };
             crate::wire::encode(&identity, ic_wire::Encoding::Payload, super::LIMITS)
-                .expect("parent and role")
+                .expect("parent and canister type")
         });
         let cell = crate::storage::cell(host, key, 128, initial);
         let retained: Identity =
             crate::wire::decode(cell.get(), ic_wire::Encoding::Payload, super::LIMITS)
-                .expect("retained parent and role");
-        super::directory::check_name(&retained.role).expect("invalid retained role");
+                .expect("retained parent and canister type");
+        super::directory::check_name(&retained.canister_type)
+            .expect("invalid retained canister type");
         assert_eq!(
             retained.parent.as_slice().last(),
             Some(&1),
@@ -213,7 +214,7 @@ mod actor {
 
     /// Role recovered from this actor's own admitted storage.
     #[must_use]
-    pub fn role() -> Option<String> {
-        IDENTITY.with(|cell| cell.get().map(|id| id.role.clone()))
+    pub fn canister_type() -> Option<String> {
+        IDENTITY.with(|cell| cell.get().map(|id| id.canister_type.clone()))
     }
 }

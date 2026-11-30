@@ -66,7 +66,7 @@ pub async fn adopt(
         .config
         .canisters
         .iter()
-        .find(|(_, s)| s.role.as_deref() == Some("root") && s.parent.is_none())
+        .find(|(_, s)| s.canister_type.as_deref() == Some("root") && s.parent.is_none())
         .ok_or_else(|| Error::Invalid("fleet requires one Root".into()))?
         .0;
     let root = canister(&crate::application::target(journal, fleet, slot)?)?;

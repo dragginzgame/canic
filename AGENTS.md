@@ -28,9 +28,9 @@ installer, never by editing installed bytes.
   [qualification/README.md](qualification/README.md); dated evidence belongs in
   [qualification history](docs/qualification/history.md). Neither release numbers
   nor renamed test packages establish milestone completion.
-- Preserve App → Fleets → Canisters. App definitions own shared roles, parent
+- Preserve App → Fleets → Canisters. App definitions own shared canister types, parent
   relationships and build inputs; fleets bind networks and deployed identities.
-  Roles and parentage grant no controller, application or spawn authority. Keep
+  Canister types and parentage grant no controller, application or spawn authority. Keep
   canister trees homogeneous: external operator/controller principals are separate
   metadata, never indented ancestors. Do not infer application parentage from IC
   controllers or routing links.
@@ -82,7 +82,7 @@ bytes, recovery boundaries and qualified predecessor paths:
 | --- | --- |
 | Configuration, selection and CLI | [Configuration/operator experience](docs/design/canic-system-design.md#5-configuration-and-operator-experience), [current commands](docs/design/canic-system-design.md#current-command-contract) |
 | Creation, funding, interruption and recovery | [Durable operations](docs/design/canic-system-design.md#7-durable-operations-and-uncertainty), [controller graph](docs/design/canic-system-design.md#controller-and-recovery-graph) |
-| Whole-fleet and Root maintenance | [Infrastructure roles](docs/design/canic-system-design.md#infrastructure-roles), [Root demo](docs/demos/root.md) |
+| Whole-fleet and Root maintenance | [Infrastructure canister types](docs/design/canic-system-design.md#infrastructure-canister-types), [Root demo](docs/demos/root.md) |
 | Publication, custody and Store maintenance | [Versioned Store](docs/design/canic-system-design.md#per-fleet-versioned-wasm-store), [Store demo](docs/demos/wasm-store.md) |
 | Persistence and migration | [Persistent releases](docs/design/canic-system-design.md#13-persistent-releases-checkpoints-and-recovery) |
 | Actor composition and suppliers | [Endpoint ownership](docs/design/canic-system-design.md#endpoint-ownership-and-actor-composition), [Blob witness](docs/demos/blob.md) |
@@ -98,8 +98,8 @@ bytes, recovery boundaries and qualified predecessor paths:
   exact-code transitions; never fall back to endpoints omitting retained evidence.
   Reconciliation observes admitted effects without renewing budgets or authority;
   Store uses its restricted recovery contract, not generic advance.
-- For new topology formats use a hard cut and fresh installs. Keep the role in
-  stable storage and verify the addressed role on delivery, including for unnamed
+- For new topology formats use a hard cut and fresh installs. Keep the canister type in
+  stable storage and verify the addressed type on delivery, including for unnamed
   children. Support upgrades between executables using the new format.
 - Reopen state and preserve leases/formats; never initialize after load failure or
   reset consumed authority. Unsupported old executables must refuse newer records.

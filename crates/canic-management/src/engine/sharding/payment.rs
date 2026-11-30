@@ -54,7 +54,7 @@ fn grant(p: &Pools, d: &Demand, caller: Principal) -> Result<(Owner, u64), Refus
             .map(|l| (&l.approval.pool, &l.approval.hub, l.approval.expires_at_ns)),
         Demand::Singleton(role) => {
             let registry = p.singleton.as_ref().ok_or(Refusal::UnknownGrant)?;
-            if registry.grant.role != *role || p.project(caller).is_none() {
+            if registry.grant.canister_type != *role || p.project(caller).is_none() {
                 return Err(Refusal::Unauthorized);
             }
             return Ok((Owner::Project(caller), registry.grant.expires_at_ns));
@@ -116,7 +116,7 @@ pub(super) fn validate(pools: &Pools) {
             pools
                 .singleton
                 .iter()
-                .map(|s| Demand::Singleton(s.grant.role.clone())),
+                .map(|s| Demand::Singleton(s.grant.canister_type.clone())),
         )
     {
         remaining_budget(pools, &demand);

@@ -90,7 +90,7 @@ mod target {
 
 #[canic::query]
 fn receiver_binding() -> (Option<ic_db::Principal>, Option<String>) {
-    (canic::topology::parent(), canic::topology::role())
+    (canic::topology::parent(), canic::topology::canister_type())
 }
 
 #[cfg(feature = "blob-receiver")]

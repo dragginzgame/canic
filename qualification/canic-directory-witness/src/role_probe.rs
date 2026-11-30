@@ -111,7 +111,7 @@ impl Contract for Visit {
     type Output = Result<u64, String>;
 }
 impl RoleMethod for Visit {
-    const ROLES: &'static [&'static str] = &["user_shard", "hub"];
+    const CANISTER_TYPES: &'static [&'static str] = &["user_shard", "hub"];
 }
 
 struct DeferredVisit;
@@ -122,7 +122,7 @@ impl Contract for DeferredVisit {
     type Output = Result<u64, String>;
 }
 impl RoleMethod for DeferredVisit {
-    const ROLES: &'static [&'static str] = &["user_shard"];
+    const CANISTER_TYPES: &'static [&'static str] = &["user_shard"];
 }
 
 // deferred_visit
@@ -138,7 +138,7 @@ async fn deferred_visit(gate: Principal) -> Result<u64, String> {
 
 const HUB: &str = "hub";
 
-#[canic::update(roles = &["user_shard", HUB], limits = VISIT_REQUEST, reply_limits = VISIT_REPLY)]
+#[canic::update(canister_types = &["user_shard", HUB], limits = VISIT_REQUEST, reply_limits = VISIT_REPLY)]
 fn visit() -> Result<u64, String> {
     VISITS.update(|n| n + 1);
     Ok(VISITS.get())
@@ -176,5 +176,5 @@ async fn read_visits(receiver: Principal) -> Result<u64, String> {
         .map_err(|e| format!("{e:?}"))
 }
 
-#[canic::update(roles = &[])]
+#[canic::update(canister_types = &[])]
 fn closed_visit() {}

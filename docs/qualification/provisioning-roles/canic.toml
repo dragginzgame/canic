@@ -1,10 +1,10 @@
 [apps.roles.canisters.directory]
-role = "user_hub"
+type = "user_hub"
 wasm = "artifacts/users.wasm"
 build = { manifest = "../../Cargo.toml", package = "user_hub" }
 
 [apps.roles.canisters.projects]
-role = "project_hub"
+type = "project_hub"
 wasm = "artifacts/projects.wasm"
 build = { manifest = "../../Cargo.toml", package = "user_hub" }
 

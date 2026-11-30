@@ -68,14 +68,14 @@ pub fn require_issuer() -> Result<(), &'static str> {
 /// Refuses missing trust or a proof that fails this method's role check.
 #[cfg(feature = "role-verification")]
 pub fn require_role<M: RoleMethod>(proof: &Proof) -> Result<(), &'static str> {
-    admit_roles(M::ROLES, proof).map(|_| ())
+    admit_canister_types(M::CANISTER_TYPES, proof).map(|_| ())
 }
 
 #[cfg(feature = "role-verification")]
 #[doc(hidden)]
-pub fn admit_roles<'a>(
-    roles: &[&str],
+pub fn admit_canister_types<'a>(
+    canister_types: &[&str],
     proof: &'a Proof,
 ) -> Result<RoleAdmission<'a>, &'static str> {
-    crate::topology::attestation::verify_roles(roles, proof)
+    crate::topology::attestation::verify_canister_types(canister_types, proof)
 }

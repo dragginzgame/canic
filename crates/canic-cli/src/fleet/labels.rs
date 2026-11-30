@@ -1,25 +1,25 @@
 use canic_host::{Fleet, FleetCanister};
 
-pub(super) fn role<'a>(
+pub(super) fn canister_type<'a>(
     snapshot: &'a Fleet,
     target: &'a FleetCanister,
     links: &[crate::args::RouteLink],
 ) -> &'a str {
-    if let Some(role) = target
+    if let Some(canister_type) = target
         .installation
         .as_ref()
-        .and_then(|row| row.role.as_deref())
+        .and_then(|row| row.canister_type.as_deref())
     {
-        return role;
+        return canister_type;
     }
     if let Some(name) = name(snapshot, &target.network_id, &target.canister)
-        && let Some(role) = snapshot
+        && let Some(canister_type) = snapshot
             .configuration
             .as_ref()
             .and_then(|config| config.config.canisters.get(&name))
-            .and_then(|slot| slot.role.as_deref())
+            .and_then(|slot| slot.canister_type.as_deref())
     {
-        return role;
+        return canister_type;
     }
     if let Some(manager) = snapshot.managers.iter().find(|manager| {
         manager.network_id == target.network_id && manager.manager == target.canister

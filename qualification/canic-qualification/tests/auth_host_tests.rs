@@ -104,7 +104,7 @@ async fn approval_journey(operator_owned: bool) {
         .join(format!("host-{}-{now}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let mut config = json!({"apps":{"demo":{
-    "canisters":{"receiver":{"role":"receiver","parent":"root","wasm":receiver_wasm}},
+    "canisters":{"receiver":{"type":"receiver","parent":"root","wasm":receiver_wasm}},
     "fleets":{"local":{
         "network":{"kind":"Local", "url":url, "root_key":hex(&owner.client().root_key().await.unwrap()), "root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(), "routing_canister":root.to_text()},
         "journal":"journal", "canisters":{"root":{"id":root.to_text()}, "receiver":{"id":receiver.to_text()}},
@@ -238,7 +238,7 @@ async fn approval_journey(operator_owned: bool) {
         let mut both = config.clone();
         let app = &mut both["apps"]["demo"];
         app["canisters"]["shard"] =
-            json!({"role":"shard","parent":"receiver","wasm":receiver_wasm});
+            json!({"type":"shard","parent":"receiver","wasm":receiver_wasm});
         let fleet = &mut app["fleets"]["local"];
         fleet["canisters"]["shard"] = json!({"id":shard.to_text()});
         let hub_grant = fleet["auth"][0].clone();

@@ -78,7 +78,7 @@ pub(crate) fn plan_preview<'a>(
                 writeln!(
                     text,
                     "\nSingleton · {}\nRegistry: {}\nChild limit: {}",
-                    escape(&grant.role),
+                    escape(&grant.canister_type),
                     grant.registry,
                     grant.maximum
                 )
@@ -269,7 +269,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     .expect("writing to String");
     if let Some(auth) = plan.auth() {
         writeln!(output,
-            "\nAuth action: {}\nRoot: {}\nReceiver: {}\nReceiver controller: {}\nReceiver module: {}\nIssuer: {}\nPublic key: {}\nCanonical network ID: {}\nApplication ID: {}\nApplication role: {}\nScopes: {}\nGrant window: {}–{} Unix ns\nAuth reply: {} (historical; not receiver readiness)",
+            "\nAuth action: {}\nRoot: {}\nReceiver: {}\nReceiver controller: {}\nReceiver module: {}\nIssuer: {}\nPublic key: {}\nCanonical network ID: {}\nApplication ID: {}\nCredential role: {}\nScopes: {}\nGrant window: {}–{} Unix ns\nAuth reply: {} (historical; not receiver readiness)",
             if auth.revoke { "revoke" } else { "configure" },
             escape(&auth.root.canister), escape(&auth.receiver.canister), escape(auth.expected_receiver_controller(&plan.controller)), escape(&auth.receiver.module),
             auth.grant.issuer.to_text(),
@@ -626,7 +626,7 @@ pub(crate) fn fleet_preview(
             child.artifact.sha256
         )
         .expect("String write");
-        if child.receiver_role.is_some() {
+        if child.receiver_type.is_some() {
             writeln!(
                 modules,
                 "  Role verifier: pin the signing key from this Root at install"

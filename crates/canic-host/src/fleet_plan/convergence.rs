@@ -335,7 +335,7 @@ pub(super) fn plan(
     let mut owner = child.plan.management().cloned().ok_or_else(invalid)?;
     if owner.upgrade_hooks != selected.upgrade_hooks {
         return Err(Error::Invalid(
-            "successor changes the installed role’s upgrade hook policy".into(),
+            "successor changes the installed type’s upgrade hook policy".into(),
         ));
     }
     if owner.upgrade_hooks {

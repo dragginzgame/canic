@@ -10,9 +10,10 @@ use std::{collections::BTreeMap, path::Path};
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SnapshotConfig {
-    /// Optional subset of application roles. Omission selects all application roles.
+    /// Optional subset of application types. Omission selects all application types.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub roles: Option<Vec<String>>,
+    #[serde(rename = "types")]
+    pub canister_types: Option<Vec<String>>,
     /// Additional authenticated principals, at most ten. Empty selects controllers only.
     #[serde(default)]
     pub download_principals: Vec<String>,
@@ -42,18 +43,19 @@ impl SnapshotConfig {
         self.readers().map(|_| ())
     }
 
-    pub(super) fn validate_roles(&self, slots: &BTreeMap<String, CanisterConfig>) -> Result<()> {
-        if let Some(roles) = &self.roles
-            && (roles.is_empty()
-                || roles.iter().enumerate().any(|(index, role)| {
-                    roles[..index].contains(role)
+    pub(super) fn validate_types(&self, slots: &BTreeMap<String, CanisterConfig>) -> Result<()> {
+        if let Some(types) = &self.canister_types
+            && (types.is_empty()
+                || types.iter().enumerate().any(|(index, canister_type)| {
+                    types[..index].contains(canister_type)
                         || !slots.iter().any(|(name, slot)| {
-                            application_child(name, slot) && slot.role.as_ref() == Some(role)
+                            application_child(name, slot)
+                                && slot.canister_type.as_ref() == Some(canister_type)
                         })
                 }))
         {
             return Err(Error::Invalid(format!(
-                "snapshots.roles = {roles:?}; expected one or more distinct, declared application roles"
+                "snapshots.types = {types:?}; expected one or more distinct, declared application types"
             )));
         }
         Ok(())
@@ -63,7 +65,7 @@ impl SnapshotConfig {
 fn application_child(name: &str, slot: &CanisterConfig) -> bool {
     slot.parent.is_some()
         && name != "store"
-        && !matches!(slot.role.as_deref(), Some("root" | "wasm-store"))
+        && !matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
 }
 
 impl SelectedFleet {
@@ -83,8 +85,10 @@ impl SelectedFleet {
             })?;
         let readers = match &self.config.policy.snapshots {
             Some(policy)
-                if policy.roles.as_ref().is_none_or(|roles| {
-                    slot.role.as_ref().is_some_and(|role| roles.contains(role))
+                if policy.canister_types.as_ref().is_none_or(|types| {
+                    slot.canister_type
+                        .as_ref()
+                        .is_some_and(|canister_type| types.contains(canister_type))
                 }) =>
             {
                 policy.readers()?
@@ -95,7 +99,7 @@ impl SelectedFleet {
             .config
             .canisters
             .iter()
-            .find(|(_, c)| c.role.as_deref() == Some("root") && c.parent.is_none())
+            .find(|(_, c)| c.canister_type.as_deref() == Some("root") && c.parent.is_none())
             .ok_or_else(|| Error::Invalid("snapshot target requires a fleet Root".into()))?
             .0;
         Ok(SnapshotReaders {

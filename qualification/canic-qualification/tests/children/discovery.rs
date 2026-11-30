@@ -63,7 +63,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
     std::fs::create_dir(&directory).unwrap();
     let config = directory.join("canic.toml");
     let mut value = serde_json::json!({"apps":{"discovery":{
-        "canisters":{"root":{"role":"root"}},
+        "canisters":{"root":{"type":"root"}},
         "fleets":{"local":{
             "network":{"kind":"Local","url":url,"root_key":key,"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":root.to_text()},
             "journal":"journal","canisters":{"root":{"id":root.to_text()}}

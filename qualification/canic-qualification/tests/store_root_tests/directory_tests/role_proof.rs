@@ -212,7 +212,7 @@ pub(super) async fn exercise(
         assert_eq!(claim.subject.as_slice(), caller.id.as_slice());
         assert_eq!(claim.root.as_slice(), issuer.id.as_slice());
         assert_eq!(claim.receiver.as_slice(), receiver.id.as_slice());
-        assert_eq!(claim.role, role);
+        assert_eq!(claim.canister_type, role);
         assert_eq!(claim.generation.as_slice(), generation);
         assert_eq!(
             expiry - claim.issued_at_ns,
@@ -250,7 +250,7 @@ pub(super) async fn exercise(
         assert!(renew(caller).await.unwrap() > expiry);
         let renewed = retained(caller.id).await.0;
         assert_eq!(renewed.generation.as_slice(), generation);
-        assert_eq!(renewed.role, role);
+        assert_eq!(renewed.canister_type, role);
     }
     let exports = canic_host::endpoints(&artifacts().join("directory.wasm")).unwrap();
     assert_eq!(
@@ -757,7 +757,7 @@ pub(super) async fn exercise(
         funding_operator: None,
         hub_operator: None,
         name: "replacement".into(),
-        role: "worker".into(),
+        canister_type: "worker".into(),
         application: vec![],
     };
     pic.reinstall_canister(

@@ -427,7 +427,7 @@ local fleet or debits the operator's cycles-ledger account on mainnet (default
 ceiling 1T, including the ledger fee):
 
 ```sh
-canic app canister add store --app starter --role wasm-store --parent root --wasm target/wasm_store.wasm
+canic app canister add store --app starter --type wasm-store --parent root --wasm target/wasm_store.wasm
 canic fleet plan --app starter --fleet mainnet --canister store --root-module ROOT_SHA256 --identity canic-mainnet
 canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 canic fleet status OPERATION --app starter --fleet mainnet

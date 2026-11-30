@@ -59,7 +59,7 @@ fn render(report: &FleetPlacements) -> String {
         };
         vec![
             label,
-            crate::topology::role_label(slot.role.as_deref().unwrap_or("—")).into(),
+            crate::topology::type_label(slot.canister_type.as_deref().unwrap_or("—")).into(),
             slot.canister_id.clone().unwrap_or_else(|| "—".into()),
             subnet,
             state,
@@ -67,7 +67,7 @@ fn render(report: &FleetPlacements) -> String {
     })
     .collect();
     format!(
-        "App: {}\nFleet: {}\nNetwork: ic / mainnet\nCoverage: configured bindings only; retained deployment outputs are not included.\nCollection: {}\nBindings: {} read / {} configured | {} unresolved | {} unbound slots\nObserved subnets: {} (successful reads only)\n\n{}\n\nIndependent Registry routing evidence; not consensus-certified or an atomic snapshot.\nRoles and parents are application declarations, not controllers or deployment authority.\nUse --json for each lookup's source evidence.\n",
+        "App: {}\nFleet: {}\nNetwork: ic / mainnet\nCoverage: configured bindings only; retained deployment outputs are not included.\nCollection: {}\nBindings: {} read / {} configured | {} unresolved | {} unbound slots\nObserved subnets: {} (successful reads only)\n\n{}\n\nIndependent Registry routing evidence; not consensus-certified or an atomic snapshot.\nCanister types and parents are application declarations, not controllers or deployment authority.\nUse --json for each lookup's source evidence.\n",
         escape(&report.app),
         escape(&report.fleet),
         if report.observation.is_none() {
@@ -82,6 +82,6 @@ fn render(report: &FleetPlacements) -> String {
         configured.saturating_sub(read),
         report.slots.len() - configured,
         subnets.len(),
-        bordered_table(&["SLOT", "ROLE", "CANISTER", "SUBNET", "OUTCOME"], &rows)
+        bordered_table(&["SLOT", "TYPE", "CANISTER", "SUBNET", "OUTCOME"], &rows)
     )
 }

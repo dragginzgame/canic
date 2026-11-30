@@ -96,7 +96,7 @@ fn binding(row: &Route) -> Binding<[u8; 16]> {
 
 // reserve_project
 // Create a reservation or return its ID only to the shard that owns it.
-// guard  : attested user_shard (ReserveProject::ROLES)
+// guard  : attested user_shard (ReserveProject::CANISTER_TYPES)
 // limits : default
 #[cfg(feature = "role-service")]
 #[canic::update(attested_method = user_directory_schema::ReserveProject)]
@@ -138,7 +138,7 @@ fn confirmed_shard(account: AuthSubject) -> Option<Principal> {
 #[cfg(feature = "role-service")]
 #[canic::update(scope = "read")]
 async fn find_my_shard() -> Result<Option<Principal>, String> {
-    canic::topology::call_service_by_role::<user_directory_schema::confirmed_shard>(
+    canic::topology::call_service_by_type::<user_directory_schema::confirmed_shard>(
         "user_hub",
         5,
         AuthSubject::from(&auth),

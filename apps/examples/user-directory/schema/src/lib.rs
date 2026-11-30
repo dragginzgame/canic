@@ -49,12 +49,12 @@ impl canic::method::Contract for ReserveProject {
 }
 #[cfg(feature = "role-service")]
 impl canic::topology::attestation::RoleMethod for ReserveProject {
-    const ROLES: &'static [&'static str] = &["user_shard"];
+    const CANISTER_TYPES: &'static [&'static str] = &["user_shard"];
 }
 
 /// The project registry can resolve the account's confirmed shard at the user hub.
 #[cfg(feature = "role-service")]
-#[canic::attested_method(roles = &["project_registry"])]
+#[canic::attested_method(canister_types = &["project_registry"])]
 pub fn confirmed_shard(
     account: canic::sharding::provisioning::AuthSubject,
 ) -> Option<ic_db::Principal> {

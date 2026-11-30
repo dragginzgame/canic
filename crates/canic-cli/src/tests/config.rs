@@ -319,7 +319,7 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
         "backend",
         "--app",
         "hello",
-        "--role",
+        "--type",
         "worker",
         "--wasm",
         "app.wasm",
@@ -488,18 +488,18 @@ async fn canister_declarations_retain_roles_and_parents_without_effect_authority
     ])
     .await;
     json(&[
-        "app", "canister", "add", "owner", "--role", "manager", "--app", "profiles", "--config",
+        "app", "canister", "add", "owner", "--type", "manager", "--app", "profiles", "--config",
         config,
     ])
     .await;
     let args = [
-        "app", "canister", "add", "child", "--role", "worker", "--parent", "owner", "--app",
+        "app", "canister", "add", "child", "--type", "worker", "--parent", "owner", "--app",
         "profiles", "--config", config,
     ];
     let added = json(&args).await;
     assert_eq!(
         added["configuration"]["apps"]["profiles"]["canisters"]["child"],
-        serde_json::json!({"role":"worker", "parent":"owner"})
+        serde_json::json!({"type":"worker", "parent":"owner"})
     );
     assert_eq!(added["deployed"], false);
     assert!(!root.join(".canic").exists());
@@ -1249,7 +1249,7 @@ fn commands_reject_context_they_do_not_use() {
         ],
         vec![
             "fleet", "canister", "bind", "backend", "--app", "hello", "--fleet", "mainnet", "--id",
-            "aaaaa-aa", "--role", "worker",
+            "aaaaa-aa", "--type", "worker",
         ],
         vec!["fleet", "canister", "add", "backend", "--app", "hello"],
         vec!["fleet", "canister", "list", "--network", "ic"],
@@ -1468,7 +1468,7 @@ fn unbound_fleet_lists_only_declared_top_up_edges() {
         &path,
         r#"
 [apps.toko.canisters.root]
-role = "root"
+type = "root"
 [apps.toko.canisters.project_registry]
 parent = "root"
 [apps.toko.canisters.project]

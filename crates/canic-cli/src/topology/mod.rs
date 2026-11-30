@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const ROOT_BADGE: &str = "[ROOT]";
 pub(crate) const STORE_BADGE: &str = "[WASM_STORE]";
 
-pub(crate) fn infrastructure_badge(role: &str) -> Option<&'static str> {
-    match role {
+pub(crate) fn infrastructure_badge(canister_type: &str) -> Option<&'static str> {
+    match canister_type {
         "root" => Some(ROOT_BADGE),
         "wasm-store" => Some(STORE_BADGE),
         "coordinator" => Some("[COORDINATOR]"),
@@ -17,8 +17,8 @@ pub(crate) fn infrastructure_badge(role: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn role_label(role: &str) -> &str {
-    infrastructure_badge(role).unwrap_or(role)
+pub(crate) fn type_label(canister_type: &str) -> &str {
+    infrastructure_badge(canister_type).unwrap_or(canister_type)
 }
 
 /// Order report records by declared parent, retaining context for filtered builds.

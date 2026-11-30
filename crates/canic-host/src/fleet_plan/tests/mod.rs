@@ -18,7 +18,7 @@ fn fixture() -> (std::path::PathBuf, SelectedFleet) {
             (
                 "root".into(),
                 CanisterConfig {
-                    role: Some("root".into()),
+                    canister_type: Some("root".into()),
                     wasm: Some("root.wasm".into()),
                     ..Default::default()
                 },
@@ -26,7 +26,7 @@ fn fixture() -> (std::path::PathBuf, SelectedFleet) {
             (
                 "store".into(),
                 CanisterConfig {
-                    role: Some("wasm-store".into()),
+                    canister_type: Some("wasm-store".into()),
                     parent: Some("root".into()),
                     wasm: Some("root.wasm".into()),
                     ..Default::default()
@@ -79,7 +79,7 @@ fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
     selected.config.canisters.insert(
         "store".into(),
         CanisterConfig {
-            role: Some("wasm-store".into()),
+            canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
             wasm: Some("root.wasm".into()),
             ..Default::default()
@@ -145,7 +145,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
     selected.config.canisters.insert(
         "store".into(),
         CanisterConfig {
-            role: Some("wasm-store".into()),
+            canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
             wasm: Some("root.wasm".into()),
             ..Default::default()
@@ -418,7 +418,7 @@ fn fleet_child_bound_is_explicit_before_artifact_reads_or_journal_creation() {
                 selected.config.canisters.insert(
                     "store".into(),
                     CanisterConfig {
-                        role: Some("wasm-store".into()),
+                        canister_type: Some("wasm-store".into()),
                         parent: Some("root".into()),
                         wasm: Some("missing-store.wasm".into()),
                         ..Default::default()
@@ -789,11 +789,11 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
 #[test]
 fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     let (dir, mut fleet) = fixture();
-    fleet.config.canisters.get_mut("app").unwrap().role = Some("app".into());
+    fleet.config.canisters.get_mut("app").unwrap().canister_type = Some("app".into());
     let issuer = "ryjl3-tyaaa-aaaaa-aaaba-cai";
     fleet.config.policy.receiver_policy = Some(crate::ReceiverPolicy {
         root: "root".into(),
-        roles: vec!["app".into()],
+        canister_types: vec!["app".into()],
         issuer: issuer.into(),
         role: "user".into(),
         network_id: "11".repeat(32),
@@ -831,6 +831,11 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
         panic!("expected initial installation")
     };
     let mut record = serde_json::to_value(&fleet_plan).unwrap();
+    let policy = &record["children"][0]["receiver"]["policy"];
+    assert_eq!(policy["roles"], serde_json::json!(["app"]));
+    assert_eq!(policy["role"], "user");
+    let retained: FleetPlan = serde_json::from_value(record.clone()).unwrap();
+    assert_eq!(retained.digest().unwrap(), fleet_plan.digest().unwrap());
     record["contract"] = CONTRACT.into();
     assert!(serde_json::from_value::<FleetPlan>(record).is_err());
     let root = Receipt {

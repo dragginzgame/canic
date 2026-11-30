@@ -100,8 +100,8 @@ own tests.
 
 ## Share an inline attested endpoint with a Rust sender
 
-For a receiver-only declaration, write `#[canic::query(roles = &[PROJECT])]`
-or `#[canic::update(roles = &[PROJECT, PROJECT_REGISTRY])]` on the handler.
+For a receiver-only declaration, write `#[canic::query(canister_types = &[PROJECT])]`
+or `#[canic::update(canister_types = &[PROJECT, PROJECT_REGISTRY])]` on the handler.
 The ordinary Wire limits apply to the framed request including its proof.
 Use `limits` and `reply_limits` when the protocol specifies directional budgets.
 
@@ -110,7 +110,7 @@ one shared Rust source file and import the attribute where the file is included.
 For example, a shared `lookup.rs` can contain:
 
 ```rust
-#[update(roles = &[PROJECT, PROJECT_REGISTRY])]
+#[update(canister_types = &[PROJECT, PROJECT_REGISTRY])]
 pub fn lookup(account: AuthSubject) -> Option<UserId> {
     ops::lookup(account)
 }
@@ -124,11 +124,11 @@ The protocol crate selects Canic’s `endpoints` feature. The receiver
 also needs `role-verification` and its installed Root pin.
 
 The descriptor expansion emits the type `lookup` with the function's visibility,
-name, method ID, types, roles and budgets. It omits the body and the IC export.
+name, method ID, types, admitted caller types and budgets. It omits the body and the IC export.
 A sender enables Canic’s `role-attestation` feature and calls the named service with
 `call_service::<protocol::lookup>("user_hub", 5, account, authorize).await`.
-Use `call_service_by_role::<protocol::lookup>("user_hub", 5, account, authorize).await`
-when exactly one published service should have that role. Missing and ambiguous roles
+Use `call_service_by_type::<protocol::lookup>("user_hub", 5, account, authorize).await`
+when exactly one published service should have that type. Missing and ambiguous types
 refuse before proof renewal. Conventional hubs and shards attach the client at install
 and reopen; it renews on demand and rechecks application permission after renewal.
 Keep an explicit shared `RoleMethod` and `attested_method = M` when an existing

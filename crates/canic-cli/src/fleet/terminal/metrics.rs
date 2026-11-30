@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 pub(super) fn render(snapshot: &Fleet) -> String {
     let mut output = String::new();
     for report in &snapshot.metrics {
-        let name = super::roles::name(snapshot, &report.network_id, &report.canister)
+        let name = super::labels::name(snapshot, &report.network_id, &report.canister)
             .unwrap_or_else(|| report.canister.clone());
         writeln!(output, "\nTimer metrics (uncertified): {}", escape(&name)).expect("String write");
         writeln!(output, "  Network identity: {}", escape(&report.network_id))

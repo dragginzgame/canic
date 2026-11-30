@@ -1,7 +1,7 @@
 [apps.counter]
 
 [apps.counter.canisters.counter]
-role = "app"
+type = "app"
 parent = "root"
 wasm = "artifacts/app.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-counter", client = "example-counter-client" }

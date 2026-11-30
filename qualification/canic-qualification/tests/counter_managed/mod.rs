@@ -93,9 +93,9 @@ async fn fleet_counter_preserves_value_and_never_treats_fenced_as_ready() {
         .unwrap();
         let config = json!({"apps":{"demo":{
             "canisters": {
-                "root":{"role":"root","wasm":assets.join("root.wasm")},
-                "store":{"role":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
-                "app":{"role":"app","parent":"root","wasm":dir.join("app.wasm"),
+                "root":{"type":"root","wasm":assets.join("root.wasm")},
+                "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+                "app":{"type":"app","parent":"root","wasm":dir.join("app.wasm"),
                     "build":{"manifest":repo.join("Cargo.toml"),"package":"example-counter","client":"example-counter-client"}}
             },
             "fleets":{"local":{"network":{"kind":"Local","url":url,

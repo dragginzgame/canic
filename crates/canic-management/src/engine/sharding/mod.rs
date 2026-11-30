@@ -1030,7 +1030,7 @@ fn instance(request: [u8; 32], paid: Option<payment::Settlement>) -> Placement {
 
 #[cfg(feature = "role-issuer")]
 pub(super) struct AssignedRole {
-    pub role: String,
+    pub canister_type: String,
     pub generation: [u8; 32],
     /// A shard can close issuance after its hub acknowledges zero occupancy during drain.
     pub evacuated_shard: Option<bool>,
@@ -1064,7 +1064,7 @@ pub(super) fn assigned_role(
             && let Some(named) = super::directory::named_service(slot)
         {
             return Ok(AssignedRole {
-                role: named.role,
+                canister_type: named.canister_type,
                 generation,
                 evacuated_shard: None,
             });
@@ -1115,7 +1115,7 @@ pub(super) fn assigned_role(
             return Err(RoleError::InvalidBinding);
         }
         Ok(AssignedRole {
-            role: install.role,
+            canister_type: install.canister_type,
             generation,
             evacuated_shard: shard,
         })

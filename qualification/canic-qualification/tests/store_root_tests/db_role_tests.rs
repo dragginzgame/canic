@@ -137,7 +137,7 @@ async fn installed_roles(journey: Journey) {
     let hub = app.canisters.get_mut(HUB).unwrap();
     hub.parent = Some("root".into());
     let mut project = hub.clone();
-    project.role = Some("project_registry".into());
+    project.canister_type = Some("project_registry".into());
     app.canisters.insert("project_hub".into(), project);
     let local = app.fleets.get_mut("local").unwrap();
     // Only compile install policy here. All effects run against this local instance.
@@ -154,8 +154,8 @@ async fn installed_roles(journey: Journey) {
             .collect(),
     });
     let receivers = local.policy.receiver_policy.as_mut().unwrap();
-    receivers.roles.push("project_registry".into());
-    local.policy.role_receivers = vec![HUB.into(), "project_hub".into()];
+    receivers.canister_types.push("project_registry".into());
+    local.policy.attestation_receivers = vec![HUB.into(), "project_hub".into()];
     for (name, pid) in [("root", root.id), ("store", store.id)] {
         local.canisters.insert(
             name.into(),
@@ -667,7 +667,7 @@ async fn dedicated_receiver(
     let receiver = canic::auth::install::Install::decode(approved.arguments.as_slice()).unwrap();
     let topology = canic::topology::Install::decode(&receiver.application).unwrap();
     assert_eq!(receiver.role, "user");
-    assert_eq!(topology.role, "user_shard");
+    assert_eq!(topology.canister_type, "user_shard");
     assert_eq!(topology.application, b"local-shard-v001");
     let configure = async |approval: &stored::InstancePool| {
         root.update::<_, Result<(), management::Refusal>>(
@@ -688,9 +688,9 @@ async fn dedicated_receiver(
     assert_eq!(configure(&invalid).await, Err(management::Refusal::Binding));
     configure(&approved).await.unwrap();
     // The configured credential role and application role are independent.
-    // Changing the approved topology role is a conflicting grant on replay.
+    // Changing the approved topology type is a conflicting grant on replay.
     let mut changed_role = topology;
-    changed_role.role = "other".into();
+    changed_role.canister_type = "other".into();
     wrong.root = changed_role.root;
     wrong.application = changed_role.encode().unwrap();
     invalid = approved.clone();
@@ -950,12 +950,12 @@ async fn shard_reopens_db_and_blob_and_refuses_changes_to_its_supplier_group() {
         application: canic::topology::Install {
             root: principal(root),
             parent: principal(parent),
-            role: "shard".into(),
+            canister_type: "shard".into(),
             application: canic::topology::directory::ServiceInstall {
                 hub_operator: None,
                 funding_operator: Some(principal(root)),
                 name: "shard".into(),
-                role: "shard".into(),
+                canister_type: "shard".into(),
                 application: vec![3; 16],
             }
             .encode()

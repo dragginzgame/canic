@@ -3,7 +3,7 @@ mod config;
 use super::*;
 
 pub(crate) const UNBOUND_FLEET: &str = r#"[apps.app.canisters.root]
-role = "root"
+type = "root"
 
 [apps.app.fleets.mainnet]
 network = { kind = "Mainnet" }

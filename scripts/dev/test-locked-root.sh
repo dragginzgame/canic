@@ -26,7 +26,7 @@ cat > canic.toml <<'TOML'
 # Root is supplied automatically for new fleets. This artifact is never deployed.
 [apps.consumer.canisters.historical]
 parent = "root"
-role = "fixture"
+type = "fixture"
 wasm = "artifacts/historical.wasm"
 build = { manifest = "Cargo.toml", package = "canic-root", features = ["auth", "role-issuer"], client = "canic-root-client" }
 TOML

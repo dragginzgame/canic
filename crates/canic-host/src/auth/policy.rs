@@ -11,11 +11,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct ReceiverPolicy {
     /// Configured enrollment authority slot.
     pub root: String,
-    /// Application canister roles selecting this policy.
-    pub roles: Vec<String>,
+    /// Application canister types selecting this policy.
+    #[serde(rename = "types")]
+    pub canister_types: Vec<String>,
     /// Trusted credential issuer.
     pub issuer: String,
-    /// Accepted credential role (separate from canister role).
+    /// Credential role accepted from the issuer.
     pub role: String,
     /// Canonical network identifier as lowercase hexadecimal.
     pub network_id: String,
@@ -37,7 +38,7 @@ impl ReceiverPolicy {
     ) -> Result<()> {
         if !slots
             .get(&self.root)
-            .is_some_and(|s| s.role.as_deref() == Some("root") && s.parent.is_none())
+            .is_some_and(|s| s.canister_type.as_deref() == Some("root") && s.parent.is_none())
         {
             return Err(invalid(&format!(
                 "receiver_policy.root = {:?} must name a declared top-level Root",
@@ -45,18 +46,24 @@ impl ReceiverPolicy {
             )));
         }
         let mut seen = BTreeSet::new();
-        crate::config::positive_count("receiver_policy.roles count", self.roles.len(), 32)?;
-        for role in &self.roles {
-            if matches!(role.as_str(), "root" | "wasm-store")
-                || !slots.values().any(|slot| slot.role.as_ref() == Some(role))
+        crate::config::positive_count(
+            "receiver_policy.types count",
+            self.canister_types.len(),
+            32,
+        )?;
+        for canister_type in &self.canister_types {
+            if matches!(canister_type.as_str(), "root" | "wasm-store")
+                || !slots
+                    .values()
+                    .any(|slot| slot.canister_type.as_ref() == Some(canister_type))
             {
                 return Err(invalid(&format!(
-                    "receiver_policy.roles entry {role:?} must name a declared application role"
+                    "receiver_policy.types entry {canister_type:?} must name a declared application type"
                 )));
             }
-            if !seen.insert(role) {
+            if !seen.insert(canister_type) {
                 return Err(invalid(&format!(
-                    "receiver_policy.roles contains duplicate role {role:?}"
+                    "receiver_policy.types contains duplicate type {canister_type:?}"
                 )));
             }
         }
@@ -111,8 +118,8 @@ impl FleetConfig {
             if !self
                 .canisters
                 .get(&grant.receiver)
-                .and_then(|s| s.role.as_ref())
-                .is_some_and(|role| policy.roles.contains(role))
+                .and_then(|s| s.canister_type.as_ref())
+                .is_some_and(|canister_type| policy.canister_types.contains(canister_type))
             {
                 continue;
             }
@@ -138,16 +145,16 @@ impl FleetConfig {
     pub(crate) fn receiver_selected(&self, name: &str) -> bool {
         self.canisters
             .get(name)
-            .and_then(|s| s.role.as_ref())
-            .is_some_and(|role| {
+            .and_then(|s| s.canister_type.as_ref())
+            .is_some_and(|canister_type| {
                 self.policy
                     .receiver_policy
                     .as_ref()
-                    .is_some_and(|policy| policy.roles.contains(role))
+                    .is_some_and(|policy| policy.canister_types.contains(canister_type))
             })
     }
 
-    pub(crate) fn route_operator_role(&self, name: &str) -> Option<&str> {
+    pub(crate) fn route_operator_type(&self, name: &str) -> Option<&str> {
         self.policy
             .shard_pools
             .iter()
@@ -157,11 +164,11 @@ impl FleetConfig {
                     .and_then(|c| c.parent.as_deref())
                     == Some(name)
             })
-            .then(|| self.canisters.get(name)?.role.as_deref())
+            .then(|| self.canisters.get(name)?.canister_type.as_deref())
             .flatten()
     }
 
-    pub(crate) fn funding_operator_role(&self, name: &str) -> Option<&str> {
+    pub(crate) fn funding_operator_type(&self, name: &str) -> Option<&str> {
         self.policy
             .top_up_children
             .iter()
@@ -171,7 +178,7 @@ impl FleetConfig {
                     .and_then(|c| c.parent.as_deref())
                     == Some(name)
             })
-            .then(|| self.canisters.get(name)?.role.as_deref())
+            .then(|| self.canisters.get(name)?.canister_type.as_deref())
             .flatten()
     }
 
@@ -185,23 +192,23 @@ impl FleetConfig {
         operator: &str,
         application: Vec<u8>,
     ) -> Result<Vec<u8>> {
-        let Some(role) = self
-            .route_operator_role(name)
-            .or_else(|| self.funding_operator_role(name))
+        let Some(canister_type) = self
+            .route_operator_type(name)
+            .or_else(|| self.funding_operator_type(name))
         else {
             return Ok(application);
         };
         canic::topology::directory::ServiceInstall {
             hub_operator: self
-                .route_operator_role(name)
+                .route_operator_type(name)
                 .map(|_| crate::network::principal(operator))
                 .transpose()?,
             funding_operator: self
-                .funding_operator_role(name)
+                .funding_operator_type(name)
                 .map(|_| crate::network::principal(operator))
                 .transpose()?,
             name: name.into(),
-            role: role.into(),
+            canister_type: canister_type.into(),
             application,
         }
         .encode()
@@ -222,32 +229,32 @@ impl FleetConfig {
         use canic::topology::directory::{DbService, ServiceInstall};
         if !self
             .policy
-            .role_receivers
+            .attestation_receivers
             .iter()
             .any(|service| service == name)
         {
             return Err(invalid("DB service must be selected for role verification"));
         }
-        let role = self
+        let canister_type = self
             .canisters
             .get(name)
-            .and_then(|c| c.role.clone())
-            .ok_or_else(|| invalid("missing service role"))?;
+            .and_then(|c| c.canister_type.clone())
+            .ok_or_else(|| invalid("missing service type"))?;
         let nonce = nonce
             .try_into()
             .map_err(|_| invalid("DB service needs a 16-byte installation nonce"))?;
         let application = DbService { nonce, issuer_key }.encode().map_err(invalid)?;
         let service = ServiceInstall {
             funding_operator: self
-                .funding_operator_role(name)
+                .funding_operator_type(name)
                 .map(|_| crate::network::principal(operator))
                 .transpose()?,
             hub_operator: self
-                .route_operator_role(name)
+                .route_operator_type(name)
                 .map(|_| crate::network::principal(operator))
                 .transpose()?,
             name: name.into(),
-            role,
+            canister_type,
             application,
         }
         .encode()

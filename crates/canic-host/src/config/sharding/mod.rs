@@ -116,7 +116,7 @@ impl StandbyPoolConfig {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPoolConfig {
-    /// Approved application child role.
+    /// Approved application child type.
     pub component: String,
     /// Management and artifact owners.
     pub root: String,
@@ -479,11 +479,13 @@ fn topology(
     let bytes = canic::topology::Install {
         root: crate::network::principal(root)?,
         parent: crate::network::principal(hub)?,
-        role: canisters
+        canister_type: canisters
             .get(component)
-            .and_then(|entry| entry.role.as_ref())
+            .and_then(|entry| entry.canister_type.as_ref())
             .ok_or_else(|| {
-                Error::Invalid(format!("topology install requires a role for {component}"))
+                Error::Invalid(format!(
+                    "topology install requires a canister type for {component}"
+                ))
             })?
             .clone(),
         application: arguments.as_slice().to_vec(),

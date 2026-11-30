@@ -38,7 +38,7 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
     let args = Install {
         root: root.as_slice().try_into().unwrap(),
         parent: pool.as_slice().try_into().unwrap(),
-        role: "miner".into(),
+        canister_type: "miner".into(),
         application: vec![3; 32],
     }
     .encode()
@@ -133,7 +133,7 @@ async fn pool_recovers_exact_blocks_across_lost_reply_and_upgrade() {
     let next = Install {
         root: root.as_slice().try_into().unwrap(),
         parent: pool.as_slice().try_into().unwrap(),
-        role: "miner".into(),
+        canister_type: "miner".into(),
         application: vec![4; 32],
     };
     pic.install_canister(miner, wasm, next.encode().unwrap(), Some(root))

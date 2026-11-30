@@ -1,4 +1,4 @@
-//! Install both behaviors and reopen the same hub under another application role.
+//! Install both behaviors and reopen the same hub under another application type.
 #[allow(
     dead_code,
     reason = "The shared Toko harness also supports predecessor selection in other tests."
@@ -84,7 +84,7 @@ async fn display_names_preserve_behavior_and_storage() {
     assert!(pic.get_stable_memory(hub).await == before);
     pic.set_controllers(shard, None, vec![root]).await.unwrap();
     let topology = canic::topology::Install {
-            role: "user_shard".into(),
+            canister_type: "user_shard".into(),
         root: principal(root),
         parent: principal(hub),
         application: vec![7; 16],

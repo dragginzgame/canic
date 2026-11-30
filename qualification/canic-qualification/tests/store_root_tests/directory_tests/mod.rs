@@ -27,7 +27,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
     pic: &PocketIc,
     hub: CanisterId,
     method: &str,
-    role: impl serde::Serialize,
+    canister_type: impl serde::Serialize,
 ) -> T {
     let frame = |direction| canic::method::Frame {
         method: ic_wire::method_id(method),
@@ -39,7 +39,7 @@ async fn query_service<T: serde::de::DeserializeOwned>(
             CanisterId::anonymous(),
             method,
             canic::method::encode_frame(
-                &role,
+                &canister_type,
                 frame(ic_wire::Direction::Request),
                 canic::method::LIMITS,
             )
@@ -59,7 +59,7 @@ async fn refused_delivery(
     pic: &PocketIc,
     target: CanisterId,
     caller: CanisterId,
-    role: &str,
+    canister_type: &str,
     directory: Directory,
 ) -> canic::topology::directory::DirectoryError {
     let update = Delivery {
@@ -68,7 +68,7 @@ async fn refused_delivery(
         path: vec![Hop {
             shard_pool: None,
             canister: target.to_text().parse().unwrap(),
-            role: role.into(),
+            canister_type: canister_type.into(),
             generation: [0; 32],
         }],
     };
@@ -363,7 +363,7 @@ async fn installed_publication(scenario: Scenario) {
             funding_operator: Some(root.operator.to_text().parse().unwrap()),
             hub_operator: Some(root.operator.to_text().parse().unwrap()),
             name: name.into(),
-            role: "hub".into(),
+            canister_type: "hub".into(),
             application: if name == "accounts_hub" {
                 pin.clone().unwrap_or_default()
             } else {
@@ -472,12 +472,13 @@ async fn installed_publication(scenario: Scenario) {
         snapshot_readers(&root, user).await;
     }
     type Single = Option<(u64, Result<CanisterId, String>)>;
-    let unique =
-        async |hub, role: &str| -> Single { query_service(pic, hub, "unique_service", role).await };
+    let unique = async |hub, canister_type: &str| -> Single {
+        query_service(pic, hub, "unique_service", canister_type).await
+    };
     assert_eq!(unique(user, "hub").await, Some((1, Ok(user))));
     assert_eq!(
         unique(user, "unknown").await,
-        Some((1, Err("service role missing".into())))
+        Some((1, Err("service type missing".into())))
     );
     let outsider = CanisterId::self_authenticating(b"directory observer");
     let request = canic::method::encode_frame(
@@ -521,14 +522,14 @@ async fn installed_publication(scenario: Scenario) {
     }
     if matches!(scenario, Scenario::Descendant) {
         let install = canic::topology::Install {
-            role: "worker".into(),
+            canister_type: "worker".into(),
             root: root.id.to_text().parse().unwrap(),
             parent: user.to_text().parse().unwrap(),
             application: vec![],
         };
         // A well-formed topology for another installing Root cannot spend this Root's slot.
         let wrong_root = canic::topology::Install {
-            role: "worker".into(),
+            canister_type: "worker".into(),
             root: install.parent,
             parent: install.root,
             application: vec![],
@@ -542,7 +543,7 @@ async fn installed_publication(scenario: Scenario) {
         let foreign_parent = canic::topology::Install {
             parent: supplier.id.to_text().parse().unwrap(),
             root: install.root,
-            role: install.role.clone(),
+            canister_type: install.canister_type.clone(),
             application: vec![],
         };
         assert_eq!(
@@ -580,7 +581,7 @@ async fn installed_publication(scenario: Scenario) {
         assert_eq!(status, ("worker".into(), None));
         funding::application_parent(&root, user, child, "worker").await;
         let before = pic.get_stable_memory(child).await;
-        for (sender, role, expected) in [
+        for (sender, canister_type, expected) in [
             (
                 outsider,
                 "worker",
@@ -602,7 +603,7 @@ async fn installed_publication(scenario: Scenario) {
                     pic,
                     child,
                     sender,
-                    role,
+                    canister_type,
                     Directory {
                         revision: 2,
                         services: vec![]
@@ -643,7 +644,7 @@ async fn installed_publication(scenario: Scenario) {
     if matches!(scenario, Scenario::ProjectLedgers) {
         let parent = singleton::exercise(&root, project, &source, module).await;
         let duplicate = canic::topology::Install {
-            role: "project_ledger".into(),
+            canister_type: "project_ledger".into(),
             root: root.id.to_text().parse().unwrap(),
             parent: parent.to_text().parse().unwrap(),
             application: vec![],
@@ -751,7 +752,7 @@ async fn installed_publication(scenario: Scenario) {
     assert_eq!(resolve(pic, project).await, latest);
     assert_eq!(
         unique(project, "hub").await,
-        Some((2, Err("service role ambiguous".into())))
+        Some((2, Err("service type ambiguous".into())))
     );
     assert_eq!(
         publish(&root, "project_hub", 1).await,
@@ -825,7 +826,7 @@ async fn installed_publication(scenario: Scenario) {
                 revision,
                 services: vec![Service {
                     name: "accounts_hub".into(),
-                    role: "hub".into(),
+                    canister_type: "hub".into(),
                     canister: user.to_text().parse().unwrap(),
                 }],
             };
@@ -838,7 +839,7 @@ async fn installed_publication(scenario: Scenario) {
         assert_eq!(resolve(pic, user).await, latest);
         assert_eq!(
             unique(user, "hub").await,
-            Some((2, Err("service role ambiguous".into())))
+            Some((2, Err("service type ambiguous".into())))
         );
     }
     if let Some(limit) = capacity {

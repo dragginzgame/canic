@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.289.0"
+version = "0.290.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "clap",
@@ -1236,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "clap",
@@ -1250,7 +1250,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "ic-db 0.45.0",
@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.290.0"
+version = "0.291.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",

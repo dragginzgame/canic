@@ -13,7 +13,7 @@ pub enum Demand {
     Worker(String, u8),
     /// A whole shared shard for the hub’s locally retained routes.
     ShardCapacity(String, u8),
-    /// One child of this role belonging to the calling registry instance.
+    /// One child of this canister type belonging to the calling registry instance.
     Singleton(String),
 }
 

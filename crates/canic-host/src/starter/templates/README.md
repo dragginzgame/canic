@@ -10,7 +10,7 @@ canic artifact inspect artifacts/app.wasm
 
 Keep callable methods in `starter-app/src/lib.rs` and local entities under
 `starter-app/src/schema/`. Put handwritten install/upgrade hooks in `src/lifecycle.rs`
-within the crate, or a declarative database role in `src/setup.rs`. Each crate can
+within the crate, or a declarative database canister in `src/setup.rs`. Each crate can
 override `endpoints`, `schema` or `lifecycle` in `[package.metadata.canic.layout]`.
 
 This stateless app reports `Ready` immediately. If you add persistent state,

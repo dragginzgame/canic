@@ -393,11 +393,11 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
     let (_, mut selected) = fixture();
     let config = &mut selected.config;
     config.auth.clear();
-    config.canisters.get_mut("root").unwrap().role = Some("root".into());
-    config.canisters.get_mut("receiver").unwrap().role = Some("shard".into());
+    config.canisters.get_mut("root").unwrap().canister_type = Some("root".into());
+    config.canisters.get_mut("receiver").unwrap().canister_type = Some("shard".into());
     let policy: ReceiverPolicy = toml::from_str(&format!(r#"
         root = "root"
-        roles = ["shard"]
+        types = ["shard"]
         issuer = "rrkah-fqaaa-aaaaa-aaaaq-cai"
         role = "user"
         network_id = "{}"
@@ -430,7 +430,7 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
             .db_service_install_args("receiver", root, &[5; 16], [7; 32], root)
             .is_err()
     );
-    config.policy.role_receivers.push("receiver".into());
+    config.policy.attestation_receivers.push("receiver".into());
     for nonce in [&[0; 16][..], &[5; 15][..]] {
         assert!(
             config
@@ -444,7 +444,7 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
     let service =
         canic::topology::directory::ServiceInstall::approved(&args, decoded.root).unwrap();
     assert_eq!(
-        (service.name.as_str(), service.role.as_str()),
+        (service.name.as_str(), service.canister_type.as_str()),
         ("receiver", "shard")
     );
     let bindings = canic::topology::directory::DbService::from_receiver(&args, decoded.root)
@@ -495,11 +495,11 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
 fn receiver_grant_inherits_only_install_identity_and_preserves_its_own_authority() {
     let (_, mut selected) = fixture();
     let config = &mut selected.config;
-    config.canisters.get_mut("receiver").unwrap().role = Some("hub".into());
+    config.canisters.get_mut("receiver").unwrap().canister_type = Some("hub".into());
     let original = config.auth[0].clone();
     config.policy.receiver_policy = Some(ReceiverPolicy {
         root: original.root.clone(),
-        roles: vec!["hub".into()],
+        canister_types: vec!["hub".into()],
         issuer: original.issuer.clone(),
         role: original.role.clone(),
         network_id: original.network_id.clone(),

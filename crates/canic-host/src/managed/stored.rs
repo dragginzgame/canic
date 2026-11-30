@@ -90,7 +90,7 @@ pub(super) fn select(
         || binding.root.canister != root
         || binding.root.module != root_module
         || !selection.config.canisters.values().any(|s| {
-            s.role.as_deref() == Some("wasm-store")
+            s.canister_type.as_deref() == Some("wasm-store")
                 && s.id.as_ref() == Some(&binding.store.canister)
                 && s.parent == selection.config.canisters[canister].parent
         })

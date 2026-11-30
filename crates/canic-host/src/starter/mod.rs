@@ -37,7 +37,7 @@ fn files(app: &str, source: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
                 canisters: BTreeMap::from([(
                     "app".into(),
                     CanisterDefinition {
-                        role: Some("app".into()),
+                        canister_type: Some("app".into()),
                         parent: Some("root".into()),
                         wasm: Some("artifacts/app.wasm".into()),
                         build: Some(crate::BuildInput {

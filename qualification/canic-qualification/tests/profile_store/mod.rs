@@ -226,9 +226,9 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
     let config = directory.join("canic.toml");
     let mut value = json!({"apps":{"profiles":{
         "canisters":{
-            "root":{"role":"root","wasm":assets.join("profile-manager.wasm")},
-            "store":{"role":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
-            "worker":{"role":"worker","parent":"root","wasm":assets.join("profile-worker.wasm")}
+            "root":{"type":"root","wasm":assets.join("profile-manager.wasm")},
+            "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+            "worker":{"type":"worker","parent":"root","wasm":assets.join("profile-worker.wasm")}
         },
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":key,"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},"canisters":{}}}
     }}});
@@ -570,7 +570,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
             "archive",
             "--parent",
             "root",
-            "--role",
+            "--type",
             "worker",
             "--wasm",
             assets.join("profile-worker.wasm").to_str().unwrap(),

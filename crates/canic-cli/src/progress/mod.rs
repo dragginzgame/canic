@@ -64,7 +64,7 @@ pub(crate) fn next(
 }
 
 fn parenthesized_count(item: &BuiltCanister) -> Option<usize> {
-    match item.role.as_deref() {
+    match item.canister_type.as_deref() {
         Some("root" | "wasm-store") => Some(item.endpoint_count),
         Some("coordinator") => None,
         _ => (item.canic_endpoint_count > 0).then_some(item.canic_endpoint_count),
@@ -89,7 +89,7 @@ fn build_row(label: String, item: &BuiltCanister, mount_width: usize) -> [String
         wasm_size(item.artifact.bytes),
         endpoints,
         if item.modules.is_empty() {
-            item.role
+            item.canister_type
                 .as_deref()
                 .and_then(crate::topology::infrastructure_badge)
                 .map_or("-", |_| "n/a")
@@ -112,7 +112,7 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
         built,
         |item| (item.canister.as_str(), item.parent.as_deref()),
         |item| {
-            item.role
+            item.canister_type
                 .as_deref()
                 .and_then(crate::topology::infrastructure_badge)
         },

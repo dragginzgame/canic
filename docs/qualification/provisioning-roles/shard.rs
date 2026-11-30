@@ -16,7 +16,7 @@ fn role_metadata() -> (String, String) {
         expected
     );
     (
-        option_env!(concat!("CANIC_APP_ROLE_", env!("CARGO_PKG_NAME")))
+        option_env!(concat!("CANIC_APP_TYPE_", env!("CARGO_PKG_NAME")))
             .unwrap_or("account_archive")
             .to_owned(),
         EntityStore::KEY.to_owned(),

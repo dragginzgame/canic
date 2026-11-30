@@ -1,4 +1,4 @@
-//! Compose application roles from their explicitly selected actor adapters.
+//! Compose application types from their explicitly selected actor adapters.
 mod mount;
 
 mod actor;

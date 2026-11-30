@@ -338,7 +338,7 @@ pub fn build_report(
     destination: Option<&Path>,
 ) -> Result<BuildReport> {
     let source = build_manifest(manifest, package)?;
-    build_for_role(
+    build_for_type(
         manifest,
         &source,
         package,
@@ -349,13 +349,13 @@ pub fn build_report(
     )
 }
 
-pub(crate) fn build_for_role(
+pub(crate) fn build_for_type(
     workspace_manifest: &Path,
     source: &BuildSource,
     package: &str,
     features: &[String],
     destination: Option<&Path>,
-    role: Option<&str>,
+    canister_type: Option<&str>,
     children: Option<&str>,
 ) -> Result<BuildReport> {
     let workspace_manifest = workspace_manifest.canonicalize().map_err(supplier)?;
@@ -463,11 +463,11 @@ pub(crate) fn build_for_role(
     } else {
         command.env_remove(child_input);
     }
-    let role_input = format!("CANIC_APP_ROLE_{package}");
-    if let Some(name) = role {
-        command.env(role_input, name);
+    let type_input = format!("CANIC_APP_TYPE_{package}");
+    if let Some(name) = canister_type {
+        command.env(type_input, name);
     } else {
-        command.env_remove(role_input);
+        command.env_remove(type_input);
     }
     if !features.is_empty() {
         command.arg("--features").arg(features.join(","));

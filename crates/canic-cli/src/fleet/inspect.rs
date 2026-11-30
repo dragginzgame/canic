@@ -32,12 +32,12 @@ pub(crate) async fn inspect(
         .values()
         .find(|slot| slot.id.as_deref() == Some(id))
         .or_else(|| {
-            let role = target.installation.as_ref()?.role.as_deref()?;
+            let canister_type = target.installation.as_ref()?.canister_type.as_deref()?;
             let mut slots = config
                 .config
                 .canisters
                 .values()
-                .filter(|slot| slot.role.as_deref() == Some(role));
+                .filter(|slot| slot.canister_type.as_deref() == Some(canister_type));
             let slot = slots.next()?;
             slots.next().is_none().then_some(slot)
         });

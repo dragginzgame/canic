@@ -160,7 +160,7 @@ pub fn issue(receiver: Principal) -> Result<Proof, RoleError> {
         root: api::canister_self(),
         subject: api::caller(),
         receiver,
-        role: assignment.role,
+        canister_type: assignment.canister_type,
         generation: Bytes::new(generation.to_vec()).expect("generation size"),
         issued_at_ns: api::time(),
     };

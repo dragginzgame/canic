@@ -52,7 +52,7 @@ impl Work {
 
 fn install(binding: Install) {
     assert!(
-        binding.role == "miner" && binding.application.len() == 32,
+        binding.canister_type == "miner" && binding.application.len() == 32,
         "invalid miner install"
     );
     open(Some(binding));

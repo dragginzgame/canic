@@ -87,7 +87,9 @@ fn open(installation: Option<Installation>) {
         Installation::Child(child) => (child.root, vec![]),
     });
     DIRECTORY.set(Some(match installation {
-        Some(Installation::Service(service)) => Index::install(&runtime, KEY, &service.role),
+        Some(Installation::Service(service)) => {
+            Index::install(&runtime, KEY, &service.canister_type)
+        }
         Some(Installation::Child(child)) => Index::install_child(&runtime, KEY, &child),
         None => Index::open(&runtime, KEY),
     }));
@@ -102,14 +104,14 @@ fn install_args(bytes: &[u8]) -> Result<Installation, &'static str> {
             funding_operator: None,
             hub_operator: None,
             name: "hub".into(),
-            role: "hub".into(),
+            canister_type: "hub".into(),
             application: vec![],
         }));
     }
     if let Ok(child) = Install::decode(bytes) {
         if !child.application.is_empty() {
             let binding = ServiceInstall::decode(&child.application)?;
-            if binding.role != child.role || !binding.application.is_empty() {
+            if binding.canister_type != child.canister_type || !binding.application.is_empty() {
                 return Err("invalid witness child binding");
             }
         }
@@ -157,21 +159,26 @@ fn directory_status() -> (Principal, Option<u64>) {
 
 // Read this canister's local service directory without contacting Root.
 #[canic::query]
-fn resolve_service(role: String) -> Option<(u64, Vec<Principal>)> {
+fn resolve_service(canister_type: String) -> Option<(u64, Vec<Principal>)> {
     DIRECTORY.with_borrow(|index| {
         let directory = index.as_ref()?.current()?;
-        Some((directory.revision, directory.by_role(&role).collect()))
+        Some((
+            directory.revision,
+            directory.by_type(&canister_type).collect(),
+        ))
     })
 }
 
 // Select one target only when the local revision identifies a unique service.
 #[canic::query]
-fn unique_service(role: String) -> Option<(u64, Result<Principal, String>)> {
+fn unique_service(canister_type: String) -> Option<(u64, Result<Principal, String>)> {
     DIRECTORY.with_borrow(|index| {
         let directory = index.as_ref()?.current()?;
         Some((
             directory.revision,
-            directory.unique_by_role(&role).map_err(str::to_owned),
+            directory
+                .unique_by_type(&canister_type)
+                .map_err(str::to_owned),
         ))
     })
 }
@@ -200,7 +207,7 @@ fn topology_status(child: Principal) -> (String, Option<Option<u64>>) {
     DIRECTORY.with_borrow(|index| {
         let index = index.as_ref().expect("open service index");
         (
-            index.role().to_owned(),
+            index.canister_type().to_owned(),
             index.child_delivery(child).map(|(_, revision)| revision),
         )
     })
@@ -224,7 +231,7 @@ async fn attempt_delivery() -> Principal {
             path: vec![Hop {
                 shard_pool: None,
                 canister: target,
-                role: "hub".into(),
+                canister_type: "hub".into(),
                 generation: [0; 32],
             }],
         },

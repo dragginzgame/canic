@@ -59,9 +59,9 @@ async fn paid_singleton_reopens_its_parent_bound_receiver() {
         r#"
 [apps.projects]
 [apps.projects.canisters]
-registry = {{ role = "registry" }}
-project = {{ role = "project", parent = "registry", wasm = "db-role-project.wasm" }}
-ledger = {{ role = "project_ledger", parent = "project", wasm = "db-role-shard.wasm" }}
+registry = {{ type = "registry" }}
+project = {{ type = "project", parent = "registry", wasm = "db-role-project.wasm" }}
+ledger = {{ type = "project_ledger", parent = "project", wasm = "db-role-shard.wasm" }}
 [apps.projects.fleets.local]
 network = {{ kind = "Local", url = "{url}", root_key = "{root_key}", routing_canister = "{registry}", root_subnet = "{root_subnet}" }}
 subnet_child_limit = 4
@@ -87,7 +87,7 @@ maximum = 1
 creation_budget = 1_000_000_000_000
 [apps.projects.fleets.local.receiver_policy]
 root = "root"
-roles = ["project", "project_ledger"]
+types = ["project", "project_ledger"]
 issuer = "{registry}"
 role = "user"
 network_id = "{}"

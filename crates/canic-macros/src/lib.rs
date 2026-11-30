@@ -95,7 +95,7 @@ fn expand_endpoint(
 ) -> syn::Result<Tokens> {
     let mut contract: Option<Path> = None;
     let mut attested_method = false;
-    let mut roles: Option<Expr> = None;
+    let mut canister_types: Option<Expr> = None;
     let mut guard: Option<Expr> = None;
     let mut scope: Option<Expr> = None;
     let mut scope_guard: Option<Path> = None;
@@ -108,8 +108,8 @@ fn expand_endpoint(
         {
             attested_method = option.path.is_ident("attested_method");
             contract = Some(option.value()?.parse()?);
-        } else if option.path.is_ident("roles") && roles.is_none() {
-            roles = Some(option.value()?.parse()?);
+        } else if option.path.is_ident("canister_types") && canister_types.is_none() {
+            canister_types = Some(option.value()?.parse()?);
         } else if option.path.is_ident("scope") && scope.is_none() {
             scope = Some(option.value()?.parse()?);
         } else if option.path.is_ident("scope_guard") && scope_guard.is_none() {
@@ -220,12 +220,12 @@ fn expand_endpoint(
         ReturnType::Type(_, ty) => quote!(#ty),
     };
     let argument = parameter.map(|_| quote!(__canic_input));
-    if let Some(roles) = &roles
+    if let Some(canister_types) = &canister_types
         && contract.is_some()
     {
         return Err(syn::Error::new(
-            roles.span(),
-            "roles cannot be combined with contract or attested_method",
+            canister_types.span(),
+            "canister_types cannot be combined with contract or attested_method",
         ));
     }
     let (request, reply, id, request_budget, reply_budget, check) = if let Some(contract) =
@@ -271,22 +271,22 @@ fn expand_endpoint(
                 "use the explicit contract directly",
             ));
         }
-        if mode == Mode::AttestedMethod && roles.is_none() {
+        if mode == Mode::AttestedMethod && canister_types.is_none() {
             return Err(syn::Error::new(
                 handler.span(),
-                "attested_method requires inline roles",
+                "attested_method requires inline canister_types",
             ));
         }
-        if mode == Mode::Descriptor && roles.is_some() {
+        if mode == Mode::Descriptor && canister_types.is_some() {
             return Err(syn::Error::new(
                 handler.span(),
                 "use attested_method for an attested endpoint",
             ));
         }
-        let role_method = roles.map(|roles| {
+        let role_method = canister_types.map(|canister_types| {
             quote! {
                 impl ::canic::topology::attestation::RoleMethod for #handler {
-                    const ROLES: &'static [&'static str] = #roles;
+                    const CANISTER_TYPES: &'static [&'static str] = #canister_types;
                 }
             }
         });
@@ -313,9 +313,9 @@ fn expand_endpoint(
             };
         });
     }
-    let roles = roles.map(|roles| quote!(#roles)).or_else(|| {
+    let canister_types = canister_types.map(|canister_types| quote!(#canister_types)).or_else(|| {
         attested_method
-            .then(|| quote!(<#contract as ::canic::topology::attestation::RoleMethod>::ROLES))
+            .then(|| quote!(<#contract as ::canic::topology::attestation::RoleMethod>::CANISTER_TYPES))
     });
     let guard = guard.map(|g| {
         let check = if matches!(g, Expr::Path(_)) {
@@ -336,7 +336,7 @@ fn expand_endpoint(
     });
     let input_type = parameter.map(|_| &request);
     let admitted = |ty: &proc_macro2::TokenStream| {
-        if roles.is_some() {
+        if canister_types.is_some() {
             quote!((::canic::topology::attestation::Proof, #ty))
         } else {
             ty.clone()
@@ -350,7 +350,7 @@ fn expand_endpoint(
         reply.clone()
     };
     let unit = parameter.is_none().then(|| quote!(let () = __canic_input;));
-    let async_role = asynchronous.is_some() && roles.is_some();
+    let async_role = asynchronous.is_some() && canister_types.is_some();
     let mut arguments = Vec::from_iter(argument);
     if async_role {
         function.sig.inputs.push(
@@ -363,11 +363,11 @@ fn expand_endpoint(
     // The invocation itself checks the async handler with its borrowed admission.
     let signature_check =
         (!async_role).then(|| quote!(let _: fn(#input_type) -> #return_type = #handler;));
-    let admit_proof = roles.map(|roles| {
+    let admit_proof = canister_types.map(|canister_types| {
         quote! {
             let (__canic_proof,__canic_input) = __canic_input;
-            const __CANIC_ROLES: &[&str] = #roles;
-            let __canic_admission = ::canic::guard::admit_roles(__CANIC_ROLES, &__canic_proof)
+            const __CANIC_TYPES: &[&str] = #canister_types;
+            let __canic_admission = ::canic::guard::admit_canister_types(__CANIC_TYPES, &__canic_proof)
                 .unwrap_or_else(|e| ::canic::method::fail(e));
         }
     });

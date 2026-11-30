@@ -129,7 +129,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     let mut build = BuiltCanister {
         version: "0.7.1".into(),
         canister: "user_shard".into(),
-        role: None,
+        canister_type: None,
         wasm: "artifacts/user_shard.wasm".into(),
         artifact: canic_host::Artifact {
             bytes: 956_693,
@@ -171,7 +171,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     let shard = BuiltCanister {
         version: "0.7.1".into(),
         canister: "user_shard".into(),
-        role: None,
+        canister_type: None,
         parent: Some("user_hub".into()),
         wasm: "shard.wasm".into(),
         artifact: hub.artifact.clone(),
@@ -184,7 +184,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     let mut store = BuiltCanister {
         version: "0.8.0".into(),
         canister: "store".into(),
-        role: None,
+        canister_type: None,
         parent: Some("user_hub".into()),
         wasm: "artifacts/wasm_store.wasm".into(),
         artifact: hub.artifact.clone(),
@@ -195,10 +195,10 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         client: None,
     };
     assert!(!built(std::slice::from_ref(&store)).contains("[WASM_STORE]"));
-    for (role, badge) in [("root", "[ROOT]"), ("coordinator", "[COORDINATOR]")] {
-        store.role = Some(role.into());
+    for (canister_type, badge) in [("root", "[ROOT]"), ("coordinator", "[COORDINATOR]")] {
+        store.canister_type = Some(canister_type.into());
         assert_eq!(build_row(String::new(), &store, 2)[5], "n/a");
-        if role == "root" {
+        if canister_type == "root" {
             store.endpoint_count = 52;
             assert_eq!(build_row(String::new(), &store, 2)[4], "52 (52)");
         }
@@ -209,7 +209,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         );
     }
     store.canister = "artifacts".into();
-    store.role = Some("wasm-store".into());
+    store.canister_type = Some("wasm-store".into());
     store.endpoint_count = 14;
     assert_eq!(
         serde_json::to_value(&hub).unwrap()["client"],

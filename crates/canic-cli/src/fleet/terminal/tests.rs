@@ -425,15 +425,21 @@ fn roles_follow_observed_authority_without_inventing_root_or_crossing_networks()
     assert!(!output.contains("Network identity (diagnostic):"));
     assert!(output.contains("Network #1: same URL"));
     assert!(output.contains("Network #2: same URL"));
-    assert_eq!(roles::role(&snapshot, &snapshot.canisters[2], &links), "—");
-    assert_eq!(roles::role(&snapshot, &snapshot.canisters[4], &links), "—");
+    assert_eq!(
+        labels::canister_type(&snapshot, &snapshot.canisters[2], &links),
+        "—"
+    );
+    assert_eq!(
+        labels::canister_type(&snapshot, &snapshot.canisters[4], &links),
+        "—"
+    );
     let plain = render(&snapshot, &links, true, false);
     assert!(!plain.contains('\x1b'));
     assert!(plain.contains("full-module-hash"));
     snapshot.canisters[1].observation_error = Some("observation failed".into());
-    assert!(!roles::is_controller(&snapshot, &snapshot.canisters[0]));
+    assert!(!labels::is_controller(&snapshot, &snapshot.canisters[0]));
     assert_eq!(
-        roles::role(&snapshot, &snapshot.canisters[0], &links),
+        labels::canister_type(&snapshot, &snapshot.canisters[0], &links),
         "manager"
     );
 }
@@ -482,7 +488,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
                             wasm: None,
                             id: Some((*id).into()),
 
-                            role: Some(
+                            canister_type: Some(
                                 if *name == "entry" {
                                     "entry"
                                 } else if *name == "manager" {
@@ -551,7 +557,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
         .unwrap();
     assert!(worker.contains("manager"));
     assert_eq!(
-        roles::role(&snapshot, &snapshot.canisters[2], &[]),
+        labels::canister_type(&snapshot, &snapshot.canisters[2], &[]),
         "manager"
     );
     for noisy in [
@@ -588,12 +594,12 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
     assert_eq!(serde_json::to_value(&snapshot).unwrap(), before);
     // Equal principals on another trust binding must never borrow these names.
     assert_eq!(
-        roles::name(&snapshot, "another-binding", declarations[2].1),
+        labels::name(&snapshot, "another-binding", declarations[2].1),
         None
     );
     let html = super::super::render(&snapshot, "");
     assert!(html.contains("└─ managed-worker"));
-    assert!(html.contains("role: manager"));
+    assert!(html.contains("type: manager"));
     // A routing link does not create a parent relationship.
     let routed = render(
         &snapshot,
@@ -619,7 +625,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
             .any(|line| line.starts_with("managed-worker"))
     );
     assert_eq!(
-        roles::role(&snapshot, &snapshot.canisters[2], &[]),
+        labels::canister_type(&snapshot, &snapshot.canisters[2], &[]),
         "manager"
     );
     let config = &mut snapshot.configuration.as_mut().unwrap().config;
@@ -632,7 +638,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
             .any(|line| line.starts_with('—') && line.contains(declarations[1].1))
     );
     assert_eq!(
-        roles::name(
+        labels::name(
             &snapshot,
             &snapshot.canisters[1].network_id,
             declarations[1].1

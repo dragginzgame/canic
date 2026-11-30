@@ -2,7 +2,7 @@
 
 `canic fleet placements` observes the explicitly configured identities of one
 selected mainnet fleet. It does not inspect journals, discover retained creation
-outputs, load a signer or authorize deployment. Application roles and parent slots
+outputs, load a signer or authorize deployment. Canister types and parent slots
 remain declarations, separate from routing and controller authority.
 
 From a directory containing the existing app configuration, after `make canic`:

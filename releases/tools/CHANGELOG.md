@@ -2,6 +2,12 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.290.0] - 2026-11-30
+
+### ⚠️ Breaking
+
+Canister declarations use `type`, and `canic app canister add` accepts `--type`. The CLI shows a TYPE column. Change canister selection lists in receiver and snapshot policy to `types`, and rename `role_receivers` to `attestation_receivers`. Auth grants still use `role`.
+
 ## [0.289.0] - 2026-11-30
 
 ### ⚠️ Breaking

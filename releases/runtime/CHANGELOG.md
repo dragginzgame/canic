@@ -2,6 +2,12 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.291.0] - 2026-11-30
+
+### ⚠️ Breaking
+
+Rust topology and inventory records expose `canister_type`. Directory lookup supports `by_type` and `unique_by_type`. Attested endpoint attributes select caller types with `canister_types`. Regenerate clients that inspect these records.
+
 ## [0.290.0] - 2026-11-30
 
 ### ⚠️ Breaking

@@ -1,4 +1,4 @@
-use super::{paint, roles};
+use super::{labels, paint};
 use canic_host::{Fleet, FleetCanister};
 use ic_host_text::{Alignment, escape, plain_table};
 use std::{collections::BTreeMap, fmt::Write as _};
@@ -42,7 +42,7 @@ pub(super) fn render(
         .unwrap_or_default();
     let mut canisters = canisters.to_vec();
     canisters.sort_by_cached_key(|target| {
-        let name = roles::name(snapshot, &target.network_id, &target.canister);
+        let name = labels::name(snapshot, &target.network_id, &target.canister);
         (
             tree.iter()
                 .position(|(slot, _)| Some(*slot) == name.as_deref())
@@ -67,7 +67,7 @@ pub(super) fn render(
                             .iter()
                             .map(|id| {
                                 external.get(id).cloned().unwrap_or_else(|| {
-                                    roles::name(snapshot, &target.network_id, id)
+                                    labels::name(snapshot, &target.network_id, id)
                                         .unwrap_or_else(|| id.clone())
                                 })
                             })
@@ -76,7 +76,7 @@ pub(super) fn render(
                     },
                 )
             };
-            let name = roles::name(snapshot, &target.network_id, &target.canister);
+            let name = labels::name(snapshot, &target.network_id, &target.canister);
             let mut label = name.clone().unwrap_or_else(|| "—".into());
             if let Some(config) = configuration
                 && let Some(name) = &name
@@ -116,7 +116,7 @@ pub(super) fn render(
             [
                 label,
                 target.canister.clone(),
-                crate::topology::role_label(roles::role(snapshot, target, links)).into(),
+                crate::topology::type_label(labels::canister_type(snapshot, target, links)).into(),
                 controllers,
                 if target.observation_error.is_none()
                     && target.module_hash.is_some()
@@ -137,7 +137,7 @@ pub(super) fn render(
         &[
             "CANISTER",
             "PRINCIPAL",
-            "ROLE",
+            "TYPE",
             "CONTROLLERS",
             "STATUS",
             "WASM SIZE",
@@ -161,7 +161,7 @@ pub(super) fn render(
                 if row[4] == "UNKNOWN" {
                     Some("33")
                 } else {
-                    if roles::is_controller(snapshot, target) {
+                    if labels::is_controller(snapshot, target) {
                         return Some("35");
                     }
                     match row[2].as_str() {
@@ -189,9 +189,9 @@ pub(super) fn render(
         if let Some(child) = &target.installation {
             writeln!(
                 output,
-                "  {}  role={}  application parent={}  creation={:?}",
+                "  {}  type={}  application parent={}  creation={:?}",
                 escape(&target.canister),
-                escape(child.role.as_deref().unwrap_or("unknown")),
+                escape(child.canister_type.as_deref().unwrap_or("unknown")),
                 escape(child.parent.as_deref().unwrap_or("unspecified")),
                 child.phase
             )
@@ -205,7 +205,7 @@ pub(super) fn render(
         writeln!(output, "  {label} = {}", escape(id)).expect("writing to String");
     }
     for target in canisters {
-        let name = roles::name(snapshot, &target.network_id, &target.canister)
+        let name = labels::name(snapshot, &target.network_id, &target.canister)
             .unwrap_or_else(|| target.canister.clone());
         if details {
             writeln!(

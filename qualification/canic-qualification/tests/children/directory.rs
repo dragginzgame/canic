@@ -90,7 +90,7 @@ async fn directory_recipients_retain_the_installing_root() {
                 path: vec![Hop {
                     shard_pool: None,
                     canister: hub.to_text().parse().unwrap(),
-                    role: "hub".into(),
+                    canister_type: "hub".into(),
                     generation: [0; 32],
                 }],
             })

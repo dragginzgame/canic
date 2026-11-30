@@ -23,15 +23,15 @@ trap '"$cli" fleet stop >/dev/null 2>&1 || true; rm -rf -- "$fixture/operator" "
 "$icp" identity principal --identity test-operator
 cat > canic.toml <<'TOML'
 [apps.counter.canisters.root]
-role = "root"
+type = "root"
 wasm = "artifacts/root.wasm"
 [apps.counter.canisters.store]
 parent = "root"
-role = "wasm-store"
+type = "wasm-store"
 wasm = "artifacts/wasm_store.wasm"
 [apps.counter.canisters.counter]
 parent = "root"
-role = "app"
+type = "app"
 wasm = "artifacts/app.wasm"
 [apps.counter.fleets.local.network]
 kind = "Local"

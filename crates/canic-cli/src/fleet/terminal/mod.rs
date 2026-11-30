@@ -4,7 +4,7 @@ mod tests;
 mod inventory;
 mod metrics;
 
-use super::roles;
+use super::labels;
 use canic_host::Fleet;
 use ic_host_text::escape;
 use std::{collections::BTreeMap, fmt::Write as _};
@@ -131,7 +131,7 @@ pub(crate) fn render(
         output.push_str("\nNo known canisters.\n");
     }
     if details {
-        writeln!(output, "\nSnapshot: {} Unix seconds. Read-only sampled observations.\nCode/control verification does not establish readiness, running status or canister cycles.\nTree and explicit roles are declared; fallback roles come from manager reports or routes. Controller relationships are observed separately.", snapshot.finished_at_ns / 1_000_000_000).expect("writing to String");
+        writeln!(output, "\nSnapshot: {} Unix seconds. Read-only sampled observations.\nCode/control verification does not establish readiness, running status or canister cycles.\nTree and explicit types are declared; fallback types come from manager reports or routes. Controller relationships are observed separately.", snapshot.finished_at_ns / 1_000_000_000).expect("writing to String");
     }
     let mut reports = BTreeMap::new();
     for manager in &snapshot.managers {
@@ -142,7 +142,7 @@ pub(crate) fn render(
     }
     for ((network, owner), mut entries) in reports {
         entries.sort_by_key(|entry| entry.slot);
-        let name = roles::name(snapshot, network, owner).unwrap_or_else(|| owner.clone());
+        let name = labels::name(snapshot, network, owner).unwrap_or_else(|| owner.clone());
         write!(
             output,
             "\n{} report (uncertified) · {}",
@@ -190,7 +190,7 @@ pub(crate) fn render(
         output.push_str(&metrics::render(snapshot));
     }
     for report in &snapshot.stores {
-        let name = roles::name(snapshot, &report.network_id, &report.store)
+        let name = labels::name(snapshot, &report.network_id, &report.store)
             .unwrap_or_else(|| report.store.clone());
         write!(
             output,

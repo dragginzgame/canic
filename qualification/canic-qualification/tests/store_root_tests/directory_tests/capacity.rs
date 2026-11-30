@@ -56,10 +56,10 @@ pub(super) async fn approve_projects(
     let install = canic::topology::Install {
         root: root.id.to_text().parse().unwrap(),
         parent: hub.to_text().parse().unwrap(),
-        role: "project".into(),
+        canister_type: "project".into(),
         application: ServiceInstall {
             name: "project".into(),
-            role: "project".into(),
+            canister_type: "project".into(),
             application: vec![],
             hub_operator: None,
             funding_operator: Some(root.operator.to_text().parse().unwrap()),
@@ -113,7 +113,7 @@ pub(super) async fn exercise(
     let args = |parent: CanisterId| {
         management::application::Arguments::new(
             canic::topology::Install {
-                role: (if parent == hub {
+                canister_type: (if parent == hub {
                     "user_shard"
                 } else {
                     "project"
@@ -156,7 +156,7 @@ pub(super) async fn exercise(
         let wrong = canic::topology::Install {
             root: issuer.to_text().parse().unwrap(),
             parent: parent.to_text().parse().unwrap(),
-            role: "user_shard".into(),
+            canister_type: "user_shard".into(),
             application: vec![],
         };
         let mut mismatched = shard.clone();
@@ -369,7 +369,7 @@ pub(super) async fn separate_hub_pools(
         let install = canic::topology::Install {
             root: root.id.to_text().parse().unwrap(),
             parent: parent.to_text().parse().unwrap(),
-            role: pool.into(),
+            canister_type: pool.into(),
             application: vec![],
         };
         crate::store_root_tests::configure_routes(root, parent, pool, 1)

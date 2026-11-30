@@ -130,9 +130,9 @@ pub(crate) fn retain_publication(
         .ok_or_else(|| Error::Invalid("unknown Store slot".into()))?;
     let root = &slots[root_name];
     if child.parent.is_none()
-        || root.role.as_deref() != Some("root")
+        || root.canister_type.as_deref() != Some("root")
         || input.canister == input.store
-        || store_slot.role.as_deref() != Some("wasm-store")
+        || store_slot.canister_type.as_deref() != Some("wasm-store")
         || store_slot.parent.as_ref() != Some(root_name)
     {
         return Err(Error::Invalid(

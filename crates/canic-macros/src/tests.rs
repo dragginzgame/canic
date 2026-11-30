@@ -9,9 +9,18 @@ fn refuses_ambiguous_contracts_and_invalid_signatures() {
         }
     );
     for (options, message) in [
-        (quote!(roles = &[], attested_method = Read), "roles cannot"),
-        (quote!(contract = Read, roles = &[]), "roles cannot"),
-        (quote!(roles = &[], roles = ANY), "repeated"),
+        (
+            quote!(canister_types = &[], attested_method = Read),
+            "canister_types cannot",
+        ),
+        (
+            quote!(contract = Read, canister_types = &[]),
+            "canister_types cannot",
+        ),
+        (
+            quote!(canister_types = &[], canister_types = ANY),
+            "repeated",
+        ),
         (quote!(scope_guard = owner), "scope_guard requires scope"),
         (
             quote!(scope = "read", scope_guard = owner, scope_guard = owner),
@@ -61,10 +70,14 @@ fn caller_descriptors_preserve_the_attestation_boundary() {
     for (mode, options, message) in [
         (
             Mode::Descriptor,
-            quote!(roles = &[SHARD]),
+            quote!(canister_types = &[SHARD]),
             "use attested_method",
         ),
-        (Mode::AttestedMethod, quote!(), "requires inline roles"),
+        (
+            Mode::AttestedMethod,
+            quote!(),
+            "requires inline canister_types",
+        ),
         (
             Mode::Descriptor,
             quote!(attested_method = M),

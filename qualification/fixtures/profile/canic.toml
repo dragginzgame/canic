@@ -1,14 +1,14 @@
 [apps.profile.canisters.entry]
-role = "entry"
+type = "entry"
 
 [apps.profile.canisters.shared-worker]
-role = "worker"
+type = "worker"
 
 [apps.profile.canisters.manager]
-role = "manager"
+type = "manager"
 
 [apps.profile.canisters.managed-worker]
-role = "worker"
+type = "worker"
 parent = "manager"
 
 [apps.profile.fleets.mainnet]

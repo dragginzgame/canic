@@ -43,7 +43,7 @@ impl ReceiverController {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
-    /// Explicit authority slot, not inferred from a role or tree edge.
+    /// Explicit authority slot, not inferred from a canister type or tree edge.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub root: String,
     /// Reviewed Root Wasm when supplied by this fleet without an app artifact.
@@ -65,7 +65,7 @@ pub struct AuthConfig {
     /// Logical application identity; independent of display names and fleet instances.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub application_id: String,
-    /// Explicit application role, not a canister role.
+    /// Credential role accepted for the authenticated caller.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
     /// Canonically ordered unique application scopes.

@@ -103,9 +103,9 @@ async fn lost_install_callback_preserves_db_and_original_fleet_operation() {
     std::fs::copy(assets.join("managed.wasm"), &app).unwrap();
     let config = dir.join("canic.toml");
     let fleet = json!({"apps":{"db":{"canisters":{
-        "root":{"role":"root","wasm":assets.join("root.wasm")},
-        "store":{"role":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
-        "app":{"role":"app","parent":"root","wasm":app}},
+        "root":{"type":"root","wasm":assets.join("root.wasm")},
+        "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+        "app":{"type":"app","parent":"root","wasm":app}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":root_key,
         "root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},
         "journal":"journal","canisters":{}}}}}});

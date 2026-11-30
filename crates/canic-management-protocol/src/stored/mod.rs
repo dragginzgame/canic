@@ -156,13 +156,14 @@ pub struct InstancePool {
     pub expires_at_ns: u64,
 }
 
-/// One controller-approved child role for every ready project of this registry.
+/// One controller-approved child type for every ready project of this registry.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct SingletonGrant {
     /// Registry principal owning the eligible parent allocations.
     pub registry: String,
-    /// Child role installed under the requesting project.
-    pub role: String,
+    /// Canister type installed under the requesting project. The JSON name is part of the retained approval.
+    #[serde(rename = "role")]
+    pub canister_type: String,
     /// Store and immutable release.
     pub reference: Reference,
     /// Application bytes nested under the project topology binding.

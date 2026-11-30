@@ -128,7 +128,7 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
             "worker",
             "--parent",
             "root",
-            "--role",
+            "--type",
             "worker",
             "--wasm",
             "artifacts/worker.wasm",
@@ -209,7 +209,7 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
     expanded["apps"]["starter"]["fleets"]["local"]["subnet_child_limit"] = serde_json::json!(8);
     for i in 0..7 {
         expanded["apps"]["starter"]["canisters"][format!("extra-{i}")] = serde_json::json!({
-            "parent": "root", "role": "worker", "wasm": "missing-child.wasm"
+            "parent": "root", "type": "worker", "wasm": "missing-child.wasm"
         });
     }
     std::fs::write(&config, toml::to_string(&expanded).unwrap()).unwrap();

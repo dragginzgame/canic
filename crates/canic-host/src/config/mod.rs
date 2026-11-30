@@ -56,7 +56,8 @@ pub struct AppConfig {
 pub struct CanisterDefinition {
     /// Application responsibility, independent of controllers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
+    #[serde(rename = "type")]
+    pub canister_type: Option<String>,
     /// Immediate parent definition in this app; no implicit controller or spawn grant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -146,7 +147,7 @@ pub struct FleetPolicy {
     /// Per-fleet snapshot download policy for application canisters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshots: Option<SnapshotConfig>,
-    /// Optional install-time policy for explicitly selected application roles.
+    /// Optional install-time policy for explicitly selected application types.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receiver_policy: Option<crate::ReceiverPolicy>,
     /// Fresh application install bytes for permanent services, relative to canic.toml.
@@ -157,7 +158,7 @@ pub struct FleetPolicy {
     pub top_up_children: Vec<ChildTopUp>,
     /// Named permanent services whose installation pins the fleet Root's role key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub role_receivers: Vec<String>,
+    pub attestation_receivers: Vec<String>,
     /// Fleet-wide limit on occupied child and reserve slots on this managed subnet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subnet_child_limit: Option<u32>,
@@ -276,7 +277,8 @@ pub struct CanisterConfig {
     pub id: Option<String>,
     /// Application responsibility, independent of IC controller relationships.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
+    #[serde(rename = "type")]
+    pub canister_type: Option<String>,
     /// Immediate parent slot in this fleet's declared application tree.
     /// This declaration grants no creation, management or routing authority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -431,17 +433,19 @@ impl Config {
                     let service = definition.canisters.get(slot);
                     let selected =
                         service.is_some_and(|s| {
-                            s.role.as_deref() != Some("wasm-store")
+                            s.canister_type.as_deref() != Some("wasm-store")
                                 && s.parent
                                     .as_ref()
                                     .and_then(|parent| definition.canisters.get(parent))
-                                    .is_some_and(|parent| parent.role.as_deref() == Some("root"))
-                                && (!config.policy.role_receivers.contains(slot)
+                                    .is_some_and(|parent| {
+                                        parent.canister_type.as_deref() == Some("root")
+                                    })
+                                && (!config.policy.attestation_receivers.contains(slot)
                                     || config.policy.receiver_policy.as_ref().is_some_and(
                                         |policy| {
-                                            s.role
-                                                .as_ref()
-                                                .is_some_and(|role| policy.roles.contains(role))
+                                            s.canister_type.as_ref().is_some_and(|canister_type| {
+                                                policy.canister_types.contains(canister_type)
+                                            })
                                         },
                                     ))
                         });
@@ -506,11 +510,11 @@ impl Config {
                     let slots = definition.resolve_slots(config).map_err(context)?;
                     validate_canisters(&slots).map_err(context)?;
                     if let Some(policy) = &config.policy.snapshots {
-                        policy.validate_roles(&slots).map_err(context)?;
+                        policy.validate_types(&slots).map_err(context)?;
                     }
                     validate_top_up_children(&slots, &config.policy.top_up_children)
                         .map_err(context)?;
-                    validate_role_receivers(&slots, &config.policy.role_receivers)
+                    validate_attestation_receivers(&slots, &config.policy.attestation_receivers)
                         .map_err(context)?;
                     if let Some(policy) = &config.policy.receiver_policy {
                         policy
@@ -679,7 +683,7 @@ impl AppConfig {
         if let Some(policy) = &fleet.standby_pool
             && !canisters
                 .get(&policy.root)
-                .is_some_and(|slot| slot.role.as_deref() == Some("root"))
+                .is_some_and(|slot| slot.canister_type.as_deref() == Some("root"))
         {
             return Err(Error::Invalid(format!(
                 "standby_pool.root = {:?} requires the fleet Root",
@@ -710,7 +714,7 @@ impl AppConfig {
                     slot.clone(),
                     CanisterConfig {
                         id: binding.map(|binding| binding.id.clone()),
-                        role: definition.role.clone(),
+                        canister_type: definition.canister_type.clone(),
                         parent: definition.parent.clone(),
                         wasm: definition.wasm.clone(),
                     },
@@ -752,10 +756,10 @@ impl FleetConfig {
     fn validate(&self) -> Result<()> {
         if let Some(policy) = &self.policy.snapshots {
             policy.validate()?;
-            policy.validate_roles(&self.canisters)?;
+            policy.validate_types(&self.canisters)?;
         }
         validate_top_up_children(&self.canisters, &self.policy.top_up_children)?;
-        validate_role_receivers(&self.canisters, &self.policy.role_receivers)?;
+        validate_attestation_receivers(&self.canisters, &self.policy.attestation_receivers)?;
         if let Some(policy) = &self.policy.receiver_policy {
             policy.validate(&self.canisters)?;
         }
@@ -886,7 +890,7 @@ fn validate_top_up_children(
     Ok(())
 }
 
-fn validate_role_receivers(
+fn validate_attestation_receivers(
     slots: &BTreeMap<String, CanisterConfig>,
     names: &[String],
 ) -> Result<()> {
@@ -894,27 +898,30 @@ fn validate_role_receivers(
     for receiver in names {
         let slot = slots
             .get(receiver)
-            .ok_or_else(|| Error::Invalid(format!("unknown role receiver {receiver}")))?;
+            .ok_or_else(|| Error::Invalid(format!("unknown attestation receiver {receiver}")))?;
         let parent = slot.parent.as_ref().and_then(|p| slots.get(p));
         if !seen.insert(receiver) {
             return Err(Error::Invalid(format!(
-                "role_receivers contains duplicate slot {receiver:?}"
+                "attestation_receivers contains duplicate slot {receiver:?}"
             )));
         }
-        if !parent.is_some_and(|p| p.parent.is_none() && p.role.as_deref() == Some("root"))
-            || slot.role.as_deref().is_none_or(|r| r == "wasm-store")
+        if !parent.is_some_and(|p| p.parent.is_none() && p.canister_type.as_deref() == Some("root"))
+            || slot
+                .canister_type
+                .as_deref()
+                .is_none_or(|r| r == "wasm-store")
         {
             return Err(Error::Invalid(format!(
-                "role_receivers entry {receiver:?} requires an application service role and a direct top-level Root parent; found role {:?}, parent {:?}",
-                slot.role, slot.parent
+                "attestation_receivers entry {receiver:?} requires an application service type and a direct top-level Root parent; found type {:?}, parent {:?}",
+                slot.canister_type, slot.parent
             )));
         }
         if !slots
             .values()
-            .any(|s| s.role.as_deref() == Some("wasm-store") && s.parent == slot.parent)
+            .any(|s| s.canister_type.as_deref() == Some("wasm-store") && s.parent == slot.parent)
         {
             return Err(Error::Invalid(format!(
-                "role_receivers entry {receiver:?} requires a wasm-store under its parent {:?}",
+                "attestation_receivers entry {receiver:?} requires a wasm-store under its parent {:?}",
                 slot.parent
             )));
         }
@@ -940,8 +947,8 @@ fn validate_canisters(canisters: &BTreeMap<String, CanisterConfig>) -> Result<()
                 path.as_os_str().len()
             )));
         }
-        if let Some(role) = &declaration.role {
-            name(role)?;
+        if let Some(canister_type) = &declaration.canister_type {
+            name(canister_type)?;
         }
         let mut ancestors = std::collections::BTreeSet::from([slot.as_str()]);
         let mut parent = declaration.parent.as_deref();
@@ -1177,7 +1184,7 @@ pub(super) fn load_build_config(path: &Path, app: Option<&str>) -> Result<Config
     for (slot, definition) in &app.canisters {
         for (field, value) in [
             ("", Some(slot.as_str())),
-            (".role", definition.role.as_deref()),
+            (".type", definition.canister_type.as_deref()),
         ] {
             let Some(value) = value else { continue };
             let advice = match value {
@@ -1210,7 +1217,7 @@ pub fn create_configured_plan(
 ) -> Result<(String, Plan)> {
     selection.validate()?;
     if selection.config.receiver_selected(canister) {
-        return Err(Error::Invalid("selected Auth role requires a managed Store release with its approved receiver install arguments".into()));
+        return Err(Error::Invalid("selected Auth receiver requires a managed Store release with its approved receiver install arguments".into()));
     }
     if selection
         .config
@@ -1226,9 +1233,10 @@ pub fn create_configured_plan(
         .config
         .canisters
         .get(canister)
-        .is_some_and(|slot| slot.role.as_deref() == Some("root"))
+        .is_some_and(|slot| slot.canister_type.as_deref() == Some("root"))
         || !selection.config.canisters.values().any(|slot| {
-            slot.role.as_deref() == Some("wasm-store") && slot.parent.as_deref() == Some(canister)
+            slot.canister_type.as_deref() == Some("wasm-store")
+                && slot.parent.as_deref() == Some(canister)
         })
     {
         return Err(Error::Invalid(

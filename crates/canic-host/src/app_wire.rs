@@ -66,7 +66,13 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
             .join(&recipe.manifest)
             .canonicalize()
             .map_err(supplier)?;
-        let methods = inspect_actor(name, recipe, actor.role.as_deref(), &manifest, &exports)?;
+        let methods = inspect_actor(
+            name,
+            recipe,
+            actor.canister_type.as_deref(),
+            &manifest,
+            &exports,
+        )?;
         inventories.insert(name, methods);
     }
     if inventories.is_empty() {
@@ -141,7 +147,7 @@ fn wire_example(package: &str, manifest: &Path, workspace: &Path) -> Result<Stri
 fn inspect_actor(
     name: &str,
     recipe: &crate::BuildInput,
-    role: Option<&str>,
+    canister_type: Option<&str>,
     manifest: &Path,
     exports: &[crate::WasmEndpoint],
 ) -> Result<BTreeMap<String, Value>> {
@@ -152,11 +158,11 @@ fn inspect_actor(
         .ok_or_else(|| Error::Invalid("workspace manifest needs a directory".into()))?;
     let example = wire_example(&recipe.package, manifest, workspace)?;
     let mut command = Command::new("cargo");
-    let role_input = format!("CANIC_APP_ROLE_{}", recipe.package);
-    if let Some(role) = role {
-        command.env(role_input, role);
+    let type_input = format!("CANIC_APP_TYPE_{}", recipe.package);
+    if let Some(canister_type) = canister_type {
+        command.env(type_input, canister_type);
     } else {
-        command.env_remove(role_input);
+        command.env_remove(type_input);
     }
     let bytes = crate::process::capture(
         command

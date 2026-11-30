@@ -29,7 +29,7 @@ pub struct ServiceInstall {
     /// Stable service name.
     pub name: String,
     /// Role used in local lookup.
-    pub role: String,
+    pub canister_type: String,
     /// Opaque inner arguments for the application.
     pub application: Vec<u8>,
 }
@@ -59,7 +59,7 @@ impl ServiceInstall {
 
     fn validate(&self) -> Result<(), &'static str> {
         check_name(&self.name)?;
-        check_name(&self.role)?;
+        check_name(&self.canister_type)?;
         if [self.hub_operator, self.funding_operator]
             .into_iter()
             .flatten()
@@ -95,8 +95,8 @@ impl ServiceInstall {
 pub struct Service {
     /// Stable service name within the fleet.
     pub name: String,
-    /// Several services may share a role.
-    pub role: String,
+    /// Several services may share a canister type.
+    pub canister_type: String,
     /// Current deployed identity.
     pub canister: Principal,
 }
@@ -110,7 +110,7 @@ pub const MAX_SERVICES: usize = 256;
 pub struct Directory {
     /// Monotonic publication revision, starting at one.
     pub revision: u64,
-    /// Ordered by service name, independently of role or principal.
+    /// Ordered by service name, independently of canister type or principal.
     pub services: Vec<Service>,
 }
 
@@ -126,7 +126,7 @@ impl Directory {
         let mut preceding = None;
         for service in &self.services {
             check_name(&service.name)?;
-            check_name(&service.role)?;
+            check_name(&service.canister_type)?;
             if preceding.is_some_and(|name| name >= service.name.as_str())
                 || service.canister.as_slice().last() != Some(&1)
                 || !principals.insert(service.canister)
@@ -149,21 +149,21 @@ impl Directory {
 
     /// Resolve a single service in this revision without selecting among siblings.
     /// # Errors
-    /// Refuses a missing role or a role shared by multiple services.
-    pub fn unique_by_role(&self, role: &str) -> Result<Principal, &'static str> {
-        let mut matches = self.by_role(role);
-        let principal = matches.next().ok_or("service role missing")?;
+    /// Refuses a missing canister type or a canister type shared by multiple services.
+    pub fn unique_by_type(&self, canister_type: &str) -> Result<Principal, &'static str> {
+        let mut matches = self.by_type(canister_type);
+        let principal = matches.next().ok_or("service type missing")?;
         if matches.next().is_some() {
-            return Err("service role ambiguous");
+            return Err("service type ambiguous");
         }
         Ok(principal)
     }
 
-    /// Resolve every exact role match from this revision in service-name order.
-    pub fn by_role<'a>(&'a self, role: &'a str) -> impl Iterator<Item = Principal> + 'a {
+    /// Resolve every exact canister type match from this revision in service-name order.
+    pub fn by_type<'a>(&'a self, canister_type: &'a str) -> impl Iterator<Item = Principal> + 'a {
         self.services
             .iter()
-            .filter(move |service| service.role == role)
+            .filter(move |service| service.canister_type == canister_type)
             .map(|service| service.canister)
     }
 }
@@ -215,8 +215,8 @@ pub struct Hop {
     pub shard_pool: Option<String>,
     /// Installed canister.
     pub canister: Principal,
-    /// Approved role, including for unnamed children.
-    pub role: String,
+    /// Approved canister type, including for unnamed children.
+    pub canister_type: String,
     /// Root's immutable creation operation.
     pub generation: [u8; 32],
 }
@@ -355,7 +355,7 @@ pub mod retained {
     #[derive(Clone, serde::Deserialize, serde::Serialize)]
     struct Record {
         publisher: Principal,
-        role: String,
+        canister_type: String,
         generation: Option<[u8; 32]>,
         current: Option<Directory>,
         backup_timing: Option<super::BackupTiming>,
@@ -386,8 +386,13 @@ pub mod retained {
         /// # Panics
         /// Traps for an installer without a canister identity or an occupied allocation.
         #[must_use]
-        pub fn install(runtime: &MemoryRuntime<M>, key: &str, role: &str) -> Self {
-            Self::create(runtime, key, ic_platform_runtime::system::caller(), role)
+        pub fn install(runtime: &MemoryRuntime<M>, key: &str, canister_type: &str) -> Self {
+            Self::create(
+                runtime,
+                key,
+                ic_platform_runtime::system::caller(),
+                canister_type,
+            )
         }
 
         /// Create a descendant index from its Root-approved parent binding.
@@ -400,24 +405,29 @@ pub mod retained {
             key: &str,
             install: &crate::topology::Install,
         ) -> Self {
-            Self::create(runtime, key, install.installing_parent(), &install.role)
+            Self::create(
+                runtime,
+                key,
+                install.installing_parent(),
+                &install.canister_type,
+            )
         }
 
         pub(super) fn create(
             runtime: &MemoryRuntime<M>,
             key: &str,
             publisher: Principal,
-            role: &str,
+            canister_type: &str,
         ) -> Self {
             assert_eq!(
                 publisher.as_slice().last(),
                 Some(&1),
                 "directory installer must be a canister"
             );
-            check_name(role).expect("invalid directory role");
+            check_name(canister_type).expect("invalid directory canister type");
             let record = Record {
                 publisher,
-                role: role.to_owned(),
+                canister_type: canister_type.to_owned(),
                 generation: None,
                 current: None,
                 backup_timing: None,
@@ -449,7 +459,7 @@ pub mod retained {
                 Some(&1),
                 "invalid directory publisher"
             );
-            check_name(&record.role).expect("invalid retained directory role");
+            check_name(&record.canister_type).expect("invalid retained directory canister type");
             assert_eq!(
                 record.generation.is_some(),
                 record.current.is_some(),
@@ -483,15 +493,15 @@ pub mod retained {
 
         /// Role retained independently of service directory membership.
         #[must_use]
-        pub fn role(&self) -> &str {
-            &self.record.role
+        pub fn canister_type(&self) -> &str {
+            &self.record.canister_type
         }
 
         fn decode_child(&self, key: &[u8], bytes: &[u8]) -> Child {
             let child: Child =
                 crate::wire::decode(bytes, ic_wire::Encoding::Payload, DIRECTORY_LIMITS)
                     .expect("retained directory child");
-            check_name(&child.hop.role).expect("retained directory child role");
+            check_name(&child.hop.canister_type).expect("retained directory child canister type");
             assert!(
                 key == child_key(child.hop.canister)
                     && child.hop.canister.as_slice().last() == Some(&1)
@@ -527,14 +537,14 @@ pub mod retained {
                 .map(|entry| self.decode_child(entry.key(), &entry.value()))
         }
 
-        /// Direct children of this role that confirmed at least one directory delivery.
+        /// Direct children of this canister type that confirmed at least one directory delivery.
         /// Includes unnamed children even while a newer revision awaits delivery.
         pub fn acknowledged_children<'a>(
             &'a self,
-            role: &'a str,
+            canister_type: &'a str,
         ) -> impl Iterator<Item = Principal> + 'a {
             self.children().filter_map(move |child| {
-                (child.hop.role == role && child.acknowledged.is_some())
+                (child.hop.canister_type == canister_type && child.acknowledged.is_some())
                     .then_some(child.hop.canister)
             })
         }
@@ -552,18 +562,18 @@ pub mod retained {
 
         /// Validate the IC caller and branch against this receiver, then commit its local projection.
         /// # Errors
-        /// Refuses an invalid publisher, target, role, path or superseded directory.
+        /// Refuses an invalid publisher, target, canister type, path or superseded directory.
         pub fn accept(&mut self, update: &Delivery) -> Result<(), DirectoryError> {
             let receiver = ic_platform_runtime::system::canister_self();
             crate::guard::require_sender(self.publisher())
                 .map_err(|_| DirectoryError::Unauthorized)?;
             let first = update.path.first().ok_or(DirectoryError::InvalidDelivery)?;
-            if first.canister != receiver || first.role != self.role() {
+            if first.canister != receiver || first.canister_type != self.canister_type() {
                 return Err(DirectoryError::InvalidDelivery);
             }
             let mut seen = std::collections::BTreeSet::from([self.publisher()]);
             for hop in &update.path {
-                check_name(&hop.role).map_err(|_| DirectoryError::InvalidDelivery)?;
+                check_name(&hop.canister_type).map_err(|_| DirectoryError::InvalidDelivery)?;
                 if hop
                     .shard_pool
                     .as_ref()
@@ -573,7 +583,7 @@ pub mod retained {
                 }
                 if update.directory.services.iter().any(|row| {
                     row.canister == hop.canister
-                        && (row.role != hop.role || hop.shard_pool.is_some())
+                        && (row.canister_type != hop.canister_type || hop.shard_pool.is_some())
                 }) {
                     return Err(DirectoryError::InvalidDelivery);
                 }
@@ -772,7 +782,7 @@ pub mod retained {
 pub struct DbService {
     /// Application selected incarnation nonce.
     pub nonce: [u8; 16],
-    /// Public half of the installing Root's role signer.
+    /// Public half of the installing Root's canister type signer.
     pub issuer_key: [u8; 32],
 }
 

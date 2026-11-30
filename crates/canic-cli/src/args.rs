@@ -249,9 +249,9 @@ pub(super) enum AppCanisterCommand {
         name: String,
         #[command(flatten)]
         selection: AppConfigArgs,
-        /// Application role, independent of controllers.
-        #[arg(long)]
-        role: Option<String>,
+        /// Application canister type, independent of controllers.
+        #[arg(long = "type", value_name = "TYPE")]
+        canister_type: Option<String>,
         /// Parent definition in this app; does not grant control or permission to spawn.
         #[arg(long, value_name = "CANISTER")]
         parent: Option<String>,

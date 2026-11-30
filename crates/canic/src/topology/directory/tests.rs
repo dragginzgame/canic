@@ -3,7 +3,7 @@ use super::*;
 fn service(name: &str, id: u8) -> Service {
     Service {
         name: name.into(),
-        role: "hub".into(),
+        canister_type: "hub".into(),
         canister: Principal::from_slice(&[id, 1]),
     }
 }
@@ -17,16 +17,16 @@ fn service_names_and_principals_are_unique_and_roles_can_repeat() {
     view.validate().unwrap();
     assert_eq!(view.by_name("two"), Some(view.services[1].canister));
     assert_eq!(view.by_name("hub"), Some(view.services[0].canister));
-    assert_eq!(view.unique_by_role("two"), Err("service role missing"));
+    assert_eq!(view.unique_by_type("two"), Err("service type missing"));
     assert_eq!(
-        view.by_role("hub").collect::<Vec<_>>(),
+        view.by_type("hub").collect::<Vec<_>>(),
         [view.services[0].canister, view.services[1].canister]
     );
-    assert_eq!(view.by_role("child").count(), 0);
-    assert_eq!(view.unique_by_role("child"), Err("service role missing"));
-    assert_eq!(view.unique_by_role("hub"), Err("service role ambiguous"));
-    view.services[1].role = "worker".into();
-    assert_eq!(view.unique_by_role("hub"), Ok(view.services[0].canister));
+    assert_eq!(view.by_type("child").count(), 0);
+    assert_eq!(view.unique_by_type("child"), Err("service type missing"));
+    assert_eq!(view.unique_by_type("hub"), Err("service type ambiguous"));
+    view.services[1].canister_type = "worker".into();
+    assert_eq!(view.unique_by_type("hub"), Ok(view.services[0].canister));
     view.services.reverse();
     assert!(view.validate().is_err());
     view.services = vec![service("one", 1), service("two", 1)];
@@ -70,7 +70,7 @@ fn published_bindings_survive_growth_reopen_and_late_delivery() {
         vec![service("two", 2)],
         {
             let mut rows = after.services.clone();
-            rows[0].role = "worker".into();
+            rows[0].canister_type = "worker".into();
             rows
         },
     ] {
@@ -97,7 +97,7 @@ fn full_directory_fits_and_bad_publications_are_refused() {
         services: (0..=255u8)
             .map(|id| Service {
                 name: format!("{id:064}"),
-                role: "a".repeat(64),
+                canister_type: "a".repeat(64),
                 canister: Principal::from_slice(&{
                     let mut bytes = [1; 29];
                     bytes[0] = id;
@@ -114,7 +114,7 @@ fn full_directory_fits_and_bad_publications_are_refused() {
             canister: Principal::from_slice(&[9, 1]),
             generation: [7; 32],
             shard_pool: None,
-            role: "hub".into(),
+            canister_type: "hub".into(),
         }],
         backup_timing: Some(BackupTiming {
             revision: 1,
@@ -142,7 +142,7 @@ fn full_directory_fits_and_bad_publications_are_refused() {
                 Hop {
                     shard_pool: Some("p".repeat(64)),
                     canister: Principal::from_slice(&bytes),
-                    role: "w".repeat(64),
+                    canister_type: "w".repeat(64),
                     generation: [u8::MAX; 32],
                 }
             })
@@ -185,7 +185,7 @@ fn approved_shard_topology_checks_both_install_envelopes() {
     let direct = Install {
         root,
         parent,
-        role: "user_shard".into(),
+        canister_type: "user_shard".into(),
         application: vec![7; 16],
     }
     .encode()
@@ -208,7 +208,11 @@ fn approved_shard_topology_checks_both_install_envelopes() {
     for frame in [direct, auth.encode().unwrap()] {
         let selected = Install::approved(&frame).unwrap().unwrap();
         assert_eq!(
-            (selected.root, selected.parent, selected.role.as_str()),
+            (
+                selected.root,
+                selected.parent,
+                selected.canister_type.as_str()
+            ),
             (root, parent, "user_shard")
         );
         assert_eq!(selected.application, [7; 16]);
@@ -279,7 +283,7 @@ fn acknowledged_children_include_only_confirmed_direct_children_of_the_role_afte
                 _ => Some("wallets".into()),
             },
             canister: Principal::from_slice(&[id, 1]),
-            role,
+            canister_type: role,
             generation: [id; 32],
         })
         .collect();
@@ -354,7 +358,7 @@ fn withdrawn_generation_refuses_delayed_delivery_and_ack_after_reopen() {
     let child = Hop {
         shard_pool: Some("users".into()),
         canister: Principal::from_slice(&[2, 1]),
-        role: "shard".into(),
+        canister_type: "shard".into(),
         generation: [1; 32],
     };
     let mut index =
@@ -401,7 +405,7 @@ fn backup_assignment_reaches_only_the_target_and_survives_reopen() {
     };
     let child = Hop {
         canister: Principal::from_slice(&[2, 1]),
-        role: "shard".into(),
+        canister_type: "shard".into(),
         generation: [3; 32],
         shard_pool: None,
     };

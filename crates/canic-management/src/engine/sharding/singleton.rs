@@ -27,7 +27,7 @@ impl super::Pools {
     pub(in crate::engine) fn singleton_owns(&self, binding: &canic::topology::Install) -> bool {
         self.singleton
             .as_ref()
-            .is_some_and(|r| r.grant.role == binding.role)
+            .is_some_and(|r| r.grant.canister_type == binding.canister_type)
             && self.project(binding.parent).is_some()
     }
 }
@@ -36,7 +36,7 @@ fn arguments(grant: &stored::SingletonGrant, parent: Principal) -> Result<Argume
     let binding = canic::topology::Install {
         root: api::canister_self(),
         parent,
-        role: grant.role.clone(),
+        canister_type: grant.canister_type.clone(),
         application: grant.application.as_slice().to_vec(),
     };
     let bytes = binding.encode().map_err(|_| Refusal::Binding)?;
@@ -84,8 +84,8 @@ pub fn configure_singleton(grant: stored::SingletonGrant) -> Result<(), Refusal>
                 .capacity
                 .as_ref()
                 .is_none_or(|c| grant.maximum > c.max_children)
-            || grant.role.is_empty()
-            || grant.role.len() > 64
+            || grant.canister_type.is_empty()
+            || grant.canister_type.len() > 64
         {
             return Err(Refusal::Binding);
         }
@@ -100,7 +100,8 @@ pub fn configure_singleton(grant: stored::SingletonGrant) -> Result<(), Refusal>
                 .ok()
                 .flatten()
                 .is_some_and(|binding| {
-                    binding.role == grant.role && pools.project(binding.parent).is_some()
+                    binding.canister_type == grant.canister_type
+                        && pools.project(binding.parent).is_some()
                 })
         }) {
             return Err(Refusal::Occupied);
@@ -120,7 +121,7 @@ pub fn configure_singleton(grant: stored::SingletonGrant) -> Result<(), Refusal>
     })
 }
 
-pub(super) fn request(role: &str, paid: Option<payment::Settlement>) -> Placement {
+pub(super) fn request(canister_type: &str, paid: Option<payment::Settlement>) -> Placement {
     let caller = api::caller();
     let selected = STATE.with_borrow(|cell| {
         let state = cell.as_ref().unwrap();
@@ -128,7 +129,7 @@ pub(super) fn request(role: &str, paid: Option<payment::Settlement>) -> Placemen
         let r = pools
             .singleton
             .as_ref()
-            .filter(|r| r.grant.role == role)
+            .filter(|r| r.grant.canister_type == canister_type)
             .ok_or(Placement::GrowthRefused)?;
         let (index, parent) = pools.project(caller).ok_or(Placement::GrowthRefused)?;
         let parent_slot = ChildId::INSTANCES[index];

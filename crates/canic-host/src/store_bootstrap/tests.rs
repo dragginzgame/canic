@@ -15,14 +15,14 @@ fn selection() -> SelectedFleet {
                 "root".into(),
                 CanisterConfig {
                     id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    role: Some("root".into()),
+                    canister_type: Some("root".into()),
                     ..Default::default()
                 },
             ),
             (
                 "store".into(),
                 CanisterConfig {
-                    role: Some("wasm-store".into()),
+                    canister_type: Some("wasm-store".into()),
                     parent: Some("root".into()),
                     ..Default::default()
                 },
@@ -113,7 +113,14 @@ fn store_bootstrap_refuses_incomplete_topology_and_effect_authority() {
         let mut config = selection();
         let mut authority = input();
         match case {
-            0 => config.config.canisters.get_mut("store").unwrap().role = Some("worker".into()),
+            0 => {
+                config
+                    .config
+                    .canisters
+                    .get_mut("store")
+                    .unwrap()
+                    .canister_type = Some("worker".into())
+            }
             1 => {
                 config.config.canisters.get_mut("store").unwrap().id =
                     Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into())

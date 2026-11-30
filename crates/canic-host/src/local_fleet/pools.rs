@@ -77,14 +77,14 @@ impl Setup<'_> {
         } else {
             store::put_json(&binding, &terms)?;
         }
-        let slot_for = |role: &str| {
+        let slot_for = |canister_type: &str| {
             fleet
                 .config
                 .canisters
                 .iter()
-                .find(|(_, s)| s.role.as_deref() == Some(role))
+                .find(|(_, s)| s.canister_type.as_deref() == Some(canister_type))
                 .map(|(n, _)| n.as_str())
-                .ok_or_else(|| Error::Invalid(format!("missing {role}")))
+                .ok_or_else(|| Error::Invalid(format!("missing {canister_type}")))
         };
         let root = slot_for("root")?;
         let store_slot = slot_for("wasm-store")?;

@@ -10,7 +10,7 @@ thread_local! {
     static CALLS: OnceCell<Rc<RoleCalls>> = const { OnceCell::new() };
 }
 
-/// Attach outbound role calls during install or reopen using the actor’s trusted routing Root.
+/// Attach outbound canister type calls during install or reopen using the actor’s trusted routing Root.
 /// Keep the returned handle when explicit cached calls need the same proof cache.
 ///
 /// # Panics
@@ -26,7 +26,7 @@ pub fn attach_role_calls(root: Principal) -> Rc<RoleCalls> {
     client
 }
 
-/// Submit one role-bound request to a named service in the published directory.
+/// Submit one canister type-bound request to a named service in the published directory.
 /// The application rechecks its user's permission after any proof renewal.
 /// # Errors
 /// Refuses missing topology, failed authorization, invalid proof or a failed application call.
@@ -42,12 +42,12 @@ pub async fn call_service<M: RoleMethod>(
     dispatch::<M>(target, seconds, request, authorize).await
 }
 
-/// Submit a role-bound request to the unique published service with this role.
+/// Submit a canister type-bound request to the unique published service with this canister type.
 /// # Errors
-/// Refuses an absent or ambiguous role before renewal or application dispatch.
+/// Refuses an absent or ambiguous canister type before renewal or application dispatch.
 /// Returns the same authorization, proof and delivery errors as [`call_service`].
-pub async fn call_service_by_role<M: RoleMethod>(
-    role: &str,
+pub async fn call_service_by_type<M: RoleMethod>(
+    canister_type: &str,
     seconds: u32,
     request: M::Input,
     authorize: impl Fn() -> Result<(), String>,
@@ -58,7 +58,7 @@ pub async fn call_service_by_role<M: RoleMethod>(
                 .as_ref()
                 .and_then(|index| index.current())
                 .ok_or("service directory unpublished")?
-                .unique_by_role(role)
+                .unique_by_type(canister_type)
         })
         .map_err(|error| RoleCallError::Proof(error.into()))?;
     dispatch::<M>(target, seconds, request, authorize).await

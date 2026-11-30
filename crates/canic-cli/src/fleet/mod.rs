@@ -3,8 +3,8 @@ mod tests;
 
 mod inspect;
 pub(crate) use inspect::inspect;
+mod labels;
 mod metrics;
-mod roles;
 mod stores;
 mod terminal;
 mod watch;
@@ -80,7 +80,7 @@ fn manager_kind(snapshot: &Fleet, manager: &canic_host::FleetManager) -> &'stati
     let declared_root = snapshot.configuration.as_ref().is_some_and(|config| {
         config.config.network.binding_id().ok().as_deref() == Some(&manager.network_id)
             && config.config.canisters.iter().any(|(name, slot)| {
-                slot.role.as_deref() == Some("root")
+                slot.canister_type.as_deref() == Some("root")
                     && slot_state(snapshot, name).identity() == Some(manager.manager.as_str())
             })
     });
@@ -156,11 +156,14 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
         ) {
             write!(
                 html,
-                "<li><strong style=\"white-space:pre\">{}{}</strong> · role: {} · {}</li>",
+                "<li><strong style=\"white-space:pre\">{}{}</strong> · type: {} · {}</li>",
                 escape(&prefix),
                 escape(slot),
-                escape(crate::topology::role_label(
-                    config.config.canisters[slot].role.as_deref().unwrap_or("—")
+                escape(crate::topology::type_label(
+                    config.config.canisters[slot]
+                        .canister_type
+                        .as_deref()
+                        .unwrap_or("—")
                 )),
                 escape(&slot_status(snapshot, slot))
             )
@@ -554,7 +557,7 @@ fn child_identity(snapshot: &Fleet, manager: &canic_host::FleetManager) -> Optio
         .and_then(|status| status.worker.as_deref());
     planned
         .map(|name| name.canister.clone())
-        .or_else(|| reported.and_then(|id| roles::name(snapshot, &manager.network_id, id)))
+        .or_else(|| reported.and_then(|id| labels::name(snapshot, &manager.network_id, id)))
         .or_else(|| reported.map(str::to_owned))
 }
 

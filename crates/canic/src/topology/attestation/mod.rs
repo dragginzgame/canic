@@ -77,8 +77,8 @@ pub struct Claim {
     pub subject: Principal,
     /// Only receiver that may accept it.
     pub receiver: Principal,
-    /// Role in the approved topology install frame.
-    pub role: String,
+    /// Canister type in the approved topology install frame.
+    pub canister_type: String,
     /// Original creation operation digest.
     pub generation: wire::Bytes<32>,
     /// IC time at issuance.
@@ -196,14 +196,14 @@ impl RoleVerifier {
     /// Refuses a mismatch, malformed signature or proof outside its validity window.
     pub fn require_role(
         &self,
-        roles: &[&str],
+        canister_types: &[&str],
         (claim, signature): &Proof,
     ) -> Result<(), &'static str> {
         use ic_platform_runtime::system;
         if claim.root != self.root
             || claim.subject != system::caller()
             || claim.receiver != system::canister_self()
-            || !roles.contains(&claim.role.as_str())
+            || !canister_types.contains(&claim.canister_type.as_str())
         {
             return Err("role refused");
         }
@@ -250,14 +250,14 @@ impl RoleAdmission<'_> {
 }
 
 #[cfg(feature = "role-verification")]
-pub(crate) fn verify_roles<'a>(
-    roles: &[&str],
+pub(crate) fn verify_canister_types<'a>(
+    canister_types: &[&str],
     proof: &'a Proof,
 ) -> Result<RoleAdmission<'a>, &'static str> {
     TRUST.with(|slot| {
         slot.get()
             .ok_or("missing role verifier")?
-            .require_role(roles, proof)?;
+            .require_role(canister_types, proof)?;
         Ok(RoleAdmission(&proof.0))
     })
 }

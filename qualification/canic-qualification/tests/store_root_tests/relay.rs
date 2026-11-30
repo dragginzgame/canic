@@ -58,7 +58,7 @@ async fn pending_delivery_survives_managed_upgrades() {
     let install = async |slot, name: &str| {
         let args = ServiceInstall {
             name: name.into(),
-            role: name.into(),
+            canister_type: name.into(),
             application: driver.as_slice().to_vec(),
             funding_operator: None,
             hub_operator: None,

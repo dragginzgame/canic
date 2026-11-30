@@ -33,7 +33,7 @@ fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
     let before = std::fs::read(&path).unwrap();
     for invalid in [
         CanisterDefinition {
-            role: Some("bad role".into()),
+            canister_type: Some("bad role".into()),
             ..definition.clone()
         },
         CanisterDefinition {
@@ -233,7 +233,7 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
             (
                 name.clone(),
                 CanisterDefinition {
-                    role: slot.role.clone(),
+                    canister_type: slot.canister_type.clone(),
                     parent: slot.parent.clone(),
                     wasm: slot.wasm.clone(),
                     build: None,
@@ -298,7 +298,7 @@ fn reusable_app_definitions_resolve_across_fleets_without_copying_bindings() {
         "hello",
         "worker",
         CanisterDefinition {
-            role: Some("worker".into()),
+            canister_type: Some("worker".into()),
             parent: Some("backend".into()),
             wasm: Some("build/worker.wasm".into()),
             build: None,
@@ -338,7 +338,7 @@ fn source_ownership_refuses_fleet_overrides_unknown_bindings_and_old_layout() {
     let path = root.join("canic.toml");
     let base = serde_json::to_value(declaration(&config())).unwrap();
     let mut invalid = Vec::new();
-    for field in ["role", "parent", "wasm"] {
+    for field in ["type", "parent", "wasm"] {
         let mut document = base.clone();
         document["apps"]["hello"]["fleets"]["demo"]["canisters"]["backend"] =
             serde_json::json!({"id":"aaaaa-aa", field:"override"});
@@ -386,7 +386,12 @@ fn declared_topology_rejects_missing_parents_cycles_and_invalid_roles() {
     assert!(declaration(&cycle).validate().is_err());
     for role in ["", "bad\nrole", "bad/role"] {
         let mut invalid = selected.clone();
-        invalid.config.canisters.get_mut("backend").unwrap().role = Some(role.into());
+        invalid
+            .config
+            .canisters
+            .get_mut("backend")
+            .unwrap()
+            .canister_type = Some(role.into());
         assert!(declaration(&invalid).validate().is_err());
     }
     let root = directory();
@@ -505,7 +510,7 @@ fn named_plans_retain_identity_and_never_renew_expired_or_conflicting_authority(
         .canisters
         .insert("manager".into(), CanisterConfig::default());
     let backend = described.config.canisters.get_mut("root").unwrap();
-    backend.role = Some("worker".into());
+    backend.canister_type = Some("worker".into());
     backend.parent = Some("manager".into());
     assert!(create_configured_plan(&journal, &wasm, input(), &described, "root").is_err());
     // A changed tree cannot turn direct authority into Root-owned authority.
@@ -780,7 +785,7 @@ fn pool_only_supplies_its_two_declared_infrastructure_bindings() {
     let source = r#"
 [apps.toko.canisters.hub]
 [apps.toko.canisters.shard]
-role = "account_worker"
+type = "account_worker"
 parent = "hub"
 [apps.toko.fleets.local]
 network = { kind = "Mainnet" }
@@ -802,7 +807,7 @@ expires_at_ns = 1800000000000000000
     assert_eq!(config.select_app(None).unwrap().1.canisters.len(), 4);
     let selected = config.select(None, None).unwrap();
     assert_eq!(
-        selected.config.canisters["store"].role.as_deref(),
+        selected.config.canisters["store"].canister_type.as_deref(),
         Some("wasm-store")
     );
     let mut fleet = selected.config;
@@ -820,14 +825,18 @@ expires_at_ns = 1800000000000000000
         .unwrap()
         .install_topology = true;
     let mut missing_role = fleet.clone();
-    missing_role.canisters.get_mut("shard").unwrap().role = None;
+    missing_role
+        .canisters
+        .get_mut("shard")
+        .unwrap()
+        .canister_type = None;
     let refusal = missing_role
         .shard_pool_approval("shard", manifest.clone(), false, nonce.clone())
         .unwrap_err();
     assert!(
         refusal
             .to_string()
-            .contains("topology install requires a role for shard")
+            .contains("topology install requires a canister type for shard")
     );
     let approved = fleet
         .shard_pool_approval("shard", manifest, false, nonce.clone())
@@ -835,7 +844,7 @@ expires_at_ns = 1800000000000000000
     let install = canic::topology::Install::decode(approved.arguments.as_slice()).unwrap();
     assert_eq!(install.root.to_text(), approved.root);
     assert_eq!(install.parent.to_text(), approved.hub);
-    assert_eq!(install.role, "account_worker");
+    assert_eq!(install.canister_type, "account_worker");
     assert_eq!(install.application, nonce.as_slice());
     assert!(install.check_root(install.parent).is_err());
     assert!(canic::topology::Install::decode(old.arguments.as_slice()).is_err());
@@ -1364,10 +1373,10 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
 fn registry_plans_project_paid_singletons_without_funding_projects() {
     let source = r#"
 [apps.projects.canisters]
-root = { role = "root" }
-registry = { role = "registry", parent = "root" }
-project = { role = "project", parent = "registry", wasm = "project.wasm" }
-ledger = { role = "project_ledger", parent = "project", wasm = "ledger.wasm" }
+root = { type = "root" }
+registry = { type = "registry", parent = "root" }
+project = { type = "project", parent = "registry", wasm = "project.wasm" }
+ledger = { type = "project_ledger", parent = "project", wasm = "ledger.wasm" }
 [apps.projects.fleets.local]
 network = { kind = "Mainnet" }
 subnet_child_limit = 6
@@ -1421,7 +1430,7 @@ creation_budget = 2000000000000
         panic!("expected project and ledger approvals")
     };
     assert_eq!(child.approval.registry, project.approval.hub);
-    assert_eq!(child.approval.role, "project_ledger");
+    assert_eq!(child.approval.canister_type, "project_ledger");
     assert!(child.approval.receiver.is_none());
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -1430,7 +1439,7 @@ creation_budget = 2000000000000
 fn fleet_top_ups_select_only_the_named_direct_child() {
     let text = r#"
 [apps.toko.canisters.root]
-role = "root"
+type = "root"
 [apps.toko.canisters.project_registry]
 parent = "root"
 [apps.toko.canisters.project]
@@ -1568,7 +1577,7 @@ fn supplied_store_uses_declared_root_and_rejects_conflicting_slots() {
     let source = r#"
 [apps.demo]
 [apps.demo.canisters.manager]
-role = "root"
+type = "root"
 wasm = "artifacts/custom-root.wasm"
 build = { manifest = "../../qualification/Cargo.toml", package = "canic-root" }
 "#;
@@ -1582,10 +1591,10 @@ build = { manifest = "../../qualification/Cargo.toml", package = "canic-root" }
     for (other, reason) in [
         ("[apps.demo.canisters.store]", "conflicts"),
         (
-            "[apps.demo.canisters.archive]\nrole = 'wasm-store'",
+            "[apps.demo.canisters.archive]\ntype = 'wasm-store'",
             "conflicts",
         ),
-        ("[apps.demo.canisters.other]\nrole = 'root'", "multiple"),
+        ("[apps.demo.canisters.other]\ntype = 'root'", "multiple"),
     ] {
         let error = toml::from_str::<Config>(&format!("{source}\n{other}"))
             .unwrap_err()
@@ -1697,7 +1706,7 @@ fn snapshot_reader_policy_validates_authenticated_unique_principals() {
     for readers in [vec![], valid.clone()] {
         let policy = SnapshotConfig {
             download_principals: readers,
-            roles: None,
+            canister_types: None,
         };
         policy.validate().unwrap();
     }
@@ -1714,7 +1723,7 @@ fn snapshot_reader_policy_validates_authenticated_unique_principals() {
     ] {
         let policy = SnapshotConfig {
             download_principals: readers,
-            roles: None,
+            canister_types: None,
         };
         assert!(
             policy
@@ -1730,10 +1739,10 @@ fn snapshot_reader_policy_validates_authenticated_unique_principals() {
 fn snapshot_reader_preview_scopes_access_to_the_selected_role_and_child() {
     let source = r#"
 [apps.example.canisters.projects]
-role = "project"
+type = "project"
 parent = "root"
 [apps.example.canisters.accounts]
-role = "account"
+type = "account"
 parent = "root"
 [apps.example.fleets.main]
 network = {kind = "Mainnet"}
@@ -1742,7 +1751,7 @@ root = {id = "rrkah-fqaaa-aaaaa-aaaaq-cai"}
 projects = {id = "ryjl3-tyaaa-aaaaa-aaaba-cai"}
 accounts = {id = "r7inp-6aaaa-aaaaa-aaabq-cai"}
 [apps.example.fleets.main.snapshots]
-roles = ["project"]
+types = ["project"]
 download_principals = ["renrk-eyaaa-aaaaa-aaada-cai"]
 "#;
     let config: Config = toml::from_str(source).unwrap();
@@ -1772,13 +1781,13 @@ download_principals = ["renrk-eyaaa-aaaaa-aaada-cai"]
         assert_eq!(fleet.snapshot_readers(&journal, name).unwrap(), approval);
     }
     let invalid: Config =
-        toml::from_str(&source.replace("roles = [\"project\"]", "roles = [\"root\"]")).unwrap();
+        toml::from_str(&source.replace("types = [\"project\"]", "types = [\"root\"]")).unwrap();
     assert!(
         invalid
             .validate()
             .unwrap_err()
             .to_string()
-            .contains("snapshots.roles")
+            .contains("snapshots.types")
     );
 }
 

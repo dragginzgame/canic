@@ -116,7 +116,7 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
             AppCanisterCommand::Add {
                 name,
                 selection,
-                role,
+                canister_type,
                 parent,
                 wasm,
                 manifest,
@@ -132,7 +132,7 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
                     app,
                     name,
                     canic_host::CanisterDefinition {
-                        role: role.clone(),
+                        canister_type: canister_type.clone(),
                         parent: parent.clone(),
                         wasm: wasm.clone(),
                         build: manifest.as_ref().zip(package.as_ref()).map(
@@ -516,7 +516,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                         .config
                         .canisters
                         .get(canister)
-                        .is_some_and(|slot| slot.role.as_deref() == Some("wasm-store"))
+                        .is_some_and(|slot| slot.canister_type.as_deref() == Some("wasm-store"))
                     {
                         if execute_at.is_some() || publication.release.is_some() {
                             return Err(Error::Invalid("Store bootstrap accepts neither an application release nor a child dispatch schedule".into()));

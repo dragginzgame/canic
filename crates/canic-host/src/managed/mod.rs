@@ -66,7 +66,7 @@ pub fn create_managed_plan(
         && selection
             .config
             .policy
-            .role_receivers
+            .attestation_receivers
             .iter()
             .any(|n| n == canister);
     if role_service && !selection.config.receiver_selected(canister) {
@@ -85,7 +85,7 @@ pub fn create_managed_plan(
         .as_ref()
         .ok_or_else(|| Error::Invalid("Root-owned work requires a declared parent".into()))?;
     let owner = &selection.config.canisters[parent];
-    if child.role.as_deref() == Some("wasm-store") {
+    if child.canister_type.as_deref() == Some("wasm-store") {
         return Err(Error::Invalid(
             "Store bootstrap is not qualified through the application-child contract".into(),
         ));
@@ -95,13 +95,14 @@ pub fn create_managed_plan(
         .canisters
         .iter()
         .filter(|(_, slot)| {
-            slot.parent.as_ref() == Some(parent) && slot.role.as_deref() != Some("wasm-store")
+            slot.parent.as_ref() == Some(parent)
+                && slot.canister_type.as_deref() != Some("wasm-store")
         })
         .map(|(name, _)| name.as_str())
         .collect();
     if input.network != selection.config.network
         || (input.target.is_none() && (child.id.is_some() || input.previous_module.is_some()))
-        || owner.role.as_deref() != Some("root")
+        || owner.canister_type.as_deref() != Some("root")
         || owner.parent.is_some()
     {
         return Err(Error::Invalid(
@@ -238,8 +239,8 @@ pub fn create_managed_plan(
             )
         }
     } else if input.target.is_none()
-        && (selection.config.route_operator_role(canister).is_some()
-            || selection.config.funding_operator_role(canister).is_some())
+        && (selection.config.route_operator_type(canister).is_some()
+            || selection.config.funding_operator_type(canister).is_some())
     {
         Some(selection.config.bind_hub_operator(
             canister,
