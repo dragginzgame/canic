@@ -1,5 +1,6 @@
 //! Fleetless application ABI qualification from the selected build recipes.
 use crate::{Error, Result, supplier};
+use serde::Deserialize;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -78,6 +79,65 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
     Ok((baseline, candidate))
 }
 
+// Cargo example names are literal. Only underscore-named packages have two spellings.
+fn wire_example(package: &str, manifest: &Path, workspace: &Path) -> Result<String> {
+    let original = format!("{package}-wire");
+    if !package.contains('_') {
+        return Ok(original);
+    }
+
+    #[derive(Deserialize)]
+    struct Metadata {
+        packages: Vec<Package>,
+    }
+    #[derive(Deserialize)]
+    struct Package {
+        name: String,
+        targets: Vec<Target>,
+    }
+    #[derive(Deserialize)]
+    struct Target {
+        name: String,
+        kind: Vec<String>,
+    }
+
+    let bytes = crate::process::capture(
+        Command::new("cargo")
+            .current_dir(workspace)
+            .args([
+                "metadata",
+                "--locked",
+                "--format-version",
+                "1",
+                "--manifest-path",
+            ])
+            .arg(manifest),
+        8 * 1024 * 1024,
+        1024 * 1024,
+        Duration::from_secs(60),
+    )
+    .map_err(crate::artifact::cargo_failure)?;
+    let metadata: Metadata = serde_json::from_slice(&bytes).map_err(supplier)?;
+    let selected = metadata
+        .packages
+        .iter()
+        .find(|p| p.name == package)
+        .ok_or_else(|| Error::Invalid(format!("Cargo metadata is missing package {package}")))?;
+    let canonical = original.replace('_', "-");
+    for candidate in [&canonical, &original] {
+        if selected
+            .targets
+            .iter()
+            .any(|t| t.name == *candidate && t.kind.iter().any(|k| k == "example"))
+        {
+            return Ok(candidate.clone());
+        }
+    }
+    Err(Error::Invalid(format!(
+        "package {package} needs a Wire example named {canonical} or {original}"
+    )))
+}
+
 fn inspect_actor(
     name: &str,
     recipe: &crate::BuildInput,
@@ -87,6 +147,10 @@ fn inspect_actor(
 ) -> Result<BTreeMap<String, Value>> {
     let mut features = recipe.features.clone();
     features.push("inspection".into());
+    let workspace = manifest
+        .parent()
+        .ok_or_else(|| Error::Invalid("workspace manifest needs a directory".into()))?;
+    let example = wire_example(&recipe.package, manifest, workspace)?;
     let mut command = Command::new("cargo");
     let role_input = format!("CANIC_APP_ROLE_{}", recipe.package);
     if let Some(role) = role {
@@ -96,18 +160,14 @@ fn inspect_actor(
     }
     let bytes = crate::process::capture(
         command
-            .current_dir(
-                manifest
-                    .parent()
-                    .ok_or_else(|| Error::Invalid("workspace manifest needs a directory".into()))?,
-            )
+            .current_dir(workspace)
             .args(["run", "--release", "--quiet", "--locked", "--manifest-path"])
             .arg(manifest)
             .args([
                 "--package",
                 &recipe.package,
                 "--example",
-                &format!("{}-wire", recipe.package),
+                &example,
                 "--features",
                 &features.join(","),
             ]),

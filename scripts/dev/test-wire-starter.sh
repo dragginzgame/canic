@@ -23,6 +23,19 @@ candidate() {
 }
 baseline=wire-baseline/sample/contracts.json
 check
+# Keep the package and slot identities fixed while exercising both inspector spellings.
+sed -i.bak 's/name = "starter-app"/name = "starter_app"/' starter-app/Cargo.toml
+sed -i.bak 's/package = "starter-app"/package = "starter_app"/' canic.toml
+cargo metadata --format-version 1 >/dev/null
+check
+# An auto-discovered original target must not shadow the declared kebab-case target.
+echo 'fn main() { panic!("wrong Wire inspector"); }' >starter-app/examples/starter_app-wire.rs
+cli app export-wire --out kebab-client
+rm starter-app/examples/starter_app-wire.rs
+sed -i.bak 's/name = "starter-app-wire"/name = "starter_app-wire"/' starter-app/Cargo.toml
+check
+cli app export-wire --out original-client
+diff -r kebab-client original-client
 # Link a real retained Once and prove its private update stays out of the client.
 sed -i.bak '/^\[dependencies\]$/a\
 ic-timers = "0.46.13"\

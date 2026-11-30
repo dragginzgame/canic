@@ -50,8 +50,9 @@ The earlier producer research for legacy revision `377fbce` in the [system desig
 
 ## Adopt it in an existing actor
 
-In each application actor package, provide an example named
-`<cargo-package>-wire`. For a package named `my-hub`:
+In each application actor package, use a kebab-case example name ending in `-wire`. Both
+`my_hub` and `my-hub` use `my-hub-wire`. Existing `my_hub-wire` examples
+remain supported. If both exist, Canic selects `my-hub-wire` for both commands.
 
 ```toml
 [features]
