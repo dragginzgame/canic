@@ -205,6 +205,11 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 - A maintainer request to “deploy” authorizes the GitHub release commit and tag
   and crates.io publication of every eligible product package. A live fleet
   deployment requires a named fleet.
+- Follow the shared [Toko Tooling release contract](TOKO-TOOLING.md#release-execution-and-recovery).
+  Qualify and publish the captured release commit with its committed `Cargo.lock`
+  and `qualification/Cargo.lock`. A supplier release or working-tree lockfile
+  refresh after capture belongs to the next release. Preserve those edits and
+  continue the active release from its original locked inputs.
 - Publish only the product packages under `crates/` listed in the Makefile under the repository
   licence, using the shared Cargo publication adapter. Demo and qualification
   packages stay private. GitHub pushes alone do not authorize registry uploads.
