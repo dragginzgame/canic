@@ -684,7 +684,8 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
     assert_eq!(plan()["action"], "unchanged");
     let view = cli(&config, &["fleet", "status"]);
     assert_eq!(view["canisters"].as_array().unwrap().len(), 4);
-    assert!(view["issues"].as_array().unwrap().is_empty(), "{view}");
+    super::assert_unavailable_pool(&view);
+    assert_eq!(view["issues"].as_array().unwrap().len(), 1);
     assert_eq!(view["managers"][0]["reported"]["phase"], "Ready");
     assert_eq!(view["managers"][0]["upgrade"]["reported"]["phase"], "Ready");
     assert_eq!(view["stores"][0]["reported"]["phase"], "Ready");

@@ -278,6 +278,19 @@ async fn root_controls_one_greeting_application() {
     .await;
 }
 
+fn assert_unavailable_pool(view: &serde_json::Value) {
+    assert!(view["spare_counts"].is_null());
+    assert!(
+        view["issues"].as_array().unwrap().iter().any(|issue| {
+            issue.as_str().is_some_and(|message| {
+                message.starts_with("Fleet spares:")
+                    && message.contains("no query method 'standby_status'")
+            })
+        }),
+        "{view}"
+    );
+}
+
 fn cli(config: &std::path::Path, args: &[&str]) -> serde_json::Value {
     let output = std::process::Command::new(std::env::var_os("CANIC_CLI").expect("make root-test"))
         .args(args)
@@ -734,7 +747,13 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
         settle(owner.client()).await;
         owner.client().auto_progress().await;
         let view = cli(&config, &["fleet", "status", "--fleet", fleet]);
-        assert_eq!(view["issues"], serde_json::json!([]));
+        if profile {
+            assert_unavailable_pool(&view);
+            assert_eq!(view["issues"].as_array().unwrap().len(), 1);
+        } else {
+            assert_eq!(view["issues"], serde_json::json!([]));
+            assert_eq!(view["spare_counts"]["ready"], 0);
+        }
         assert_eq!(view["canisters"].as_array().unwrap().len(), 3);
         assert_eq!(view["managers"][0]["reported"]["phase"], "Ready");
         assert!(!child_dir.join("receipt.json").exists());
@@ -1181,7 +1200,13 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
         assert_eq!(completed["canister"], identities[0].1.to_text());
         assert_eq!(cli(&config, &args)["action"], "unchanged");
         let view = cli(&config, &["fleet", "status", "--fleet", "first"]);
-        assert_eq!(view["issues"], serde_json::json!([]));
+        if profile {
+            assert_unavailable_pool(&view);
+            assert_eq!(view["issues"].as_array().unwrap().len(), 1);
+        } else {
+            assert_eq!(view["issues"], serde_json::json!([]));
+            assert_eq!(view["spare_counts"]["ready"], 0);
+        }
         assert_eq!(view["managers"][0]["upgrade"]["operation"], next_id);
         assert_eq!(view["managers"][0]["upgrade"]["reported"]["phase"], "Ready");
         assert_eq!(

@@ -219,13 +219,14 @@ async fn discovers_nine_children_without_local_deployment_records() {
     assert_eq!(unknown["canisters"].as_array().unwrap().len(), 1);
     assert!(unknown["managers"].as_array().unwrap().is_empty());
     let issues = unknown["issues"].as_array().unwrap();
-    assert_eq!(issues.len(), 1);
-    assert!(
-        issues[0]
+    crate::assert_unavailable_pool(&unknown);
+    assert_eq!(issues.len(), 2);
+    assert!(issues.iter().any(|issue| {
+        issue
             .as_str()
             .unwrap()
             .contains("permanent service slot 1 unknown")
-    );
+    }));
     assert_eq!(pic.get_stable_memory(old).await, stable);
     assert!(!directory.join("journal").exists());
     assert_eq!(
