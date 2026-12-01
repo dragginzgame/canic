@@ -9,7 +9,7 @@ use serde::Serialize;
 
 /// Result of comparing declared artifacts with this fleet's retained operations.
 /// No-change is historical completion evidence, not a fresh network observation.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum FleetPlanning {
     /// Offline review of a pool grant for supplied infrastructure. Creates no journal operation.
@@ -20,7 +20,7 @@ pub enum FleetPlanning {
         #[serde(skip_serializing_if = "Option::is_none")]
         capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,
         /// Count-only changes for existing approvals, bound to their original terms.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         increases: Vec<crate::PoolGrant<canic_management_protocol::stored::IncreasePoolLimit>>,
         /// Application and fleet whose pool would be configured.
         deployment: crate::DeploymentName,
@@ -41,7 +41,7 @@ pub enum FleetPlanning {
         #[serde(skip_serializing_if = "Option::is_none")]
         capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,
         /// Count-only changes for existing approvals, bound to their original terms.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         increases: Vec<crate::PoolGrant<canic_management_protocol::stored::IncreasePoolLimit>>,
         /// Application name.
         app: String,
@@ -52,7 +52,7 @@ pub enum FleetPlanning {
         /// Proposed controller.
         controller: String,
         /// Shared-shard grant when configured.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         shards: Vec<crate::PoolGrant<canic_management_protocol::stored::ShardPool>>,
         /// Singleton policy for all projects allocated by the registry.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -64,7 +64,7 @@ pub enum FleetPlanning {
         #[serde(skip_serializing_if = "Option::is_none")]
         standby: Option<crate::PoolGrant<canic_management_protocol::stored::StandbyPolicy>>,
         /// Independently approved worker allowance.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         workers: Vec<crate::PoolGrant<canic_management_protocol::stored::InstancePool>>,
     },
     /// Create or resume the original Root-plus-child approval.

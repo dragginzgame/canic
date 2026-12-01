@@ -115,6 +115,17 @@ pub(crate) fn retain_publication(
     input: PublicationInput,
     expected: Option<&protocol::Manifest>,
 ) -> Result<(String, Plan)> {
+    let (plan, bytes) = prepare_publication(wasm, selection, controller, input, expected)?;
+    plan::retain_locked(&store::Store::open(journal)?, plan, &bytes)
+}
+
+pub(crate) fn prepare_publication(
+    wasm: &Path,
+    selection: &SelectedFleet,
+    controller: &str,
+    input: PublicationInput,
+    expected: Option<&protocol::Manifest>,
+) -> Result<(Plan, Vec<u8>)> {
     selection.validate()?;
     let slots = &selection.config.canisters;
     let child = slots
@@ -182,8 +193,7 @@ pub(crate) fn retain_publication(
             canister: input.canister,
         }),
     };
-    let held = store::Store::open(journal)?;
-    plan::retain_locked(&held, plan, &bytes)
+    Ok((plan, bytes))
 }
 
 fn binding(plan: &Plan) -> Result<&Publication> {

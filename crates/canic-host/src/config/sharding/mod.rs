@@ -159,7 +159,7 @@ impl WorkerPoolConfig {
 }
 
 /// Decoded grant and the exact request to submit to Root.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct PoolGrant<T> {
     /// Controller-approved input.
     pub approval: T,
@@ -443,7 +443,7 @@ impl FleetConfig {
                 .canisters
                 .get(slot)
                 .and_then(|c| c.id.clone())
-                .ok_or_else(|| Error::Invalid(format!("missing pool binding for {slot}")))?;
+                .ok_or_else(|| Error::Invalid(format!("missing pool binding for {slot}; use fleet deploy for a fresh fleet, or fleet placement review with its completed bootstrap journal")))?;
             let principal = crate::network::principal(&value)?;
             if principal.to_text() != value || principal.as_slice().last() != Some(&1) {
                 return Err(Error::Invalid(format!(

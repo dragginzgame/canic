@@ -63,6 +63,7 @@ fn oversized_refresh_cannot_replace_the_current_page() {
         operations: vec![],
         managers: vec![],
         metrics: vec![],
+        stages: None,
         placement_warning: None,
         frontend_listening: None,
         spare_counts: None,

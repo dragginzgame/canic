@@ -15,6 +15,7 @@ pub mod application;
 mod artifact;
 mod auth;
 mod config;
+pub mod deployment;
 #[cfg(feature = "ephemeral")]
 pub mod ephemeral;
 mod fleet;

@@ -10,6 +10,7 @@ mod args;
 mod artifacts;
 mod auth;
 mod catalog;
+mod deployment;
 mod fleet;
 mod frontend;
 mod inspection;
@@ -268,6 +269,9 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
 
 async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Output> {
     let result = match command {
+        FleetCommand::Deploy(_) | FleetCommand::Bootstrap(_) | FleetCommand::Placement(_) => {
+            return deployment::run(command, cli.json).await;
+        }
         FleetCommand::Call(args) => return application::run(args).await.map(Output::Json),
         FleetCommand::Auth(command) => return auth::run(command, cli.json),
         FleetCommand::Artifact(command) => return artifacts::run(command, cli.json),

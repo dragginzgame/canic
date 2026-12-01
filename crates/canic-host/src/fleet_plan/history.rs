@@ -176,7 +176,7 @@ pub(crate) fn completed(dir: &Path, value: &Plan) -> Result<Option<Receipt>> {
     Ok(Some(receipt))
 }
 
-fn child_completion(
+pub(super) fn child_completion(
     dir: &Path,
     fleet: &FleetPlan,
     index: ChildId,

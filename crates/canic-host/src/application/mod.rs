@@ -141,7 +141,8 @@ pub(crate) fn prepare_for_target(
     retain_call(root, plan, &arguments, false)
 }
 
-pub(crate) fn prepare_startup(
+#[cfg(test)]
+fn prepare_startup(
     root: &Path,
     fleet: &SelectedFleet,
     slot: &str,
@@ -171,7 +172,7 @@ pub(crate) fn prepare_startup(
     retain_call(root, plan, &arguments, true).map(|(id, _)| id)
 }
 
-fn call_plan(
+pub(crate) fn call_plan(
     fleet: &SelectedFleet,
     slot: &str,
     canister: String,
@@ -206,7 +207,16 @@ fn call_plan(
 }
 
 fn retain_call(root: &Path, plan: Plan, arguments: &[u8], startup: bool) -> Result<(String, Plan)> {
-    let held = store::Store::open(root)?;
+    retain_call_locked(&store::Store::open(root)?, plan, arguments, startup)
+}
+
+pub(crate) fn retain_call_locked(
+    held: &store::Store,
+    plan: Plan,
+    arguments: &[u8],
+    startup: bool,
+) -> Result<(String, Plan)> {
+    let root = &held.path;
     let (ids, issues) = crate::fleet::operation_ids(root, false)?;
     if !issues.is_empty() {
         return Err(Error::Invalid("invalid call journal inventory".into()));
@@ -257,7 +267,7 @@ fn retain_call(root: &Path, plan: Plan, arguments: &[u8], startup: bool) -> Resu
             "application call {id} has no retained reply; observe that operation, never issue a replacement"
         )));
     }
-    plan::publish_locked(&held, plan, arguments)
+    plan::publish_locked(held, plan, arguments)
 }
 
 fn call<'a>(plan: &'a Plan, bytes: &[u8]) -> Result<signed::Call<'a>> {
@@ -273,7 +283,7 @@ fn call<'a>(plan: &'a Plan, bytes: &[u8]) -> Result<signed::Call<'a>> {
     })
 }
 
-fn receipt(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<Option<Reply>> {
+pub(crate) fn receipt(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<Option<Reply>> {
     let path = dir.join("call");
     if !path.join("reply.bin").try_exists().map_err(supplier)? {
         return Ok(None);

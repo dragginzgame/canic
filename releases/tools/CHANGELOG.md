@@ -2,6 +2,34 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.292.0] - 2026-12-01
+
+### ✨ Added
+
+Fleet status reports bootstrap and placement progress. Host exposes the stages on the fleet report.
+
+### ▶️ Try it
+
+With built Wasms and a funded ICP identity, deploy a fresh fleet with its pools
+declared in `canic.toml`. The terminal asks for two approvals. Bootstrap installs
+Root, the Store and permanent services. Placement publishes the reviewed Wasms
+and authorizes future children under the declared budgets and deadlines.
+
+```sh
+canic fleet deploy --app toko --fleet staging --identity toko-staging-deploy
+canic fleet status --app toko --fleet staging
+```
+
+For separate operator review, each review retains its digest locally. Supply the
+printed digest to the matching apply command. Reruns reuse the original journal.
+
+```sh
+canic fleet bootstrap review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet bootstrap apply <bootstrap-digest> --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement apply <placement-digest> --app toko --fleet staging --identity toko-staging-deploy
+```
+
 ## [0.291.0] - 2026-11-30
 
 Receiver policy can select a permanent issuer by service name. Local fleet startup resolves its reserved principal before installing the receivers.

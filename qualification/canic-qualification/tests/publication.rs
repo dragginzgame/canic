@@ -4,6 +4,7 @@ mod fleet_growth;
 mod greeting;
 mod publication_removal_tests;
 mod role_fleet;
+mod staged_deployment;
 mod store_upgrade_tests;
 
 use ic_testkit::{

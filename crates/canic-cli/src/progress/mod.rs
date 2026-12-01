@@ -13,7 +13,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-fn quote(value: &str) -> String {
+pub(crate) fn quote(value: &str) -> String {
     if !value.is_empty()
         && value
             .bytes()
@@ -31,7 +31,13 @@ pub(crate) fn next(
     action: &str,
     identity: Option<&str>,
 ) -> String {
-    let mut parts = vec!["canic".into(), "fleet".into(), action.into(), quote(digest)];
+    let mut parts = vec!["canic".into(), "fleet".into()];
+    match command {
+        FleetCommand::Bootstrap(_) => parts.push("bootstrap".into()),
+        FleetCommand::Placement(_) => parts.push("placement".into()),
+        _ => {}
+    }
+    parts.extend([action.into(), quote(digest)]);
     if let Some(scope) = command.scope() {
         for (flag, value) in [
             ("--config", scope.config.as_deref()),
@@ -52,9 +58,16 @@ pub(crate) fn next(
     }
     if matches!(action, "apply" | "reconcile") {
         parts.extend(["--identity".into(), quote(identity.unwrap_or("IDENTITY"))]);
-        if let FleetCommand::Plan { signer, .. }
-        | FleetCommand::Apply { signer, .. }
-        | FleetCommand::Reconcile { signer, .. } = command
+        let signer = match command {
+            FleetCommand::Plan { signer, .. }
+            | FleetCommand::Apply { signer, .. }
+            | FleetCommand::Reconcile { signer, .. } => Some(signer),
+            FleetCommand::Bootstrap(stage) | FleetCommand::Placement(stage) => {
+                Some(&stage.operator().signer)
+            }
+            _ => None,
+        };
+        if let Some(signer) = signer
             && signer.icp_bin != crate::args::default_signer()
         {
             parts.extend(["--icp-bin".into(), quote(&signer.icp_bin.to_string_lossy())]);

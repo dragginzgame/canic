@@ -26,7 +26,7 @@ inputs. Each runner selects its own cases and features.
 
 ## Application-owned IC DB
 
-`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and uses the current role and schema source with the same supplier build macro. The normal manifest selects IC DB 0.47.0. On PocketIC the new engine refuses the populated predecessor and preserves its stable bytes and readable rows. A fresh 0.47.0 installation populates and reopens both named stores, reads a secondary index and records queries and commits. A failed reopen with a different allocation roster preserves both stores.
+`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and uses the current role and schema source with the same supplier build macro. The normal manifest selects IC DB 0.49.0. On PocketIC the new engine refuses the populated predecessor and preserves its stable bytes and readable rows. A fresh 0.49.0 installation populates and reopens both named stores, reads a secondary index and records queries and commits. A failed reopen with a different allocation roster preserves both stores.
 
 ## Managed local startup
 
@@ -279,7 +279,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
 
-Both workspaces select Wire 0.34.2 for Canic and Auth Wire 0.53.2 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.117.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.56.0, Blob Storage 0.117.0
+Both workspaces select Wire 0.34.3 for Canic and Auth Wire 0.53.2 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.117.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.56.0, Blob Storage 0.117.0
 and the current DB witness consume leases from the same application bootstrap. The
 separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
@@ -547,7 +547,7 @@ explicitly and supplies synchronous inspect/query/write handlers to
 `db-store` for Canic’s mount helpers and declares its own IC DB engine. The passive `db::inspection` contract is versioned independently as
 `method_id("canic.db.status.v1")`. The unit request returns the executable schema fingerprint
 and ordinary admission status, including the incarnation when readable. The application
-obtains both from IC DB. The current witness selects IC DB and its schema macros at 0.47.0. The qualification lockfile also retains 0.40.0 for the predecessor build. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+obtains both from IC DB. The current witness selects IC DB and its schema macros at 0.49.0. The qualification lockfile also retains 0.40.0 for the predecessor build. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup
@@ -669,3 +669,5 @@ To run just the threshold case with the local simulator prepared:
 ```sh
 bash scripts/dev/test-auth.sh threshold_credentials
 ```
+
+Run `bash scripts/dev/test-publication.sh staged_deployment` with the prepared simulator to exercise separate bootstrap and placement approvals through the CLI, including Store publication, registry configuration and replay.

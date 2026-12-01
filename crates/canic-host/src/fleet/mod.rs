@@ -23,6 +23,9 @@ const MAX_OPERATIONS: usize = 128;
 pub struct Fleet {
     /// Optional local declaration; separate from observed deployment evidence.
     pub configuration: Option<crate::SelectedFleet>,
+    /// Progress of operator-reviewed installation and placement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stages: Option<crate::deployment::StageStatus>,
     /// Difference between the declared and retained local placement terms, if observed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placement_warning: Option<String>,
@@ -986,7 +989,18 @@ pub async fn fleet_with_identity(
     } else {
         None
     };
+    let stages = match configuration
+        .map(|f| crate::deployment::stage_status(root, f))
+        .transpose()
+    {
+        Ok(value) => value.flatten(),
+        Err(e) => {
+            issues.push(e.to_string());
+            None
+        }
+    };
     Ok(Fleet {
+        stages,
         frontend_listening,
         placement_warning: None,
         configuration: configuration.cloned(),

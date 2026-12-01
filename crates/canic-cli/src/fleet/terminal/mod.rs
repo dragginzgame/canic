@@ -35,6 +35,14 @@ pub(crate) fn render(
         "Canic fleet\n".into()
     };
     if let Some(config) = &snapshot.configuration {
+        if let Some(stages) = &snapshot.stages {
+            writeln!(
+                output,
+                "Bootstrap: {} · Placement: {}",
+                stages.bootstrap, stages.placement
+            )
+            .expect("String write");
+        }
         if let Some(port) = config.frontend_port {
             writeln!(
                 output,

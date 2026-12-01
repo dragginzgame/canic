@@ -1047,6 +1047,24 @@ declaration. Selecting a deployment requires the complete local network binding.
 The Toko signup witness binds its fresh simulator, Root, Store, hub and approval
 deadline in memory. Its checked-in policy admits one key per shard and two shards.
 
+On a fresh fleet, placement declarations identify dynamic components while the first
+whole-fleet approval covers Root, the Store and permanent services. A named issuer
+uses its permanent service slot. Retry uses the retained installation operation.
+When all permanent installations complete, Host can resolve placement principals
+from their receipts without editing the declaration.
+
+For executable placement on mainnet, the agreed second approval covers the exact
+Store publications as well as the route, capacity and creation grants. Store owns
+the release bytes, Root owns creation authority, and hubs own route configuration.
+`fleet deploy` presents bootstrap and placement for separate confirmation.
+Operators can run `fleet bootstrap review`, `fleet bootstrap apply DIGEST`,
+`fleet placement review` and `fleet placement apply DIGEST` individually.
+Both interfaces share the same approvals. Reviews write only to the local
+journal. Applying placement uses the retained Wasms and request frames.
+New setup signatures expire after one hour or at the earliest declared placement
+deadline, whichever comes first. Recovery uses the original signed attempts.
+`fleet status` reports progress and `fleet start` owns persistent local simulators.
+
 For example, with existing fleet bindings for Root, Store and hub:
 
 ```toml

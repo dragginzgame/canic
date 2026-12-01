@@ -4,6 +4,32 @@
 - [CLI and Host releases](releases/tools/CHANGELOG.md)
 - [Combined release history through 0.288.0](releases/history.md)
 
+### Tools 0.292.0
+
+With built Wasms and a funded ICP identity, deploy a fresh fleet with its pools
+declared in `canic.toml`. The terminal asks for two approvals. Bootstrap installs
+Root, the Store and permanent services. Placement publishes the reviewed Wasms
+and authorizes future children under the declared budgets and deadlines.
+
+```sh
+canic fleet deploy --app toko --fleet staging --identity toko-staging-deploy
+canic fleet status --app toko --fleet staging
+```
+
+For separate operator review, each review retains its digest locally. Supply the
+printed digest to the matching apply command. Reruns reuse the original journal.
+
+```sh
+canic fleet bootstrap review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet bootstrap apply <bootstrap-digest> --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement apply <placement-digest> --app toko --fleet staging --identity toko-staging-deploy
+```
+
+### Runtime 0.292.1
+
+Both workspaces use IC Wire 0.34.3. DB-backed examples and qualification fixtures use IC DB and schema macros 0.49.0.
+
 ### Runtime 0.292.0
 
 The DB-backed examples and qualification fixtures now use IC DB 0.47.0 and matching schema macros.

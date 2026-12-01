@@ -897,3 +897,123 @@ fn service_install_uses_only_the_original_approved_bytes() {
         Some(b"original".as_slice())
     );
 }
+
+#[test]
+fn mainnet_placement_installs_services_before_previewing_bound_pools() {
+    let (dir, mut fleet) = fixture();
+    for (component, parent) in [
+        ("registry", "root"),
+        ("project", "registry"),
+        ("ledger", "project"),
+        ("shard", "app"),
+    ] {
+        fleet.config.canisters.insert(
+            component.into(),
+            CanisterConfig {
+                parent: Some(parent.into()),
+                canister_type: Some(component.into()),
+                wasm: Some("app.wasm".into()),
+                ..Default::default()
+            },
+        );
+    }
+    fleet.config.policy = toml::from_str(
+        r#"
+subnet_child_limit = 11
+[registry]
+component = "project"
+root = "root"
+store = "store"
+release = { name = "project", version = "1" }
+max_instances = 2
+creation_budget = 2000000000000
+expires_at_ns = 9000000000000000000
+[registry.singleton]
+component = "ledger"
+release = { name = "ledger", version = "1" }
+maximum = 2
+creation_budget = 2000000000000
+[[shard_pools]]
+component = "shard"
+root = "root"
+store = "store"
+release = { name = "shard", version = "1" }
+keys_per_shard = 10000
+max_shards = 2
+creation_budget = 2000000000000
+expires_at_ns = 9000000000000000000
+"#,
+    )
+    .unwrap();
+    let plan = |f: &SelectedFleet| {
+        crate::deployment::bootstrap(
+            &dir.join("journal"),
+            &dir.join("canic.toml"),
+            f,
+            &input().controller,
+        )
+    };
+    let mut invalid = fleet.clone();
+    invalid.config.policy.shard_pools.clear();
+    assert!(
+        plan(&invalid)
+            .unwrap_err()
+            .to_string()
+            .contains("nested component with a declared allocation policy")
+    );
+    let mut expired = fleet.clone();
+    expired.config.policy.shard_pools[0].expires_at_ns = Some(1);
+    assert!(
+        plan(&expired)
+            .unwrap_err()
+            .to_string()
+            .contains("shard_pool.expires_at_ns = 1 has expired")
+    );
+    let FleetPlanning::Create {
+        operation,
+        fleet_plan,
+    } = plan(&fleet).unwrap()
+    else {
+        panic!("permanent installation")
+    };
+    assert_eq!(
+        fleet_plan
+            .children
+            .iter()
+            .map(|c| c.deployment.canister.as_str())
+            .collect::<Vec<_>>(),
+        ["app", "registry"]
+    );
+    assert!(
+        matches!(plan(&fleet).unwrap(), FleetPlanning::Create { operation: replay, .. } if replay == operation)
+    );
+    for (slot, id) in [
+        ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
+        ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
+        ("app", "r7inp-6aaaa-aaaaa-aaabq-cai"),
+        ("registry", "rkp4c-7iaaa-aaaaa-aaaca-cai"),
+    ] {
+        fleet.config.canisters.get_mut(slot).unwrap().id = Some(id.into());
+    }
+    let FleetPlanning::PlacementPools {
+        capacity: Some(capacity),
+        shards,
+        instances: Some(project),
+        singleton: Some(ledger),
+        ..
+    } = crate::config::sharding::placement_plan(
+        &dir.join("canic.toml"),
+        &fleet,
+        &input().controller,
+        false,
+    )
+    .unwrap()
+    else {
+        panic!("bound placement approvals")
+    };
+    assert_eq!(capacity.approval.max_children, 11);
+    assert_eq!(project.approval.expires_at_ns, 9_000_000_000_000_000_000);
+    assert_eq!(shards[0].approval.creation_budget, 2_000_000_000_000);
+    assert_eq!(ledger.approval.registry, project.approval.hub);
+    std::fs::remove_dir_all(dir).unwrap();
+}

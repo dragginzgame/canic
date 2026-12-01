@@ -307,6 +307,14 @@ pub(super) enum ArtifactCommand {
 
 #[derive(Subcommand)]
 pub(super) enum FleetCommand {
+    /// Review and install permanent fleet canisters.
+    #[command(subcommand)]
+    Bootstrap(DeploymentStage),
+    /// Interactively bootstrap the fleet and configure its placement pools.
+    Deploy(DeploymentArgs),
+    /// Review and apply exact Store publications and placement grants.
+    #[command(subcommand)]
+    Placement(DeploymentStage),
     /// Adopt existing empty canisters into this fleet's standby pool.
     #[command(group(clap::ArgGroup::new("candidates").args(["principals", "file"]).required(true)))]
     Adopt {
@@ -663,9 +671,43 @@ pub(super) enum CanisterCommand {
     },
 }
 
+#[derive(Args)]
+pub(super) struct DeploymentArgs {
+    #[command(flatten)]
+    pub scope: FleetScope,
+    /// Operator ICP identity that owns the deployment.
+    #[arg(long)]
+    pub identity: String,
+    #[command(flatten)]
+    pub signer: SignerArgs,
+}
+
+#[derive(Subcommand)]
+pub(super) enum DeploymentStage {
+    /// Apply or resume this stage's exact reviewed digest.
+    Apply {
+        #[arg(value_name = "DIGEST")]
+        digest: String,
+        #[command(flatten)]
+        operator: DeploymentArgs,
+    },
+    /// Prepare and display this stage without signing a request.
+    Review(DeploymentArgs),
+}
+
+impl DeploymentStage {
+    pub fn operator(&self) -> &DeploymentArgs {
+        match self {
+            Self::Review(operator) | Self::Apply { operator, .. } => operator,
+        }
+    }
+}
+
 impl FleetCommand {
     pub(super) fn scope(&self) -> Option<&FleetScope> {
         match self {
+            Self::Bootstrap(stage) | Self::Placement(stage) => Some(&stage.operator().scope),
+            Self::Deploy(operator) => Some(&operator.scope),
             Self::Plan { scope, .. }
             | Self::Cancel { scope, .. }
             | Self::Apply { scope, .. }

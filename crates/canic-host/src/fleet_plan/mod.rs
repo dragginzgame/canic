@@ -1026,6 +1026,17 @@ pub(crate) fn plan_fleet_for(
     if !individual.is_empty() {
         return Err(Error::Blocked("fleet contains single-canister operations; whole-fleet planning requires its retained creation approval".into()));
     }
+    if initial_only {
+        crate::config::sharding::placement_deadlines(&selected.config.policy)?;
+        if let Some(policy) = &selected.config.standby_pool
+            && policy.expires_at_ns <= now
+        {
+            return Err(Error::Invalid(format!(
+                "standby_pool.expires_at_ns = {} has expired; expected a deadline later than {now} (Unix nanoseconds)",
+                policy.expires_at_ns
+            )));
+        }
+    }
     for child in &mut value.children {
         child.parent.operation = value.root.digest()?;
     }
@@ -1200,6 +1211,27 @@ pub(crate) async fn execute(
         store: Some(store),
         children: outcomes,
     })
+}
+
+pub(crate) fn bootstrap_receipts(
+    dir: &Path,
+    value: &FleetPlan,
+) -> Result<std::collections::BTreeMap<String, Option<Receipt>>> {
+    let root = value.root.deployment.as_ref().ok_or_else(invalid)?;
+    let mut slots = std::collections::BTreeMap::from([
+        (root.canister.clone(), root_receipt(dir, value)?),
+        (
+            value.store.deployment.canister.clone(),
+            store_receipt(dir, value)?,
+        ),
+    ]);
+    for (index, child) in value.children() {
+        slots.insert(
+            child.deployment.canister.clone(),
+            history::child_completion(dir, value, index)?.map(|(_, receipt)| receipt),
+        );
+    }
+    Ok(slots)
 }
 
 pub(crate) fn status(dir: &Path, id: &str) -> Result<crate::FleetStatus> {
