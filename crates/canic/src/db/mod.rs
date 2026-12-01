@@ -17,77 +17,35 @@ pub(crate) mod test_store {
 #[cfg(feature = "db-store")]
 pub mod store;
 
+#[cfg(feature = "endpoints")]
 #[doc(hidden)]
 pub mod endpoint;
 /// Passive bounded inspection contract, usable independently of the database engine.
 pub mod inspection;
 
-/// Fixed transport envelope, independent of the application's narrower work bounds.
-pub const RPC_LIMITS: ic_wire::Limits = ic_wire::Limits {
-    bytes: 65_536,
-    allocation: 8 * 1024 * 1024,
-    nodes: 65_536,
-    depth: 32,
-};
-/// Surface presented to the application's synchronous pre-decode authorization.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Operation {
-    /// Read the executable schema fingerprint and ordinary database admission.
-    Inspect,
-    /// Application-defined bounded reads.
-    Query,
-    /// Application-defined atomic writes.
-    Write,
-}
-
-/// Mount typed `canic_db_inspect`, `canic_db_query` and `canic_db_write` methods.
-///
-/// Inspection uses Canic’s fixed unit request and [inspection::Response].
-/// `protocol` supplies the `QUERY` and `WRITE` IDs and their `QueryRequest/Reply` and `WriteRequest/Reply` types. Those
-/// contracts belong to the application; no arbitrary database query is exposed.
-/// `authorize(caller, Operation)` returns `Result<(), String>` before payload copy.
-/// Inspect/query handlers receive `(caller, request)`; write receives
-/// `(caller, request, time)`. All handlers are synchronous; reply failure traps.
-/// An allowed operation may still need row/tenant checks inside its typed handler.
-/// Mounting performs no initialization, grants no authority and exports no lifecycle.
-// Rustfmt 1.100 repeatedly reindents multiline attributes in this macro body.
+/// Mount the authorized status query for the store designated by the application.
+/// The guard runs before request decoding. The handler returns the store's status.
+#[cfg(feature = "endpoints")]
 #[rustfmt::skip]
 #[macro_export]
-macro_rules! mount_db_endpoints {
-    (protocol = $protocol:path, authorize = $authorize:path,
-     inspect = $inspect:path, query = $query:path, write = $write:path $(,)?) => {
-        $crate::mount_db_endpoints!(@method $crate::db::inspection, $authorize, $inspect, Inspect,
-            query, "canic_db_inspect", INSPECT, Request, Response);
-        $crate::mount_db_endpoints!(@method $protocol, $authorize, $query, Query,
-            query, "canic_db_query", QUERY, QueryRequest, QueryReply);
-        $crate::mount_db_endpoints!(@method $protocol, $authorize, $write, Write,
-            update, "canic_db_write", WRITE, WriteRequest, WriteReply, time);
-    };
-    (@method $protocol:path, $authorize:path, $handle:path, $operation:ident,
-     $mode:ident, $name:literal, $id:ident, $request:ident, $reply:ident $(, $time:ident)?) => {
+macro_rules! mount_db_inspection {
+    (authorize = $authorize:path, inspect = $inspect:path $(,)?) => {
         const _: () = {
-            use $protocol as __canic_protocol;
-            use __canic_protocol::{$id, $request, $reply};
-            use $crate::db::{Operation, endpoint};
-            use endpoint::api;
             use $crate::__private::runtime;
+            use $crate::db::{inspection, endpoint};
 
-            fn __canic_admit() -> Result<(), String> {
-                $authorize(api::caller(), Operation::$operation)?;
-                endpoint::admit::<$id>()
+            fn admit() -> Result<(), String> {
+                $authorize(runtime::system::caller())?;
+                endpoint::admit()
             }
 
             $crate::__canic_builtin! {
-                wire, $id, ($crate::db::RPC_LIMITS, $crate::db::RPC_LIMITS), runtime::$mode, $name, (
-                    runtime = runtime,
-                    guard = __canic_admit,
-                    decode = endpoint::decode::<$request, $id>,
-                    max_bytes = 65536,
-                    on_error = endpoint::fail,
-                    encode = endpoint::encode::<$reply, $id>,
+                wire, inspection::INSPECT, (inspection::LIMITS, inspection::LIMITS), runtime::query, "canic_db_inspect", (
+                    runtime = runtime, guard = admit, decode = endpoint::decode,
+                    max_bytes = 256, on_error = endpoint::fail, encode = endpoint::encode,
                 ),
-                [] fn __canic_handle(request: $request) -> $reply {
-                    $handle(api::caller(), request $(, api::$time())?)
+                [] fn __canic_inspect((): ()) -> inspection::Response {
+                    $inspect()
                 }
             }
         };

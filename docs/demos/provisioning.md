@@ -83,8 +83,6 @@ impl<I> Binding<I> {
 impl<I: Eq> Binding<I> {
     pub fn require_same(&self, retained: &Self);
 }
-
-pub fn account_row<E: Entity>(database: &impl QuerySession<E>, account: AuthSubject) -> Option<E>;
 ```
 
 1. Validate the name synchronously, including on retries. An already-ready row
@@ -107,9 +105,7 @@ pub fn account_row<E: Entity>(database: &impl QuerySession<E>, account: AuthSubj
    bound account. Insert only when the unique lookup misses. A matching retry
    acknowledges the original binding without replacing the current profile.
 
-The two optional IC DB readers use Toko's existing unique `issuer,subject`
-index and retain its one-row, 1 KiB encoded-result check. Applications with
-different persistence or indexes can perform their own lookup. The placement
+The user-directory example reads its unique issuer/subject indexes through IC DB’s generated keys. Its schema tests check that the largest route and user rows fit in 1 KiB. Applications own their row budgets and lookup policy. The placement
 and transport APIs take no schema, database handle, callback or field names.
 
 | Outcome | What the handler can establish |
@@ -262,7 +258,15 @@ In the installed DB transition witness, the controller upgrades into maintenance
 
 ### Selecting an application DB
 
-Select `canic/stateful-role` for an Auth receiver with stable storage. A database-backed role additionally selects `canic/db-store` and declares its own `ic-db` dependency with the `logging` and `metrics` features. `canic::mount_db!(schema = Owner)` attaches that engine to Canic’s named leases and connects its diagnostics. Custom lifecycles that call IC DB directly use `canic::attach_db_diagnostics!()` on install and reopen. `canic::declare_account_row_lookup!()` declares the bounded lookup in the caller for applications using the unique issuer/subject index.
+Select `canic/stateful-role` for an Auth receiver with stable storage. A database-backed role additionally selects `canic/db-store` and declares its own `ic-db` dependency with the `logging` and `metrics` features. `canic::mount_db!(schema = Owner)` attaches that engine to Canic’s named leases and connects its diagnostics. Custom lifecycles that call IC DB directly use `canic::attach_db_diagnostics!()` on install and reopen. Use IC DB’s `get_unique` with the key generated for the application entity.
+
+To expose operator inspection, designate one store and document its stable key.
+Mount `canic::mount_db_inspection!(authorize = authorize, inspect = inspect)`.
+The guard receives the caller before decoding. The handler returns the designated
+store’s executable fingerprint and ordinary admission. For example, the DB witness
+designates `app.db.v1`; the status returned by `canic db inspect` describes that
+store even when `app.secondary.v1` has a different status. Declare application data
+access separately with `#[canic::query]` and `#[canic::update]`.
 
 ### ID and cursor fields in DB endpoints
 

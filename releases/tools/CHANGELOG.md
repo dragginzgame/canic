@@ -2,6 +2,19 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.292.1] - 2026-12-01
+
+### 🔧 Changed
+
+- `canic db inspect` uses the inspection contract’s frame budget and its help identifies the application-designated store. To see the network and signing options, run
+
+  ```sh
+  canic db inspect --help
+  ```
+
+- Placement review uses one ordered list of pool grants for both Store publication and Root creation approval. [Canic #158 — Placement steps repeat the same pool list](https://github.com/dragginzgame/canic/issues/158)
+- Issuer reservation and role-key preparation share the Root controller and module checks before submitting a signed request. Each validates its own retained reply on retry. [Canic #159 — Root preparations repeat the same call](https://github.com/dragginzgame/canic/issues/159)
+
 ## [0.292.0] - 2026-12-01
 
 ### ✨ Added

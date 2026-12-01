@@ -980,20 +980,24 @@ expires_at_ns = {}
 
 async fn check_db_owner(pic: &PocketIc, id: CanisterId, hub: CanisterId, operator: CanisterId) {
     // The installed DB witness only exposes its admission for the owner passed at init.
-    use canic::db::{RPC_LIMITS, inspection};
+    use canic::db::inspection;
     let frame = |direction| canic::method::Frame {
         method: inspection::INSPECT,
         direction,
     };
     let request =
-        canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), RPC_LIMITS).unwrap();
+        canic::method::encode_frame(&(), frame(ic_wire::Direction::Request), inspection::LIMITS)
+            .unwrap();
     let bytes = pic
         .query_call(id, hub, "canic_db_inspect", request.clone())
         .await
         .unwrap();
-    let reply: inspection::Response =
-        canic::method::decode_frame(&bytes, frame(ic_wire::Direction::Response), RPC_LIMITS)
-            .unwrap();
+    let reply: inspection::Response = canic::method::decode_frame(
+        &bytes,
+        frame(ic_wire::Direction::Response),
+        inspection::LIMITS,
+    )
+    .unwrap();
     assert!(matches!(
         reply.admission,
         inspection::Admission::Readable { .. }

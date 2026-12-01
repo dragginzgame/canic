@@ -74,6 +74,7 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
     export CANIC_DB_ROLE_CLIENT="$db_client_dir/generated"
     "$cli" app export-wire --config qualification/canic-schema-role/canic.toml --out "$CANIC_DB_ROLE_CLIENT"
     cp -- qualification/canic-schema-role/artifacts/catalog.wasm target/store/db-role-schema.wasm
+    build db-role-changed-routes canic-schema-role --manifest qualification/Cargo.toml --features incompatible-routes
     build db-role-receiver canic-schema-role --manifest qualification/Cargo.toml --features receiver
     build db-role-blob-receiver canic-schema-role --manifest qualification/Cargo.toml --features blob-receiver
     build db-role-admit-target canic-schema-role --manifest qualification/Cargo.toml --features admit-copy-target
@@ -90,8 +91,8 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
         .request_limits == ($default | .bytes *= 2) and
         .reply_limits == .request_limits' target/store/db-role-wire.json >/dev/null
     "$cli" --json artifact endpoints target/store/db-role-schema.wasm |
-        jq -e '[.endpoints[] | select(.mode == "query").name] |
-            contains(["echo_id", "echo_cursor"])' >/dev/null
+        jq -e '([.endpoints[] | select(.mode == "query").name] | contains(["echo_id", "echo_cursor"]))
+            and all(.endpoints[]; (.name | startswith("canic_db_") | not))' >/dev/null
     build_hub_example registry-payer
     build db-role-project canic-schema-role --manifest qualification/Cargo.toml --features funding-project
     cp -- target/store/registry-payer.wasm target/store/db-role-hub.wasm

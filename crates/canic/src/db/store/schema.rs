@@ -24,9 +24,22 @@ pub fn allocation(
     key: &str,
     install: Option<([u8; 16], Principal)>,
 ) -> (RuntimeMemory<DefaultMemoryImpl>, Option<[u8; 16]>) {
+    let operation = if install.is_some() {
+        "create"
+    } else {
+        "reopen"
+    };
     let memory = host
-        .open_memory(&StableKey::parse(key).expect("schema storage key"))
-        .expect("schema allocation");
+        .open_memory(&StableKey::parse(key).unwrap_or_else(|e| {
+            ic_platform_runtime::system::trap(&format!(
+                "{operation} database {key}: invalid key: {e:?}"
+            ))
+        }))
+        .unwrap_or_else(|e| {
+            ic_platform_runtime::system::trap(&format!(
+                "{operation} database {key}: open allocation: {e:?}"
+            ))
+        });
     (
         memory,
         install.map(|(nonce, owner)| incarnation(key, nonce, owner)),
@@ -60,8 +73,11 @@ macro_rules! mount_db {
                     match incarnation {
                         Some(id) => ::ic_db::Database::create(memory, schema, id),
                         None => ::ic_db::Database::open(memory, schema),
-                    }.map(::ic_db::DatabaseSession::new)
-                }).expect("attach compiled canister stores");
+                    }.map(::ic_db::DatabaseSession::new).map_err(|cause| {
+                        let operation = if install.is_some() { "create" } else { "reopen" };
+                        format!("{operation} database {}: {cause:?}", store.key)
+                    })
+                }).unwrap_or_else(|cause| $crate::__private::runtime::system::trap(&cause));
                 store::SESSION.with(|slot| assert!(slot.set(session).is_ok(), "duplicate database attachment"));
             }
 

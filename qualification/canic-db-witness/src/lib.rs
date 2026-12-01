@@ -4,10 +4,17 @@ mod canister;
 /// Typed protocol for this witness application, not a general dynamic DB frontend.
 pub mod protocol {
     use serde::{Deserialize, Serialize};
+    /// Application frame budget, including the rollback fixture.
+    pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
+        bytes: 65536,
+        allocation: 8 * 1024 * 1024,
+        nodes: 65536,
+        depth: 32,
+    };
     /// Listing Wire identity.
-    pub const QUERY: u64 = ic_wire::method_id("canic-db-witness.query.v1");
+    pub const QUERY: u64 = ic_wire::method_id("list_rows");
     /// Atomic insert Wire identity.
-    pub const WRITE: u64 = ic_wire::method_id("canic-db-witness.write.v1");
+    pub const WRITE: u64 = ic_wire::method_id("insert_rows");
     /// Fixed application query: ID order, residual minimum score.
     #[derive(Clone, Debug, Serialize, Deserialize)]
     pub struct QueryRequest {

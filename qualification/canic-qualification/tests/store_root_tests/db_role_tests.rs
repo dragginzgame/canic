@@ -906,6 +906,20 @@ async fn schema_mount_reopens_two_stores_by_entity() {
         panic!("DB recorder unavailable after upgrade")
     };
     assert!(queries.total > 0 && commits.total > 0);
+    let before = pic.get_stable_memory(id).await;
+    let changed_routes = std::fs::read(artifacts().join("db-role-changed-routes.wasm")).unwrap();
+    let refusal = canic_qualification::upgrade_stopped(pic, id, changed_routes, vec![], None)
+        .await
+        .unwrap_err();
+    assert!(
+        refusal
+            .reject_message
+            .contains("reopen database witness.routes.v1: IncompatibleSchema"),
+        "{refusal:?}"
+    );
+    assert_eq!(pic.get_stable_memory(id).await, before);
+    assert_eq!(values().await.unwrap(), (7, 21));
+
     // A different roster must fail reopen before either retained store is lost.
     let before = pic.get_stable_memory(id).await;
     let other = std::fs::read(artifacts().join("db-role-hub.wasm")).unwrap();

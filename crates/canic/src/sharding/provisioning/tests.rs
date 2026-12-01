@@ -1,4 +1,3 @@
-crate::declare_account_row_lookup!();
 use super::*;
 use ic_db::{Database, DatabaseSession, Entity, Schema};
 use ic_storage::{StableKey, VectorMemory};
@@ -55,7 +54,12 @@ struct User {}
 
 // These are application operations on real IC DB rows, including a mutable name.
 fn reserve(db: &DatabaseSession, binding: &Binding<u64>, name: String) -> Route {
-    account_row::<Route>(db, binding.account).unwrap_or_else(|| {
+    db.get_unique(&RouteByIssuerAndSubject {
+        issuer: binding.account.issuer,
+        subject: binding.account.subject,
+    })
+    .unwrap()
+    .unwrap_or_else(|| {
         let row = pending(binding, name);
         db.insert(&row).unwrap();
 
@@ -89,7 +93,13 @@ fn ticket(row: &Route) -> Request<u64, String> {
 }
 
 fn confirm(db: &DatabaseSession, receipt: &Binding<u64>) {
-    let mut row = account_row::<Route>(db, receipt.account).unwrap();
+    let mut row = db
+        .get_unique(&RouteByIssuerAndSubject {
+            issuer: receipt.account.issuer,
+            subject: receipt.account.subject,
+        })
+        .unwrap()
+        .unwrap();
     receipt.require_same(&ticket(&row).binding);
     if !row.status {
         row.status = true;
@@ -100,7 +110,13 @@ fn confirm(db: &DatabaseSession, receipt: &Binding<u64>) {
 fn accept(db: &DatabaseSession, request: Request<u64, String>) -> bool {
     assert!(!request.data.is_empty());
     let binding = request.binding;
-    if let Some(user) = account_row::<User>(db, binding.account) {
+    if let Some(user) = db
+        .get_unique(&UserByIssuerAndSubject {
+            issuer: binding.account.issuer,
+            subject: binding.account.subject,
+        })
+        .unwrap()
+    {
         return user.id == binding.id;
     }
     db.insert(&User {
@@ -178,87 +194,6 @@ fn racing_id_and_lost_receipt_reopen_the_original_reservation() {
         assert_eq!(db.get::<User>(19).unwrap().unwrap().name, "Ada edited");
         assert!(db.get::<User>(20).unwrap().is_none());
     }
-}
-
-#[test]
-fn confirmation_checks_encoded_size_before_updating_a_retained_route() {
-    let host = crate::storage::bootstrap(
-        VectorMemory::default(),
-        true,
-        "test",
-        &["test.rows.v1"],
-        128,
-    );
-    let memory = host
-        .open_memory(&StableKey::parse("test.rows.v1").unwrap())
-        .unwrap();
-    let db = DatabaseSession::new(
-        Database::create(memory, Schema::new(&[Route::SCHEMA]).unwrap(), [7; 16]).unwrap(),
-    );
-    for (id, size) in [(1, 1024), (2, 1025)] {
-        let binding = Binding {
-            id,
-            account: AuthSubject {
-                issuer: Principal::from_slice(&[1]),
-                subject: Principal::from_slice(&[u8::try_from(id).unwrap()]),
-            },
-            shard: Principal::from_slice(&[3]),
-        };
-        let mut row = pending(&binding, "x".repeat(1024));
-        let overhead = row.encode().unwrap().len() - row.name.len();
-        row.name.truncate(size - overhead);
-        assert_eq!(row.encode().unwrap().len(), size);
-        let mut batch = ic_db::Batch::new();
-        batch.insert(&row).unwrap();
-        db.commit(batch).unwrap();
-
-        let result = catch_unwind(AssertUnwindSafe(|| confirm(&db, &binding)));
-        assert_eq!(result.is_ok(), size == 1024);
-        assert_eq!(db.get::<Route>(id).unwrap().unwrap().status, size == 1024);
-    }
-}
-
-#[test]
-fn a_nonunique_account_index_cannot_authorize_provisioning() {
-    ///
-    /// Nonunique
-    /// Exercises refusal of an account lookup backed by a nonunique index.
-    ///
-
-    #[ic_db::entity(
-        store = crate::db::test_store::Rows,
-        pk(field = "id"),
-        index(fields = ["issuer", "subject"]),
-        fields(
-            field(name = "id", value(item(prim = "Nat64"))),
-            field(name = "issuer", value(item(prim = "Principal"))),
-            field(name = "subject", value(item(prim = "Principal"))),
-        )
-    )]
-    struct Nonunique {}
-
-    let host = crate::storage::bootstrap(
-        VectorMemory::default(),
-        true,
-        "test",
-        &["test.accounts.v1"],
-        128,
-    );
-    let memory = host
-        .open_memory(&StableKey::parse("test.accounts.v1").unwrap())
-        .unwrap();
-    let db = Database::create(memory, Schema::new(&[Nonunique::SCHEMA]).unwrap(), [7; 16]).unwrap();
-    let account = AuthSubject {
-        issuer: Principal::from_slice(&[1]),
-        subject: Principal::from_slice(&[2]),
-    };
-    assert!(
-        catch_unwind(AssertUnwindSafe(|| account_row::<Nonunique>(
-            &DatabaseSession::new(db),
-            account
-        )))
-        .is_err()
-    );
 }
 
 #[test]

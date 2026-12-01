@@ -21,8 +21,7 @@ mod frame;
 #[cfg(feature = "blob")]
 pub mod blob;
 
-/// Optional application-owned typed database endpoints.
-#[cfg(feature = "endpoints")]
+/// Passive database inspection and optional actor mounts.
 pub mod db;
 
 /// Fresh platform requests and an optional supplier with shared diagnostics.

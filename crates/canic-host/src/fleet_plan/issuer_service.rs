@@ -1,6 +1,6 @@
 //! Resolve the named issuer through the Root signed under this fleet approval.
 use super::{FleetPlan, Receipt, invalid};
-use crate::{Error, Result, network::principal, operation, signed, store, supplier};
+use crate::{Error, Result, network::principal, signed, store, supplier};
 use canic::method::Contract;
 use canic_management_protocol::{
     Approval,
@@ -67,7 +67,7 @@ pub(super) async fn prepare(
     icp: &Path,
 ) -> Result<()> {
     let path = dir.join("issuer-service");
-    if !path.join("reply.bin").try_exists().map_err(supplier)? {
+    super::prepare_root_call(&path, fleet, identity, icp, || {
         if !path.join("signed.json").try_exists().map_err(supplier)?
             && crate::now()? < fleet.dispatch_at_ns()
         {
@@ -76,13 +76,8 @@ pub(super) async fn prepare(
                 fleet.dispatch_at_ns()
             )));
         }
-        let call = call(fleet, root)?;
-        let client = fleet.root.network.client()?;
-        operation::controllers(&client, call.canister, &fleet.root.controller).await?;
-        if operation::module(&client, call.canister).await? != fleet.root.artifact.sha256 {
-            return Err(invalid());
-        }
-        signed::execute(&path, &fleet.root, &call, identity, icp, &client).await?;
-    }
+        call(fleet, root)
+    })
+    .await?;
     retained(dir, fleet, root).map(drop)
 }

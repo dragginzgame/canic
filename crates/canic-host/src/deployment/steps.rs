@@ -55,26 +55,26 @@ pub(crate) fn prepare(
             .iter()
             .filter_map(|r| r.singleton.as_ref()),
     );
-    let releases = shards
+    let grants = shards
         .iter()
-        .map(|g| (&g.approval.pool, &g.approval.reference.manifest))
-        .chain(
-            instances
-                .iter()
-                .map(|g| (&g.approval.component, &g.approval.reference.manifest)),
-        )
-        .chain(
-            workers
-                .iter()
-                .map(|g| (&g.approval.component, &g.approval.reference.manifest)),
-        )
-        .chain(
-            singleton
-                .clone()
-                .map(|(g, r)| (&r.component, &g.approval.reference.manifest)),
-        );
+        .map(|g| (&g.approval.pool, &g.approval.reference.manifest, &g.request))
+        .chain(instances.iter().map(|g| {
+            (
+                &g.approval.component,
+                &g.approval.reference.manifest,
+                &g.request,
+            )
+        }))
+        .chain(workers.iter().map(|g| {
+            (
+                &g.approval.component,
+                &g.approval.reference.manifest,
+                &g.request,
+            )
+        }))
+        .chain(singleton.map(|(g, r)| (&r.component, &g.approval.reference.manifest, &g.request)));
     let mut steps = Vec::new();
-    for (name, manifest) in releases {
+    for (name, manifest, _) in grants.clone() {
         if manifest.release.name != *name {
             return Err(Error::Invalid(format!(
                 "publication of {name} requires release.name = {name:?}"
@@ -134,17 +134,7 @@ pub(crate) fn prepare(
             &g.request,
         )?;
     }
-    for (name, request) in shards
-        .iter()
-        .map(|g| (&g.approval.pool, &g.request))
-        .chain(
-            instances
-                .iter()
-                .map(|g| (&g.approval.component, &g.request)),
-        )
-        .chain(workers.iter().map(|g| (&g.approval.component, &g.request)))
-        .chain(singleton.map(|(g, r)| (&r.component, &g.request)))
-    {
+    for (name, _, request) in grants {
         call(stored::ApproveChildCreation::NAME, root, name, request)?;
     }
     if let Some(g) = standby {

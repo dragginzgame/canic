@@ -230,23 +230,36 @@ async fn create_issued(index: usize, source: Source) -> Result<Asset, StandbyPoo
     let (Source::Refill(input) | Source::Automatic(input)) = &source else {
         unreachable!()
     };
-    let bytes = management("create_canister", create_args(), u128::from(input.cycles))
+    let cycles = input.cycles;
+    let id = create_for_issued_row(index, source, cycles, Asset::Empty)
         .await
-        .map_err(|e| StandbyPoolError::RefillIssued(format!("refill issued: {e:?}")))?;
+        .map_err(|e| StandbyPoolError::RefillIssued(format!("refill issued: {e}")))?;
+    STATE.with_borrow(|s| log_surplus(&s.as_ref().unwrap().pools));
+    Ok(Asset::Empty(id))
+}
+
+// The caller has already retained the debit and its inventory row. An uncertain
+// response leaves that row issued so another request cannot replace the debit.
+async fn create_for_issued_row(
+    index: usize,
+    source: Source,
+    cycles: u64,
+    asset: impl FnOnce(Principal) -> Asset,
+) -> Result<Principal, String> {
+    let bytes = management("create_canister", create_args(), u128::from(cycles))
+        .await
+        .map_err(|e| format!("{e:?}"))?;
     let id = mgmt::decode_created(&bytes, MANAGEMENT_LIMITS)
-        .map_err(|_| StandbyPoolError::RefillIssued("refill issued: unreadable principal".into()))?
+        .map_err(|_| "unreadable principal".to_string())?
         .canister_id;
     STATE.with_borrow_mut(|s| {
-        let state = s.as_mut().unwrap();
+        let state = s.as_mut().expect("open Root");
         let entry = &mut state.pools.standby[index];
         assert_eq!(entry, &(source, Asset::Issued));
-        entry.1 = Asset::Empty(id);
-        log_surplus(&state.pools);
-        state
-            .pool
-            .put(&Key::Standby(ordinal(index)), &state.pools.standby[index]);
+        entry.1 = asset(id);
+        state.pool.put(&Key::Standby(ordinal(index)), entry);
     });
-    Ok(Asset::Empty(id))
+    Ok(id)
 }
 
 pub(in crate::engine) fn claimed(slot: ChildId) -> Option<Principal> {

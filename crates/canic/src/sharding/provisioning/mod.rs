@@ -6,7 +6,6 @@ mod tests;
 
 #[cfg(feature = "provisioning")]
 mod actor;
-mod rows;
 
 use crate::method::Contract;
 #[cfg(feature = "provisioning")]

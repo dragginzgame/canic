@@ -1,7 +1,6 @@
 //! Reserve a permanent principal under one fleet-approved service creation.
 use super::{
-    Asset, ChildId, Key, MANAGEMENT_LIMITS, STATE, Source, api, create_args, management, mgmt,
-    ordinal, reserved_cycles,
+    Asset, ChildId, Key, STATE, Source, api, create_for_issued_row, ordinal, reserved_cycles,
 };
 use crate::engine::sharding::{Acquisition, Pools, capacity};
 use canic_management_protocol::{
@@ -132,25 +131,10 @@ pub async fn reserve_service(
         Reservation::Existing(id) => return Ok(id),
         Reservation::Dispatch(index) => index,
     };
-    let result = management(
-        "create_canister",
-        create_args(),
-        u128::from(CREATION_CYCLES),
-    )
+    let raw = slot.index() as u32;
+    let id = create_for_issued_row(index, Source::Service(raw), CREATION_CYCLES, |id| {
+        Asset::ReservedChild(id, raw)
+    })
     .await;
-    let Some(id) = result
-        .ok()
-        .and_then(|bytes| mgmt::decode_created(&bytes, MANAGEMENT_LIMITS).ok())
-        .map(|r| r.canister_id)
-    else {
-        return Ok(None);
-    };
-    STATE.with_borrow_mut(|state| {
-        let state = state.as_mut().expect("open Root");
-        let row = &mut state.pools.standby[index];
-        assert_eq!(row, &(Source::Service(slot.index() as u32), Asset::Issued));
-        row.1 = Asset::ReservedChild(id, slot.index() as u32);
-        state.pool.put(&Key::Standby(ordinal(index)), row);
-    });
-    Ok(Some(id.to_text()))
+    Ok(id.ok().map(|principal| principal.to_text()))
 }

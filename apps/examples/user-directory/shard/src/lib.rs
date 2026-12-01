@@ -29,7 +29,7 @@ fn provision_user(request: Request<[u8; 16], ()>) -> Result<Binding<[u8; 16]>, P
         .check_target()
         .map_err(|_| ProvisionRefusal::BindingConflict)?;
     let account = binding.account;
-    if let Some(user) = user_directory_schema::account_row::<User>(&db!(), account) {
+    if let Some(user) = user_directory_schema::user_for_account(&db!(), account) {
         if user.id.to_bytes() != binding.id {
             return Err(ProvisionRefusal::BindingConflict);
         }
@@ -57,7 +57,7 @@ fn provision_user(request: Request<[u8; 16], ()>) -> Result<Binding<[u8; 16]>, P
 // limits : default
 #[canic::query(scope = "read")]
 fn my_id() -> Option<[u8; 16]> {
-    user_directory_schema::account_row::<User>(&db!(), (&auth).into()).map(|row| row.id.to_bytes())
+    user_directory_schema::user_for_account(&db!(), (&auth).into()).map(|row| row.id.to_bytes())
 }
 
 // request_project
@@ -74,7 +74,7 @@ async fn request_project() -> Result<[u8; 16], String> {
         account,
         || {
             auth.reauthorize().map_err(|e| format!("{e:?}"))?;
-            user_directory_schema::account_row::<User>(&db!(), account)
+            user_directory_schema::user_for_account(&db!(), account)
                 .ok_or("unregistered account")?;
             Ok(())
         },

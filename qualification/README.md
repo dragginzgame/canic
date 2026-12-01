@@ -26,7 +26,7 @@ inputs. Each runner selects its own cases and features.
 
 ## Application-owned IC DB
 
-`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and uses the current role and schema source with the same supplier build macro. The normal manifest selects IC DB 0.49.0. On PocketIC the new engine refuses the populated predecessor and preserves its stable bytes and readable rows. A fresh 0.49.0 installation populates and reopens both named stores, reads a secondary index and records queries and commits. A failed reopen with a different allocation roster preserves both stores.
+`bash scripts/dev/test-store.sh db-roles` checks the Wasm dependency graphs of a DB-free stateful Auth receiver, provisioning, and two builds of the same schema role. The frozen predecessor manifest selects IC DB 0.40.0 and uses the current role and schema source with the same supplier build macro. The normal manifest selects IC DB 0.50.2. On PocketIC the new engine refuses the populated predecessor and preserves its stable bytes and readable rows. A fresh 0.50.2 installation populates and reopens both named stores, reads a secondary index and records queries and commits. A failed reopen with a different allocation roster preserves both stores.
 
 ## Managed local startup
 
@@ -542,12 +542,21 @@ controller guard, Root client selections and absent recorders.
 
 `make db-test` selects only `canic-db-witness`. The application declares its own
 `Item` schema, stores the installation owner separately, initializes IC DB
-explicitly and supplies synchronous inspect/query/write handlers to
-`canic::mount_db_endpoints!`. The `endpoints` feature supplies the mount. The witness selects
-`db-store` for Canic’s mount helpers and declares its own IC DB engine. The passive `db::inspection` contract is versioned independently as
-`method_id("canic.db.status.v1")`. The unit request returns the executable schema fingerprint
-and ordinary admission status, including the incarnation when readable. The application
-obtains both from IC DB. The current witness selects IC DB and its schema macros at 0.49.0. The qualification lockfile also retains 0.40.0 for the predecessor build. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+explicitly and exposes its own guarded `list_rows` query and `insert_rows` update.
+It opts into the separate `canic_db_inspect` query with
+`canic::mount_db_inspection!(authorize = authorize, inspect = inspect)`.
+The mount requires `endpoints`. Clients can use `canic::db::inspection` with
+`default-features = false`. The unit request for `method_id("canic.db.status.v1")`
+returns the executable schema fingerprint and ordinary admission of `app.db.v1`,
+including its incarnation when readable. The signed inspection test puts this
+store in maintenance while `app.secondary.v1` remains readable.
+
+When IC DB next adopts Canic, its maintainer can migrate the supplier’s
+mixed-lifecycle fixture by naming its application queries and updates, preserving
+their guards and reply budgets, and mounting inspection only if the fixture
+exercises that query. The installed Canic witness demonstrates these steps.
+
+The current witness selects IC DB and its schema macros at 0.50.2. The qualification lockfile also retains 0.40.0 for the predecessor build. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

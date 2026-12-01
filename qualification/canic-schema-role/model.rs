@@ -55,3 +55,8 @@ pub struct Route {}
     timestamps
 )]
 pub struct Project {}
+
+/// Additional entity used to exercise an incompatible second store on upgrade.
+#[cfg(feature = "incompatible-routes")]
+#[entity(store = Routes, pk(field = "id"), fields(field(name = "id", value(item(prim = "Nat64")))))]
+pub struct AdditionalRoute {}

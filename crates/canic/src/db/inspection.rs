@@ -1,4 +1,23 @@
 //! Passive database upgrade diagnostic for an application-authorized caller.
+//!
+//! The application designates one store and documents its stable key. A client
+//! can use this contract with `canic` configured with `default-features = false`.
+//!
+//! ```
+//! use canic::db::inspection::{Admission, INSPECT, LIMITS, Response};
+//! use canic::method::{Direction, Frame, decode_frame, encode_frame};
+//!
+//! let frame = Frame { method: INSPECT, direction: Direction::Response };
+//! for admission in [
+//!     Admission::Readable { incarnation: [255; 16] },
+//!     Admission::Maintenance, Admission::Incompatible, Admission::Unavailable,
+//! ] {
+//!     let status = Response { schema: [255; 32], admission };
+//!     let bytes = encode_frame(&status, frame, LIMITS)?;
+//!     assert_eq!(decode_frame::<Response>(&bytes, frame, LIMITS)?, status);
+//! }
+//! # Ok::<(), canic::method::Error>(())
+//! ```
 use serde::{Deserialize, Serialize};
 
 /// Empty request for a single status observation.
@@ -29,3 +48,11 @@ pub struct Response {
     /// Independently obtained ordinary storage admission.
     pub admission: Admission,
 }
+
+/// Wire budget for the unit status request and fixed-size admission response.
+pub const LIMITS: ic_wire::Limits = ic_wire::Limits {
+    bytes: 256,
+    allocation: 32 * 1024,
+    nodes: 4096,
+    depth: 16,
+};

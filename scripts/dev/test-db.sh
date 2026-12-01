@@ -27,6 +27,8 @@ done
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$out/cli.jsonl"
 CANIC_CLI=$(jq -es '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected one CLI") end' -r "$out/cli.jsonl")
 export CANIC_CLI
+"$CANIC_CLI" --json artifact endpoints "$out/normal.wasm" |
+    jq -e '[.endpoints[] | select(.name | startswith("canic_db_")) | [.mode,.name]] == [["query","canic_db_inspect"]]' >/dev/null
 cargo build --locked --manifest-path qualification/Cargo.toml -p canic-db-witness \
     --example schema-transition --release --target wasm32-unknown-unknown \
     --message-format=json-render-diagnostics > "$out/schema-transition-build.jsonl"

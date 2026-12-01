@@ -10,7 +10,7 @@ fn status_requires_a_complete_v1_response() {
         canic::method::encode_frame(
             &response,
             canic::method::Frame { method, direction },
-            RPC_LIMITS,
+            protocol::LIMITS,
         )
         .unwrap()
     };
@@ -25,5 +25,5 @@ fn status_requires_a_complete_v1_response() {
     }
     assert!(decode(&frame(protocol::INSPECT, Direction::Request)).is_err());
     assert!(decode(&bytes[..bytes.len() - 1]).is_err());
-    assert!(decode(&vec![0; RPC_LIMITS.bytes + 1]).is_err());
+    assert!(decode(&vec![0; protocol::LIMITS.bytes + 1]).is_err());
 }

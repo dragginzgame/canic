@@ -1,26 +1,25 @@
-//! Platform hooks for the fixed Database adapter. Wire alone admits/encodes frames.
-use super::RPC_LIMITS;
+//! Platform hooks for the authorized database status query.
+use super::inspection::{INSPECT, LIMITS, Request, Response};
 pub use crate::frame::fail;
-pub use ic_platform_runtime::system as api;
-use serde::{Serialize, de::DeserializeOwned};
 
-/// Decode the application DTO without adding caller claims.
+/// Decode the inspection request.
 /// # Errors
-/// Refuses malformed or over-budget input; the endpoint traps this refusal.
-pub fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire::Error> {
-    crate::frame::decode(bytes, ID, RPC_LIMITS)
+/// Refuses malformed or over-budget input.
+pub fn decode(bytes: &[u8]) -> Result<Request, ic_wire::Error> {
+    crate::frame::decode(bytes, INSPECT, LIMITS)
 }
 
-/// Encode after the synchronous handler; failure rolls back all local owners.
+/// Encode the designated store's status.
 /// # Errors
-/// Refuses unencodable or over-budget replies; the endpoint traps this refusal.
-pub fn encode<T: Serialize, const ID: u64>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    crate::frame::encode(&value, ID, RPC_LIMITS)
+/// Refuses an over-budget response.
+#[allow(clippy::needless_pass_by_value)]
+pub fn encode(value: Response) -> Result<Vec<u8>, ic_wire::Error> {
+    crate::frame::encode(&value, INSPECT, LIMITS)
 }
 
-/// Guard before Platform copies the request payload.
+/// Check the inspection frame before copying its payload.
 /// # Errors
-/// Refuses oversize or invalid method/direction framing.
-pub fn admit<const ID: u64>() -> Result<(), String> {
-    crate::frame::admit(ID, RPC_LIMITS, "Database request size")
+/// Refuses an invalid size or header.
+pub fn admit() -> Result<(), String> {
+    crate::frame::admit(INSPECT, LIMITS, "Database inspection request size")
 }

@@ -24,6 +24,27 @@ pub(crate) use history::{completed, permits_upgrade};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+// Existing replies are checked by the operation-specific retained decoder.
+async fn prepare_root_call(
+    path: &Path,
+    fleet: &FleetPlan,
+    identity: &str,
+    icp: &Path,
+    request: impl FnOnce() -> Result<crate::signed::Call<'static>>,
+) -> Result<()> {
+    if path.join("reply.bin").try_exists().map_err(supplier)? {
+        return Ok(());
+    }
+    let call = request()?;
+    let client = fleet.root.network.client()?;
+    operation::controllers(&client, call.canister, &fleet.root.controller).await?;
+    if operation::module(&client, call.canister).await? != fleet.root.artifact.sha256 {
+        return Err(invalid());
+    }
+    crate::signed::execute(path, &fleet.root, &call, identity, icp, &client).await?;
+    Ok(())
+}
+
 /// A typed result reference, never a guessed principal or a mutable config lookup.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]

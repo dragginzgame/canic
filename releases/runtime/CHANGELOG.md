@@ -2,6 +2,32 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.293.0] - 2026-12-01
+
+### ⚠️ Breaking
+
+Replaced `mount_db_endpoints!` with the opt-in `mount_db_inspection!` query. Applications own their typed reads, writes and guards. Clients can import `canic::db::inspection` with default features disabled. Multi-store applications document which store the query inspects. [Canic #161 — opt-in inspection](https://github.com/dragginzgame/canic/issues/161) · [Canic #162 — passive inspection types](https://github.com/dragginzgame/canic/issues/162) · [Canic #164 — designated store](https://github.com/dragginzgame/canic/issues/164)
+
+Removed `canic::declare_account_row_lookup!`. Call IC DB’s `get_unique` with your entity’s generated issuer/subject key. The user-directory example defines these lookups next to its schema.
+
+### 🔧 Changed
+
+Compiled DB store attachment reports the stable key, create or reopen operation, and supplier failure when lifecycle admission traps. [Canic #163 — identify the failing store](https://github.com/dragginzgame/canic/issues/163)
+
+Service reservation and standby refill now share the check that an issued inventory row still belongs to the original creation before recording its canister principal. [Canic #160 — Spare creation repeats the same canister](https://github.com/dragginzgame/canic/issues/160)
+
+### 📦 Suppliers
+
+DB-backed examples and qualification use IC DB and its schema macros at 0.50.2. Qualification keeps IC DB 0.40.0 for the predecessor upgrade test.
+
+### ▶️ Try it
+
+From the workspace root, run the example’s row-size test.
+
+```sh
+cargo test --locked -p example-user-directory-schema
+```
+
 ## [0.292.1] - 2026-12-01
 
 ### 📦 Suppliers

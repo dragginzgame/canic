@@ -1,8 +1,8 @@
 //! This application owns storage, authority, schema and fluent operations.
+use crate::protocol::LIMITS;
 use crate::protocol::{
     Page, QueryReply, QueryRequest, Receipt, Refusal, Row, WriteReply, WriteRequest,
 };
-use canic::db::Operation;
 use ic_db::{Batch, Comparison, Database, Entity, Error, Schema};
 use ic_storage::{DefaultMemoryImpl, MemoryRuntime, RuntimeMemory, StableKey, StorageConfig};
 use std::{cell::OnceCell, rc::Rc};
@@ -82,7 +82,7 @@ fn bootstrap(fresh: bool) -> Rc<Host> {
         DefaultMemoryImpl::default(),
         fresh,
         "app",
-        &["app.db.v1", "app.owner.v1"],
+        &["app.db.v1", "app.owner.v1", "app.secondary.v1"],
         StorageConfig::default().pages,
     ));
     HOST.with(|slot| assert!(slot.set(Rc::clone(&host)).is_ok(), "duplicate bootstrap"));
@@ -159,6 +159,12 @@ fn initialize(owner: ic_db::Principal) {
     owner_memory.write(0, &record);
     // Fresh fixture installation identity; no init hook on upgrade.
     Database::create(memory(&host, "app.db.v1"), schema(), [91; 16]).unwrap();
+    Database::create(
+        memory(&host, "app.secondary.v1"),
+        Schema::new(&[Item::SCHEMA]).unwrap(),
+        [92; 16],
+    )
+    .unwrap();
 }
 
 fn retained_owner(host: &Host) -> ic_db::Principal {
@@ -187,7 +193,7 @@ fn reopen() {
     }
 }
 
-fn authorize(caller: ic_db::Principal, _operation: Operation) -> Result<(), String> {
+fn authorize(caller: ic_db::Principal) -> Result<(), String> {
     if caller == retained_owner(&runtime()) {
         Ok(())
     } else {
@@ -206,7 +212,7 @@ fn refusal(error: Error) -> Refusal {
     }
 }
 
-fn inspect(_caller: ic_db::Principal, (): ()) -> canic::db::inspection::Response {
+fn inspect() -> canic::db::inspection::Response {
     use canic::db::inspection::Admission;
     let admission = match open(&runtime()) {
         Ok(db) => Admission::Readable {
@@ -222,8 +228,12 @@ fn inspect(_caller: ic_db::Principal, (): ()) -> canic::db::inspection::Response
     }
 }
 
-#[allow(clippy::needless_pass_by_value)]
-fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
+fn owner() -> Result<(), String> {
+    authorize(ic_platform_runtime::system::caller())
+}
+
+#[canic::query(guard = owner, limits = LIMITS, reply_limits = LIMITS)]
+fn list_rows(request: QueryRequest) -> QueryReply {
     if !(1..=3).contains(&request.limit) || !(1..=4).contains(&request.work) {
         return Err(Refusal::Limit);
     }
@@ -259,7 +269,8 @@ fn query(_caller: ic_db::Principal, request: QueryRequest) -> QueryReply {
     })
 }
 
-fn write(_caller: ic_db::Principal, rows: WriteRequest, _time: u64) -> WriteReply {
+#[canic::update(guard = owner, limits = LIMITS, reply_limits = LIMITS)]
+fn insert_rows(rows: WriteRequest) -> WriteReply {
     if rows.is_empty() || rows.len() > 4 {
         return Err(Refusal::Limit);
     }
@@ -304,22 +315,15 @@ fn write(_caller: ic_db::Principal, rows: WriteRequest, _time: u64) -> WriteRepl
     Ok(receipt)
 }
 
-canic::mount_db_endpoints! {
-    protocol = crate::protocol,
+canic::mount_db_inspection! {
     authorize = crate::canister::authorize,
     inspect = crate::canister::inspect,
-    query = crate::canister::query,
-    write = crate::canister::write,
 }
 
 #[cfg(feature = "fault-injection")]
 mod controls {
-    type EmptyReply = ();
-    use super::{Entity, Operation, Schema, authorize, memory, open, runtime, schema};
-    use canic::db::endpoint;
-    use endpoint::api;
+    use super::{Entity, Schema, memory, open, owner, runtime, schema};
     use ic_db::{Maintenance, SchemaTransition};
-    use ic_platform_runtime as runtime;
     use std::cell::Cell;
 
     thread_local! { static REPLY_FAILURE: Cell<bool> = const { Cell::new(false) }; }
@@ -376,12 +380,6 @@ mod controls {
     )]
     struct FutureItem {}
 
-    /// Require write access before admitting the bounded fault-control frame.
-    fn admit() -> Result<(), String> {
-        authorize(api::caller(), Operation::Write)?;
-        endpoint::admit::<991>()
-    }
-
     // Exercise the selected supplier in the same installed actor as DB, Jobs and Timers.
     async fn verify_entropy() {
         use canic::entropy::supplier;
@@ -407,16 +405,8 @@ mod controls {
     }
 
     /// Select a database failure point for the installed rollback witness.
-    #[runtime::update(
-        runtime = runtime,
-        guard = admit,
-        decode = endpoint::decode::<u8, 991>,
-        max_bytes = 2097152,
-        on_error = endpoint::fail,
-        name = "db_test_control",
-        encode = endpoint::encode::<EmptyReply, 991>,
-    )]
-    async fn db_test_control(control: u8) -> EmptyReply {
+    #[canic::update(guard = owner)]
+    async fn db_test_control(control: u8) {
         match control {
             7 => verify_entropy().await,
             8 => {
@@ -446,6 +436,12 @@ mod controls {
                     SchemaTransition::new(&schema(), &target, "widen-score", 1, &[]).unwrap();
                 if control == 2 {
                     open(&host).unwrap().begin_maintenance(&transition).unwrap();
+                    let secondary = ic_db::Database::open(
+                        memory(&host, "app.secondary.v1"),
+                        Schema::new(&[super::Item::SCHEMA]).unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(secondary.incarnation(), [92; 16]);
                 } else {
                     Maintenance::resume(memory(&host, "app.db.v1"), &transition)
                         .unwrap()

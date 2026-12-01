@@ -4,12 +4,9 @@ mod inspection;
 mod managed;
 mod transition;
 
-use canic::db::{
-    RPC_LIMITS,
-    inspection::{Admission, INSPECT, Response},
-};
+use canic::db::inspection::{Admission, INSPECT, Response};
 use canic_db_witness::protocol::{
-    QUERY, QueryReply, QueryRequest, Refusal, Row, WRITE, WriteReply,
+    LIMITS as RPC_LIMITS, QUERY, QueryReply, QueryRequest, Refusal, Row, WRITE, WriteReply,
 };
 use ic_testkit::{
     pocket_ic::{
@@ -133,15 +130,20 @@ impl Client<'_> {
     }
 
     async fn page(&self, request: &QueryRequest) -> QueryReply {
-        self.query("canic_db_query", QUERY, request).await
+        self.query("list_rows", QUERY, request).await
     }
 
     async fn write(&self, rows: &[Row]) -> WriteReply {
-        self.update("canic_db_write", WRITE, &rows).await
+        self.update("insert_rows", WRITE, &rows).await
     }
 
     async fn control(&self, command: u8) {
-        self.update::<_, ()>("db_test_control", 991, &command).await;
+        self.update::<_, ()>(
+            "db_test_control",
+            ic_wire::method_id("db_test_control"),
+            &command,
+        )
+        .await;
     }
 }
 
@@ -221,12 +223,16 @@ async fn typed_application_mount_preserves_authority_pages_and_commit_boundary()
             canister,
             owner,
             "db_test_control",
-            frame(991, &1_u8, ic_wire::Direction::Request)
+            frame(
+                ic_wire::method_id("db_test_control"),
+                &1_u8,
+                ic_wire::Direction::Request
+            )
         )
         .await
         .is_err()
     );
-    for (method, id) in [("canic_db_inspect", INSPECT), ("canic_db_query", QUERY)] {
+    for (method, id) in [("canic_db_inspect", INSPECT), ("list_rows", QUERY)] {
         let error = pic
             .query_call(canister, denied, method, vec![0])
             .await
@@ -262,7 +268,7 @@ async fn typed_application_mount_preserves_authority_pages_and_commit_boundary()
         );
     }
     let error = pic
-        .update_call(canister, denied, "canic_db_write", vec![0])
+        .update_call(canister, denied, "insert_rows", vec![0])
         .await
         .unwrap_err();
     assert!(format!("{error:?}").contains("denied"));
@@ -273,7 +279,7 @@ async fn typed_application_mount_preserves_authority_pages_and_commit_boundary()
         vec![0; RPC_LIMITS.bytes + 1],
     ] {
         assert!(
-            pic.update_call(canister, owner, "canic_db_write", bytes)
+            pic.update_call(canister, owner, "insert_rows", bytes)
                 .await
                 .is_err()
         );
@@ -395,7 +401,7 @@ async fn typed_application_mount_preserves_authority_pages_and_commit_boundary()
         .update_call(
             canister,
             owner,
-            "canic_db_write",
+            "insert_rows",
             frame(
                 WRITE,
                 &vec![row(5, 30), row(6, 40)],

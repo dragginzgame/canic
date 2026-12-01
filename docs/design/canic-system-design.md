@@ -1027,7 +1027,7 @@ transport rejection or undecodable reply leaves the reservation pending. Before 
 The shard checks its installed parent and target before synchronously inserting or
 acknowledging the immutable identity. Mutable profile fields do not identify a
 reservation. These ordinary application branches replace the row mapping traits.
-The optional bounded IC DB account lookup remains independent of this protocol.
+Applications own their account indexes and row-size budgets. The user-directory example looks up each account using its generated IC DB unique key.
 The hub fills available seats in roster order. Root ranks free physical slots for new capacity using the existing ordinal HRW inputs.
 
 Root already retains the immutable allocation generation for each placement key
@@ -1549,7 +1549,11 @@ deployment, production key custody or managed Auth preservation. The broader
 
 ### Optional DB inspection
 
-Canic mounts a caller-authorized status query for an application-selected database.
+Applications can mount one caller-authorized status query for a designated database.
+An application with several stores names the designated stable key in its operator
+documentation. The unit request always inspects that store, even when another store
+has a different admission state. Application data queries and updates have their own
+typed endpoints, guards and budgets.
 Its bounded v1 status reply carries the executable schema fingerprint and ordinary storage
 admission, including the incarnation when readable. IC DB owns detailed schema
 descriptions, indexes and maintained counts. The application owns authorization

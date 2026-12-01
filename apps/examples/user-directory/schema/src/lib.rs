@@ -1,11 +1,38 @@
 //! Shared account schema and the hub-to-shard Wire contract.
 pub mod model;
 
-canic::declare_account_row_lookup!();
-
 ic_db::include_schema!();
 
-use canic::sharding::provisioning::Resource;
+use canic::sharding::provisioning::{AuthSubject, Resource};
+use ic_db::CanisterSession;
+use model::{
+    user_hub::{Hub, Route, RouteByIssuerAndSubject},
+    user_shard::{Shard, User, UserByIssuerAndSubject},
+};
+
+/// Read the hub's unique route for this authenticated account.
+/// # Panics
+/// Traps if IC DB cannot read the route index.
+#[must_use]
+pub fn route_for_account(db: &CanisterSession<Hub>, account: AuthSubject) -> Option<Route> {
+    db.get_unique(&RouteByIssuerAndSubject {
+        issuer: account.issuer,
+        subject: account.subject,
+    })
+    .expect("lookup account route")
+}
+
+/// Read the shard's unique user for this authenticated account.
+/// # Panics
+/// Traps if IC DB cannot read the user index.
+#[must_use]
+pub fn user_for_account(db: &CanisterSession<Shard>, account: AuthSubject) -> Option<User> {
+    db.get_unique(&UserByIssuerAndSubject {
+        issuer: account.issuer,
+        subject: account.subject,
+    })
+    .expect("lookup account user")
+}
 
 ///
 /// Users
@@ -58,4 +85,30 @@ impl canic::topology::attestation::RoleMethod for ReserveProject {
 pub fn confirmed_shard(
     account: canic::sharding::provisioning::AuthSubject,
 ) -> Option<ic_db::Principal> {
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ic_db::{Entity, Principal, Ulid};
+
+    #[test]
+    fn largest_directory_rows_fit_the_provisioning_budget() {
+        let principal = Principal::from_slice(&[255; 29]);
+        let id = Ulid::from_bytes([255; 16]);
+        let route = Route {
+            id,
+            issuer: principal,
+            subject: principal,
+            shard: principal,
+            ready: true,
+        };
+        let user = User {
+            id,
+            issuer: principal,
+            subject: principal,
+        };
+        assert!(route.encode().unwrap().len() <= 1024);
+        assert!(user.encode().unwrap().len() <= 1024);
+    }
 }

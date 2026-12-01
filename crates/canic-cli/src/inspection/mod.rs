@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use canic::db::{RPC_LIMITS, inspection as protocol};
+use canic::db::inspection as protocol;
 use canic_host::{Error, InspectionSession};
 use clap::{Args, Subcommand};
 use ic_host_text::{bordered_table, escape};
@@ -15,7 +15,7 @@ use std::{
 
 #[derive(Subcommand)]
 pub(super) enum DbCommand {
-    /// Read the executable schema fingerprint and stored database admission.
+    /// Read the application-designated store’s schema fingerprint and admission.
     Inspect(Options),
 }
 
@@ -48,7 +48,7 @@ fn decode(bytes: &[u8]) -> canic_host::Result<protocol::Response> {
             method: protocol::INSPECT,
             direction: Direction::Response,
         },
-        RPC_LIMITS,
+        protocol::LIMITS,
     )
     .map_err(|e| Error::Invalid(format!("invalid Canic database status reply: {e}")))
 }
@@ -63,7 +63,7 @@ pub(super) async fn run(options: &Options, json: bool) -> canic_host::Result<cra
             method: protocol::INSPECT,
             direction: Direction::Request,
         },
-        RPC_LIMITS,
+        protocol::LIMITS,
     )
     .map_err(|e| Error::Invalid(e.to_string()))?;
     let start = Instant::now();
