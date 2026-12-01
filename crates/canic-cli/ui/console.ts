@@ -210,9 +210,13 @@ function methodBody(actor: string, row: Row, m: Endpoint | undefined) {
     json.hidden = !jsonBox.checked;
     form.el.hidden = jsonBox.checked;
   };
-  const callable = ['query', 'composite_query', 'update'].includes(row.mode);
+  let local = true;
+  try { agentConfig(connection); } catch { local = false; }
+  const known = ['query', 'composite_query', 'update'].includes(row.mode);
+  const callable = local && known;
   const button = el('button', { className: `btn ${row.mode}`, disabled: !callable,
-    textContent: row.mode === 'update' ? 'Send anonymous update' : callable ? 'Run anonymous query' : 'Unknown call mode' });
+    title: local ? '' : 'Load a local fleet connection with a pinned gateway and root key to send calls.',
+    textContent: !local ? 'No local gateway' : row.mode === 'update' ? 'Send anonymous update' : known ? 'Run anonymous query' : 'Unknown call mode' });
   const chip = el('span', { className: 'chip' });
   const elapsed = el('span', { className: 'elapsed' });
   const pre = el('pre');

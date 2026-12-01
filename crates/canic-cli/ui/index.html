@@ -44,7 +44,7 @@
     #id.edited { border-color: var(--update); }
     #load { position: relative; font-size: 12px; }
     #load summary { cursor: pointer; color: var(--muted); }
-    #load .panel { position: absolute; right: 0; z-index: 2; width: 320px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+    #load .panel { position: fixed; right: 16px; top: 52px; z-index: 2; width: min(320px, calc(100vw - 32px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
     #load label { display: block; margin: 6px 0; }
     #load input { width: 100%; font-size: 11px; }
 
@@ -152,11 +152,14 @@
     #history-list strong { display: block; margin-top: 6px; font: 600 11px var(--sans); color: var(--muted); }
     #history-list pre { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-    @media (max-width: 1100px) { #container { grid-template-columns: 220px 1fr; } #history { display: none; } }
+    @media (max-width: 1100px) {
+      #container { grid-template-columns: 220px 1fr; grid-template-rows: 1fr auto; }
+      #history { grid-column: 1 / -1; max-height: 35vh; border-left: none; border-top: 1px solid var(--line); }
+    }
     @media (max-width: 720px) {
       header { padding: 10px 16px; }
       #target { margin-left: 0; width: 100%; } #id { flex: 1; width: auto; }
-      #container { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      #container { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
       #sidebar { border-right: none; border-bottom: 1px solid var(--line); max-height: 40vh; }
       main { padding: 12px 16px 40px; }
       .body { padding-left: 14px; }
