@@ -2,4 +2,4 @@
 type = "witness"
 parent = "root"
 wasm = "artifacts/catalog.wasm"
-build = { manifest = "../Cargo.toml", package = "canic-schema-role" }
+build = { manifest = "../Cargo.toml", package = "canic-schema-role", features = ["browse"] }

@@ -1,6 +1,6 @@
 [package]
 name = "canic-management"
-version = "0.293.0"
+version = "0.293.1"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

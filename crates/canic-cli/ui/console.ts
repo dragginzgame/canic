@@ -190,6 +190,10 @@ function methodCard(actor: string, row: Row) {
 
 function methodBody(actor: string, row: Row, m: Endpoint | undefined) {
   const body = el('div', { className: 'body' });
+  if (row.name === 'canic_db_browse') {
+    body.append(el('p', {}, 'Open the application’s signed Explorer to browse exposed database rows.'));
+    return body;
+  }
   if (!m) {
     body.append(el('p', {}, 'Load this endpoint’s Wire manifest, or the app’s contracts.json, to build its request.'));
     return body;

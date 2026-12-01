@@ -1560,6 +1560,22 @@ descriptions, indexes and maintained counts. The application owns authorization
 and opens its database through its ordinary path. See the
 [installed DB witness](../../qualification/README.md#typed-database-composition).
 
+### Read-only DB Explorer
+
+An application opts in to `canic_db_browse` on any network and supplies its caller
+guard, its attached DB session, and a positive list of stores, entities and visible
+fields. The guard runs before request decoding. For every page and exact-key lookup,
+IC DB checks the selected store and projection and validates continuations against
+the live database. A compatible reopen can resume a page. An invalid continuation
+requires starting again. Reading grants no mutation or recovery authority.
+Use ordinary query diagnostics. Any additional auditing belongs to the application.
+The anonymous fleet console lists the query; signed calls belong to the Explorer host.
+
+The legacy inspection regression at `377fbce` preserved exact management status
+evidence. Its management authority does not establish permission to view application
+rows. IC DB owns traversal, field exposure and schema admission.
+[Legacy regression](https://github.com/dragginzgame/canic-legacy/blob/377fbce/crates/canic-contracts/src/ops/inspection/tests/mod.rs)
+
 ### Embedded Blob composition witness
 
 The first optional adapter is a module in `canic`, behind its `blob` feature.

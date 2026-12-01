@@ -109,3 +109,50 @@ When a new command requires a newer Root contract, identify the required runtime
 - [System design](docs/design/canic-system-design.md) for ownership, scope and recovery contracts.
 - [Repository instructions](AGENTS.md) and [Toko Tooling](TOKO-TOOLING.md) for contributor and release rules.
 - [Licence](LICENSE.md), [changelog](CHANGELOG.md) and [legacy Canic](https://github.com/dragginzgame/canic-legacy).
+
+### Browse database rows with Explorer
+
+For a canister using `canic/db-store` and IC DB 0.50.3, mount browse alongside
+the application's existing `mount_db!`. Supply the attached session, a function
+`authorize(caller: ic_db::Principal) -> Result<(), String>` that checks the
+application's browse permission, and the fields Explorer may read. Include every
+primary-key component in the visible fields. Exposing a structured field exposes
+its contents.
+
+```rust
+use ic_db::{BrowseEntity, BrowseStore, Entity};
+
+const EXPOSED: &[BrowseStore<'_>] = &[BrowseStore {
+    key: "witness.catalog.v1",
+    entities: &[BrowseEntity { entity: Project::SCHEMA.name, fields: &["id"] }],
+}];
+
+canic::mount_db_browse!(
+    session = database::store::session,
+    authorize = authorize,
+    policy = EXPOSED,
+);
+```
+
+The caller selects an exposed store and entity on each query. The default page
+admits up to 32 rows and 4096 projected DB bytes. To lower those bounds, add
+`limits = canic::db::browse::PageLimits { rows: 8, bytes: 1024 }`.
+IC DB returns a truncation marker for a field that does not fit. A client
+receiving a page-limit refusal can retry with a smaller page. A refused cursor
+requires a fresh traversal.
+
+Run `canic app export-wire --app APP --out CLIENT_DIRECTORY` to generate the
+client. In the page hosting IC DB Explorer, assign its `readPage` function
+using the generated adapter. Here `catalog` is the application's canister slot
+and `signedTransport(signal)` supplies the app's authenticated raw transport.
+
+```ts
+import { clients, explorerReadPage } from "./generated/index.js";
+
+const readPage = explorerReadPage((id, signal) => clients.catalog(id, signedTransport(signal)));
+window.icDbExplorer = { canisters, readPage };
+```
+
+The app supplies Explorer's canister list and compiled store schemas. The same
+mount works on any network. The anonymous fleet console lists the endpoint and
+directs users to the signed application for browsing.

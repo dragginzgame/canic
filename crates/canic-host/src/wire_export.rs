@@ -1,5 +1,6 @@
 //! Generate browser clients from the Wasm-checked application inventory.
 use crate::{Error, Result, supplier};
+use canic::{db::browse::Browse, method::Contract};
 use ic_wire::typescript::{self, Method, PayloadLimits, ServiceMethod, ValidatedRegistry};
 use serde::Deserialize;
 use serde_json::Value;
@@ -115,6 +116,16 @@ pub fn export_wire(config: &Path, app: Option<&str>, out: &Path) -> Result<PathB
     let mut clients = String::from("export const clients = {\n");
     for (index, (actor, methods)) in inventory.into_iter().enumerate() {
         let mut mounted = Vec::new();
+        if !files.contains_key(Path::new("explorer.ts"))
+            && methods.get(Browse::NAME).is_some_and(|method| {
+                method.mode == "query" && method.id == format!("0x{:016x}", Browse::ID)
+            })
+        {
+            let adapter = include_str!("wire_export/explorer.ts")
+                .replace("BROWSE_SERVICE", &format!("service-{index}"));
+            files.insert("explorer.ts".into(), adapter.into_bytes());
+            imports.push_str("export { explorerReadPage } from './explorer.js';\n");
+        }
         for (name, mut endpoint) in methods {
             let module = format!("method-{}", files.len());
             let codec = endpoint

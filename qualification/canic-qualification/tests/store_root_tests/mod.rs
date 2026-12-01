@@ -2,6 +2,7 @@
 mod admission_tests;
 mod db_client;
 mod db_role_tests;
+mod db_role_tests_browse;
 mod db_role_tests_singleton;
 mod directory_tests;
 mod dispatch_tests;
@@ -26,6 +27,9 @@ use canic_management_protocol::{
 };
 use ic_testkit::pocket_ic::{CanisterId, CanisterSettings, nonblocking::PocketIc};
 use std::{path::PathBuf, time::Duration};
+
+// Public PKCS#8 fixture identity derived from the deterministic [1; 32] seed.
+const FIXTURE_QUERY_PEM: &str = "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\n-----END PRIVATE KEY-----\n"; // gitleaks:allow
 
 fn artifacts() -> PathBuf {
     PathBuf::from(std::env::var_os("CANIC_STORE_APP_DIRECTORY").expect("make store-test"))

@@ -2,6 +2,18 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.292.3] - 2026-12-01
+
+### ✨ Added
+
+Apps that mount browse can export an `explorerReadPage` adapter alongside their typed client. The fleet console directs browse calls to the signed host page. [Canic #166 — read-only DB browsing](https://github.com/dragginzgame/canic/issues/166)
+
+For an app with a browse-enabled catalog, export its client into a new directory.
+
+```sh
+canic app export-wire --app APP --out generated
+```
+
 ## [0.292.2] - 2026-12-01
 
 ### ✨ Added

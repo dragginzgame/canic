@@ -10,8 +10,7 @@ pub(super) async fn second_terminal(
 ) {
     let dir = tempfile::tempdir().unwrap();
     let pem = dir.path().join("fixture.pem");
-    // Public synthetic PKCS#8 fixture seed [1; 32].
-    std::fs::write(&pem, "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\n-----END PRIVATE KEY-----\n").unwrap();
+    std::fs::write(&pem, FIXTURE_QUERY_PEM).unwrap();
     let url = pic.make_live(None).await;
     let network = canic_host::Network::Local {
         url: url.to_string(),

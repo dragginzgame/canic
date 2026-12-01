@@ -2,6 +2,18 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.293.1] - 2026-12-01
+
+### ✨ Added
+
+Applications can mount a guarded `canic_db_browse` query over their existing IC DB 0.50.3 session. The application chooses which stores, entities and fields may be read. [Canic #166 — read-only DB browsing](https://github.com/dragginzgame/canic/issues/166)
+
+With the simulator prepared, exercise the signed client across an installed upgrade.
+
+```sh
+bash scripts/dev/test-store.sh db-roles
+```
+
 ## [0.293.0] - 2026-12-01
 
 ### ⚠️ Breaking

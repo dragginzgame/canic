@@ -74,13 +74,14 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
     export CANIC_DB_ROLE_CLIENT="$db_client_dir/generated"
     "$cli" app export-wire --config qualification/canic-schema-role/canic.toml --out "$CANIC_DB_ROLE_CLIENT"
     cp -- qualification/canic-schema-role/artifacts/catalog.wasm target/store/db-role-schema.wasm
+    build db-role-local-only canic-schema-role --manifest qualification/Cargo.toml
     build db-role-changed-routes canic-schema-role --manifest qualification/Cargo.toml --features incompatible-routes
     build db-role-receiver canic-schema-role --manifest qualification/Cargo.toml --features receiver
     build db-role-blob-receiver canic-schema-role --manifest qualification/Cargo.toml --features blob-receiver
     build db-role-admit-target canic-schema-role --manifest qualification/Cargo.toml --features admit-copy-target
     build db-role-with-target canic-schema-role --manifest qualification/Cargo.toml --features copy-target
     cargo run --quiet --locked --manifest-path qualification/Cargo.toml -p canic-schema-role \
-        --features inspection --example canic-schema-role-wire > target/store/db-role-wire.json
+        --features inspection,browse --example canic-schema-role-wire > target/store/db-role-wire.json
     jq -e '.echo_id | .mode == "query" and .request == .reply and
         .id == "0x477070767df8037d" and
         any(.request.schema[]; .k == "array" and .max == 16)' target/store/db-role-wire.json >/dev/null
@@ -92,7 +93,9 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
         .reply_limits == .request_limits' target/store/db-role-wire.json >/dev/null
     "$cli" --json artifact endpoints target/store/db-role-schema.wasm |
         jq -e '([.endpoints[] | select(.mode == "query").name] | contains(["echo_id", "echo_cursor"]))
-            and all(.endpoints[]; (.name | startswith("canic_db_") | not))' >/dev/null
+            and ([.endpoints[] | select(.name | startswith("canic_db_")) | [.mode,.name]] == [["query","canic_db_browse"]])' >/dev/null
+    "$cli" --json artifact endpoints target/store/db-role-local-only.wasm |
+        jq -e 'all(.endpoints[]; (.name | startswith("canic_db_") | not))' >/dev/null
     build_hub_example registry-payer
     build db-role-project canic-schema-role --manifest qualification/Cargo.toml --features funding-project
     cp -- target/store/registry-payer.wasm target/store/db-role-hub.wasm

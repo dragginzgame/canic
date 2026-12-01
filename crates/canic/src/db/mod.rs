@@ -13,6 +13,9 @@ pub(crate) mod test_store {
     pub(crate) struct Rows {}
 }
 
+/// Bounded read-only contract for an Explorer host.
+pub mod browse;
+
 /// A retained database in one application-owned named allocation.
 #[cfg(feature = "db-store")]
 pub mod store;
