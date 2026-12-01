@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.292.1"
+version = "0.292.2"
 dependencies = [
  "base64 0.23.1",
  "canic",

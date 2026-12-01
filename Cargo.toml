@@ -31,7 +31,7 @@ publish = ["crates-io"]
 [workspace.dependencies]
 # Production
 base64 = "0.23.1"
-canic-host = { path = "crates/canic-host", version = "0.292.1" }
+canic-host = { path = "crates/canic-host", version = "0.292.2" }
 canic-macros = { path = "crates/canic-macros", version = "0.293.0" }
 canic-management = { path = "crates/canic-management", version = "0.293.0" }
 canic-management-protocol = { path = "crates/canic-management-protocol", version = "0.293.0" }

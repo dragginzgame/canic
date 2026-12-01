@@ -2,7 +2,7 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
-## [Unreleased]
+## [0.292.2] - 2026-12-01
 
 ### ✨ Added
 
