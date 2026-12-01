@@ -90,5 +90,8 @@ export function canisterDeclarations(canister: string, methods: MethodInfo[]): s
 
 /** One method's signature and the types it uses. */
 export function methodDeclarations(canister: string, m: MethodInfo): string {
-  return canisterDeclarations(canister, [m]);
+  const r = renderer();
+  const signature = r.method(m).replace(/^ {2}/gm, '');
+  const types = r.declarations();
+  return `// ${canister}.${m.name}\n${signature}${types.length ? `\n\n${types.join('\n\n')}` : ''}\n`;
 }

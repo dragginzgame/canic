@@ -34,6 +34,13 @@ export function ulidToBytes(text: string): number[] {
   if (n >= 1n << 128n) throw Error("ULID exceeds 128 bits");
   return Array.from({ length: 16 }, (_, i) => Number((n >> BigInt(8 * (15 - i))) & 0xffn));
 }
+/** A fresh ULID: 48-bit millisecond time, then 80 random bits. */
+export function newUlid(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let ms = Date.now();
+  for (let i = 5; i >= 0; i--, ms = Math.floor(ms / 256)) bytes[i] = ms % 256;
+  return bytesToUlid(bytes);
+}
 export function bytesToUlid(bytes: ArrayLike<number>): string {
   let n = Array.from(bytes).reduce((acc, b) => (acc << 8n) | BigInt(b), 0n);
   let out = '';
@@ -85,6 +92,7 @@ export function signatureType(s: Schema, types: Types, depth = 0): string {
     case 'array': return `[${next(s.item!)}; ${s.max}]`;
     case 'extension-tuple': case 'tuple': return `(${tupleItems(s).map(next).join(', ')})`;
     case 'result': return `Result<${next(s.ok!)}, ${next(s.err!)}>`;
+    case 'extension-record': return 'record';
     default: return s.k; // bool, text, bytes, record, enum
   }
 }
@@ -98,7 +106,7 @@ const isByteArray = (s: Schema, types: Types) => {
 export function describe(s: Schema, types: Types, depth = 0): string {
   if (isUlid(s)) return 'ULID';
   if (isPrincipal(s)) return s.name!.includes('NonAnonymous') ? 'principal (not anonymous)' : 'principal';
-  if (isByteArray(s, types)) return `exactly ${resolve(s, types).max} bytes as hex`;
+  if (isByteArray(s, types)) return resolve(s, types).max === 16 ? 'ULID, or exactly 16 bytes as hex' : `exactly ${resolve(s, types).max} bytes as hex`;
   if (depth > 6) return '…';
   const next = (x: Schema) => describe(x, types, depth + 1);
   switch (s.k) {
@@ -137,6 +145,8 @@ function scalar(schema: Schema, types: Types, path: string, optional: boolean): 
     if (isUlid(s)) return v => ulidToBytes(v.trim());
     if (isPrincipal(s)) return v => Principal.fromText(v.trim()).toUint8Array();
     if (isByteArray(s, types)) return v => {
+      // A 16-byte array is usually a ULID: accept its 26-character text too.
+      if (s.max === 16 && v.trim().length === 26) return ulidToBytes(v.trim());
       const bytes = Array.from(fromHex(v.trim()));
       if (bytes.length !== s.max) throw Error(`needs exactly ${s.max} bytes (${s.max! * 2} hex characters)`);
       return bytes;
@@ -153,7 +163,9 @@ function scalar(schema: Schema, types: Types, path: string, optional: boolean): 
     }
   })();
   if (!parse) return undefined;
-  const input = h('input', { placeholder: optional ? 'leave empty for none' : '' });
+  // A required ULID is usually a new ID or an idempotency key: start with a fresh one and keep it for retries.
+  const fresh = !optional && (isUlid(s) || (isByteArray(s, types) && s.max === 16 && /(request_id|idempotency_key)$/.test(path)));
+  const input = h('input', { placeholder: optional ? 'leave empty for none' : '', value: fresh ? newUlid() : '' });
   return {
     el: input,
     read() {

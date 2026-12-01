@@ -8,3 +8,25 @@ f6b5c37ead9f443f49d1d7cac0b0897f56d221e7:crates/canic-host/src/plan/tests/fixtur
 f6b5c37ead9f443f49d1d7cac0b0897f56d221e7:crates/canic-host/src/plan/tests/fixtures/retained.json:generic-api-key:1481
 f6b5c37ead9f443f49d1d7cac0b0897f56d221e7:crates/canic-host/src/plan/tests/fixtures/retained.json:generic-api-key:1512
 f6b5c37ead9f443f49d1d7cac0b0897f56d221e7:crates/canic-host/src/plan/tests/fixtures/retained.json:generic-api-key:1542
+
+# Generated TypeScript Wire type declarations.
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/credential.ts:generic-api-key:16
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/credential.ts:generic-api-key:19
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/credential.ts:generic-api-key:24
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/issue.ts:generic-api-key:16
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/issue.ts:generic-api-key:19
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/issue.ts:generic-api-key:24
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/reconcile.ts:generic-api-key:16
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/reconcile.ts:generic-api-key:19
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/reconcile.ts:generic-api-key:24
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/renew.ts:generic-api-key:16
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/renew.ts:generic-api-key:19
+3d2ef2719450e57484638b4f1db6cb6bcc41d64c:crates/canic/browser/src/generated/renew.ts:generic-api-key:24
+
+# Wasm SHA-256 digests in qualification evidence.
+50aec277bf51afd06bd6f3860fa30d73cb3fd8da:docs/qualification/history.md:generic-api-key:53
+632e900485722bf87f5ca4c9464d47b985ad3339:docs/qualification/history.md:generic-api-key:273
+
+# Public synthetic PocketIC identity derived from the fixed [1; 32] seed.
+49258ced3793f77fba237a2c12678c205416ede9:qualification/canic-qualification/tests/store_root_tests/directory_tests/inspection.rs:private-key:15
+9f08cc1cba9eb5288d505212058ec1d7eb1fc1c3:qualification/canic-db-witness/tests/inspection/mod.rs:private-key:17
