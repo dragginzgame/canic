@@ -1,8 +1,12 @@
 # Fleet console
 
-The Canic CLI embeds the browser console in the served fleet report. Open **Fleet console** to inspect the selected fleet. The CLI reads endpoint names and modes from local Wasm artifacts and Wire schemas from the app’s reviewed inventory. A browser can also load an inventory or individual endpoint manifests. A known mode, schema, target principal and pinned local gateway are required to send a call. Calls use the browser’s anonymous identity.
+The Canic CLI embeds the browser console in the served fleet report. Open **Fleet console** to inspect the selected fleet. The CLI reads endpoint names, modes and Rust signatures from local Wasm artifacts and Wire schemas from the app’s reviewed inventory, `wire-baseline/<app>/contracts.json` beside `canic.toml`. A browser can also load an inventory or individual endpoint manifests. A known mode, schema, target principal and pinned local gateway are required to send a call. Calls use the browser’s anonymous identity.
 
-Use the name and call-mode filters together. Queries include composite queries. Copy TypeScript for the selected canister or an individual endpoint. Call history keeps the last 50 attempts in the current tab, with up to 4,096 characters per request and outcome. Clear it manually, reload, or select another fleet to discard it.
+The sidebar lists each canister with its endpoint count and links to every endpoint. Filter endpoints by name and call mode together; queries include composite queries. Each endpoint shows its request and reply types. Its form presents the single element of a one-element tuple and wraps it for the call. A required ULID field, or a 16-byte `request_id` or `idempotency_key`, starts with a fresh ULID, and 16-byte fields also accept ULID text. Switch to **edit as JSON** to paste a value; replies use the same tags (`123n`, `{"$hex": …}`, `{"$ulid": …}`, `{"$ulidBytes": …}`, `{"$principal": …}`), so a reply can be edited and sent back. Replies show `Ok`, `Err · <tag>` or `Rejected`, the elapsed time and highlighted JSON.
+
+Type a principal under **Canister ID** to call a canister the fleet does not list, such as a user shard or project. The override applies to the selected canister type in the current tab. The header shows whether the pinned gateway answers.
+
+Show, copy or download TypeScript for the selected canister, or copy one endpoint’s declaration. Call history keeps the last 50 attempts in the current tab, with up to 4,096 characters per request and outcome. Clear it manually, reload, or select another fleet to discard it.
 
 The schema form and TypeScript renderer originate in [canic-ui at febe88e](https://github.com/dragginzgame/canic-ui/tree/febe88e9ab544dd50e97f9636471dd3d72905c4d). Toko owns its sign-in and fixture permissions.
 

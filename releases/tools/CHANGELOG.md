@@ -2,6 +2,26 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [Unreleased]
+
+### ✨ Added
+
+The fleet console returns to the canic-ui layout: a canister sidebar with endpoint counts and links, request and reply signatures, a JSON editor that accepts pasted replies, `Ok`/`Err`/`Rejected` results with elapsed time and highlighted JSON, a full-canister TypeScript panel, a gateway status indicator and dark mode. Forms unwrap one-element tuples and start required ULID and idempotency-key fields with a fresh ULID. A typed **Canister ID** reaches canisters without a fleet slot, such as shards. Calls remain anonymous.
+
+### ▶️ Try it
+
+With a running local fleet, serve the report and open the console at the printed `http://localhost:PORT/console` URL. Add `--app-port` to link the application’s sign-in page.
+
+```sh
+canic fleet status --app toko --fleet local --serve --app-port 5173
+```
+
+Request forms need the app’s reviewed Wire inventory beside `canic.toml`. The check prints a candidate path when the baseline is missing or changed; review it before saving it as the baseline.
+
+```sh
+canic app check-wire --app toko
+```
+
 ## [0.292.1] - 2026-12-01
 
 ### 🔧 Changed
