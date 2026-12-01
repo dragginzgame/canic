@@ -137,12 +137,11 @@ pub fn authorize(scope: &'static str) -> Result<Authorization, SessionReadRefusa
     })
 }
 
-/// Invoke the scoped endpoint under the actual caller's current authorization.
+/// Admit the caller for a scoped endpoint or trap on refusal.
 /// # Panics
 /// Traps if the receiver refuses admission.
 #[doc(hidden)]
-pub fn with_authorization<R>(scope: &'static str, handler: impl FnOnce(Authorization) -> R) -> R {
-    let auth = authorize(scope)
-        .unwrap_or_else(|error| api::trap(&format!("user authorization: {error:?}")));
-    handler(auth)
+#[must_use]
+pub fn require_authorization(scope: &'static str) -> Authorization {
+    authorize(scope).unwrap_or_else(|error| api::trap(&format!("user authorization: {error:?}")))
 }

@@ -149,11 +149,6 @@ fn expand_endpoint(
     } else {
         quote!(query)
     };
-    let marker = canic_mount.then(|| {
-        quote!(
-            ::canic::__canic_mount_marker!(#kind, #export);
-        )
-    });
     let asynchronous = signature.asyncness;
     if asynchronous.is_some() && mode == Mode::Query {
         return Err(syn::Error::new(
@@ -178,20 +173,13 @@ fn expand_endpoint(
             }
         });
         let body = &function.block;
-        function.block = if asynchronous.is_some() {
-            syn::parse_quote!({
-                const __CANIC_SCOPE: &str = #scope;
-                let auth = ::canic::auth::session::with_authorization(__CANIC_SCOPE, |identity| identity);
-                let _ = &auth;
-                #application_check
-                #body
-            })
-        } else {
-            syn::parse_quote!({
-                const __CANIC_SCOPE: &str = #scope;
-                ::canic::auth::session::with_authorization(__CANIC_SCOPE, |auth| { let _ = &auth; #application_check #body })
-            })
-        };
+        function.block = syn::parse_quote!({
+            const __CANIC_SCOPE: &str = #scope;
+            let auth = ::canic::auth::session::require_authorization(__CANIC_SCOPE);
+            let _ = &auth;
+            #application_check
+            #body
+        });
     }
     let parameter = match (parameters.next(), parameters.next()) {
         (Some(FnArg::Typed(arg)), None) => {
@@ -373,14 +361,19 @@ fn expand_endpoint(
     });
     let call = quote!(__canic_handler(#(#arguments),*));
     let invoke = if update {
-        let measurement = if asynchronous.is_some() {
-            quote!(measure_async(#export, #call).await)
+        // Counter 0 measures one execution. Counter 1 follows the call across awaits.
+        let (counter, call) = if asynchronous.is_some() {
+            (1u32, quote!(#call.await))
         } else {
-            quote!(measure(#export, || #call))
+            (0u32, call)
         };
         quote!({
+            use ::canic::metrics::performance;
             const _: () = assert!(#export.len() <= 128, "measured endpoint names must fit the metrics page");
-            ::canic::metrics::performance::#measurement
+            let start = performance::start(#counter);
+            let result = #call;
+            performance::finish(#export, #counter, start);
+            result
         })
     } else {
         call
@@ -393,7 +386,6 @@ fn expand_endpoint(
         const _: () = {
             use ::canic::method as wire;
 
-            #marker
             #signature_check
             #check
             #checked_request
@@ -401,7 +393,7 @@ fn expand_endpoint(
             const __CANIC_ID: u64 = #id;
             const __CANIC_REQUEST: wire::Limits = #request_budget;
             const __CANIC_REPLY: wire::Limits = #reply_budget;
-            ::canic::__canic_inspect!(wire, #export, #kind, __CANIC_ID, #inspected_input, #output, __CANIC_REQUEST, __CANIC_REPLY);
+            ::canic::__canic_inspect!(wire, #export, #kind, __CANIC_ID, #inspected_input, #output, __CANIC_REQUEST, __CANIC_REPLY, #canic_mount);
 
             fn __canic_decode(bytes: &[u8]) -> Result<#admitted_type, wire::Error> {
                 wire::decode_frame(bytes, wire::Frame { method: __CANIC_ID, direction: wire::Direction::Request }, __CANIC_REQUEST)

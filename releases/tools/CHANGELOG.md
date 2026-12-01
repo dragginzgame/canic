@@ -2,6 +2,16 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.293.0] - 2026-12-01
+
+### 🔧 Changed
+
+Host reads endpoint signatures, limits and ownership from the combined runtime record. Older Canic metadata produces a rebuild diagnostic. After rebuilding an app with the updated runtime, inspect its compiled Wasm.
+
+```sh
+canic artifact endpoints path/to/project.wasm
+```
+
 ## [0.292.3] - 2026-12-01
 
 ### ✨ Added

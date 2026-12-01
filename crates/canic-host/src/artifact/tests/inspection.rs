@@ -78,6 +78,27 @@ fn inspection_refuses_non_wasm_oversize_and_nonregular_inputs() {
 }
 
 #[test]
+fn retired_endpoint_sections_report_the_required_rebuild() {
+    for section in [
+        "canic:signature:v1:query:q",
+        "canic:limits:v1:update:u",
+        "canic:mount:v1:query:q",
+    ] {
+        let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+        let len = u8::try_from(section.len()).unwrap();
+        wasm.extend([0, len + 1, len]);
+        wasm.extend(section.bytes());
+        let error = crate::artifact::inspected_methods(&wasm).unwrap_err();
+        assert!(crate::artifact::exported_methods(&wasm).is_ok());
+        assert!(
+            error
+                .to_string()
+                .contains("Rebuild this Wasm with the matching Canic runtime")
+        );
+    }
+}
+
+#[test]
 fn endpoints_only_list_callable_function_exports() {
     // One empty function and one memory. Several export names can reference either.
     let mut wasm = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x03\x02\x01\0\x05\x03\x01\0\x01".to_vec();
@@ -113,27 +134,32 @@ fn endpoints_only_list_callable_function_exports() {
             .iter()
             .all(|m| m.argument.is_none() && m.reply.is_none())
     );
-    let section = b"canic:signature:v1:update:z";
+    let section = b"canic:endpoint:v1:update:z";
     let types = b"Option < u64 >\0Result < (), Error >";
-    let mut annotated = wasm.clone();
-    annotated.extend([
+    let mut annotation = vec![
         0,
-        (1 + section.len() + types.len()) as u8,
+        (2 + section.len() + 32 + types.len()) as u8,
         section.len() as u8,
-    ]);
-    annotated.extend(section);
-    annotated.extend(types);
+    ];
+    annotation.extend(section);
+    annotation.push(2); // Application endpoint with distinct reply limits.
+    for word in 1_u32..=8 {
+        annotation.extend(word.to_le_bytes());
+    }
+    annotation.extend(types);
+    let mut annotated = wasm.clone();
+    annotated.extend(&annotation);
     let methods = crate::artifact::exported_methods(&annotated).unwrap();
     assert_eq!(methods[2].argument.as_deref(), Some("Option<u64>"));
     assert_eq!(methods[2].reply.as_deref(), Some("Result<(), Error>"));
     assert!(methods[0].argument.is_none());
-
-    let section = b"canic:limits:v1:update:z";
-    annotated.extend([0, (1 + section.len() + 32) as u8, section.len() as u8]);
-    annotated.extend(section);
-    for word in 1_u32..=8 {
-        annotated.extend(word.to_le_bytes());
-    }
+    let mut duplicate = annotated.clone();
+    duplicate.extend(&annotation);
+    assert!(crate::artifact::exported_methods(&duplicate).is_err());
+    annotation[3 + section.len()] = 4; // Unknown flags.
+    let mut invalid = wasm.clone();
+    invalid.extend(annotation);
+    assert!(crate::artifact::exported_methods(&invalid).is_err());
     std::fs::write(file.path(), &annotated).unwrap();
     assert!(crate::installed_endpoints(file.path(), &crate::artifact::digest(&wasm)).is_err());
     let methods =

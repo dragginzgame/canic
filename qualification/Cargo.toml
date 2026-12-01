@@ -14,7 +14,6 @@ members = [
     "canic-profile-worker",
     "canic-qualification",
     "canic-schema-role",
-    "canic-schema-role-previous",
     "canic-shard-hub",
 ]
 resolver = "3"
@@ -49,7 +48,6 @@ example-user-directory-shard = { path = "../apps/examples/user-directory/shard" 
 ic-auth = { version = "0.56.0", features = ["receiver-stable", "ed25519-verification"] }
 ic-auth-protocol-types = "0.44.3"
 ic-db = "0.50.3"
-ic-db-previous = { package = "ic-db", version = "=0.40.0" }
 ic-host-artifacts = { version = "0.80.3", default-features = false }
 ic-host-process = { version = "0.81.0", default-features = false }
 ic-platform-crypto = { package = "ic-platform", version = "0.35.1", default-features = false, features = ["ed25519"] }

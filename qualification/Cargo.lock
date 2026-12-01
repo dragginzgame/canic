@@ -249,9 +249,9 @@ checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
 name = "byteorder"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "bytes"
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -379,7 +379,7 @@ dependencies = [
  "canic",
  "canic-management-protocol",
  "canic-qualification",
- "ic-db 0.50.3",
+ "ic-db",
  "ic-platform-runtime",
  "ic-storage",
  "ic-testkit",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.292.3"
+version = "0.293.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -635,23 +635,7 @@ dependencies = [
  "canic",
  "canic-management",
  "canic-management-protocol",
- "ic-db 0.50.3",
- "ic-platform-runtime",
- "ic-platform-types",
- "ic-storage",
- "ic-timers",
- "ic-wire",
- "toko-tooling",
-]
-
-[[package]]
-name = "canic-schema-role-previous"
-version = "0.0.0"
-dependencies = [
- "canic",
- "canic-management",
- "canic-management-protocol",
- "ic-db 0.40.0",
+ "ic-db",
  "ic-platform-runtime",
  "ic-platform-types",
  "ic-storage",
@@ -1223,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "clap",
@@ -1237,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "clap",
@@ -1251,31 +1235,31 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.50.3",
+ "ic-db",
  "ic-platform-runtime",
 ]
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
- "ic-db 0.50.3",
+ "ic-db",
  "ic-wire",
  "serde",
 ]
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.293.1"
+version = "0.294.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
- "ic-db 0.50.3",
+ "ic-db",
 ]
 
 [[package]]
@@ -1531,9 +1515,9 @@ dependencies = [
 
 [[package]]
 name = "http"
-version = "1.5.0"
+version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
 dependencies = [
  "bytes",
  "itoa",
@@ -1717,27 +1701,6 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96aaeafe7785ac879fcbb93343fc4ffefee2a96aacd5b820dce2126688a396eb"
-dependencies = [
- "ctor",
- "ethnum",
- "getrandom 0.4.3",
- "ic-db-macros 0.40.0",
- "ic-logging",
- "ic-metrics",
- "ic-platform-runtime",
- "ic-platform-types",
- "ic-storage",
- "memchr",
- "serde",
- "sha2 0.11.3",
- "ulid",
-]
-
-[[package]]
-name = "ic-db"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b0352d0df14ac31084d5da38e4ce989d299e72f9fb8ff02dae2f5573ad7c8ba6"
@@ -1745,7 +1708,7 @@ dependencies = [
  "ctor",
  "ethnum",
  "getrandom 0.4.3",
- "ic-db-macros 0.50.3",
+ "ic-db-macros",
  "ic-logging",
  "ic-metrics",
  "ic-platform-runtime",
@@ -1755,17 +1718,6 @@ dependencies = [
  "serde",
  "sha2 0.11.3",
  "ulid",
-]
-
-[[package]]
-name = "ic-db-macros"
-version = "0.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dfd0381f499c62d2a68607b1d508a50623bc371e19a3588e01d4c492e8c7943"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]

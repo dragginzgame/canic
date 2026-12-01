@@ -26,7 +26,7 @@ use super::{
         model::{AdmissionRefusal, LogoutResult, LogoutUnavailable, SessionReadRefusal},
     },
 };
-pub use actor::{Authorization, authorize, refresh, with_authorization};
+pub use actor::{Authorization, authorize, refresh, require_authorization};
 use ic_auth::{
     receiver_memory::{
         AdmissionHost, LogoutError, LogoutReceipt, MemoryConfig, MemoryError, SessionAuthority,

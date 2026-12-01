@@ -63,12 +63,9 @@ if [[ "$scope" == all || "$scope" == db-roles ]]; then
     done
     cargo build "${role_args[@]}" --features database-free-role --example database-free-role --release
     product_db=$(cargo pkgid --locked --manifest-path Cargo.toml -p ic-db)
-    for pair in canic-schema-role-previous:0.40.0 "canic-schema-role:${product_db##*@}"; do
-        tree=$(cargo tree --locked --manifest-path qualification/Cargo.toml -p "${pair%:*}" --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p}')
-        engines=$(awk '$1 == "ic-db" { print $2 }' <<<"$tree" | sort -u)
-        [[ "$engines" == "v${pair#*:}" ]] || { echo "$pair selects engines: $engines" >&2; exit 1; }
-    done
-    build db-role-previous canic-schema-role-previous --manifest qualification/Cargo.toml
+    tree=$(cargo tree --locked --manifest-path qualification/Cargo.toml -p canic-schema-role --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p}')
+    engines=$(awk '$1 == "ic-db" { print $2 }' <<<"$tree" | sort -u)
+    [[ "$engines" == "v${product_db##*@}" ]] || { echo "canic-schema-role selects engines: $engines; expected $product_db" >&2; exit 1; }
     db_client_dir=$(mktemp -d "$root/target/store/db-client.XXXXXXXX")
     trap 'rm -rf -- "$db_client_dir"' EXIT
     export CANIC_DB_ROLE_CLIENT="$db_client_dir/generated"

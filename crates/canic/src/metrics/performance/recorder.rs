@@ -22,23 +22,15 @@ impl store::Source for UpdateInstructions {
     type Storage = RefCell<BTreeMap<&'static str, MeasurementSummary>>;
 }
 
-/// Sample one message execution around a synchronous handler.
-pub fn measure<T>(name: &'static str, handler: impl FnOnce() -> T) -> T {
-    let start = ic0::performance_counter(0);
-    let result = handler();
-    record(name, ic0::performance_counter(0) - start);
-    result
+/// Read the instruction counter selected by the update entrypoint.
+#[must_use]
+pub fn start(counter: u32) -> u64 {
+    ic0::performance_counter(counter)
 }
 
-/// Counter one follows this invocation across outgoing calls and their callbacks.
-pub async fn measure_async<T>(name: &'static str, handler: impl Future<Output = T>) -> T {
-    let start = ic0::performance_counter(1);
-    let result = handler.await;
-    record(name, ic0::performance_counter(1) - start);
-    result
-}
-
-fn record(name: &'static str, elapsed: u64) {
+/// Record one completed update against the same counter used at entry.
+pub fn finish(name: &'static str, counter: u32, start: u64) {
+    let elapsed = ic0::performance_counter(counter) - start;
     store::open::<UpdateInstructions>()
         .borrow_mut()
         .entry(name)

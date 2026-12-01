@@ -2,6 +2,30 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.294.0] - 2026-12-01
+
+### 🔧 Changed
+
+Scoped queries and updates share one authorization function. Rebuilding the Toko Project draft with this change reduced its Wasm by 16.6 KiB. Applications keep their existing handler signatures and scope guards.
+
+With the local simulator prepared, run the installed authorization tests.
+
+```sh
+make auth-test
+```
+
+Update endpoints now record instruction counts directly around the handler call. On the same Toko Project draft this saved another 9.6 KiB. With PocketIC prepared, check synchronous and asynchronous update measurements.
+
+```sh
+make metrics-test
+```
+
+Each annotated endpoint embeds one Wasm record for its name, mode, ownership, display types and directional limits. Matching request and reply limits occupy one budget in the record. Rebuild application Wasms and inspect them with the matching Canic tools.
+
+### 🧪 Testing
+
+Qualification uses the product IC DB engine for schema and allocation rollback tests. The retired IC DB 0.40.0 fixture and pin are removed.
+
 ## [0.293.1] - 2026-12-01
 
 ### ✨ Added

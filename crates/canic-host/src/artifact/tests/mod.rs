@@ -300,11 +300,23 @@ fn endpoint_recorder_requires_the_shared_query() {
             canic_endpoint_count: 0
         }
     );
-    let marker = b"canic:mount:v1:query:canic_metrics";
-    let len = u8::try_from(marker.len()).unwrap();
-    wasm.extend([0, len + 2, len]);
-    wasm.extend(marker);
-    wasm.push(1);
+    let add_mount = |wasm: &mut Vec<u8>, section: &[u8]| {
+        let types = b"()\0u32";
+        let len = u8::try_from(section.len()).unwrap();
+        wasm.extend([0, len + 18 + u8::try_from(types.len()).unwrap(), len]);
+        wasm.extend(section);
+        wasm.push(1); // Canic-owned, both directions use the same limits.
+        wasm.extend([1; 16]);
+        wasm.extend(types);
+    };
+    let mut wrong = wasm.clone();
+    add_mount(&mut wasm, b"canic:endpoint:v1:query:canic_metrics");
+    let methods = super::exported_methods(&wasm).unwrap();
+    assert_eq!(
+        methods[0].request_limits.as_ref().unwrap().bytes,
+        0x01010101
+    );
+    assert_eq!(methods[0].reply_limits.as_ref().unwrap().depth, 0x01010101);
     assert_eq!(
         compiled_metadata(&wasm).unwrap(),
         CompiledMetadata {
@@ -314,12 +326,6 @@ fn endpoint_recorder_requires_the_shared_query() {
         }
     );
     // Change only the marker's mode. An update cannot claim the query export.
-    let mut wrong = wasm;
-    wrong.truncate(wrong.len() - usize::from(len) - 4);
-    let marker = b"canic:mount:v1:update:canic_metrics";
-    let len = u8::try_from(marker.len()).unwrap();
-    wrong.extend([0, len + 2, len]);
-    wrong.extend(marker);
-    wrong.push(1);
+    add_mount(&mut wrong, b"canic:endpoint:v1:update:canic_metrics");
     assert!(compiled_metadata(&wrong).is_err());
 }

@@ -16,7 +16,7 @@ pub struct Footprint {
     pub defined_functions: u32,
 }
 
-/// Measure up to 1.9 MB, 64 exports, one signature section per export, and
+/// Measure up to 1.9 MB, 64 exports, one endpoint record per export, and
 /// 64 other sections including up to 32 other custom sections.
 /// # Errors
 /// Refuses oversized, malformed, invalid or non-core Wasm instead of returning partial facts.
@@ -30,7 +30,7 @@ pub fn measure(bytes: &[u8]) -> Result<Footprint, Box<dyn std::error::Error>> {
     };
     let mut sections = 0;
     let mut custom = 0;
-    let mut signatures = 0;
+    let mut records = 0;
     let mut exports = 0;
     for payload in Parser::new(0).parse_all(&bytes) {
         let payload = payload?;
@@ -52,20 +52,18 @@ pub fn measure(bytes: &[u8]) -> Result<Footprint, Box<dyn std::error::Error>> {
                     return Err("fixture export budget exceeded".into());
                 }
             }
-            Payload::CustomSection(section)
-                if section.name().starts_with("canic:signature:v1:") =>
-            {
-                signatures += 1;
+            Payload::CustomSection(section) if section.name().starts_with("canic:endpoint:v1:") => {
+                records += 1;
             }
             Payload::CustomSection(_) => custom += 1,
             _ => {}
         }
-        if sections - signatures > 64 || custom > 32 || signatures > 64 {
+        if sections - records > 64 || custom > 32 || records > 64 {
             return Err("fixture section budget exceeded".into());
         }
     }
-    if signatures > exports {
-        return Err("fixture has more signature sections than exports".into());
+    if records > exports {
+        return Err("fixture has more endpoint records than exports".into());
     }
     wasmparser::Validator::new().validate_all(&bytes)?;
     Ok(facts)

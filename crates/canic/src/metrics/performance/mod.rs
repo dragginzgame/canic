@@ -44,4 +44,4 @@ pub struct Page {
 
 pub(super) use recorder::page;
 #[doc(hidden)]
-pub use recorder::{measure, measure_async};
+pub use recorder::{finish, start};

@@ -429,9 +429,9 @@ check at entry and on resumption. IC Auth owns the current session decision.
 
 Scoped handlers take only their Wire arguments. The endpoint attribute supplies a
 handler-local `auth` binding for the admitted browser, account and declared scope.
-Synchronous handlers run inside IC Auth's authorization callback. Each async
-invocation owns its binding and checks it again before a subsequent privileged
-effect. Provisioning checks it across placement, delivery and allocation lookup.
+Queries and updates use the same synchronous admission check. Each invocation
+owns its binding. Async handlers recheck it after an await and before the next
+privileged effect. Provisioning checks it across placement, delivery and allocation lookup.
 
 ```rust
 #[canic::query(scope = "read", contract = signup::GetMe)]

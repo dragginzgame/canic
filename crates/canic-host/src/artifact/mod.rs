@@ -119,7 +119,7 @@ pub fn inspect(path: &Path) -> Result<Artifact> {
 }
 
 /// Directional Wire bounds declared by the shipped module.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub struct WasmLimits {
     /// Maximum encoded frame size.
     pub bytes: u32,
@@ -157,7 +157,7 @@ pub struct WasmEndpoint {
 /// Refuses unreadable, oversized or malformed export sections.
 pub fn endpoints(path: &Path) -> Result<Vec<WasmEndpoint>> {
     let bytes = crate::store::read(&path.canonicalize().map_err(supplier)?, MAX_ARTIFACT_BYTES)?;
-    exported_methods(&bytes)
+    inspected_methods(&bytes)
 }
 
 /// Inspect only the exact module observed at the selected canister.
@@ -172,7 +172,13 @@ pub fn installed_endpoints(path: &Path, module_hash: &str) -> Result<Vec<WasmEnd
             "local Wasm {hash} differs from installed {module_hash}"
         )));
     }
-    exported_methods(&bytes)
+    inspected_methods(&bytes)
+}
+
+// Inspection promises the embedded details. Fleet planning only needs callable exports.
+fn inspected_methods(bytes: &[u8]) -> Result<Vec<WasmEndpoint>> {
+    check_wasm_header_and_size(bytes, MAX_ARTIFACT_BYTES)?;
+    Ok(read_metadata(bytes, true)?.0)
 }
 
 fn callable_export(export: wasmparser::Export<'_>) -> Option<(&'static str, &str)> {
@@ -200,86 +206,8 @@ pub(crate) fn upgrade_hooks(bytes: &[u8]) -> Result<bool> {
 }
 
 pub(crate) fn exported_methods(bytes: &[u8]) -> Result<Vec<WasmEndpoint>> {
-    use wasmparser::{Parser, Payload};
-    admit_bounded(bytes, MAX_ARTIFACT_BYTES)?;
-    let mut methods = Vec::new();
-    let mut signatures = std::collections::BTreeMap::new();
-    let mut limits = std::collections::BTreeMap::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        let payload = payload.map_err(supplier)?;
-        if let Payload::CustomSection(section) = &payload
-            && let Some(key) = section
-                .name()
-                .strip_prefix("canic:signature:v1:")
-                .and_then(|s| s.split_once(':'))
-        {
-            let signature = std::str::from_utf8(section.data())
-                .ok()
-                .and_then(|s| s.split_once('\0'))
-                .filter(|(input, output)| {
-                    !input.is_empty() && !output.is_empty() && !output.contains('\0')
-                })
-                .ok_or_else(|| {
-                    Error::Invalid(format!("invalid endpoint signature for {}", section.name()))
-                })?;
-            if signatures.insert(key, signature).is_some() {
-                return Err(Error::Invalid(format!(
-                    "duplicate endpoint signature for {}",
-                    section.name()
-                )));
-            }
-        }
-        if let Payload::CustomSection(section) = &payload
-            && let Some(key) = section
-                .name()
-                .strip_prefix("canic:limits:v1:")
-                .and_then(|s| s.split_once(':'))
-        {
-            let data: &[u8; 32] = section.data().try_into().map_err(|_| {
-                Error::Invalid(format!("invalid Wire limits for {}", section.name()))
-            })?;
-            let words = data.as_chunks::<4>().0;
-            let direction = |start: usize| WasmLimits {
-                bytes: u32::from_le_bytes(words[start]),
-                allocation: u32::from_le_bytes(words[start + 1]),
-                nodes: u32::from_le_bytes(words[start + 2]),
-                depth: u32::from_le_bytes(words[start + 3]),
-            };
-            if limits.insert(key, (direction(0), direction(4))).is_some() {
-                return Err(Error::Invalid(format!(
-                    "duplicate Wire limits for {}",
-                    section.name()
-                )));
-            }
-        }
-        let Payload::ExportSection(exports) = payload else {
-            continue;
-        };
-        for export in exports {
-            if let Some((mode, name)) = callable_export(export.map_err(supplier)?) {
-                methods.push(WasmEndpoint {
-                    name: name.to_owned(),
-                    mode,
-                    request_limits: None,
-                    reply_limits: None,
-                    argument: None,
-                    reply: None,
-                });
-            }
-        }
-    }
-    for method in &mut methods {
-        if let Some((request, reply)) = limits.remove(&(method.mode, method.name.as_str())) {
-            method.request_limits = Some(request);
-            method.reply_limits = Some(reply);
-        }
-        if let Some((input, output)) = signatures.get(&(method.mode, method.name.as_str())) {
-            method.argument = Some(display_type(input));
-            method.reply = Some(display_type(output));
-        }
-    }
-    methods.sort_by(|a, b| (&a.name, a.mode).cmp(&(&b.name, b.mode)));
-    Ok(methods)
+    check_wasm_header_and_size(bytes, MAX_ARTIFACT_BYTES)?;
+    Ok(read_metadata(bytes, false)?.0)
 }
 
 // Macro-expanded Rust paths may carry spaces, line breaks and the mount's internal prefix.
@@ -520,28 +448,89 @@ struct CompiledMetadata {
 
 // Read module and endpoint ownership markers from the exact Wasm selected for publication.
 fn compiled_metadata(bytes: &[u8]) -> Result<CompiledMetadata> {
+    Ok(read_metadata(bytes, false)?.1)
+}
+
+struct EndpointRecord<'a> {
+    mounted: bool,
+    request: WasmLimits,
+    reply: WasmLimits,
+    types: (&'a str, &'a str),
+}
+
+impl<'a> EndpointRecord<'a> {
+    fn parse(data: &'a [u8]) -> Option<Self> {
+        fn limits(data: &mut &[u8]) -> Option<WasmLimits> {
+            let words = data.split_off(..16)?.as_chunks::<4>().0;
+            Some(WasmLimits {
+                bytes: u32::from_le_bytes(words[0]),
+                allocation: u32::from_le_bytes(words[1]),
+                nodes: u32::from_le_bytes(words[2]),
+                depth: u32::from_le_bytes(words[3]),
+            })
+        }
+        let (&flags, mut data) = data.split_first()?;
+        if flags > 3 {
+            return None;
+        }
+        let request = limits(&mut data)?;
+        let reply = if flags & 2 == 0 {
+            request
+        } else {
+            limits(&mut data)?
+        };
+        let (input, output) = std::str::from_utf8(data).ok()?.split_once('\0')?;
+        if input.is_empty() || output.is_empty() || output.contains('\0') {
+            return None;
+        }
+        Some(Self {
+            mounted: flags & 1 != 0,
+            request,
+            reply,
+            types: (input, output),
+        })
+    }
+}
+
+fn read_metadata(
+    bytes: &[u8],
+    inspect_endpoints: bool,
+) -> Result<(Vec<WasmEndpoint>, CompiledMetadata)> {
+    use std::collections::{BTreeMap, BTreeSet};
     use wasmparser::{Parser, Payload};
 
-    let mut modules = std::collections::BTreeSet::new();
+    let mut modules = BTreeSet::new();
     let mut recorder = false;
-    let mut callable = std::collections::BTreeSet::new();
-    let mut mounts = std::collections::BTreeSet::new();
+    let mut callable = BTreeSet::new();
+    let mut records = BTreeMap::new();
     for payload in Parser::new(0).parse_all(bytes) {
         match payload.map_err(supplier)? {
             Payload::CustomSection(section) => {
-                if let Some(key) = section.name().strip_prefix("canic:mount:v1:") {
+                if inspect_endpoints
+                    && ["canic:signature:v1:", "canic:limits:v1:", "canic:mount:v1:"]
+                        .iter()
+                        .any(|prefix| section.name().starts_with(prefix))
+                {
+                    return Err(Error::Invalid(
+                        "retired Canic endpoint metadata. Rebuild this Wasm with the matching Canic runtime to inspect endpoint metadata.".into(),
+                    ));
+                }
+                if let Some(key) = section.name().strip_prefix("canic:endpoint:v1:") {
                     let (mode, name) = key
                         .split_once(':')
-                        .ok_or_else(|| Error::Invalid("invalid Canic endpoint marker".into()))?;
-                    if !name.starts_with("canic_") {
+                        .ok_or_else(|| Error::Invalid(format!("invalid endpoint key {key}")))?;
+                    let record = EndpointRecord::parse(section.data()).ok_or_else(|| {
+                        Error::Invalid(format!("invalid endpoint metadata for {key}"))
+                    })?;
+                    if record.mounted && !name.starts_with("canic_") {
                         return Err(Error::Invalid(format!(
                             "Canic mount {name} needs a canic_ endpoint name"
                         )));
                     }
-                    if section.data() != [1] || !mounts.insert((mode, name)) {
-                        return Err(Error::Invalid(
-                            "invalid or duplicate Canic endpoint marker".into(),
-                        ));
+                    if records.insert((mode, name), record).is_some() {
+                        return Err(Error::Invalid(format!(
+                            "duplicate endpoint metadata for {key}"
+                        )));
                     }
                     continue;
                 }
@@ -572,16 +561,30 @@ fn compiled_metadata(bytes: &[u8]) -> Result<CompiledMetadata> {
             "endpoint instrumentation requires the shared metrics query".into(),
         ));
     }
-    if let Some((mode, name)) = mounts.difference(&callable).next() {
-        return Err(Error::Invalid(format!(
-            "Canic endpoint marker has no matching {mode} export {name}"
-        )));
-    }
-    Ok(CompiledMetadata {
+    let report = CompiledMetadata {
         modules: modules.into_iter().collect(),
         endpoint_count: callable.len(),
-        canic_endpoint_count: mounts.len(),
-    })
+        canic_endpoint_count: records.values().filter(|record| record.mounted).count(),
+    };
+    let mut methods = Vec::with_capacity(callable.len());
+    for (mode, name) in callable {
+        let record = records.remove(&(mode, name));
+        methods.push(WasmEndpoint {
+            name: name.to_owned(),
+            mode,
+            argument: record.as_ref().map(|r| display_type(r.types.0)),
+            reply: record.as_ref().map(|r| display_type(r.types.1)),
+            request_limits: record.as_ref().map(|r| r.request),
+            reply_limits: record.map(|r| r.reply),
+        });
+    }
+    if let Some(((mode, name), _)) = records.first_key_value() {
+        return Err(Error::Invalid(format!(
+            "endpoint metadata has no matching {mode} export {name}"
+        )));
+    }
+    methods.sort_by(|a, b| (&a.name, a.mode).cmp(&(&b.name, b.mode)));
+    Ok((methods, report))
 }
 
 fn selected_wasm(output: &[u8], package_id: &str) -> Result<PathBuf> {

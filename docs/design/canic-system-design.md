@@ -1957,8 +1957,12 @@ Applications use `canic::method::Contract` for typed request and reply frames. T
 
 Canic-supplied mounts export `canic_*` names. Applications choose names for
 their own handlers, including handlers declared with `#[canic::query]` or
-`#[canic::update]`. Each Canic mount emits a Wasm marker for its exported
-mode and name. The build table counts matching callable exports. The `EPS` column gives the total
+`#[canic::update]`. Each annotated export has one Wasm custom section named
+`canic:endpoint:v1:<mode>:<name>`. The record contains the ownership flag, the
+request budget, a reply budget when it differs, and the two display types.
+Applications may keep shared limits in their API crate. Each endpoint records
+its resolved values so Host can inspect the compiled artifact on its own.
+The build table counts Canic-owned records with matching callable exports. The `EPS` column gives the total
 followed by the included Canic mounts in parentheses. Root and
 Wasm Store show the total in both positions because every endpoint is supplied. This metadata is for local reporting.
 

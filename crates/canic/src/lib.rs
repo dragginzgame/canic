@@ -136,7 +136,7 @@ macro_rules! __canic_inspect {
             depth: limits.depth,
         }
     }};
-    ($source:ident, $name:expr, $mode:ident, $id:expr, $input:ty, $output:ty, $request:expr, $reply:expr) => {
+    ($source:ident, $name:expr, $mode:ident, $id:expr, $input:ty, $output:ty, $request:expr, $reply:expr $(, $mounted:expr)?) => {
         $crate::inspection::inventory::submit! {
             $crate::inspection::Declaration {
                 module: module_path!(), name: $name, mode: stringify!($mode), id: $id,
@@ -155,28 +155,45 @@ macro_rules! __canic_inspect {
 #[macro_export]
 macro_rules! __canic_inspect {
     ($source:ident, $name:expr, $mode:ident, $id:expr, $input:ty, $output:ty, $request:expr, $reply:expr) => {
+        $crate::__canic_inspect!(
+            $source, $name, $mode, $id, $input, $output, $request, $reply, false
+        );
+    };
+    ($source:ident, $name:expr, $mode:ident, $id:expr, $input:ty, $output:ty, $request:expr, $reply:expr, $mounted:expr) => {
         const _: () = {
             const TYPES: &str = concat!(stringify!($input), "\0", stringify!($output));
+            const DISTINCT_REPLY: bool = ($request).bytes != ($reply).bytes
+                || ($request).allocation != ($reply).allocation
+                || ($request).nodes != ($reply).nodes
+                || ($request).depth != ($reply).depth;
+            // All fields have byte alignment, including the little-endian limit words.
+            #[repr(C)]
+            struct Record {
+                flags: u8,
+                request: [[u8; 4]; 4],
+                reply: [[[u8; 4]; 4]; DISTINCT_REPLY as usize],
+                types: [u8; TYPES.len()],
+            }
+            const fn words(limits: $crate::method::Limits) -> [[u8; 4]; 4] {
+                [
+                    (limits.bytes as u32).to_le_bytes(),
+                    (limits.allocation as u32).to_le_bytes(),
+                    (limits.nodes as u32).to_le_bytes(),
+                    (limits.depth as u32).to_le_bytes(),
+                ]
+            }
             #[used]
             #[allow(
                 unsafe_code,
                 reason = "Wasm custom section for local endpoint inspection"
             )]
-            #[unsafe(link_section = concat!("canic:signature:v1:", stringify!($mode), ":", $name))]
-            static SIGNATURE: [u8; TYPES.len()] = *TYPES.as_bytes().first_chunk().unwrap();
-            #[used]
-            #[allow(unsafe_code, reason = "Wire limits in the shipped Wasm")]
-            #[unsafe(link_section = concat!("canic:limits:v1:", stringify!($mode), ":", $name))]
-            static __CANIC_WIRE_LIMITS: [u32; 8] = [
-                ($request).bytes as u32,
-                ($request).allocation as u32,
-                ($request).nodes as u32,
-                ($request).depth as u32,
-                ($reply).bytes as u32,
-                ($reply).allocation as u32,
-                ($reply).nodes as u32,
-                ($reply).depth as u32,
-            ];
+            #[unsafe(link_section = concat!("canic:endpoint:v1:", stringify!($mode), ":", $name))]
+            static ENDPOINT: Record = Record {
+                flags: ($mounted as u8) | ((DISTINCT_REPLY as u8) << 1),
+                request: words($request),
+                reply: [words($reply); DISTINCT_REPLY as usize],
+                types: *TYPES.as_bytes().first_chunk().unwrap(),
+            };
         };
     };
 }
@@ -188,23 +205,13 @@ macro_rules! __canic_inspect {
     ($($tokens:tt)*) => {};
 }
 
-/// Mark the exact callable export supplied by a Canic mount.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __canic_mount_marker {
-    ($mode:ident, $name:literal) => {
-        $crate::__canic_report_mount!(concat!("canic:mount:v1:", stringify!($mode), ":", $name));
-    };
-}
-
 /// Mount a built-in framed endpoint and describe the same signature to an opted-in host.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __canic_builtin {
     ($source:ident, $id:expr, ($request:expr, $reply:expr), $platform:ident :: $mode:ident, $name:literal, ($($options:tt)*),
      [$($async:ident)?] fn $handler:ident($arg:tt : $input:ty $(,)?) -> $output:ty $body:block) => {
-        $crate::__canic_mount_marker!($mode, $name);
-        $crate::__canic_inspect!($source, $name, $mode, $id, $input, $output, $request, $reply);
+        $crate::__canic_inspect!($source, $name, $mode, $id, $input, $output, $request, $reply, true);
         #[$platform::$mode(name = $name, $($options)*)]
         $($async)? fn $handler($arg: $input) -> $output $body
     };
