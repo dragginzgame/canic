@@ -4,4 +4,4 @@ mod routes;
 
 canic::mount_hub_routes!();
 
-mod paid_fixture;
+extern crate canic_paid_fixture as _;

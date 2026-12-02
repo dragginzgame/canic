@@ -696,7 +696,7 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
                 attempt,
                 expires_at_ns: plan.expires_at_ns,
             },
-            operator: plan.controller.clone(),
+            operator: plan.signer.clone(),
             phase: maintenance::Phase::Ready,
             stop_request: Some([3; 32]),
             failure: None,

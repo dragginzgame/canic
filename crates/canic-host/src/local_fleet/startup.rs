@@ -334,7 +334,7 @@ async fn installed_services(
                 continue;
             }
             if status.fleet_plan.root.network != selected.config.network
-                || status.fleet_plan.root.controller != controller
+                || status.fleet_plan.root.signer != controller
             {
                 return Err(Error::Blocked(
                     "fleet installation has another network or controller".into(),

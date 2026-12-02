@@ -65,7 +65,7 @@ pub fn create_store_plan(
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: input.network,
-        controller: input.controller,
+        signer: input.signer,
         artifact: artifact::admit(&bytes)?,
         action: PlanAction::CreateStore {
             cycles: input.creation_cycles,
@@ -85,7 +85,7 @@ pub fn create_store_plan(
 pub(crate) async fn verify_root(client: &ReadClient, plan: &Plan) -> Result<()> {
     if let Some(root) = plan.store_root() {
         let id = principal(&root.canister)?;
-        operation::controllers(client, id, &plan.controller).await?;
+        operation::controllers(client, id, &plan.signer).await?;
         if operation::module(client, id).await? != root.module {
             return Err(Error::Blocked(
                 "Store bootstrap Root code differs from approval".into(),
@@ -272,7 +272,7 @@ pub(crate) async fn finish(
                 "Store handover is not established; reconcile grants no mutation authority".into(),
             ));
         }
-        operation::controllers(client, canister, &plan.controller).await?;
+        operation::controllers(client, canister, &plan.signer).await?;
         // Module and Root binding are checked before surrendering operator control.
         if operation::module(client, canister).await? != plan.artifact.sha256 {
             return Err(Error::Blocked("Store code differs before handover".into()));

@@ -6,6 +6,23 @@ use canic_management_protocol::{
 };
 use ic_platform_runtime::system as api;
 
+pub(super) fn verify_issuer_key(
+    bindings: &canic::topology::directory::DbService,
+) -> Result<(), Refusal> {
+    #[cfg(feature = "role-issuer")]
+    let trusted = super::role_issuer::retained_public()
+        .is_some_and(|pin| pin.as_slice() == bindings.issuer_key);
+    #[cfg(not(feature = "role-issuer"))]
+    let trusted = {
+        let _ = bindings;
+        false
+    };
+    if !trusted {
+        return Err(Refusal::Binding);
+    }
+    Ok(())
+}
+
 pub(super) fn with_lifecycle<T>(
     slot: ChildId,
     read: impl FnOnce(&application::Lifecycle) -> T,
@@ -142,17 +159,7 @@ fn stage(
     )
     .map_err(|_| Refusal::Binding)?
     {
-        #[cfg(feature = "role-issuer")]
-        let trusted = super::role_issuer::retained_public()
-            .is_some_and(|pin| pin.as_slice() == bindings.issuer_key);
-        #[cfg(not(feature = "role-issuer"))]
-        let trusted = {
-            let _ = bindings;
-            false
-        };
-        if !trusted {
-            return Err(Refusal::Binding);
-        }
+        verify_issuer_key(&bindings)?;
     }
     if let Ok(named) = ServiceInstall::approved(input.arguments.as_slice(), api::canister_self()) {
         let mut count = 0;

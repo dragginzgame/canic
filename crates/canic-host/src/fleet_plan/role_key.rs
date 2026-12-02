@@ -30,11 +30,11 @@ fn call(root: &Receipt) -> Result<signed::Call<'static>> {
     })
 }
 
-pub(super) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<Vec<u8>> {
+pub(crate) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<[u8; 32]> {
     fleet.verify_root_receipt(root)?;
     let path = dir.join("role-key");
     signed::validate_retained(&path, &fleet.root, &call(root)?)?;
-    decode(&store::read(&path.join("reply.bin"), 512)?).map(Vec::from)
+    decode(&store::read(&path.join("reply.bin"), 512)?)
 }
 
 pub(crate) fn decode(reply: &[u8]) -> Result<[u8; 32]> {

@@ -12,8 +12,7 @@ mod evacuation;
 #[cfg(feature = "funding")]
 mod funding;
 #[cfg(feature = "funding")]
-#[path = "../../canic-shard-hub/src/paid_fixture.rs"]
-mod paid_fixture;
+extern crate canic_paid_fixture as _;
 mod peer;
 #[cfg(feature = "role-probe")]
 mod role_probe;

@@ -1,7 +1,7 @@
 //! Resolve an operator's shard-pool declaration against the chosen app and fleet.
 use super::{CanisterConfig, FleetConfig, name};
 mod plan;
-pub(crate) use plan::{check_pool_requirements, placement_deadlines, placement_plan, preview};
+pub(crate) use plan::{check_pool_requirements, placement_deadlines, placement_plan};
 
 use crate::{Error, Result, supplier};
 use canic_management_protocol::stored;
@@ -356,6 +356,7 @@ impl FleetConfig {
         manifest: ic_wasm_store_protocol::Manifest,
         upgrade_hooks: bool,
         arguments: canic_management_protocol::application::Arguments,
+        pin: Option<[u8; 32]>,
     ) -> Result<stored::ShardPool> {
         let policy = self
             .policy
@@ -367,7 +368,7 @@ impl FleetConfig {
                     "no shard pool configured for component {component:?}"
                 ))
             })?;
-        self.approve_shard_policy(policy, manifest, upgrade_hooks, arguments)
+        self.approve_shard_policy(policy, manifest, upgrade_hooks, arguments, pin)
     }
 
     fn approve_shard_policy(
@@ -376,6 +377,7 @@ impl FleetConfig {
         manifest: ic_wasm_store_protocol::Manifest,
         upgrade_hooks: bool,
         arguments: canic_management_protocol::application::Arguments,
+        pin: Option<[u8; 32]>,
     ) -> Result<stored::ShardPool> {
         policy.validate(&self.canisters)?;
         if !manifest.valid() || manifest.release != policy.release {
@@ -383,6 +385,41 @@ impl FleetConfig {
         }
         let (root, hub, store) =
             self.pool_bindings(&policy.component, &policy.root, &policy.store)?;
+        let arguments = if self
+            .policy
+            .attestation_receivers
+            .contains(&policy.component)
+        {
+            if !policy.install_topology || !self.receiver_selected(&policy.component) {
+                return Err(Error::Invalid(
+                    "shard verifier requires topology and Auth receiver installation".into(),
+                ));
+            }
+            let bindings = canic::topology::directory::DbService {
+                issuer_key: pin.ok_or_else(|| {
+                    Error::Blocked("missing approved Root role key for shard installation".into())
+                })?,
+                nonce: arguments.as_slice().try_into().map_err(|_| {
+                    Error::Invalid("attested shard requires a 16-byte installation nonce".into())
+                })?,
+            };
+            canic_management_protocol::application::Arguments::new(
+                bindings.encode().map_err(|e| Error::Invalid(e.into()))?,
+            )
+            .map_err(supplier)?
+        } else {
+            if policy.install_topology
+                && canic::topology::directory::DbService::decode_if_present(arguments.as_slice())
+                    .map_err(|e| Error::Invalid(e.into()))?
+                    .is_some()
+            {
+                return Err(Error::Invalid(format!(
+                    "shard {:?} verifier input requires selection in attestation_receivers",
+                    policy.component
+                )));
+            }
+            arguments
+        };
         let arguments = if policy.install_topology {
             topology(&self.canisters, &policy.component, &root, &hub, &arguments)?
         } else {

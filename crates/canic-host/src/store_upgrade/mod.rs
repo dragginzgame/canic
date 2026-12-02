@@ -25,7 +25,7 @@ pub(crate) fn validate(plan: &Plan) -> Result<()> {
     if plan.deployment.is_none()
         || plan.version != crate::plan::APPROVAL_VERSION
         || plan.store_upgrade_sequence().ok_or_else(invalid)? == 0
-        || plan.controller == "2vxsx-fae"
+        || plan.signer == "2vxsx-fae"
         || root_id.to_text() != root.canister
         || target_id.to_text() != *target
         || root.canister == *target
@@ -137,7 +137,7 @@ pub(crate) fn recovery(plan: &Plan) -> Result<signed::Call<'static>> {
 }
 
 fn admit(plan: &Plan, value: &Status) -> Result<()> {
-    if value.approval != approval(plan)? || value.operator != plan.controller {
+    if value.approval != approval(plan)? || value.operator != plan.signer {
         return Err(invalid());
     }
     Ok(())
@@ -235,7 +235,7 @@ pub(crate) fn receipt(dir: &Path, plan: &Plan) -> Result<Option<(Receipt, Status
 async fn verify(plan: &Plan, client: &ReadClient) -> Result<()> {
     let root = plan.store_upgrade_root().ok_or_else(invalid)?;
     let root_id = principal(&root.canister)?;
-    operation::controllers(client, root_id, &plan.controller).await?;
+    operation::controllers(client, root_id, &plan.signer).await?;
     if operation::module(client, root_id).await? != root.module {
         return Err(Error::Blocked(
             "Store upgrade Root code changed; retain the original approval".into(),

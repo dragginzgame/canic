@@ -487,7 +487,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             }
             let input = PlanInput {
                 network: config.config.network.clone(),
-                controller,
+                signer: controller,
                 target: target.clone(),
                 previous_module: previous_module.clone(),
                 creation_cycles: cycles.unwrap_or(if target.is_some() {
@@ -503,7 +503,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                         &state_dir,
                         &wasm,
                         config,
-                        &input.controller,
+                        &input.signer,
                         canic_host::PublicationInput {
                             canister: canister.clone(),
                             store: publication.store.clone().expect("Clap publication Store"),

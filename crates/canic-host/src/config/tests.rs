@@ -2,6 +2,14 @@ use super::edit::lock_path;
 use super::*;
 use crate::tests::{directory, input};
 
+fn preview(
+    config_path: &Path,
+    selected: &SelectedFleet,
+    controller: &str,
+) -> Result<crate::FleetPlanning> {
+    sharding::placement_plan(config_path, selected, controller, true, None)
+}
+
 #[test]
 fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
     let root = directory();
@@ -559,7 +567,7 @@ fn direct_approval_binds_its_named_contract() {
     let json = serde_json::to_vec(&plan).unwrap();
     assert_eq!(
         serde_json::to_value(&plan).unwrap()["action"]["contract"],
-        "canic:sparse/deployment-create.v1"
+        "canic:signer/deployment-create.v1"
     );
     let mut legacy = b"canic:deployment-plan:v1\0".to_vec();
     legacy.extend(&json);
@@ -815,7 +823,7 @@ expires_at_ns = 1800000000000000000
     let manifest = crate::publication::release_manifest(release, b"\0asm\x01\0\0\0");
     let nonce = canic_management_protocol::application::Arguments::new(vec![7; 16]).unwrap();
     let old = fleet
-        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone())
+        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone(), None)
         .unwrap();
     assert_eq!(old.arguments, nonce);
     fleet
@@ -831,7 +839,7 @@ expires_at_ns = 1800000000000000000
         .unwrap()
         .canister_type = None;
     let refusal = missing_role
-        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone())
+        .shard_pool_approval("shard", manifest.clone(), false, nonce.clone(), None)
         .unwrap_err();
     assert!(
         refusal
@@ -839,7 +847,7 @@ expires_at_ns = 1800000000000000000
             .contains("topology install requires a canister type for shard")
     );
     let approved = fleet
-        .shard_pool_approval("shard", manifest, false, nonce.clone())
+        .shard_pool_approval("shard", manifest, false, nonce.clone(), None)
         .unwrap();
     let install = canic::topology::Install::decode(approved.arguments.as_slice()).unwrap();
     assert_eq!(install.root.to_text(), approved.root);
@@ -1023,7 +1031,7 @@ minimum_import_cycles = 500000000000
         standby: Some(grant),
         capacity: Some(capacity),
         ..
-    } = sharding::preview(
+    } = preview(
         Path::new("canic.toml"),
         &selected,
         "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1049,7 +1057,7 @@ minimum_import_cycles = 500000000000
         let crate::FleetPlanning::PlacementPools {
             capacity: Some(capacity),
             ..
-        } = sharding::preview(
+        } = preview(
             Path::new("canic.toml"),
             &selected,
             "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1159,7 +1167,7 @@ expires_at_ns = 1
         );
         let config: Config = toml::from_str(&source).unwrap();
         let selected = config.select(None, None).unwrap();
-        let error = sharding::preview(Path::new("canic.toml"), &selected, &input().controller)
+        let error = preview(Path::new("canic.toml"), &selected, &input().signer)
             .unwrap_err()
             .to_string();
         assert!(
@@ -1324,7 +1332,7 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
             &dir,
             &dir.join("canic.toml"),
             fleet,
-            &input().controller,
+            &input().signer,
             None,
             None,
         )
@@ -1412,8 +1420,7 @@ creation_budget = 2000000000000
     for name in ["ledger.wasm", "project.wasm"] {
         std::fs::write(dir.join(name), b"\0asm\x01\0\0\0").unwrap();
     }
-    let error =
-        sharding::preview(&dir.join("canic.toml"), &fleet, &input().controller).unwrap_err();
+    let error = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap_err();
     assert!(
         error
             .to_string()
@@ -1425,7 +1432,7 @@ creation_budget = 2000000000000
         instances: Some(project),
         singleton: Some(child),
         ..
-    } = sharding::preview(&dir.join("canic.toml"), &fleet, &input().controller).unwrap()
+    } = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap()
     else {
         panic!("expected project and ledger approvals")
     };
@@ -1829,4 +1836,62 @@ fn checkout_selection_and_initialization_share_app_ownership() {
     std::fs::write(&sibling, "[invalid").unwrap();
     let error = resolve_config_path(&nested, None, Some("demo")).unwrap_err();
     assert!(error.to_string().contains(sibling.to_str().unwrap()));
+}
+
+#[test]
+fn shard_only_attestation_requires_topology_policy_and_a_retained_root_key() {
+    let mut fleet: Config = toml::from_str(include_str!(
+        "../../../../apps/examples/user-directory/canic.toml"
+    ))
+    .unwrap();
+    let local = fleet
+        .apps
+        .get_mut("user-directory")
+        .unwrap()
+        .fleets
+        .get_mut("local")
+        .unwrap();
+    local.policy.attestation_receivers = vec!["shard".into()];
+    local.policy.service_install_args.clear();
+    local.policy.shard_pools[0].expires_at_ns = Some(9_000_000_000_000_000_000);
+    local.network = FleetNetwork::Bound(Network::Mainnet);
+    for (name, id) in [
+        ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
+        ("hub", "r7inp-6aaaa-aaaaa-aaabq-cai"),
+        ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
+    ] {
+        local
+            .canisters
+            .insert(name.into(), CanisterBinding { id: id.into() });
+    }
+    let mut fleet = fleet.select(None, None).unwrap().config;
+    assert!(fleet.policy.has_attested_shards());
+    let release = fleet.policy.shard_pools[0].release.clone();
+    let manifest = crate::publication::release_manifest(release, b"\0asm\x01\0\0\0");
+    let nonce = canic_management_protocol::application::Arguments::new(vec![7; 16]).unwrap();
+    assert!(
+        fleet
+            .shard_pool_approval("shard", manifest.clone(), false, nonce.clone(), None)
+            .is_err()
+    );
+    let approved = fleet
+        .shard_pool_approval("shard", manifest, false, nonce, Some([23; 32]))
+        .unwrap();
+    let topology = canic::topology::Install::approved(approved.arguments.as_slice())
+        .unwrap()
+        .unwrap();
+    let trust = canic::topology::directory::DbService::decode(&topology.application).unwrap();
+    assert_eq!(trust.issuer_key, [23; 32]);
+    assert_eq!(trust.nonce, [7; 16]);
+    fleet.policy.shard_pools[0].install_topology = false;
+    assert!(fleet.validate().is_err());
+    fleet.policy.shard_pools[0].install_topology = true;
+    fleet
+        .policy
+        .receiver_policy
+        .as_mut()
+        .unwrap()
+        .canister_types
+        .retain(|ty| ty != "user_shard");
+    assert!(fleet.validate().is_err());
 }

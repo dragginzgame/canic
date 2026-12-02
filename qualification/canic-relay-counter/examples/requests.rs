@@ -1,6 +1,6 @@
-//! Generate workload inputs using the pinned supplier fixture's own contract.
+//! Generate workload inputs using the installed fixture’s contract.
 use canic::method::Contract;
-use relay_counter_demo::{Action, Drive};
+use canic_relay_counter::{Action, Drive};
 
 #[derive(clap::Parser)]
 #[command(about = "Generate Relay workload inputs")]
@@ -17,7 +17,11 @@ fn main() {
         ("one", Ok(1)),
         ("two", Ok(2)),
     ] {
-        std::fs::write(directory.join(name), Drive::encode_reply(&expected).unwrap()).unwrap();
+        std::fs::write(
+            directory.join(name),
+            Drive::encode_reply(&expected).unwrap(),
+        )
+        .unwrap();
     }
     for (name, action) in [
         ("queue", Action::Queue),
@@ -25,6 +29,10 @@ fn main() {
         ("retry", Action::Deliver { ignore_ack: false }),
         ("consume", Action::Consume),
     ] {
-        std::fs::write(directory.join(name), Drive::encode_request(&action).unwrap()).unwrap();
+        std::fs::write(
+            directory.join(name),
+            Drive::encode_request(&action).unwrap(),
+        )
+        .unwrap();
     }
 }

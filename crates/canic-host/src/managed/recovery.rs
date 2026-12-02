@@ -85,7 +85,7 @@ pub(crate) async fn reconcile(
     };
     if !ready {
         super::stored::verify(plan, client).await?;
-        operation::controllers(client, call.canister, &plan.controller).await?;
+        operation::controllers(client, call.canister, &plan.signer).await?;
         if operation::module(client, call.canister).await?
             != plan.management().expect("bound call").root_module
         {

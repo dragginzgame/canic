@@ -69,7 +69,7 @@ fn descendant_release_uses_its_own_fleet_root() {
             &dir,
             &wasm,
             selected,
-            &input().controller,
+            &input().signer,
             PublicationInput {
                 canister: "ledger".into(),
                 ..publication("v2")
@@ -101,22 +101,12 @@ fn artifact_listing_preserves_unknown_outcomes_scope_and_corrupt_evidence() {
     assert!(!absent.exists());
     let wasm = dir.join("app.wasm");
     std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();
-    let (second, _) = create_publication_plan(
-        &dir,
-        &wasm,
-        &selected,
-        &input().controller,
-        publication("v2"),
-    )
-    .unwrap();
-    let (first, plan) = create_publication_plan(
-        &dir,
-        &wasm,
-        &selected,
-        &input().controller,
-        publication("v1"),
-    )
-    .unwrap();
+    let (second, _) =
+        create_publication_plan(&dir, &wasm, &selected, &input().signer, publication("v2"))
+            .unwrap();
+    let (first, plan) =
+        create_publication_plan(&dir, &wasm, &selected, &input().signer, publication("v1"))
+            .unwrap();
     let private = dir.join(&first).join("publication/prepare");
     std::fs::create_dir_all(&private).unwrap();
     std::fs::write(private.join("signed.json"), "PRIVATE_ATTEMPT_SENTINEL").unwrap();
@@ -200,7 +190,7 @@ fn immutable_release_plans_retain_deadlines_without_reserving_deployment_slots()
     bytes[..8].copy_from_slice(b"\0asm\x01\0\0\0");
     std::fs::write(&wasm, &bytes).unwrap();
     assert!(artifact::admit(&bytes).is_err()); // Direct install limit is not widened.
-    let controller = input().controller;
+    let controller = input().signer;
     let (id, original) =
         create_publication_plan(&dir, &wasm, &selection(), &controller, publication("v1")).unwrap();
     let (same, retained) =
@@ -246,7 +236,7 @@ fn publication_rejects_conflicting_authority_and_retains_an_exact_read_contract(
         &dir,
         &wasm,
         &selection(),
-        &input().controller,
+        &input().signer,
         publication("v1"),
     )
     .unwrap();
@@ -300,7 +290,7 @@ fn publication_evidence_cannot_become_an_installation_receipt_or_change_the_mani
         &dir,
         &wasm,
         &selection(),
-        &input().controller,
+        &input().signer,
         publication("v1"),
     )
     .unwrap();
@@ -327,7 +317,7 @@ fn publication_evidence_cannot_become_an_installation_receipt_or_change_the_mani
     store::put_json(&dir.join(&id).join("publication.json"), &outcome).unwrap();
     // A summary without its exact retained signed observation cannot prove completion.
     assert!(operation::status(&dir, &id).is_err());
-    assert_eq!(plan.application_controller(), plan.controller);
+    assert_eq!(plan.application_controller(), plan.signer);
 }
 
 #[test]
@@ -362,14 +352,9 @@ fn deployment_refuses_an_unpublished_release_before_reserving_the_child() {
     let wasm = dir.join("app.wasm");
     std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();
     let selected = selection();
-    let (id, _) = create_publication_plan(
-        &dir,
-        &wasm,
-        &selected,
-        &input().controller,
-        publication("v1"),
-    )
-    .unwrap();
+    let (id, _) =
+        create_publication_plan(&dir, &wasm, &selected, &input().signer, publication("v1"))
+            .unwrap();
     assert!(matches!(
         crate::create_managed_plan(
             &dir,
@@ -423,7 +408,7 @@ fn pool_publication_refuses_artifact_drift_before_retaining_a_plan() {
             &journal,
             &wasm,
             &selection(),
-            &input().controller,
+            &input().signer,
             publication("1"),
             Some(&manifest),
         )

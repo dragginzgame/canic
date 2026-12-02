@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 funding = [
+    "dep:canic-paid-fixture",
     "canic/sharding",
     "dep:canic-management",
     "dep:canic-management-protocol",
@@ -27,6 +28,7 @@ role-probe = ["canic/role-attestation"]
 canic = { workspace = true, features = ["endpoints", "storage"] }
 canic-management = { workspace = true, optional = true }
 canic-management-protocol = { workspace = true, features = ["endpoints"], optional = true }
+canic-paid-fixture = { workspace = true, optional = true }
 ic-platform-runtime.workspace = true
 ic-platform-types.workspace = true
 ic-storage.workspace = true

@@ -66,7 +66,7 @@ pub(crate) async fn runtime(
         .await?;
         let status = mgmt::decode_canister_status(&reply, limits).map_err(Error::Decode)?;
         if status.status != Status::Stopped
-            || status.settings.controllers != [plan.controller.parse().map_err(supplier)?]
+            || status.settings.controllers != [plan.signer.parse().map_err(supplier)?]
         {
             return Err(Error::Blocked(
                 "upgrade target is not stopped under the approved controller".into(),
@@ -282,7 +282,7 @@ pub(crate) async fn observe(
         return Ok(());
     };
     let target = principal(plan.target().map(String::as_str).ok_or_else(invalid)?)?;
-    operation::controllers(client, target, &plan.controller).await?;
+    operation::controllers(client, target, &plan.signer).await?;
     let hash = if after {
         &plan.artifact.sha256
     } else {

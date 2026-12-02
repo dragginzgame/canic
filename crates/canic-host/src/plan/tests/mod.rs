@@ -22,7 +22,7 @@ fn named_creation() -> Plan {
     Plan {
         version: 1,
         network: Network::Mainnet,
-        controller: crate::tests::input().controller,
+        signer: crate::tests::input().signer,
         artifact: artifact::admit(WASM).unwrap(),
         action: PlanAction::Create {
             bootstrap: None,
@@ -85,7 +85,7 @@ fn replanning_refuses_conflicting_and_duplicate_reservations_in_either_directory
         let mut second = first.clone();
         second.created_at_ns += 1;
         match kind {
-            0 => second.controller = "ryjl3-tyaaa-aaaaa-aaaba-cai".into(),
+            0 => second.signer = "ryjl3-tyaaa-aaaaa-aaaba-cai".into(),
             1 | 4 => {} // Same apparent inputs, two distinct admitted approvals.
             2 => {
                 second.deployment.as_mut().unwrap().canister = "other".into();
@@ -201,10 +201,10 @@ async fn a_superseded_or_substituted_contract_cannot_start_an_attempt() {
     };
     let path = directory.join(&id);
     for (version, contract) in [
-        (3, Some("canic:sparse/artifact-publication.v1")),
-        (1, Some("canic:artifact-publication.v1")),
+        (u32::MAX, Some("canic:signer/artifact-publication.v1")),
+        (1, Some("canic:sparse/artifact-publication.v1")),
         (1, None),
-        (1, Some("canic:sparse/artifact-removal.v1")),
+        (1, Some("canic:signer/artifact-removal.v1")),
     ] {
         let mut record = serde_json::to_value(&plan).unwrap();
         record["version"] = version.into();
@@ -224,6 +224,20 @@ async fn a_superseded_or_substituted_contract_cannot_start_an_attempt() {
         );
         assert_eq!(std::fs::read_dir(&path).unwrap().count(), 2);
     }
+}
+
+#[test]
+fn approval_requires_its_signer_and_current_contract() {
+    let plan = publication();
+    let current = serde_json::to_value(&plan).unwrap();
+    assert_eq!(current["signer"], plan.signer);
+    let mut legacy = current;
+    let signer = legacy.as_object_mut().unwrap().remove("signer").unwrap();
+    legacy["controller"] = signer;
+    assert!(serde_json::from_value::<Plan>(legacy).is_err());
+    let mut different = plan.clone();
+    different.signer = "ryjl3-tyaaa-aaaaa-aaaba-cai".into();
+    assert_ne!(plan.digest().unwrap(), different.digest().unwrap());
 }
 
 #[test]

@@ -46,7 +46,7 @@ async fn root_maintenance_preserves_store_operation() {
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: input.network,
-        controller: "2vxsx-fae".into(),
+        signer: "2vxsx-fae".into(),
         artifact: crate::inspect(&input.artifacts.join("root-maintenance.wasm")).unwrap(),
         action: PlanAction::MaintainRoot {
             target: UpgradeTarget {

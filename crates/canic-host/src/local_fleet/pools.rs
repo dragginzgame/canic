@@ -43,8 +43,13 @@ impl Setup<'_> {
             }
             return Ok(Vec::new());
         }
-        let preview =
-            crate::config::sharding::placement_plan(self.config, &fleet, self.controller, false)?;
+        let preview = crate::config::sharding::placement_plan(
+            self.config,
+            &fleet,
+            self.controller,
+            false,
+            crate::deployment::shard_pin(self.journal, &fleet, self.controller)?,
+        )?;
         let terms = serde_json::to_value(&preview).map_err(supplier)?;
         let steps =
             crate::deployment::steps::prepare(self.config, &fleet, self.controller, &preview)?;

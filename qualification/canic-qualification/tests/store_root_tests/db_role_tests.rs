@@ -262,6 +262,7 @@ async fn installed_roles(journey: Journey) {
             shards,
             false,
             management::application::Arguments::new(vec![7; 16]).unwrap(),
+            None,
         )
         .unwrap();
     root.update::<_, Result<(), management::Refusal>>(

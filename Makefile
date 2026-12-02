@@ -192,7 +192,7 @@ artifact-custody-doc:
 
 effect-clippy:
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-effect-probe --all-targets -- -D warnings
-	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --example prepare_server --test creation --test funding --test maintenance -- -D warnings
+	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test creation --test funding --test maintenance -- -D warnings
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-effect-probe --target wasm32-unknown-unknown --lib --all-features -- -D warnings
 
 effect-doc:

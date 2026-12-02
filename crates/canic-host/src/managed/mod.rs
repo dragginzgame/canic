@@ -214,25 +214,20 @@ pub fn create_managed_plan(
         }
         let receiver_config = selection.receiver_config(&root, &inventory)?;
         if role_service {
-            let pin = crate::application::issuer_pin(
-                journal,
-                selection,
-                parent,
-                &root,
-                &input.controller,
-            )?;
+            let pin =
+                crate::application::issuer_pin(journal, selection, parent, &root, &input.signer)?;
             receiver_config.db_service_install_args(
                 canister,
                 &root,
                 &arguments,
                 pin,
-                &input.controller,
+                &input.signer,
             )?
         } else {
             let application =
                 selection
                     .config
-                    .bind_hub_operator(canister, &input.controller, arguments)?;
+                    .bind_hub_operator(canister, &input.signer, arguments)?;
             receiver_config.receiver_install_args(canister, &root, application)?
         }
     } else if input.target.is_none()
@@ -241,7 +236,7 @@ pub fn create_managed_plan(
     {
         selection
             .config
-            .bind_hub_operator(canister, &input.controller, arguments)?
+            .bind_hub_operator(canister, &input.signer, arguments)?
     } else {
         arguments
     };
@@ -604,7 +599,7 @@ pub(crate) async fn apply(
         .management()
         .ok_or_else(|| Error::Invalid("expected Root-owned child operation".into()))?;
     let root = principal(&owner.root)?;
-    operation::controllers(client, root, &plan.controller).await?;
+    operation::controllers(client, root, &plan.signer).await?;
     if operation::module(client, root).await? != owner.root_module {
         let reason = if matches!(plan.action, crate::PlanAction::UpgradeChild { .. }) {
             "Root code differs from reviewed upgrade owner"

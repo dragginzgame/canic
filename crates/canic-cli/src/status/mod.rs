@@ -216,10 +216,10 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     let plan = &state.plan;
     if let Some(call) = plan.application_call() {
         return Ok(format!(
-            "CANIC APPLICATION CALL\nOperation: {}\nCanister: {}\nCaller: {}\nMethod: {}\nRequest: {} ({} bytes)\nState: {}\nJournal: {}\n",
+            "CANIC APPLICATION CALL\nOperation: {}\nCanister: {}\nSigner: {}\nMethod: {}\nRequest: {} ({} bytes)\nState: {}\nJournal: {}\n",
             state.operation,
             call.canister,
-            escape(&plan.controller),
+            escape(&plan.signer),
             escape(&call.method),
             plan.artifact.sha256,
             plan.artifact.bytes,
@@ -255,10 +255,11 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     };
     writeln!(
         output,
-        "\nPlanned action: {}\nNetwork: {}\nNetwork binding: {}\nController: {}\nModule: {} ({} bytes)\nCreation debit ceiling: {} cycles\nNew-effect deadline: {} Unix seconds ({})",
+        "\nPlanned action: {}\nNetwork: {}\nNetwork binding: {}\nSigner: {}\nController: {}\nModule: {} ({} bytes)\nCreation debit ceiling: {} cycles\nNew-effect deadline: {} Unix seconds ({})",
         match plan.action { canic_host::PlanAction::Call(_) => unreachable!("call rendered above"), canic_host::PlanAction::Auth(_) => "configure or revoke exact Auth grant (no deployment)", canic_host::PlanAction::Remove(_) => "remove exact Store release (no deployment)", canic_host::PlanAction::UpgradeStore { .. } => "Root upgrades Store, preserving its closed catalog and pins", canic_host::PlanAction::CreateStore { .. } => "create Store, hand control to Root and verify readiness", canic_host::PlanAction::Publish(_) => "publish artifact to Store (no deployment)", canic_host::PlanAction::MaintainRoot {..} => "upgrade Root, preserving child custody", canic_host::PlanAction::UpgradeChild {..} => "Root upgrades its existing child", canic_host::PlanAction::CreateChild(_) => "Root creates and installs its child", canic_host::PlanAction::BootstrapRoot {..} => "bootstrap fleet Root", canic_host::PlanAction::Create {..} => "create and install canister" },
         escape(&network),
         plan.network.binding_id()?,
+        escape(&plan.signer),
         escape(plan.application_controller()),
         escape(&plan.artifact.sha256),
         plan.artifact.bytes,
@@ -271,7 +272,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
         writeln!(output,
             "\nAuth action: {}\nRoot: {}\nReceiver: {}\nReceiver controller: {}\nReceiver module: {}\nIssuer: {}\nPublic key: {}\nCanonical network ID: {}\nAudience ID: {}\nCredential role: {}\nScopes: {}\nGrant window: {}–{} Unix ns\nAuth reply: {} (historical; not receiver readiness)",
             if auth.revoke { "revoke" } else { "configure" },
-            escape(&auth.root.canister), escape(&auth.receiver.canister), escape(auth.expected_receiver_controller(&plan.controller)), escape(&auth.receiver.module),
+            escape(&auth.root.canister), escape(&auth.receiver.canister), escape(auth.expected_receiver_controller(&plan.signer)), escape(&auth.receiver.module),
             auth.grant.issuer.to_text(),
             hex(&auth.grant.key),
             hex(&auth.grant.audience.canonical_network_id),
@@ -364,10 +365,9 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     if let Some(owner) = plan.management() {
         writeln!(
             output,
-            "Root: {}\nRoot module: {}\nOperator: {}\nAutonomous dispatch: {}",
+            "Root: {}\nRoot module: {}\nAutonomous dispatch: {}",
             escape(&owner.root),
             escape(&owner.root_module),
-            escape(&plan.controller),
             dispatch(plan.created_at_ns, owner.execute_at_ns)
         )
         .expect("writing to String");
@@ -645,7 +645,7 @@ pub(crate) fn fleet_preview(
         }
     }
     Ok(format!(
-        "CANIC FLEET PLAN\nOperation: {}\nApp: {}\nFleet: {}\nNetwork: {}\nOperator: {}\nJournal: {}\n\n{}\n\n{}Child dispatch: {}\nChild effect deadline: {}\n\n",
+        "CANIC FLEET PLAN\nOperation: {}\nApp: {}\nFleet: {}\nNetwork: {}\nSigner: {}\nJournal: {}\n\n{}\n\n{}Child dispatch: {}\nChild effect deadline: {}\n\n",
         escape(id),
         escape(&root.app),
         escape(&root.fleet),
@@ -653,7 +653,7 @@ pub(crate) fn fleet_preview(
             Network::Mainnet => "IC mainnet".into(),
             Network::Local { url, .. } => format!("Local replica: {url}"),
         }),
-        escape(&plan.root.controller),
+        escape(&plan.root.signer),
         escape(&journal.to_string_lossy()),
         plain_table(
             &["CANISTER", "CONTROLLER", "BUDGET"],

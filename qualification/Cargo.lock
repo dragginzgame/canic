@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic-macros",
  "ic-auth",
@@ -400,6 +400,7 @@ dependencies = [
  "canic",
  "canic-management",
  "canic-management-protocol",
+ "canic-paid-fixture",
  "ic-platform-runtime",
  "ic-platform-types",
  "ic-relay",
@@ -435,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.295.1"
+version = "0.296.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -468,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -478,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -496,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -506,6 +507,14 @@ dependencies = [
  "serde",
  "serde_bytes",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "canic-paid-fixture"
+version = "0.0.0"
+dependencies = [
+ "canic",
+ "ic-platform-types",
 ]
 
 [[package]]
@@ -614,8 +623,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "canic-relay-counter"
+version = "0.0.0"
+dependencies = [
+ "canic",
+ "clap",
+ "ic-platform-runtime",
+ "ic-platform-types",
+ "ic-relay",
+ "ic-storage",
+ "serde",
+]
+
+[[package]]
 name = "canic-root"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -649,6 +671,7 @@ name = "canic-shard-hub"
 version = "0.0.0"
 dependencies = [
  "canic",
+ "canic-paid-fixture",
  "canic-profile-protocol",
  "example-miner-pool-hub",
  "example-user-directory-hub",
@@ -1207,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "clap",
@@ -1221,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "clap",
@@ -1235,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1245,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "ic-db",
@@ -1255,7 +1278,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.297.0"
+version = "0.298.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1625,9 +1648,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth"
-version = "0.57.0"
+version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e110ed76e6db7650b5d07a652ac25829b3c748d076e7ded47b54e4f839b70ae"
+checksum = "707eab079c873ef03ed27773b0451ca7b3bf15336ce1b41fae4635576c3e2631"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-platform",
@@ -1661,9 +1684,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage"
-version = "0.118.0"
+version = "0.118.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43b4db2507c16377e2c39d9886940760231bad092e509dd8bb0522ebf6e9fb07"
+checksum = "b455f58a5293547ac9e28c9cc5c4cf0cd7b46c699c3ceef7b4560d2c38fb41e0"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1676,9 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage-wire"
-version = "0.118.0"
+version = "0.118.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd836f81916f8cb4c827a7e66c88394e7cd87b78a798df4e5ebde1e621e89f25"
+checksum = "78d06868d0c1ec027d1daf53bef0eead085c1c424991572c7a1d5ae6c5923de4"
 dependencies = [
  "ic-blob-storage",
  "ic-platform-types",
@@ -1701,9 +1724,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.51.1"
+version = "0.51.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49674fde539946d4250c1d6f758325de34871b68c01734927567c0576aca3c9f"
+checksum = "1245d90d0c23a5f0c9c38d6ee3024f1c8b3b2b5a9e76581ee85d501265efc97b"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1722,9 +1745,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.51.1"
+version = "0.51.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84d8cfd8348583ec40b965c7547139e37eef1a4e8055013d255d30b29218db60"
+checksum = "825ec33c1910ef3168029b759edcc5ddfb0c512d33ead84801e1402b5d569d4b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1733,9 +1756,9 @@ dependencies = [
 
 [[package]]
 name = "ic-entropy"
-version = "0.7.3"
+version = "0.7.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfca6c40243ce5dbe8a12bd8e9ce3c2f5a43e4bc6c098950cfe7b357d3f5ae88"
+checksum = "c2e1fa024e2c840c96028c853ea1fb2df84bdad6c4bbeb4b00ef8b7a6323baa9"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1800,9 +1823,9 @@ dependencies = [
 
 [[package]]
 name = "ic-logging"
-version = "0.26.3"
+version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b10c61855f79d3d42558cccb1b5b08c10344d0719d875fa1fb2e7d8bb9c1e797"
+checksum = "6897206b0d331745f1373c0f9ebbce4c34dcf8298beeda9159e17a5bf1a18a95"
 
 [[package]]
 name = "ic-management-canister-types"
@@ -1817,9 +1840,9 @@ dependencies = [
 
 [[package]]
 name = "ic-metrics"
-version = "0.30.26"
+version = "0.30.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c36d10932540ec716c22ab62edb235e5017d4586ad57c6fecf71160ea950da7"
+checksum = "a6cc3d8db6625bfe90c063d3c5d0a88d65a905fa36f6dbaeca586fe9b4ca8e57"
 
 [[package]]
 name = "ic-platform"
@@ -1926,9 +1949,9 @@ dependencies = [
 
 [[package]]
 name = "ic-storage"
-version = "0.80.7"
+version = "0.80.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c05304659ee51ef353c5a8d2c76df8a513d6cbc93a10a5e2b2a9935d620ad60d"
+checksum = "df3df3d6faf418be51847db149a0643c92bb5f78aa1472b4e7a1ea32ab1df186"
 dependencies = [
  "ic-platform-runtime",
  "serde",
@@ -1996,9 +2019,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store"
-version = "0.15.2"
+version = "0.15.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc4df160d0b8c3f31dbc4d4d97f5e0c454ad8b93a30b875b19151b2d8db3e2e2"
+checksum = "8a7221e866ad7ade4decd015facfc114b21340cbd1563895149c672603f63ae6"
 dependencies = [
  "ic-platform-protocol",
  "ic-platform-runtime",
@@ -2013,9 +2036,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store-protocol"
-version = "0.15.2"
+version = "0.15.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc51731a710dea6311a0b39a5f9268a6f15891382e1cea4f9cc0ee87b32d7186"
+checksum = "1faeaff0935e8f6e9f7cb47aa53c10626566dacca0566824c56fe921d1552df7"
 dependencies = [
  "ic-wire",
  "serde",
@@ -2025,9 +2048,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire"
-version = "0.34.5"
+version = "0.34.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c62a6d6919166367fa10b9af92146cf7fd28915c2d714c55dc270a2ef98fac2"
+checksum = "da4ad4e66313bdf6866f8378320a8b385e95a66d04ac799d653b84463a6656e2"
 dependencies = [
  "bytemuck",
  "ic-platform-types",
@@ -2040,9 +2063,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire-derive"
-version = "0.34.5"
+version = "0.34.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90b332e825407ec27ca8b29871cbc9c6a4557aeeed722bf7dcc2d65e788be157"
+checksum = "69b9f734f33c4b741b3c9cc86e556bba62ae2c57ce5ea4d12db3d7ecd45c0ccf"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3025,9 +3048,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
 dependencies = [
  "aws-lc-rs",
  "once_cell",

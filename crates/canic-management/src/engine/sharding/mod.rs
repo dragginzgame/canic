@@ -267,14 +267,15 @@ fn valid_limits(a: &ShardPool) -> bool {
 }
 
 // The approved parent and Root must agree through every recognized envelope.
-fn check_shard_topology(grant: &ShardPool) -> Result<(), Refusal> {
-    if let Some(install) = canic::topology::Install::approved(grant.arguments.as_slice())
-        .map_err(|_| Refusal::Binding)?
+fn check_shard_topology(grant: &ShardPool) -> Result<Option<canic::topology::Install>, Refusal> {
+    let topology = canic::topology::Install::approved(grant.arguments.as_slice())
+        .map_err(|_| Refusal::Binding)?;
+    if let Some(install) = &topology
         && (install.root.to_text() != grant.root || install.parent.to_text() != grant.hub)
     {
         return Err(Refusal::Binding);
     }
-    Ok(())
+    Ok(topology)
 }
 
 pub(crate) fn occupied() -> bool {
@@ -423,7 +424,14 @@ pub fn configure(a: ShardPool) -> Result<(), Refusal> {
             {
                 return Err(Refusal::Binding);
             }
-            check_shard_topology(a)
+            if let Some(topology) = check_shard_topology(a)?
+                && let Some(trust) =
+                    canic::topology::directory::DbService::decode_if_present(&topology.application)
+                        .map_err(|_| Refusal::Binding)?
+            {
+                super::application::verify_issuer_key(&trust)?;
+            }
+            Ok(())
         },
         |pools, rows, a| {
             delivery::admit(&a.reference, &a.reference.manifest.hash)?;
@@ -1067,6 +1075,25 @@ pub(super) fn assigned_role(
             return Err(RoleError::Unassigned);
         };
         let generation = sources.creation.operation;
+        if let Some(registry) = &state.pools.singleton
+            && let Some(binding) = canic::topology::Install::approved(app.creation.as_slice())
+                .map_err(|_| RoleError::InvalidBinding)?
+            && let Some((_, parent)) = state.pools.project(binding.parent)
+            && registry.children.get(&parent.generation) == Some(&(slot, generation))
+        {
+            if sources.creation.reference != registry.grant.reference
+                || app.creation
+                    != singleton::arguments(&registry.grant, binding.parent)
+                        .map_err(|_| RoleError::InvalidBinding)?
+            {
+                return Err(RoleError::InvalidBinding);
+            }
+            return Ok(AssignedRole {
+                canister_type: binding.canister_type,
+                generation,
+                evacuated_shard: None,
+            });
+        }
         if slot.service_index().is_some()
             && let Some(named) = super::directory::named_service(slot)
         {

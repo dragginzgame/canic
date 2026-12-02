@@ -55,7 +55,7 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
         ic_host_text::escape(&approval.command[0]),
         ic_host_text::escape(&approval.method),
         approval.canister,
-        plan.controller,
+        plan.signer,
         digest,
         plan.artifact.sha256,
         plan.artifact.bytes
@@ -67,6 +67,6 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
     };
     let result = codec::decode(&client, &call.bytes)?;
     Ok(
-        serde_json::json!({"operation": digest, "canister": approval.canister, "caller": plan.controller, "result": result}),
+        serde_json::json!({"operation": digest, "canister": approval.canister, "caller": plan.signer, "result": result}),
     )
 }

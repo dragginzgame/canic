@@ -24,7 +24,7 @@ for manifest in Cargo.toml qualification/Cargo.toml; do
     printf 'Fetching locked dependencies for %s\n' "$manifest"
     cargo fetch --locked --manifest-path "$manifest"
 done
-cargo run --quiet --locked --manifest-path qualification/Cargo.toml -p canic-qualification --example prepare_server -- --check || {
+bash scripts/dev/prepare-server.sh check || {
     status=$?
     printf 'Testkit could not admit the simulator at %s\n' "$directory" >&2
     exit "$status"

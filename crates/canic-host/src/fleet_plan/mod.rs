@@ -37,7 +37,7 @@ async fn prepare_root_call(
     }
     let call = request()?;
     let client = fleet.root.network.client()?;
-    operation::controllers(&client, call.canister, &fleet.root.controller).await?;
+    operation::controllers(&client, call.canister, &fleet.root.signer).await?;
     if operation::module(&client, call.canister).await? != fleet.root.artifact.sha256 {
         return Err(invalid());
     }
@@ -149,6 +149,8 @@ pub struct FleetStore {
 /// One fleet Root, its Wasm Store and permanent application children under the approved subnet limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FleetPlan {
+    /// Prepare the role key for subsequent shard placement.
+    pub shard_verifier: bool,
     /// Permanent service whose reserved principal binds receiver installations.
     pub issuer_service: Option<String>,
     /// Fleet envelope format, independent of existing single-canister plan formats.
@@ -200,7 +202,18 @@ impl FleetPlan {
         Ok(artifact::digest(&domain))
     }
 
+    fn prepares_role_key(&self) -> bool {
+        self.shard_verifier
+            || self
+                .children
+                .iter()
+                .any(|child| child.receiver_type.is_some())
+    }
+
     fn contract(&self) -> &'static str {
+        if self.shard_verifier {
+            return "canic:managed-install/shard-verifier-fleet-plan.v1";
+        }
         let receiver = self.children.iter().any(|child| child.receiver.is_some());
         let inputs = self
             .children
@@ -357,7 +370,7 @@ impl FleetPlan {
         let plan = Plan {
             version: plan::APPROVAL_VERSION,
             network: self.root.network.clone(),
-            controller: self.root.controller.clone(),
+            signer: self.root.signer.clone(),
             artifact: child.artifact.clone(),
             action: crate::PlanAction::CreateChild(ManagedOwner {
                 child_evidence_only: false,
@@ -387,10 +400,7 @@ impl FleetPlan {
         slot: ChildId,
     ) -> Result<Plan> {
         let mut plan = self.child_plan(receipt, store, slot)?;
-        if self
-            .children
-            .iter()
-            .any(|child| child.receiver_type.is_some())
+        if self.prepares_role_key()
             && let crate::PlanAction::CreateChild(owner) = &mut plan.action
         {
             owner.child_evidence_only = true;
@@ -406,12 +416,12 @@ impl FleetPlan {
             if definition.receiver.is_some() {
                 canic::topology::directory::DbService {
                     nonce: application.try_into().map_err(|_| invalid())?,
-                    issuer_key: key.try_into().map_err(|_| invalid())?,
+                    issuer_key: key,
                 }
                 .encode()
                 .map_err(|e| Error::Invalid(e.into()))?
             } else {
-                key
+                key.to_vec()
             }
         } else {
             application
@@ -433,7 +443,7 @@ impl FleetPlan {
                 || definition.funding_operator_type.is_some()
             {
                 definition
-                    .service_install(&self.root.controller, application)?
+                    .service_install(&self.root.signer, application)?
                     .ok_or_else(invalid)?
             } else {
                 application
@@ -448,7 +458,7 @@ impl FleetPlan {
                     .encode_install(&receipt.canister, issuer, inner)?,
             )
         } else {
-            definition.service_install(&self.root.controller, application)?
+            definition.service_install(&self.root.signer, application)?
         };
         if let Some(arguments) = arguments
             && let crate::PlanAction::CreateChild(owner) = &mut plan.action
@@ -484,7 +494,7 @@ impl FleetPlan {
     fn verify_root_receipt(&self, receipt: &Receipt) -> Result<()> {
         if receipt.operation != self.root.digest()?
             || receipt.module_hash != self.root.artifact.sha256
-            || receipt.controller != self.root.controller
+            || receipt.controller != self.root.signer
         {
             return Err(invalid());
         }
@@ -552,7 +562,7 @@ pub(crate) fn load(dir: &Path, id: &str) -> Result<FleetPlan> {
     Ok(value)
 }
 
-fn root_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Receipt>> {
+pub(crate) fn root_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Receipt>> {
     if !dir
         .join("root/receipt.json")
         .try_exists()
@@ -617,7 +627,13 @@ pub(crate) fn plan_fleet_for(
                 "pool growth uses its declared budget and deadline".into(),
             ));
         }
-        return crate::config::sharding::preview(config_path, selected, controller);
+        return crate::config::sharding::placement_plan(
+            config_path,
+            selected,
+            controller,
+            true,
+            crate::deployment::shard_pin(journal, selected, controller)?,
+        );
     }
     if !initial_only
         && selected
@@ -745,7 +761,7 @@ pub(crate) fn plan_fleet_for(
     let root = Plan {
         version: plan::APPROVAL_VERSION,
         network: selected.config.network.clone(),
-        controller: controller.into(),
+        signer: controller.into(),
         artifact: artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?,
         action: crate::PlanAction::Create {
             bootstrap: (issuer_service.is_some()
@@ -848,6 +864,7 @@ pub(crate) fn plan_fleet_for(
         })
     };
     let mut value = FleetPlan {
+        shard_verifier: selected.config.policy.has_attested_shards(),
         issuer_service,
         version: plan::APPROVAL_VERSION,
         children: (0..children.len()).map(definition).collect::<Result<_>>()?,
@@ -881,7 +898,7 @@ pub(crate) fn plan_fleet_for(
             }
             if old.reserves(&name(root_name)) {
                 if old.belongs(selected)
-                    && old.root.controller == controller
+                    && old.root.signer == controller
                     && cycles.is_none_or(|budget| old.creation_cycles() == budget)
                     && old.store.deployment == value.store.deployment
                     && old.root.deployment == value.root.deployment
@@ -945,7 +962,7 @@ pub(crate) fn plan_fleet_for(
                 ));
             };
             let arguments = child.service_install(
-                &value.root.controller,
+                &value.root.signer,
                 child.install_input.clone().unwrap_or_default(),
             )?;
             if plan.management().ok_or_else(invalid)?.arguments != arguments.unwrap_or_default() {
@@ -966,6 +983,11 @@ pub(crate) fn plan_fleet_for(
         (value.children, child_bytes) = definitions.into_iter().unzip();
         for (index, child) in value.children.iter_mut().enumerate() {
             child.slot = ChildId::service(index).ok_or_else(invalid)?;
+        }
+        if old.shard_verifier != value.shard_verifier {
+            return Err(Error::Blocked(
+                "changing shard verifier bootstrap requires a fresh fleet".into(),
+            ));
         }
         if old.issuer_service != value.issuer_service {
             return Err(Error::Blocked(
@@ -1205,11 +1227,7 @@ pub(crate) async fn execute(
         if value.issuer_service.is_some() {
             issuer_service::prepare(dir, &value, &root, identity, icp).await?;
         }
-        if value
-            .children
-            .iter()
-            .any(|child| child.receiver_type.is_some())
-        {
+        if value.prepares_role_key() {
             role_key::prepare(dir, &value, &root, identity, icp).await?;
         }
     }

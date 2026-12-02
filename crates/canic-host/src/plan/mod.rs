@@ -20,8 +20,8 @@ pub struct Plan {
     pub version: u32,
     /// Exact network trust binding.
     pub network: Network,
-    /// Required signer. The historical field name grants no controller authority to application calls.
-    pub controller: String,
+    /// Principal required to sign this operation.
+    pub signer: String,
     /// Exact retained payload: Wasm for management, request bytes for application calls.
     pub artifact: Artifact,
     /// Explicit effect and its complete authority.
@@ -72,8 +72,8 @@ impl ManagedOwner {
 pub struct PlanInput {
     /// Exact network and trust root.
     pub network: Network,
-    /// Sole controller and signer principal.
-    pub controller: String,
+    /// Principal signing this plan. Management operations check controller authority separately.
+    pub signer: String,
     /// Upgrade target, or no target for creation.
     pub target: Option<String>,
     /// Previous module hash, required with an upgrade target.
@@ -90,7 +90,7 @@ struct ApprovalRecord {
     #[serde(deserialize_with = "approval_version")]
     version: u32,
     network: Network,
-    controller: String,
+    signer: String,
     artifact: Artifact,
     action: PlanAction,
     created_at_ns: u64,
@@ -163,7 +163,7 @@ impl Plan {
 
     pub(crate) fn validate(&self) -> Result<()> {
         self.network.validate()?;
-        let controller = principal(&self.controller)?;
+        let signer = principal(&self.signer)?;
         if self.version != APPROVAL_VERSION
             || !self.has_deployment_scope()
             || self.artifact.bytes > self.artifact_limit()
@@ -197,7 +197,7 @@ impl Plan {
                 ));
             }
         }
-        if self.network == Network::Mainnet && controller == principal("2vxsx-fae")? {
+        if self.network == Network::Mainnet && signer == principal("2vxsx-fae")? {
             return Err(Error::Invalid(
                 "mainnet requires an authenticated signer".into(),
             ));
@@ -315,8 +315,7 @@ impl Plan {
         if let Some(root) = self.store_root() {
             return &root.canister;
         }
-        self.management()
-            .map_or(&self.controller, |owner| &owner.root)
+        self.management().map_or(&self.signer, |owner| &owner.root)
     }
 }
 
@@ -413,7 +412,7 @@ pub(crate) fn prepare(
         version: APPROVAL_VERSION,
         deployment,
         network: input.network,
-        controller: input.controller,
+        signer: input.signer,
         artifact: artifact::admit_bounded(&bytes, limit)?,
         action,
         created_at_ns: now,
@@ -507,7 +506,7 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 {
                     let (existing, _) = load(&entry.path(), &existing_id)?;
                     if existing.publication() == plan.publication()
-                        && existing.controller == plan.controller
+                        && existing.signer == plan.signer
                         && existing.artifact == plan.artifact
                         && existing.deployment == plan.deployment
                     {

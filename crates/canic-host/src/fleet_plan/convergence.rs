@@ -205,7 +205,7 @@ pub(super) fn plan(
             maintenance: store_operation.as_ref().map(|s| s.approval.attempt.clone()),
         };
         let arguments = selected.service_install(
-            &desired.root.controller,
+            &desired.root.signer,
             selected.install_input.clone().unwrap_or_default(),
         )?;
         let addition = Plan {

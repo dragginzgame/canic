@@ -787,10 +787,24 @@ pub struct DbService {
 }
 
 impl DbService {
+    const ID: u64 = ic_wire::method_id("canic.db_role_service.v1");
     const FRAME: ic_wire::Encoding = ic_wire::Encoding::Frame {
-        method: ic_wire::method_id("canic.db_role_service.v1"),
+        method: Self::ID,
         direction: ic_wire::Direction::Request,
     };
+    /// Inspect an application input for the stateful receiver trust frame.
+    /// # Errors
+    /// Rejects malformed bindings under the recognized header.
+    pub fn decode_if_present(bytes: &[u8]) -> Result<Option<Self>, &'static str> {
+        if bytes
+            .first_chunk()
+            .is_some_and(|header| ic_wire::validate_request_header(Self::ID, header).is_ok())
+        {
+            return Self::decode(bytes).map(Some);
+        }
+        Ok(None)
+    }
+
     /// Read DB bindings when an Auth receiver declares a named service.
     /// # Errors
     /// Refuses missing or malformed bindings and a different installing Root.

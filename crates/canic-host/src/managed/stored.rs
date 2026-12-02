@@ -83,7 +83,7 @@ pub(super) fn select(
     let binding = publication.publication().ok_or_else(invalid)?;
     let name = publication.deployment.as_ref().ok_or_else(invalid)?;
     if publication.network != input.network
-        || publication.controller != input.controller
+        || publication.signer != input.signer
         || name.app != selection.app
         || name.fleet != selection.fleet
         || name.canister != canister
@@ -241,7 +241,7 @@ fn custody(plan: &Plan, bytes: &[u8]) -> Result<application::Custody> {
                 let maintenance = lifecycle.upgrades.get(index).ok_or_else(invalid)?;
                 if maintenance.arguments.as_slice() != owner.arguments.as_slice()
                     || Some(maintenance.attempt) != owner.upgrade_attempt
-                    || maintenance.operator != plan.controller
+                    || maintenance.operator != plan.signer
                 {
                     return Err(invalid());
                 }
@@ -256,7 +256,7 @@ fn custody(plan: &Plan, bytes: &[u8]) -> Result<application::Custody> {
         if &operation.approval.attempt != attempt
             || operation.approval.store != source.store.canister
             || crate::hex(&operation.approval.module_hash) != source.store.module
-            || operation.operator != plan.controller
+            || operation.operator != plan.signer
             || !crate::store_upgrade::ready(operation)
         {
             return Err(invalid());

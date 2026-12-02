@@ -7,12 +7,14 @@ members = [
     "canic-directory-witness",
     "canic-effect-probe",
     "canic-greeting-witness",
+    "canic-paid-fixture",
     "canic-profile-client",
     "canic-profile-entry",
     "canic-profile-manager",
     "canic-profile-protocol",
     "canic-profile-worker",
     "canic-qualification",
+    "canic-relay-counter",
     "canic-schema-role",
     "canic-shard-hub",
 ]
@@ -35,6 +37,7 @@ canic-greeting-witness = { path = "canic-greeting-witness" }
 canic-host = { path = "../crates/canic-host" }
 canic-management = { path = "../crates/canic-management" }
 canic-management-protocol = { path = "../crates/canic-management-protocol" }
+canic-paid-fixture = { path = "canic-paid-fixture" }
 canic-profile-protocol = { path = "canic-profile-protocol" }
 canic-profile-worker = { path = "canic-profile-worker", default-features = false }
 canic-qualification = { path = "canic-qualification" }

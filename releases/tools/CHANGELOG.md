@@ -2,6 +2,25 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.296.0] - 2026-12-02
+
+Host approvals and JSON plans identify the required principal as `signer`. Controller evidence in canister receipts keeps its original meaning. Finish pending operations with their original tools before switching. Fresh approvals use the new v1 contract and digest.
+
+With an initialized fleet and built artifacts, inspect the required signer before applying the approval.
+
+```sh
+canic --json fleet bootstrap review --app toko --fleet staging --identity toko-staging-deploy
+```
+
+Include a managed shard slot in `attestation_receivers` and select its type in `receiver_policy`. Its shard pool requires `install_topology = true` and a nonzero 16-byte install nonce. On a fresh fleet, bootstrap prepares the Root key and placement binds it to the approved shard installation.
+
+Review bootstrap with built artifacts. After applying bootstrap, review placement.
+
+```sh
+canic fleet bootstrap review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement review --app toko --fleet staging --identity toko-staging-deploy
+```
+
 ## [0.295.1] - 2026-12-02
 
 ### 🧪 Testing

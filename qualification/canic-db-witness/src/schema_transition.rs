@@ -1,6 +1,5 @@
 //! A role reserving both allocations from its initial install. The controller
 //! upgrades into maintenance, resumes it, then reopens the published target.
-#[path = "../src/transition_model.rs"]
 pub mod transition_model;
 ic_db::include_schema!();
 use ic_db::{CompiledCanister, CopyStatus, Database, Schema, SchemaCopy, SchemaTransition, Store};

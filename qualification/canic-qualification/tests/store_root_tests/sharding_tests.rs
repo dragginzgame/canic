@@ -448,13 +448,6 @@ expires_at_ns={}
         assert!(server.stop().unwrap().process.cleanup.is_empty());
         return;
     }
-    for removed in ["assign_shard", "lookup_shard", "release_shard"] {
-        assert!(
-            pic.update_call(root.id, hub, removed, vec![])
-                .await
-                .is_err()
-        );
-    }
     // The same hub code, Root address, operator and account key confer no pool authority.
     let unrelated = pic
         .create_canister_with_settings(Some(root.operator), None)

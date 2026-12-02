@@ -28,7 +28,7 @@ fn fixture_expiry(expired: bool) -> (Vec<u8>, Plan, Call<'static>) {
             root_subnet: Some(crate::network::MAINNET_ROOT_SUBNET.into()),
             routing_canister: "aaaaa-aa".into(),
         },
-        controller: controller(),
+        signer: controller(),
         artifact: Artifact {
             sha256: "00".repeat(32),
             bytes: 8,
@@ -80,8 +80,8 @@ fn sign_envelope(envelope: &mut ingress::Envelope) {
 }
 
 pub(crate) fn signed_fixture(plan: &Plan, call: &Call<'_>, expiry: u64) -> Vec<u8> {
-    assert_eq!(plan.controller, controller());
-    let sender = principal(&plan.controller).unwrap();
+    assert_eq!(plan.signer, controller());
+    let sender = principal(&plan.signer).unwrap();
     let mut update = ingress::Envelope {
         content: Content::Call {
             nonce: None,
@@ -229,7 +229,7 @@ fn exact_attempt_binding_rejects_changed_authority_argument_network_and_id() {
     let (bytes, plan, call) = fixture();
     assert!(admit(&bytes, &super::Authority::from(&plan), &call).is_ok());
     let mut different = plan.clone();
-    different.controller = "aaaaa-aa".into();
+    different.signer = "aaaaa-aa".into();
     assert!(matches!(
         admit(&bytes, &super::Authority::from(&different), &call),
         Err(Error::Invalid(_))
@@ -294,14 +294,14 @@ fn admission_preserves_bytes_and_keeps_authentication_profiles_distinct() {
     // The approved controller selects it explicitly, never a failed signature.
     let mut message: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     let mut anonymous_plan = plan;
-    anonymous_plan.controller = "2vxsx-fae".into();
+    anonymous_plan.signer = "2vxsx-fae".into();
     let mut anonymous_update = ingress::decode_envelope(attempt.update.envelope_bytes(), 4096)
         .unwrap()
         .value;
     let Content::Call { sender, .. } = &mut anonymous_update.content else {
         unreachable!()
     };
-    *sender = anonymous_plan.controller.parse().unwrap();
+    *sender = anonymous_plan.signer.parse().unwrap();
     anonymous_update.sender_sig = None;
     anonymous_update.sender_pubkey = None;
     let id = anonymous_update.content.request_id().unwrap();
@@ -312,7 +312,7 @@ fn admission_preserves_bytes_and_keeps_authentication_profiles_distinct() {
     let Content::ReadState { sender, paths, .. } = &mut anonymous_status.content else {
         unreachable!()
     };
-    *sender = anonymous_plan.controller.parse().unwrap();
+    *sender = anonymous_plan.signer.parse().unwrap();
     paths[0][1] = id.to_vec();
     anonymous_status.sender_sig = None;
     anonymous_status.sender_pubkey = None;

@@ -96,19 +96,12 @@ impl PoolInstall<'_> {
     }
 }
 
-pub(crate) fn preview(
-    config_path: &Path,
-    selected: &SelectedFleet,
-    controller: &str,
-) -> Result<FleetPlanning> {
-    placement_plan(config_path, selected, controller, true)
-}
-
 pub(crate) fn placement_plan(
     config_path: &Path,
     selected: &SelectedFleet,
     controller: &str,
     compact: bool,
+    pin: Option<[u8; 32]>,
 ) -> Result<FleetPlanning> {
     let principal = crate::network::principal(controller)?;
     if principal.to_text() != controller
@@ -129,7 +122,7 @@ pub(crate) fn placement_plan(
         let (manifest, upgrade_hooks) =
             manifest(selected, config_path, &pool.component, &pool.release)?;
         let args = install_args(config_path, pool.install_args.as_deref())?;
-        let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args)?;
+        let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args, pin)?;
         if let Some(old) = pool.increase_from {
             let mut prior = approval.clone();
             prior.max_shards = old;

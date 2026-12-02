@@ -125,7 +125,7 @@ pub(crate) fn publication_predecessors(journal: &Path, plan: &Plan) -> Result<Ve
                     .into(),
             ));
         }
-        if loaded.controller != plan.controller
+        if loaded.signer != plan.signer
             || loaded.artifact != plan.artifact
             || loaded.deployment != plan.deployment
             || binding(&loaded)?.publication.root != publication.root
@@ -142,7 +142,7 @@ pub(crate) fn publication_predecessors(journal: &Path, plan: &Plan) -> Result<Ve
         )?;
         if source.publication() != Some(&value.publication)
             || source.network != plan.network
-            || source.controller != plan.controller
+            || source.signer != plan.signer
             || source.artifact != plan.artifact
             || source.deployment != plan.deployment
         {
@@ -228,7 +228,7 @@ pub fn create_removal_plan(
         {
             if old.removal() == Some(&value)
                 && old.artifact == publication.artifact
-                && old.controller == publication.controller
+                && old.signer == publication.signer
                 && old.deployment == publication.deployment
             {
                 return Ok((id, old));

@@ -335,7 +335,10 @@ Host accepts version 1 approvals with an explicit operation contract. The contra
 also separates approval digests across fleet plans, Root and Store operations,
 child deployment, Auth, artifact publication and removal, and application calls.
 Untagged approvals, including historical v1 records, require the original Host.
-In the Host JSON record, `action.contract` selects the payload in
+Each Host approval binds its `signer` and an operation-specific
+`canic:signer/…v1` contract. Management operations additionally verify controller
+authority. Finish pending approvals that use the former `controller` field with
+the Host that prepared them. In the Host JSON record, `action.contract` selects the payload in
 `action.approval`. Root maintenance carries an ordered `children` array.
 The fleet approval includes its Store and every child's release manifest before
 bootstrap. After Store readiness, each child approval binds the resolved Store
@@ -688,10 +691,10 @@ Neither Root nor controller membership supplies application permission. The firs
 consumer is the counter's replicated `read` and `increment` commands; generic
 schema interpretation, query modes and management proxies are not admitted.
 
-Calls use `PlanAction::Call` (record version 7) and the same journal lock and
-signed-attempt owner. The historical `controller` field binds the ingress signer,
-not an authority claim; `artifact` binds the exact retained `request.bin` bytes,
-not a Wasm copy. Preview and result name the retained digest. A call is dispatched
+Calls use `PlanAction::Call` with the common v1 approval, journal lock and
+signed-attempt owner. The approval’s `signer` is the ingress principal.
+The application checks its permission and `artifact` binds the exact retained
+`request.bin` bytes. Preview and result name the retained digest. A call is dispatched
 once, after signed bytes commit. Subsequent `apply`/`reconcile` observe only the
 original signed request and deadline; expiry stays blocked. An unresolved call
 blocks a new call by that signer to that target on that network. Replies commit
@@ -1794,7 +1797,7 @@ An opted-in Root generates one Ed25519 key from IC entropy. Its stable issuer
 record retains the seed and closed assignment generations. Controller retries return
 the same public key, including after a same-layout Root upgrade. The installed
 receiver pins that public key and the installing Root. Renewal takes one bounded
-update from a ready shared shard, dedicated instance or permanent named service.
+update from a ready shared shard, dedicated instance, per-parent singleton or permanent named service.
 Root binds the transport caller and receiver to the role and generation of the
 original approved installation. An unsettled or failed managed upgrade pauses
 issuance. Shared shards retain their existing drain and retirement contract;
@@ -1809,6 +1812,13 @@ After Store publication, Host checks Root control and module hash, signs
 retained reply into each selected child's exact install frame. Apply resumes
 from that result. The role-enabled child observation covers installation
 evidence only. Legacy whole-Root maintenance observations stay fenced.
+
+A fleet can select a topology-installed Auth shard in `attestation_receivers`.
+Bootstrap prepares the installing Root’s role key. Placement binds that public
+key and the application nonce in the approved install bytes. A fresh shard pins
+the key, then reopens it on upgrade to verify receiver-bound proofs locally.
+A shard installed without the key stays outbound-only. This extends the
+Root-pinned receiver design described above to managed shard installations.
 
 For a Root that already exists, a DB hub can select both the Auth receiver policy
 and `attestation_receivers`. The operator calls `prepare-role-key` on the resolved Root.

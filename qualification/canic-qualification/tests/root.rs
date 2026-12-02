@@ -882,7 +882,7 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
     );
     assert_eq!(
         upgraded["plan"]["action"]["contract"],
-        "canic:sparse/managed-child-upgrade.v1"
+        "canic:signer/managed-child-upgrade.v1"
     );
     assert_eq!(cli(&config, &plan_args), upgraded);
     let id = upgraded["operation"].as_str().unwrap();

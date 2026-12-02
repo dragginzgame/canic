@@ -164,7 +164,7 @@ async fn expired_call_never_signs_again_and_retained_reply_never_reexecutes() {
     assert_eq!(call.bytes, [255]);
     assert_eq!(std::fs::read(path.join("signed.json")).unwrap(), bytes);
     let mut forged = plan.clone();
-    forged.controller = "rrkah-fqaaa-aaaaa-aaaaq-cai".into();
+    forged.signer = "rrkah-fqaaa-aaaaa-aaaaq-cai".into();
     assert!(receipt(&journal.join(&id), &forged, &[1]).is_err());
     let (next, _) = prepare(
         &journal,

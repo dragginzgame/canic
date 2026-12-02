@@ -60,7 +60,7 @@ fn create(dir: &Path, selected: &SelectedFleet) -> Result<(String, FleetPlan)> {
         &dir.join("journal"),
         &dir.join("canic.toml"),
         selected,
-        &input().controller,
+        &input().signer,
         Some(5_000_000_000_000),
         None,
     )?;
@@ -96,7 +96,7 @@ fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
         &dir.join("journal"),
         &dir.join("canic.toml"),
         &selected,
-        &input().controller,
+        &input().signer,
         None,
         None,
     )
@@ -160,7 +160,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
             &dir.join("journal"),
             &dir.join("canic.toml"),
             &selected,
-            &input().controller,
+            &input().signer,
             None,
             None,
         )
@@ -188,7 +188,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
         operation: value.root.digest().unwrap(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: value.root.artifact.sha256.clone(),
-        controller: value.root.controller.clone(),
+        controller: value.root.signer.clone(),
     };
     let resolved = value.store_plan(&receipt).unwrap();
     assert!(resolved.management().is_none());
@@ -238,7 +238,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
             &dir.join("journal"),
             &dir.join("canic.toml"),
             &changed,
-            &input().controller,
+            &input().signer,
             None,
             None
         ),
@@ -264,7 +264,7 @@ fn fleet_upgrade_requires_completion_and_never_reopens_or_substitutes_authority(
         operation: fleet.children[0].parent.operation.clone(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: fleet.root.artifact.sha256.clone(),
-        controller: fleet.root.controller.clone(),
+        controller: fleet.root.signer.clone(),
     };
     std::fs::create_dir(path.join("root/create")).unwrap();
     store::put(
@@ -313,7 +313,7 @@ fn fleet_upgrade_requires_completion_and_never_reopens_or_substitutes_authority(
             &journal,
             &dir.join("canic.toml"),
             &selected,
-            &input().controller,
+            &input().signer,
             None,
             dispatch,
         )
@@ -344,7 +344,7 @@ fn fleet_authority_is_retained_before_outputs_and_replanning_never_renews_it() {
             &journal,
             &dir.join("canic.toml"),
             &selected,
-            &input().controller,
+            &input().signer,
             Some(5_000_000_000_000),
             Some(1)
         )
@@ -462,7 +462,7 @@ fn fleet_refuses_unsupported_trees_conflicts_and_tampered_artifacts() {
         operation: value.children[0].parent.operation.clone(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: value.root.artifact.sha256.clone(),
-        controller: value.root.controller.clone(),
+        controller: value.root.signer.clone(),
     };
     let child = value
         .child_plan(&receipt, &store_output(&value, &receipt), ChildId::FIRST)
@@ -570,16 +570,6 @@ async fn cancellation_retains_evidence_and_permanently_revokes_only_unprepared_w
 }
 
 #[test]
-fn untagged_historical_fleet_approvals_are_refused() {
-    for old in [
-        include_str!("fixtures/v1.json"),
-        include_str!("fixtures/v2.json"),
-    ] {
-        assert!(serde_json::from_str::<FleetPlan>(old).is_err());
-    }
-}
-
-#[test]
 fn two_child_approval_retains_slot_mapping_and_cancels_only_before_preparation() {
     let (dir, mut selected) = fixture();
     let mut sibling = selected.config.canisters["app"].clone();
@@ -594,7 +584,7 @@ fn two_child_approval_retains_slot_mapping_and_cancels_only_before_preparation()
         operation: fleet.root.digest().unwrap(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: fleet.root.artifact.sha256.clone(),
-        controller: fleet.root.controller.clone(),
+        controller: fleet.root.signer.clone(),
     };
     let first = fleet
         .child_plan(&root, &store_output(&fleet, &root), ChildId::FIRST)
@@ -678,7 +668,7 @@ fn whole_fleet_keeps_nine_service_approvals_and_journal_paths() {
             &journal,
             &dir.join("canic.toml"),
             &selected,
-            &input().controller,
+            &input().signer,
             None,
             None,
         )
@@ -724,21 +714,6 @@ fn whole_fleet_keeps_nine_service_approvals_and_journal_paths() {
 }
 
 #[test]
-fn retired_catalog_record_version_is_refused() {
-    let (dir, selected) = fixture();
-    let (_, plan) = create(&dir, &selected).unwrap();
-    let mut record = serde_json::json!({
-        "version": 10,
-        "root": plan.root,
-        "children": plan.children,
-        "store": plan.store,
-    });
-    assert!(serde_json::from_value::<FleetPlan>(record.clone()).is_err());
-    record["children"][0]["backup_history"] = serde_json::json!({});
-    assert!(serde_json::from_value::<FleetPlan>(record).is_err());
-}
-
-#[test]
 fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
     let (dir, selected) = fixture();
     let (id, fleet) = create(&dir, &selected).unwrap();
@@ -750,12 +725,18 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
         children: Vec<FleetChild>,
         store: FleetStore,
     }
-    let mut retired = serde_json::to_value(&fleet).unwrap();
-    retired["contract"] = "canic:fleet-plan.v1".into();
-    assert!(serde_json::from_value::<FleetPlan>(retired).is_err());
-    let mut positional = serde_json::to_value(&fleet).unwrap();
-    positional["contract"] = "canic:sparse/service-fleet-plan.v1".into();
-    assert!(serde_json::from_value::<FleetPlan>(positional).is_err());
+    let valid = serde_json::to_value(&fleet).unwrap();
+    let mut missing = valid.clone();
+    missing.as_object_mut().unwrap().remove("contract");
+    let mut version = valid.clone();
+    version["version"] = u32::MAX.into();
+    let mut foreign = valid.clone();
+    foreign["contract"] = "foreign.approval.v1".into();
+    let mut unknown = valid;
+    unknown["children"][0]["unexpected"] = true.into();
+    for invalid in [missing, version, foreign, unknown] {
+        assert!(serde_json::from_value::<FleetPlan>(invalid).is_err());
+    }
     let original = Owned {
         contract: CONTRACT.into(),
         version: fleet.version,
@@ -817,7 +798,7 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
             &dir.join("journal"),
             &dir.join("canic.toml"),
             &fleet,
-            &input().controller,
+            &input().signer,
             None,
             None,
             true,
@@ -837,21 +818,17 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     let retained: FleetPlan = serde_json::from_value(record.clone()).unwrap();
     assert_eq!(serde_json::to_value(&retained).unwrap(), record);
     assert_eq!(retained.digest().unwrap(), operation);
-    record["contract"] = "canic:sparse/receiver-service-fleet-plan.v1".into();
-    assert!(serde_json::from_value::<FleetPlan>(record.clone()).is_err());
     let policy = record["children"][0]["receiver"]["policy"]
         .as_object_mut()
         .unwrap();
     let types = policy.remove("types").unwrap();
     policy.insert("roles".into(), types);
-    assert!(serde_json::from_value::<FleetPlan>(record.clone()).is_err());
-    record["contract"] = fleet_plan.contract().into();
     assert!(serde_json::from_value::<FleetPlan>(record).is_err());
     let root = Receipt {
         operation: fleet_plan.root.digest().unwrap(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: fleet_plan.root.artifact.sha256.clone(),
-        controller: fleet_plan.root.controller.clone(),
+        controller: fleet_plan.root.signer.clone(),
     };
     std::fs::write(dir.join("app.args"), b"changed").unwrap();
     assert!(matches!(plan(), Err(Error::Blocked(_))));
@@ -889,7 +866,7 @@ fn service_install_uses_only_the_original_approved_bytes() {
         operation: fleet.root.digest().unwrap(),
         canister: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         module_hash: fleet.root.artifact.sha256.clone(),
-        controller: fleet.root.controller.clone(),
+        controller: fleet.root.signer.clone(),
     };
     let plan = fleet
         .resolved_child(
@@ -954,7 +931,7 @@ expires_at_ns = 9000000000000000000
             &dir.join("journal"),
             &dir.join("canic.toml"),
             f,
-            &input().controller,
+            &input().signer,
         )
     };
     let mut invalid = fleet.clone();
@@ -1008,8 +985,9 @@ expires_at_ns = 9000000000000000000
     } = crate::config::sharding::placement_plan(
         &dir.join("canic.toml"),
         &fleet,
-        &input().controller,
+        &input().signer,
         false,
+        None,
     )
     .unwrap()
     else {

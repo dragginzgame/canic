@@ -156,7 +156,7 @@ pub struct FleetPolicy {
     /// Direct child components eligible for subsequent top-ups by their declared parent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub top_up_children: Vec<ChildTopUp>,
-    /// Named permanent services whose installation pins the fleet Root's role key.
+    /// Named services and topology-installed Auth shards whose installation pins the fleet Root's role key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attestation_receivers: Vec<String>,
     /// Fleet-wide limit on occupied child and reserve slots on this managed subnet.
@@ -514,8 +514,7 @@ impl Config {
                     }
                     validate_top_up_children(&slots, &config.policy.top_up_children)
                         .map_err(context)?;
-                    validate_attestation_receivers(&slots, &config.policy.attestation_receivers)
-                        .map_err(context)?;
+                    validate_attestation_receivers(&slots, &config.policy).map_err(context)?;
                     if let Some(policy) = &config.policy.receiver_policy {
                         policy
                             .validate_declaration(&slots, config.local_fixture.is_some())
@@ -759,7 +758,7 @@ impl FleetConfig {
             policy.validate_types(&self.canisters)?;
         }
         validate_top_up_children(&self.canisters, &self.policy.top_up_children)?;
-        validate_attestation_receivers(&self.canisters, &self.policy.attestation_receivers)?;
+        validate_attestation_receivers(&self.canisters, &self.policy)?;
         if let Some(policy) = &self.policy.receiver_policy {
             policy.validate(&self.canisters)?;
         }
@@ -890,12 +889,20 @@ fn validate_top_up_children(
     Ok(())
 }
 
+impl FleetPolicy {
+    pub(crate) fn has_attested_shards(&self) -> bool {
+        self.shard_pools
+            .iter()
+            .any(|pool| self.attestation_receivers.contains(&pool.component))
+    }
+}
+
 fn validate_attestation_receivers(
     slots: &BTreeMap<String, CanisterConfig>,
-    names: &[String],
+    policy: &FleetPolicy,
 ) -> Result<()> {
     let mut seen = std::collections::BTreeSet::new();
-    for receiver in names {
+    for receiver in &policy.attestation_receivers {
         let slot = slots
             .get(receiver)
             .ok_or_else(|| Error::Invalid(format!("unknown attestation receiver {receiver}")))?;
@@ -904,6 +911,28 @@ fn validate_attestation_receivers(
             return Err(Error::Invalid(format!(
                 "attestation_receivers contains duplicate slot {receiver:?}"
             )));
+        }
+        if let Some(pool) = policy.shard_pools.iter().find(|p| &p.component == receiver) {
+            if parent.and_then(|hub| hub.parent.as_ref()) != Some(&pool.root)
+                || !slots.get(&pool.store).is_some_and(|s| {
+                    s.canister_type.as_deref() == Some("wasm-store")
+                        && s.parent.as_ref() == Some(&pool.root)
+                })
+                || !pool.install_topology
+                || !policy.receiver_policy.as_ref().is_some_and(|p| {
+                    p.root == pool.root
+                        && slot
+                            .canister_type
+                            .as_ref()
+                            .is_some_and(|ty| p.canister_types.contains(ty))
+                })
+            {
+                return Err(Error::Invalid(format!(
+                    "attestation_receivers entry {receiver:?} requires install_topology = true and a receiver_policy selecting its type under Root {:?}",
+                    pool.root
+                )));
+            }
+            continue;
         }
         if !parent.is_some_and(|p| p.parent.is_none() && p.canister_type.as_deref() == Some("root"))
             || slot

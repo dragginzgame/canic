@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ServiceRecord<Name, Root, Children, Store> {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shard_verifier: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     issuer_service: Option<String>,
     contract: Name,
@@ -21,6 +23,7 @@ impl Serialize for FleetPlan {
     ) -> std::result::Result<S::Ok, S::Error> {
         self.validate().map_err(serde::ser::Error::custom)?;
         let record = ServiceRecord {
+            shard_verifier: self.shard_verifier,
             issuer_service: self.issuer_service.clone(),
             contract: self.contract(),
             version: self.version,
@@ -37,6 +40,7 @@ impl<'de> Deserialize<'de> for FleetPlan {
     ) -> std::result::Result<Self, D::Error> {
         let r = ServiceRecord::<String, _, _, _>::deserialize(deserializer)?;
         let value = Self {
+            shard_verifier: r.shard_verifier,
             issuer_service: r.issuer_service,
             version: r.version,
             root: r.root,

@@ -8,7 +8,7 @@ fn plan() -> Plan {
         deployment: None,
         version: 1,
         network: Network::Mainnet,
-        controller: input.controller,
+        signer: input.signer,
         artifact: Artifact {
             sha256: "00".repeat(32),
             bytes: 8,

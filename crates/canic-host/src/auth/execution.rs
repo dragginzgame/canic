@@ -63,10 +63,10 @@ pub(crate) async fn apply(
         async |client| {
             let approval = plan.auth().expect("Auth caller");
             for (target, controller) in [
-                (&approval.root, plan.controller.as_str()),
+                (&approval.root, plan.signer.as_str()),
                 (
                     &approval.receiver,
-                    approval.expected_receiver_controller(&plan.controller),
+                    approval.expected_receiver_controller(&plan.signer),
                 ),
             ] {
                 let id = crate::network::principal(&target.canister)?;

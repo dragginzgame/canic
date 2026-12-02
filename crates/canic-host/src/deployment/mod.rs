@@ -33,6 +33,33 @@ fn original(journal: &Path, fleet: &SelectedFleet) -> Result<Option<(String, Fle
     Ok(retained)
 }
 
+pub(crate) fn shard_pin(
+    journal: &Path,
+    fleet: &SelectedFleet,
+    controller: &str,
+) -> Result<Option<[u8; 32]>> {
+    if !fleet.config.policy.has_attested_shards() {
+        return Ok(None);
+    }
+    let (id, plan) = original(journal, fleet)?
+        .ok_or_else(|| Error::Blocked("shard verifier requires the bootstrap role key".into()))?;
+    let root = plan
+        .root
+        .deployment
+        .as_ref()
+        .and_then(|d| fleet.config.canisters.get(&d.canister))
+        .and_then(|s| s.id.as_ref());
+    let dir = journal.join(id);
+    let receipt = fleet_plan::root_receipt(&dir, &plan)?
+        .ok_or_else(|| Error::Blocked("missing bootstrap Root receipt".into()))?;
+    if controller != plan.root.signer || root != Some(&receipt.canister) {
+        return Err(Error::Blocked(
+            "shard verifier requires the approved controller and bootstrap Root".into(),
+        ));
+    }
+    fleet_plan::role_key::retained(&dir, &plan, &receipt).map(Some)
+}
+
 fn installed(dir: &Path, id: &str, fleet: &SelectedFleet) -> Result<SelectedFleet> {
     let plan = fleet_plan::load(dir, id)?;
     let mut bound = fleet.clone();
@@ -120,7 +147,7 @@ pub async fn apply_bootstrap(
         ));
     }
     let plan = fleet_plan::load(&dir, id)?;
-    if !plan.belongs(fleet) || crate::signing_principal(identity, icp)? != plan.root.controller {
+    if !plan.belongs(fleet) || crate::signing_principal(identity, icp)? != plan.root.signer {
         return Err(Error::Invalid(
             "bootstrap digest or signer does not match the selected fleet".into(),
         ));
@@ -243,7 +270,7 @@ pub fn placement(
             "placement requires a completed bootstrap; run fleet bootstrap review".into(),
         )
     })?;
-    if controller != bootstrap.root.controller {
+    if controller != bootstrap.root.signer {
         return Err(Error::Blocked(
             "placement requires the bootstrap controller".into(),
         ));
@@ -281,7 +308,13 @@ pub fn placement(
             )));
         }
     }
-    let preview = crate::config::sharding::placement_plan(config, &bound, controller, false)?;
+    let preview = crate::config::sharding::placement_plan(
+        config,
+        &bound,
+        controller,
+        false,
+        shard_pin(journal, &bound, controller)?,
+    )?;
     let deadlines = crate::config::sharding::placement_deadlines(&bound.config.policy)?;
     let now = crate::now()?;
     let expires = deadlines
@@ -332,7 +365,7 @@ pub async fn apply_placement(
     let base = held.operation(&parent)?;
     let dir = base.join("placement");
     let (record, digest) = read_placement(&dir, &parent)?;
-    if id != digest || bootstrap.root.controller != crate::signing_principal(identity, icp)? {
+    if id != digest || bootstrap.root.signer != crate::signing_principal(identity, icp)? {
         return Err(Error::Invalid(
             "placement digest or signer differs from the review".into(),
         ));
@@ -400,7 +433,7 @@ pub async fn apply_placement(
                 ));
             }
             let (owner, module) = if slot == root {
-                (bootstrap.root.controller.as_str(), &bootstrap.root.artifact)
+                (bootstrap.root.signer.as_str(), &bootstrap.root.artifact)
             } else {
                 let child = bootstrap
                     .children

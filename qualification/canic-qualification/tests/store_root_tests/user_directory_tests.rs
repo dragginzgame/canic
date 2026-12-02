@@ -179,6 +179,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             manifest,
             false,
             management::application::Arguments::new(nonce).unwrap(),
+            None,
         )
         .unwrap();
     pic.set_controllers(store.id, Some(root.operator), vec![root.id])

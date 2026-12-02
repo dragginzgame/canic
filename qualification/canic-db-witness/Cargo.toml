@@ -45,5 +45,5 @@ workspace = true
 
 [[example]]
 name = "schema-transition"
-path = "examples/schema_transition.rs"
+path = "src/schema_transition.rs"
 crate-type = ["cdylib"]

@@ -32,7 +32,10 @@ impl super::Pools {
     }
 }
 
-fn arguments(grant: &stored::SingletonGrant, parent: Principal) -> Result<Arguments, Refusal> {
+pub(super) fn arguments(
+    grant: &stored::SingletonGrant,
+    parent: Principal,
+) -> Result<Arguments, Refusal> {
     let binding = canic::topology::Install {
         root: api::canister_self(),
         parent,

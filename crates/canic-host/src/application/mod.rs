@@ -48,7 +48,7 @@ pub struct Reply {
 
 pub(crate) fn validate(plan: &Plan, value: &Approval) -> Result<()> {
     let id = crate::network::principal(&value.canister)?;
-    if crate::network::principal(&plan.controller)?.to_text() != plan.controller
+    if crate::network::principal(&plan.signer)?.to_text() != plan.signer
         || id.to_text() != value.canister
         || id.as_slice().is_empty()
         || id == ic_platform_types::Principal::anonymous()
@@ -184,7 +184,7 @@ pub(crate) fn call_plan(
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: fleet.config.network.clone(),
-        controller: caller,
+        signer: caller,
         artifact: Artifact {
             sha256: artifact::digest(&request.arguments),
             bytes: request.arguments.len(),
@@ -238,7 +238,7 @@ pub(crate) fn retain_call_locked(
         }
         if startup && old.deployment == plan.deployment && call.command == proposed.command {
             if original.is_some()
-                || old.controller != plan.controller
+                || old.signer != plan.signer
                 || call != proposed
                 || bytes != arguments
             {
@@ -248,7 +248,7 @@ pub(crate) fn retain_call_locked(
             }
             let completed = receipt(&dir, &old, &bytes)?.is_some();
             original = Some((id, old, completed));
-        } else if old.controller == plan.controller
+        } else if old.signer == plan.signer
             && call.canister == proposed.canister
             && receipt(&dir, &old, &bytes)?.is_none()
         {
@@ -317,7 +317,7 @@ pub(crate) fn issuer_pin(
         }
         let (plan, bytes) = plan::load(&dir, &id)?;
         if plan.network == fleet.config.network
-            && plan.controller == controller
+            && plan.signer == controller
             && plan
                 .deployment
                 .as_ref()

@@ -168,7 +168,7 @@ fn auth_approval_keeps_original_authority_and_rejects_conflicting_configuration(
             &dir.join("root.wasm"),
             crate::PlanInput {
                 network: selected.config.network.clone(),
-                controller: "2vxsx-fae".into(),
+                signer: "2vxsx-fae".into(),
                 target: Some(plan.auth().unwrap().receiver.canister.clone()),
                 previous_module: Some(plan.auth().unwrap().receiver.module.clone()),
                 creation_cycles: 0,
@@ -348,7 +348,7 @@ fn revocation_binds_the_completed_successor_without_changing_the_original_grant(
             operation: uid,
             canister: upgrade.target().unwrap().clone(),
             module_hash: upgrade.artifact.sha256.clone(),
-            controller: upgrade.controller.clone(),
+            controller: upgrade.signer.clone(),
         },
     )
     .unwrap();
@@ -425,7 +425,7 @@ fn operator_controller_is_bound_into_the_plan_and_retained_for_revocation() {
     assert_eq!(
         plan.auth()
             .unwrap()
-            .expected_receiver_controller(&plan.controller),
+            .expected_receiver_controller(&plan.signer),
         signer
     );
     let mut same_times = plan.clone();

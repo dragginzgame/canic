@@ -2,6 +2,16 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.298.0] - 2026-12-02
+
+A freshly enrolled managed shard retains its Root verification key across upgrades. A ready per-parent singleton can obtain a receiver-bound proof of its installed canister type.
+
+With the simulator prepared, run the installed regression.
+
+```sh
+bash scripts/dev/test-store.sh db-roles
+```
+
 ## [0.297.0] - 2026-12-02
 
 ### ➕ Added

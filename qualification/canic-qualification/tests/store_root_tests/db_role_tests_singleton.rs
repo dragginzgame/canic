@@ -33,7 +33,7 @@ async fn paid_singleton_reopens_its_parent_bound_receiver() {
             .await;
     let project_wasm = std::fs::read(dir.join("db-role-project.wasm")).unwrap();
     store.publish_named("project", "1", &project_wasm).await;
-    store.publish_named("ledger", "1", &ledger_wasm).await;
+    let ledger_manifest = store.publish_named("ledger", "1", &ledger_wasm).await;
     pic.set_controllers(store.id, Some(root.operator), vec![root.id])
         .await
         .unwrap();
@@ -41,6 +41,15 @@ async fn paid_singleton_reopens_its_parent_bound_receiver() {
     pic.add_cycles(registry, 10_000_000_000_000).await;
     pic.install_canister(
         registry,
+        std::fs::read(dir.join("hub.wasm")).unwrap(),
+        crate::store_root_tests::hub_args(&root),
+        None,
+    )
+    .await;
+    let discovery = pic.create_canister().await;
+    pic.add_cycles(discovery, 10_000_000_000_000).await;
+    pic.install_canister(
+        discovery,
         std::fs::read(dir.join("hub.wasm")).unwrap(),
         crate::store_root_tests::hub_args(&root),
         None,
@@ -59,6 +68,8 @@ async fn paid_singleton_reopens_its_parent_bound_receiver() {
         r#"
 [apps.projects]
 [apps.projects.canisters]
+discovery = {{ type = "discovery_hub", parent = "root" }}
+shard = {{ type = "discovery_shard", parent = "discovery" }}
 registry = {{ type = "registry" }}
 project = {{ type = "project", parent = "registry", wasm = "db-role-project.wasm" }}
 ledger = {{ type = "project_ledger", parent = "project", wasm = "db-role-shard.wasm" }}
@@ -70,6 +81,7 @@ top_up_children = [{{ child = "ledger", below_cycles = "1T", amount_cycles = "0.
 root = {{ id = "{}" }}
 store = {{ id = "{}" }}
 registry = {{ id = "{registry}" }}
+discovery = {{ id = "{discovery}" }}
 [apps.projects.fleets.local.registry]
 component = "project"
 root = "root"
@@ -87,7 +99,7 @@ maximum = 1
 creation_budget = 1_000_000_000_000
 [apps.projects.fleets.local.receiver_policy]
 root = "root"
-types = ["project", "project_ledger"]
+types = ["project", "project_ledger", "discovery_shard"]
 issuer = "{registry}"
 role = "user"
 network_id = "{}"
@@ -257,6 +269,81 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     };
     assert_eq!(receipt, quote);
     let ledger = CanisterId::from_text(ledger).unwrap();
+    // Add a fresh topology-bound shard to the same fleet. Its pool approval
+    // includes the public key returned by the installing Root.
+    let source = source.replace(
+        "subnet_child_limit = 4",
+        "subnet_child_limit = 4\nattestation_receivers = [\"shard\"]",
+    ) + &format!(
+        r#"
+[[apps.projects.fleets.local.shard_pools]]
+component = "shard"
+root = "root"
+store = "store"
+release = {{ name = "ledger", version = "1" }}
+install_topology = true
+keys_per_shard = 10
+max_shards = 1
+creation_budget = 1_000_000_000_000
+expires_at_ns = {deadline}
+"#
+    );
+    let config: canic_host::Config = toml::from_str(&source).unwrap();
+    let fleet = config.select(None, None).unwrap().config;
+    let pin = root
+        .update::<_, Result<ic_wire::Bytes<32>, canic::topology::attestation::RoleError>>(
+            "prepare_role_key",
+            ic_wire::method_id("prepare_role_key"),
+            &(),
+            canic::method::LIMITS,
+        )
+        .await
+        .unwrap()
+        .into_vec()
+        .try_into()
+        .unwrap();
+    let approve_shard = async |key| {
+        let pool = fleet
+            .shard_pool_approval(
+                "shard",
+                ledger_manifest.clone(),
+                false,
+                management::application::Arguments::new(vec![9; 16]).unwrap(),
+                Some(key),
+            )
+            .unwrap();
+        root.update::<_, Result<(), management::Refusal>>(
+            "approve_child_creation",
+            stored::APPROVE_CHILD_CREATION,
+            &stored::ChildCreationGrant::Shared(pool),
+            stored::LIMITS,
+        )
+        .await
+    };
+    assert_eq!(
+        approve_shard([0; 32]).await,
+        Err(management::Refusal::Binding)
+    );
+    approve_shard(pin).await.unwrap();
+    let acquire = async || {
+        acquire_fixture(
+            &root,
+            discovery,
+            canic::sharding::payment::Demand::ShardCapacity("shard".into(), 0),
+        )
+        .await
+    };
+    assert!(matches!(acquire().await, Placement::Pending(_)));
+    settle(pic).await;
+    let Placement::Assigned(_, shard) = acquire().await else {
+        panic!("expected discovery shard");
+    };
+    let shard = CanisterId::from_text(shard).unwrap();
+    verify_ledger_batch(&root, ledger, project, shard).await;
+    canic_qualification::upgrade_stopped(pic, shard, ledger_wasm.clone(), vec![], Some(root.id))
+        .await
+        .unwrap();
+    verify_ledger_batch(&root, ledger, project, shard).await;
     let custody: management::application::Custody = root
         .update(
             "observe_child_deployments",
@@ -362,4 +449,57 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
         ic_testkit::server::Deletion::Attempted
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
+}
+
+async fn verify_ledger_batch(
+    root: &Client<'_>,
+    ledger: CanisterId,
+    project: CanisterId,
+    shard: CanisterId,
+) {
+    use canic::topology::attestation::Issue;
+    for (subject, audience, caller, allowed) in [
+        (ledger, shard, ledger, true),
+        (project, shard, project, false),
+        (ledger, shard, project, false),
+        (ledger, project, ledger, false),
+    ] {
+        let issued = root
+            .pic
+            .update_call(
+                root.id,
+                subject,
+                Issue::NAME,
+                Issue::encode_request(&Principal::from_slice(audience.as_slice())).unwrap(),
+            )
+            .await
+            .unwrap();
+        let proof = Issue::decode_reply(&issued).unwrap().unwrap();
+        let frame = |direction| canic::method::Frame {
+            method: ic_wire::method_id("accept_ledger_batch"),
+            direction,
+        };
+        let args = canic::method::encode_frame(
+            &(proof, ()),
+            frame(ic_wire::Direction::Request),
+            canic::method::LIMITS,
+        )
+        .unwrap();
+        let reply = root
+            .pic
+            .update_call(shard, caller, "accept_ledger_batch", args)
+            .await;
+        if allowed {
+            assert!(
+                canic::method::decode_frame::<bool>(
+                    &reply.unwrap(),
+                    frame(ic_wire::Direction::Response),
+                    canic::method::LIMITS
+                )
+                .unwrap()
+            );
+        } else {
+            assert!(reply.unwrap_err().to_string().contains("role refused"));
+        }
+    }
 }

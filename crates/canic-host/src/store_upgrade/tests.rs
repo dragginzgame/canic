@@ -5,7 +5,7 @@ fn plan() -> Plan {
     Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: Network::Mainnet,
-        controller: crate::tests::input().controller,
+        signer: crate::tests::input().signer,
         artifact: Artifact {
             sha256: "33".repeat(32),
             bytes: 8,
@@ -77,7 +77,7 @@ fn current_commands_refuse_superseded_store_approval_versions() {
     let domain_digest = |prefix: &[u8]| crate::artifact::digest(&[prefix, &encoded].concat());
     assert_eq!(
         current.digest().unwrap(),
-        domain_digest(b"canic:sparse/store-maintenance.v1\0")
+        domain_digest(b"canic:signer/store-maintenance.v1\0")
     );
     assert_ne!(
         current.digest().unwrap(),
@@ -172,7 +172,7 @@ fn store_upgrade_refuses_anonymous_reflected_and_unbounded_authority() {
             unreachable!()
         };
         match case {
-            0 => plan.controller = "2vxsx-fae".into(),
+            0 => plan.signer = "2vxsx-fae".into(),
             1 => target.canister = root.canister.clone(),
             2 => target.module = plan.artifact.sha256.clone(),
             3 => root.canister = "aaaaa-aa".into(),
@@ -225,7 +225,7 @@ fn recovery_keeps_expired_effect_authority_and_cannot_select_advance() {
     );
     let mut status = Status {
         approval: retained,
-        operator: plan.controller.clone(),
+        operator: plan.signer.clone(),
         phase: Phase::Ready,
         stop_request: None,
         failure: None,

@@ -280,13 +280,28 @@ fn child_storage(
     #[cfg(feature = "role-attestation")]
     {
         use topology::directory::retained::{DIRECTORY, Index};
-        let root = storage::cell(
-            &host,
-            &root_key,
-            29,
-            binding.map(|binding| binding.root.as_slice().to_vec()),
-        );
-        let root = Principal::try_from_slice(root.get()).expect("retained routing Root");
+        let bytes = initial.as_ref().map(|config| match config.pin {
+            Some(key) => crate::wire::encode(
+                &(config.binding.root, key),
+                ic_wire::Encoding::Payload,
+                CONFIG_LIMITS,
+            )
+            .expect("encode shard verifier"),
+            None => config.binding.root.as_slice().to_vec(),
+        });
+        let cell = storage::cell(&host, &root_key, 96, bytes);
+        let root = if cell.get().len() <= 29 {
+            Principal::try_from_slice(cell.get()).expect("retained routing Root")
+        } else {
+            let (root, key): (Principal, [u8; 32]) =
+                crate::wire::decode(cell.get(), ic_wire::Encoding::Payload, CONFIG_LIMITS)
+                    .expect("retained shard verifier");
+            use topology::attestation::RoleVerifier;
+            RoleVerifier::new(root, &key)
+                .and_then(RoleVerifier::attach)
+                .expect("trusted shard verifier");
+            root
+        };
         topology::attach_role_calls(root);
         ROOT.set(Some(root));
         DIRECTORY.set(Some(match binding {
@@ -329,6 +344,8 @@ fn nonce(bytes: &[u8]) -> Result<[u8; 16], &'static str> {
 
 #[doc(hidden)]
 struct ShardConfig {
+    #[cfg(feature = "role-attestation")]
+    pin: Option<[u8; 32]>,
     binding: topology::Install,
     nonce: [u8; 16],
 }
@@ -340,10 +357,20 @@ struct ShardConfig {
 fn decode_shard(input: &Install) -> Result<ShardConfig, &'static str> {
     let binding = topology::Install::decode(&input.application)?;
     binding.check_root(input.root)?;
+    #[cfg(feature = "role-attestation")]
+    if let Some(trust) = topology::directory::DbService::decode_if_present(&binding.application)? {
+        return Ok(ShardConfig {
+            binding,
+            nonce: trust.nonce,
+            pin: Some(trust.issuer_key),
+        });
+    }
     let incarnation = child_nonce(&binding)?;
     Ok(ShardConfig {
         binding,
         nonce: incarnation,
+        #[cfg(feature = "role-attestation")]
+        pin: None,
     })
 }
 

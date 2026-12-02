@@ -50,7 +50,7 @@ pub(crate) fn selected_fleet(
 pub(crate) fn input() -> PlanInput {
     PlanInput {
         network: Network::Mainnet,
-        controller: "o5trf-oqyg7-cawjp-xs4pw-aomb3-iwki5-hyezf-qahfz-j3ffd-jh4fc-oqe".into(),
+        signer: "o5trf-oqyg7-cawjp-xs4pw-aomb3-iwki5-hyezf-qahfz-j3ffd-jh4fc-oqe".into(),
         target: None,
         previous_module: None,
         creation_cycles: 1_000_000_000_000,
@@ -126,7 +126,7 @@ fn plan_identity_admission_and_artifact_custody() {
         Err(Error::Invalid(_))
     ));
     let mut anonymous = input();
-    anonymous.controller = "2vxsx-fae".into();
+    anonymous.signer = "2vxsx-fae".into();
     assert!(matches!(
         create_plan(&root, &wasm, anonymous),
         Err(Error::Invalid(_))

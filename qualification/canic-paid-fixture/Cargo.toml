@@ -1,0 +1,17 @@
+[package]
+name = "canic-paid-fixture"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[package.metadata.toko-tooling.loc]
+category = "tests"
+
+[dependencies]
+canic = { workspace = true, features = ["endpoints", "sharding"] }
+ic-platform-types.workspace = true
+
+[lints]
+workspace = true

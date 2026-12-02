@@ -156,15 +156,16 @@ async fn visit_hub() -> Result<u64, String> {
     .map_err(|e| format!("{e:?}"))?
 }
 
-mod reader {
-    use super::VISITS;
-    use canic::query;
-    include!("visit_count.rs");
+mod protocol {
+    #[canic::attested_method(canister_types = &["user_shard"])]
+    pub(super) fn visits() -> u64 {}
 }
 
-mod protocol {
-    use canic::attested_method as query;
-    include!("visit_count.rs");
+// visits
+// Read the visit count for a caller with an attested user-shard type.
+#[canic::query(attested_method = protocol::visits)]
+fn visits() -> u64 {
+    VISITS.get()
 }
 
 #[canic::update(guard = canic::guard::require_controller)]

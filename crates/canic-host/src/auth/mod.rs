@@ -306,7 +306,7 @@ pub fn create_receiver_auth_plan(
     let proposed = Plan {
         version: plan::APPROVAL_VERSION,
         network: selected.config.network.clone(),
-        controller: controller.into(),
+        signer: controller.into(),
         action: PlanAction::Auth(Box::new(AuthApproval {
             root: UpgradeTarget {
                 canister: config.canister(&selected.config, &config.root)?.into(),
@@ -417,7 +417,7 @@ fn successor_root(
     let mut result = None;
     let mut module = &approval.root.module;
     for (id, change) in changes {
-        if change.controller != original.controller
+        if change.signer != original.signer
             || change.previous_module() != Some(module)
             || change.maintenance().is_none()
             || crate::fleet_plan::completed(&journal.join(id), change)?.is_none()
@@ -489,9 +489,8 @@ fn retain(held: &store::Store, plan: Plan, bytes: &[u8]) -> Result<(String, Plan
             "Root already has an admitted upgrade ({id}); finish it before changing enrollment"
         )));
     }
-    if latest.is_some_and(|p| {
-        p.artifact.sha256 != approval.root.module || p.controller != plan.controller
-    }) {
+    if latest.is_some_and(|p| p.artifact.sha256 != approval.root.module || p.signer != plan.signer)
+    {
         return Err(Error::Blocked(
             "Auth approval must bind the current maintained Root module and controller".into(),
         ));
@@ -533,7 +532,7 @@ pub(crate) fn permit_upgrade(journal: &Path, plan: &Plan) -> Result<()> {
         }
         if plan.maintenance().is_none()
             || old.created_at_ns > plan.created_at_ns
-            || old.controller != plan.controller
+            || old.signer != plan.signer
             || execution::receipt(&journal.join(id), old)?.is_none()
         {
             return Err(Error::Blocked("Root with Auth history requires completed grant operations and custody-checked maintenance".into()));

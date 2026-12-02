@@ -132,7 +132,7 @@ fn create_call(plan: &Plan, subnet: Option<Principal>) -> Result<Call<'static>> 
             "Store creation requires retained Root subnet placement".into(),
         ));
     }
-    let controller = principal(&plan.controller)?;
+    let controller = principal(&plan.signer)?;
     if plan.network == Network::Mainnet {
         let args = ledger::CreateCanisterArgs {
             from_subaccount: None,
@@ -423,7 +423,7 @@ async fn apply_operation(
     if handover_prepared {
         store_install_evidence(dir, &plan, &wasm, canister)?;
     } else {
-        controllers(&client, canister, &plan.controller).await?;
+        controllers(&client, canister, &plan.signer).await?;
         // Before the first install signature, enforce the exact old module for an
         // upgrade. On resume, the retained attempt owns settlement; do not replace it.
         if !dir

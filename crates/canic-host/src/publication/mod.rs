@@ -182,7 +182,7 @@ pub(crate) fn prepare_publication(
     let plan = Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: selection.config.network.clone(),
-        controller: controller.into(),
+        signer: controller.into(),
         artifact: artifact::admit_bounded(&bytes, artifact::MAX_ARTIFACT_BYTES)?,
         action: PlanAction::Publish(binding),
         created_at_ns: now,
@@ -401,7 +401,7 @@ fn step_deadline(dir: &Path, plan: &Plan) -> Result<u64> {
 
 async fn verify_binding(client: &ReadClient, plan: &Plan, publication: &Publication) -> Result<()> {
     for (target, controller) in [
-        (&publication.root, &plan.controller),
+        (&publication.root, &plan.signer),
         (&publication.store, &publication.root.canister),
     ] {
         let id = principal(&target.canister)?;
@@ -546,7 +546,7 @@ pub(crate) fn completed_release<'a>(
         }
     }
     if old.network != proposed.network
-        || old.controller != proposed.controller
+        || old.signer != proposed.signer
         || old.deployment != proposed.deployment
         || old.artifact != proposed.artifact
         || previous.root.canister != next.root.canister

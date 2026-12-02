@@ -65,7 +65,7 @@ struct Attempt {
 
 struct Authority<'a> {
     network: &'a crate::Network,
-    controller: &'a str,
+    signer: &'a str,
     expires_at_ns: u64,
 }
 
@@ -73,7 +73,7 @@ impl<'a> From<&'a Plan> for Authority<'a> {
     fn from(plan: &'a Plan) -> Self {
         Self {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns: plan.expires_at_ns,
         }
     }
@@ -106,7 +106,7 @@ fn admit(bytes: &[u8], plan: &Authority<'_>, call: &Call<'_>) -> Result<Attempt>
         .content;
     // Select the profile from approved authority, never from a failed signature.
     // Platform owns authentication and exact status-path binding for both profiles.
-    let anonymous = principal(plan.controller)? == Principal::anonymous();
+    let anonymous = principal(plan.signer)? == Principal::anonymous();
     let effective = call.effective;
     let prepared = if anonymous {
         PreparedUpdate::from_anonymous_bytes(&envelope, effective, store::MAX_RECORD)
@@ -122,7 +122,7 @@ fn admit(bytes: &[u8], plan: &Authority<'_>, call: &Call<'_>) -> Result<Attempt>
             arg,
             ingress_expiry,
             ..
-        } if sender.as_slice() == principal(plan.controller)?.as_slice()
+        } if sender.as_slice() == principal(plan.signer)?.as_slice()
             && canister_id.as_slice() == call.canister.as_slice()
             && method_name == call.method
             && arg == call.args
@@ -341,7 +341,7 @@ async fn observe_metadata(
         path,
         &Authority {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns,
         },
         &call,
@@ -372,7 +372,7 @@ fn retained_metadata(path: &Path, plan: &Plan, store: Option<Principal>) -> Resu
         &store::read(&path.join("signed.json"), store::MAX_RECORD)?,
         &Authority {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns,
         },
         &call,
@@ -414,7 +414,7 @@ pub(crate) async fn observe(
         path,
         &Authority {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns: now()? + 600_000_000_000,
         },
         call,
@@ -445,7 +445,7 @@ pub(crate) async fn reconcile(
         path,
         &Authority {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns,
         },
         &call,
@@ -581,7 +581,7 @@ fn supported_signer_version(report: &[u8]) -> bool {
         .is_some_and(|version| version.pre.is_empty() && (version.major, version.minor) >= (1, 9))
 }
 
-/// Read a public controller principal from the qualified signer. No keys or signed calls are exported.
+/// Read a public principal from the selected signer. No keys or signed calls are exported.
 /// # Errors
 /// Refuses an unavailable/unqualified signer, missing identity or invalid principal output.
 pub fn signing_principal(identity: &str, icp: &Path) -> Result<String> {
@@ -654,7 +654,7 @@ pub(crate) async fn custody_page(
         path,
         &Authority {
             network: &plan.network,
-            controller: &plan.controller,
+            signer: &plan.signer,
             expires_at_ns: now()? + 600_000_000_000,
         },
         &call,
@@ -680,7 +680,7 @@ pub(super) async fn adoption_call(
         path,
         &Authority {
             network,
-            controller: operator,
+            signer: operator,
             expires_at_ns: retained_deadline(path)?,
         },
         call,

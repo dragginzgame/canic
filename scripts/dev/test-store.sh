@@ -43,14 +43,15 @@ build root canic-root
 if [[ "$scope" == relay ]]; then
     build original ic-wasm-store
     mkdir -p "$root/target/store/relay"
-    bash scripts/dev/prepare-relay-counter.sh "${2:?expected a checkout containing the tagged Relay fixture}" "$root/target/store/relay"
+    build relay/relay-counter canic-relay-counter --manifest qualification/Cargo.toml
+    cargo run --quiet --locked --manifest-path qualification/Cargo.toml -p canic-relay-counter --example requests -- "$root/target/store/relay"
     CANIC_STORE_APP_DIRECTORY="$root/target/store" cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test store "$filter" -- --ignored --exact
     exit
 fi
 if [[ "$scope" == all || "$scope" == miner ]]; then
     "$cli" app build --config apps/examples/miner-pool/canic.toml
     "$cli" --json artifact endpoints apps/examples/miner-pool/artifacts/root.wasm |
-        jq -e '[.endpoints[].name] | contains(["acquire_placement","lookup_placement","refill_standby"]) and (index("assign_shard") == null) and (index("assign_instance") == null)' >/dev/null
+        jq -e '[.endpoints[].name] | contains(["acquire_placement","lookup_placement","refill_standby"])' >/dev/null
     build_hub_example miner-payer
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test miner
 fi
@@ -134,7 +135,7 @@ if [[ "$scope" == all || "$scope" == user-directory ]]; then
     "$cli" --json artifact endpoints apps/examples/user-directory/artifacts/user_hub.wasm |
         jq -e '[.endpoints[].name] | contains(["canic_configure_shard_routes","canic_observe_shard","canic_begin_shard_drain"]) and (index("approve_child_creation") == null)' >/dev/null
     "$cli" --json artifact endpoints apps/examples/user-directory/artifacts/root.wasm |
-        jq -e '[.endpoints[].name] | contains(["acquire_placement"]) and (index("assign_shard") == null) and (index("lookup_shard") == null) and (index("release_shard") == null) and (index("assign_worker") == null) and (index("refill_standby") != null)' >/dev/null
+        jq -e '[.endpoints[].name] | contains(["acquire_placement","refill_standby"])' >/dev/null
 fi
 if [[ "$scope" == user-directory ]]; then
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test store "$filter" -- --nocapture

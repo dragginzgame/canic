@@ -53,7 +53,7 @@ pub(crate) fn permits_upgrade(
     };
     let child = &history.children[index];
     if proposed.network != child.plan.network
-        || proposed.controller != child.plan.controller
+        || proposed.signer != child.plan.signer
         || proposed.target() != Some(&child.receipt.canister)
         || history.pending.as_ref().is_some_and(|(_, pending)| {
             !matches!(pending.action, PlanAction::UpgradeChild { .. })
@@ -290,7 +290,7 @@ pub(super) fn load(
                     .iter()
                     .any(|c| c.plan.deployment == value.deployment)
                 || value.network != fleet.root.network
-                || value.controller != fleet.root.controller
+                || value.signer != fleet.root.signer
                 || owner.source.store != store_binding
                 || owner.source.maintenance.as_ref()
                     != store_operation.as_ref().map(|s| &s.approval.attempt)
@@ -316,7 +316,7 @@ pub(super) fn load(
                 || value.previous_module() != Some(&binding.module)
                 || value.deployment.as_ref() != Some(&fleet.store.deployment)
                 || value.network != fleet.root.network
-                || value.controller != fleet.root.controller
+                || value.signer != fleet.root.signer
             {
                 return Err(invalid());
             }
@@ -346,7 +346,7 @@ pub(super) fn load(
                     .eq(children.iter().map(|child| &child.custody))
                 || value.deployment != fleet.root.deployment
                 || value.network != fleet.root.network
-                || value.controller != fleet.root.controller
+                || value.signer != fleet.root.signer
                 || value.target() != Some(&root)
                 || value.previous_module() != Some(&root_module)
             {
@@ -366,7 +366,7 @@ pub(super) fn load(
             .ok_or_else(invalid)?;
         let child = &mut children[index];
         if value.network != child.plan.network
-            || value.controller != child.plan.controller
+            || value.signer != child.plan.signer
             || value.target() != Some(&child.receipt.canister)
             || value.creation_cycles() != 0
             || !value
