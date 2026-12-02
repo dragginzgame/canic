@@ -28,7 +28,7 @@ use crate::wire;
 pub use ic_wire::__wire_evolution_schema;
 pub use ic_wire::{
     ByteArray, ByteBuf, Bytes, BytesRef, Direction, Error, FiniteF32, FiniteF64, Limits, List,
-    Packed, Text, TextRef, WireSchema, method_id, serde_packed,
+    Packed, Text, TextRef, WireFieldOrder, WireSchema, method_id, serde_packed,
 };
 ic_wire::__wire_evolution_schema! { #[doc(hidden)] pub use ic_wire::typescript; }
 

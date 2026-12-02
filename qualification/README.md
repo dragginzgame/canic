@@ -103,6 +103,11 @@ Wire manifests with the [reviewed hub and shard baselines](../apps/examples/user
 These include the routing ID and both request and reply schema graphs. Optional
 role-service builds are outside this baseline.
 
+The same target exercises the exported TypeScript client’s request encoding and
+reply decoding against a native Rust witness with nested positional fields.
+The [conformance example](../docs/wire-ci.md#check-what-rust-receives-and-typescript-reads)
+shows how an application can run its own values through that check.
+
 The downstream command and baseline adoption workflow are documented in the
 [Wire CI guide](../docs/wire-ci.md). On drift the CLI retains a separate candidate
 and reports both paths. For an intentional contract change, review the affected
@@ -281,7 +286,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
 
-Both workspaces select Wire 0.34.4 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.0 contracts. Both workspaces select Storage 0.80.7. Auth 0.57.0, Blob Storage 0.118.0
+Both workspaces select Wire 0.34.5 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.0 contracts. Both workspaces select Storage 0.80.7. Auth 0.57.0, Blob Storage 0.118.0
 and the current DB witness consume leases from the same application bootstrap. The
 separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to

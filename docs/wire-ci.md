@@ -48,6 +48,54 @@ export async function greetVisitor<Id>(id: Id, transport: Transport<Id>, name: s
 
 The earlier producer research for legacy revision `377fbce` in the [system design](design/canic-system-design.md#endpoint-ownership-and-actor-composition) applies here. Keep the native actor inspection and finalized Wasm comparison as the inventory source. Export is local and needs no fleet.
 
+## Check what Rust receives and TypeScript reads
+
+Two positional strings can trade places while still decoding successfully. Give each
+field a distinct example value. Choose a different set of values for the reply so
+a round trip through the same incorrect mapping cannot pass.
+
+The export includes a Node CI helper in `conformance.mjs`. Supply a generated method call, a
+function that passes its raw request frame to Rust and returns the named values Rust
+decoded, and a reply frame encoded independently by Rust. Use the mounted endpoint’s
+actual `Contract::decode_request` and `Contract::encode_reply` in your Rust witness.
+The helper compares both results and labels a mismatch with the method and direction.
+
+For example, save this as `check-address.mjs` beside the generated directory.
+The example witness accepts raw bytes on stdin for `observe` and prints the decoded
+record as JSON. For `reply` it writes the binary frame for its own fixed address.
+
+```js
+import { execFileSync } from 'node:child_process';
+import { assertWireContract, loadClients } from './generated/conformance.mjs';
+
+const clients = await loadClients();
+const request = { address: { city: 'Edinburgh', street: 'George Street' } };
+const witness = process.argv[2];
+await assertWireContract({
+  method: 'address_book',
+  mode: 'update',
+  invoke: transport => clients.app('test', transport).address_book([request]),
+  observeRequest: bytes => JSON.parse(execFileSync(witness, ['observe'], { input: bytes })),
+  expectedRequest: request,
+  replyBytes: execFileSync(witness, ['reply'], { input: new Uint8Array() }),
+  expectedReply: [{ address: { city: 'Bath', street: 'Queen Square' } }],
+});
+```
+
+In CI, use Node.js 24.9 or newer and an unused export directory. For an application with a
+Rust example named `conformance` and Cargo’s default target directory, run:
+
+```sh
+cargo build --locked --example conformance
+canic app export-wire --out generated
+node --experimental-transform-types check-address.mjs target/debug/examples/conformance
+```
+
+Canic’s [Rust witness and client assertions](../qualification/fixtures/wire-conformance/)
+exercise the correct mapping, a request-only swap and a reply-only swap. Run
+`bash scripts/dev/test-wire-conformance.sh` from the Canic checkout to reproduce
+all three. This check exercises the endpoint codec without provisioning a fleet.
+
 ## Adopt it in an existing actor
 
 In each application actor package, use a kebab-case example name ending in `-wire`. Both

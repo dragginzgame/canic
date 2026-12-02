@@ -167,6 +167,7 @@ check-wire-endpoints:
 		cargo run --locked --quiet --manifest-path qualification/Cargo.toml -p canic-qualification --features inspection --example user_directory_manifests --
 	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features inspection --test inspection
 	bash scripts/dev/test-wire-starter.sh
+	bash scripts/dev/test-wire-conformance.sh
 
 # The runner selects the Wasm path from Cargo artifact messages.
 qualification-setup:

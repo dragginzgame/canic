@@ -2,6 +2,18 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.295.1] - 2026-12-02
+
+### 🧪 Testing
+
+Exported clients include a Node.js conformance helper to compare the actual request decoded by Rust and an independently encoded reply decoded by TypeScript. [Application CI example](../../docs/wire-ci.md#check-what-rust-receives-and-typescript-reads)
+
+With Node.js 24.9 or newer and the Wasm toolchain available, run the passing and swapped-field fixtures in the Canic checkout.
+
+```sh
+bash scripts/dev/test-wire-conformance.sh
+```
+
 ## [0.295.0] - 2026-12-02
 
 ### 🔧 Changed

@@ -113,6 +113,11 @@ jobs:
         run: bash scripts/ci/test-local-signer.sh
       - name: Wasm product checks
         run: make ci-wasm
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: runner.os == 'Linux'
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
       - name: Verify mounted Wire contracts against Wasm exports
         if: runner.os == 'Linux'
         run: make check-wire-endpoints

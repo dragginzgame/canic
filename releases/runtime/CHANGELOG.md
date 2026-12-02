@@ -2,6 +2,19 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.296.1] - 2026-12-02
+
+### 🔧 Changed
+
+Both workspaces require IC Wire 0.34.5 or a compatible patch. Wire now rejects a positional source mirror at compile time if its field order differs from the source's declared order. This check requires field-order metadata on the source type.
+
+With the Wasm toolchain and Node.js installed, check the generated application clients. With PocketIC prepared, exercise the installed DB schema mount.
+
+```sh
+make check-wire-endpoints
+bash scripts/dev/test-store.sh db-roles
+```
+
 ## [0.296.0] - 2026-12-02
 
 ### 🔧 Changed

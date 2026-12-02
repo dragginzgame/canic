@@ -163,5 +163,9 @@ pub fn export_wire(config: &Path, app: Option<&str>, out: &Path) -> Result<PathB
     clients.push_str("};\n");
     imports.push_str(&clients);
     files.insert("index.ts".into(), imports.into_bytes());
+    files.insert(
+        "conformance.mjs".into(),
+        include_bytes!("wire_export/conformance.mjs").to_vec(),
+    );
     crate::starter::publish_files(out, &files, "wire-export")
 }
