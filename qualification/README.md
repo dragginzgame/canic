@@ -166,6 +166,8 @@ second creates a canister. It checks replay, full-pool refusal, committed shard
 rows, and a local read after hub upgrade with Root stopped.
 Run `bash scripts/dev/test-store.sh sharding`.
 
+The native `sharding::routes` tests interleave bounded hub reservations at the Root growth await, replay the input after reopening stable memory, and check occupancy, duplicate subjects, partial results and post-await authorization.
+
 Application child funding is exercised by `bash scripts/dev/test-store.sh directory`.
 The installed directory participant contributes one stable key to its existing
 bootstrap, initializes IC Timers and opens `canic_management::funding`. The
@@ -567,7 +569,7 @@ mixed-lifecycle fixture by naming its application queries and updates, preservin
 their guards and reply budgets, and mounting inspection only if the fixture
 exercises that query. The installed Canic witness demonstrates these steps.
 
-The current witness selects IC DB and its schema macros at 0.51.0. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+The current witness selects IC DB and its schema macros at 0.51.1. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

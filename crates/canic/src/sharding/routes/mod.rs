@@ -191,6 +191,31 @@ pub async fn assign_shard<E>(
     reserve(pool, subject, None, authorize).await
 }
 
+/// Ordered reservations. When growth stops, `routes.len()` identifies the first
+/// unassigned input. Duplicate subjects have one entry per occurrence.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BatchReservation {
+    /// Routes in the same order as the assigned input prefix.
+    pub routes: Vec<ShardTarget>,
+    /// Root's pending or refused placement, or `None` when every input has a route.
+    pub stopped: Option<Placement>,
+}
+
+/// Reserve routes under the existing pool grant. The application chooses the
+/// bound `N`. Replaying the entire input reuses durable assignments.
+/// # Errors
+/// Authorization failures disclose no routes. Configuration and call errors
+/// may leave an earlier prefix committed, which a retry recovers.
+/// # Panics
+/// Requires an opened index. Conflicting shard generations trap the message.
+pub async fn assign_shards<const N: usize, E>(
+    pool: &str,
+    subjects: &crate::method::List<Principal, N>,
+    authorize: impl Fn() -> Result<(), E>,
+) -> Result<BatchReservation, ReservationError<E>> {
+    reserve_batch(pool, subjects.as_slice(), None, authorize, grow_shard).await
+}
+
 /// Reserve a destination while preserving the account's active source route.
 /// The application fences source writes before copying and verifies destination readiness.
 /// # Errors
@@ -213,105 +238,159 @@ fn reservation_key(subject: Principal, moving: bool) -> [u8; 30] {
     key
 }
 
-enum Reservation {
-    Assigned(ShardTarget),
-    Grow(Principal, u8),
-}
-
 async fn reserve<E>(
     pool: &str,
     subject: Principal,
     source: Option<&ShardTarget>,
     authorize: impl Fn() -> Result<(), E>,
 ) -> Result<Placement, ReservationError<E>> {
-    loop {
-        authorize().map_err(ReservationError::Authorization)?;
-        let reservation = INDEX.with_borrow_mut(|i| {
-            let i = i.as_mut().expect("open routes");
-            let root = i.roster.root;
-            let Some(n) = i.roster.pool(pool) else {
-                return Err("shard routing policy missing");
-            };
-            let namespace = u8::try_from(n).expect("pool namespace");
-            if let Some(source) = source {
-                let (slot, previous) = i
-                    .owners
-                    .get(&(namespace, subject_key(subject)))
-                    .ok_or("unknown source route")?;
-                let shard = &i.roster.pools[n].shards[usize::from(slot)];
-                if slot != previous
-                    && &i.roster.pools[n].shards[usize::from(previous)].target == source
-                {
-                    return Ok(Reservation::Assigned(shard.target.clone()));
-                }
-                if &shard.target != source || !shard.draining {
-                    return Err("source route is not draining");
-                }
+    let mut batch = reserve_batch(pool, &[subject], source, authorize, grow_shard).await?;
+    Ok(batch.stopped.unwrap_or_else(|| {
+        let target = batch.routes.pop().expect("one reserved subject");
+        Placement::Assigned(target.allocation, target.shard.to_text())
+    }))
+}
+
+impl Index {
+    // Resolve move retries against the exact source generation before touching occupancy.
+    fn existing_route(
+        &self,
+        pool: usize,
+        namespace: u8,
+        subject: Principal,
+        source: Option<&ShardTarget>,
+    ) -> Result<Option<ShardTarget>, &'static str> {
+        let shards = &self.roster.pools[pool].shards;
+        if let Some(source) = source {
+            let (slot, previous) = self
+                .owners
+                .get(&(namespace, subject_key(subject)))
+                .ok_or("unknown source route")?;
+            let current = &shards[usize::from(slot)];
+            if slot != previous && &shards[usize::from(previous)].target == source {
+                return Ok(Some(current.target.clone()));
             }
-            let key = (namespace, reservation_key(subject, source.is_some()));
-            if let Some((slot, _)) = i.owners.get(&key) {
-                return Ok(Reservation::Assigned(
-                    i.roster.pools[n].shards[usize::from(slot)].target.clone(),
-                ));
+            if &current.target != source || !current.draining {
+                return Err("source route is not draining");
             }
-            let limit = i.roster.pools[n].limit;
-            let shards = &mut i.roster.pools[n].shards;
-            if let Some((slot, s)) = shards
-                .iter_mut()
-                .enumerate()
-                .find(|(_, s)| !s.draining && s.occupied < limit)
+        }
+        Ok(self
+            .owners
+            .get(&(namespace, reservation_key(subject, source.is_some())))
+            .map(|(slot, _)| shards[usize::from(slot)].target.clone()))
+    }
+
+    // No awaits in this pass. New assignments fill each eligible shard in order.
+    fn fill(
+        &mut self,
+        pool: usize,
+        subjects: &[Principal],
+        source: Option<&ShardTarget>,
+        routes: &mut Vec<ShardTarget>,
+    ) -> Result<(), &'static str> {
+        let namespace = u8::try_from(pool).expect("pool namespace");
+        let mut slot = 0;
+        let mut dirty = None;
+        for &subject in &subjects[routes.len()..] {
+            if let Some(target) = self.existing_route(pool, namespace, subject, source)? {
+                routes.push(target);
+                continue;
+            }
+            let roster = &self.roster.pools[pool];
+            while slot < roster.shards.len()
+                && (roster.shards[slot].draining || roster.shards[slot].occupied == roster.limit)
             {
-                let ordinal = u8::try_from(slot).unwrap();
-                let old = i.owners.insert(key, (ordinal, ordinal));
-                assert!(old.is_none(), "route changed");
-                s.occupied += 1;
-                let target = s.target.clone();
-                i.save_shard(n, slot);
-                Ok(Reservation::Assigned(target))
+                slot += 1;
+            }
+            if slot == roster.shards.len() {
+                break;
+            }
+            let ordinal = u8::try_from(slot).expect("shard ordinal");
+            let key = (namespace, reservation_key(subject, source.is_some()));
+            assert!(
+                self.owners.insert(key, (ordinal, ordinal)).is_none(),
+                "route changed"
+            );
+            let shard = &mut self.roster.pools[pool].shards[slot];
+            shard.occupied += 1;
+            routes.push(shard.target.clone());
+            if shard.occupied == self.roster.pools[pool].limit {
+                self.save_shard(pool, slot);
+                dirty = None;
             } else {
-                Ok(Reservation::Grow(
-                    root,
-                    u8::try_from(shards.len()).expect("shard ordinal"),
+                dirty = Some(slot);
+            }
+        }
+        if let Some(slot) = dirty {
+            self.save_shard(pool, slot);
+        }
+        Ok(())
+    }
+}
+
+async fn reserve_batch<E>(
+    pool: &str,
+    subjects: &[Principal],
+    source: Option<&ShardTarget>,
+    authorize: impl Fn() -> Result<(), E>,
+    grow: impl AsyncFn(Principal, &str, u8) -> Result<Placement, super::payment::AcquireError>,
+) -> Result<BatchReservation, ReservationError<E>> {
+    authorize().map_err(ReservationError::Authorization)?;
+    let mut routes = Vec::with_capacity(subjects.len());
+    let mut growth_stop = None;
+    let mut awaited = false;
+    let stopped = loop {
+        let (root, ordinal) = INDEX
+            .with_borrow_mut(|index| {
+                let index = index.as_mut().expect("open routes");
+                let n = index
+                    .roster
+                    .pool(pool)
+                    .ok_or("shard routing policy missing")?;
+                index.fill(n, subjects, source, &mut routes)?;
+                Ok((
+                    index.roster.root,
+                    u8::try_from(index.roster.pools[n].shards.len()).expect("shard ordinal"),
                 ))
-            }
-        });
-        let (root, ordinal) = match reservation.map_err(ReservationError::Placement)? {
-            Reservation::Assigned(target) => {
-                return Ok(Placement::Assigned(
-                    target.allocation,
-                    target.shard.to_text(),
-                ));
-            }
-            Reservation::Grow(root, ordinal) => (root, ordinal),
-        };
-        let reply = grow_shard(root, pool, ordinal).await;
+            })
+            .map_err(ReservationError::Placement)?;
+        if routes.len() == subjects.len() {
+            break None;
+        }
+        if let Some((requested, reason)) = growth_stop.take()
+            && ordinal == requested
+        {
+            break Some(reason);
+        }
+        let reply = grow(root, pool, ordinal).await;
+        awaited = true;
         authorize().map_err(ReservationError::Authorization)?;
         let result =
             reply.map_err(|_| ReservationError::Placement("shard capacity reply unavailable"))?;
-        let Some((allocation, shard)) = result
+        if let Some((allocation, shard)) = result
             .assigned_target()
             .map_err(ReservationError::Placement)?
-        else {
-            // A concurrent registration may have committed this subject while suspended.
-            if INDEX.with_borrow(|index| {
-                let i = index.as_ref().expect("open routes");
-                i.roster.pool(pool).is_some_and(|n| {
-                    i.owners.contains_key(&(
-                        u8::try_from(n).unwrap(),
-                        reservation_key(subject, source.is_some()),
-                    ))
-                })
-            }) {
-                continue;
-            }
-            return Ok(result);
-        };
-        let target = ShardTarget {
-            allocation: allocation.clone(),
-            shard,
-        };
-        record_shard(pool, ordinal, target);
+        {
+            record_shard(
+                pool,
+                ordinal,
+                ShardTarget {
+                    allocation: allocation.clone(),
+                    shard,
+                },
+            );
+        } else {
+            // Recheck local routes and capacity another batch may have obtained during the await.
+            growth_stop = Some((ordinal, result));
+        }
+    };
+    if awaited && source.is_none() {
+        // An explicitly confirmed evacuation may have moved a previously reserved subject.
+        for (target, &subject) in routes.iter_mut().zip(subjects) {
+            *target = get_shard(pool, subject).expect("retained assignment");
+        }
     }
+    Ok(BatchReservation { routes, stopped })
 }
 
 /// Approve one pool's immutable routing limit on this hub.

@@ -152,3 +152,233 @@ fn drain_preserves_both_reservations_through_reopen_and_exact_confirmation() {
     fence(operator, &c).unwrap();
     assert!(confirm_move("users", alice, &c, &b).is_err());
 }
+
+mod batch {
+    use super::super::*;
+    use crate::{method::List, sharding::Allocation};
+    use std::{
+        cell::Cell,
+        future::{Future, poll_fn},
+        pin::{Pin, pin},
+        task::{Context, Poll, Waker},
+    };
+
+    const POOL: &str = "wallets";
+    fn id(n: u8) -> Principal {
+        Principal::from_slice(&[n, 1])
+    }
+
+    fn target(n: u8) -> ShardTarget {
+        ShardTarget {
+            allocation: Allocation {
+                slot: n.into(),
+                generation: [n; 32],
+            },
+            shard: id(n),
+        }
+    }
+
+    fn open_pool(memory: DefaultMemoryImpl, fresh: bool) {
+        let keys = ["hub.roster.v1", "hub.owners.v1"];
+        let runtime = crate::storage::bootstrap(memory, fresh, "hub", &keys, 32);
+        open(
+            &runtime,
+            keys[0],
+            keys[1],
+            fresh.then_some((id(1), Some(id(9)))),
+        );
+        configure_shard_routes(id(9), POOL, 2).unwrap();
+    }
+
+    fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
+        future.poll(&mut Context::from_waker(Waker::noop()))
+    }
+
+    fn ready<F: Future>(future: F) -> F::Output {
+        let Poll::Ready(out) = poll(pin!(future)) else {
+            panic!("unexpected wait")
+        };
+        out
+    }
+
+    #[test]
+    fn overlapping_growth_replays_in_order_across_reopen() {
+        let memory = DefaultMemoryImpl::default();
+        open_pool(memory.clone(), true);
+        let a = target(3);
+        let b = target(4);
+        record_shard(POOL, 0, a.clone());
+        let wallets = [id(11), id(11), id(12), id(13), id(14), id(15)];
+        let allow = || Ok::<_, ()>(());
+        let waiting = Cell::new(true);
+        let mut first = pin!(reserve_batch(
+            POOL,
+            &wallets,
+            None,
+            allow,
+            async |_, _, ordinal| {
+                if ordinal == 1 {
+                    poll_fn(|_| {
+                        if waiting.get() {
+                            Poll::Pending
+                        } else {
+                            Poll::Ready(())
+                        }
+                    })
+                    .await;
+                    Ok(Placement::Busy)
+                } else {
+                    assert_eq!(ordinal, 2);
+                    Ok(Placement::Full)
+                }
+            }
+        ));
+        assert!(poll(first.as_mut()).is_pending());
+        assert_eq!(observe(id(9), a.shard).unwrap().live_placements, 2);
+        let overlapping = [id(13), id(12)];
+        let second = ready(reserve_batch(
+            POOL,
+            &overlapping,
+            None,
+            allow,
+            async |_, _, ordinal| {
+                assert_eq!(ordinal, 1);
+                Ok(Placement::Assigned(b.allocation.clone(), b.shard.to_text()))
+            },
+        ))
+        .unwrap();
+        assert_eq!(second.routes, [b.clone(), a.clone()]);
+        assert_eq!(second.stopped, None);
+
+        waiting.set(false);
+        let Poll::Ready(Ok(partial)) = poll(first.as_mut()) else {
+            panic!("expected partial batch")
+        };
+        // The stale Busy reply cannot hide the routes now available on the second shard.
+        assert_eq!(
+            partial.routes,
+            [a.clone(), a.clone(), a.clone(), b.clone(), b.clone()]
+        );
+        assert_eq!(partial.stopped, Some(Placement::Full));
+        assert_eq!(get_shard(POOL, id(15)), None);
+
+        INDEX.set(None);
+        open_pool(memory, false);
+        let replay = ready(reserve_batch(
+            POOL,
+            &wallets,
+            None,
+            allow,
+            async |_, _, ordinal| {
+                assert_eq!(ordinal, 2);
+                Ok(Placement::Full)
+            },
+        ))
+        .unwrap();
+        assert_eq!(replay.routes, partial.routes);
+        assert_eq!(replay.stopped, Some(Placement::Full));
+        assert_eq!(observe(id(9), a.shard).unwrap().live_placements, 2);
+        assert_eq!(observe(id(9), b.shard).unwrap().live_placements, 2);
+        let known = List::<_, 5>::new(wallets[..5].to_vec()).unwrap();
+        assert_eq!(
+            ready(assign_shards(POOL, &known, allow)).unwrap().routes,
+            replay.routes
+        );
+    }
+
+    #[test]
+    fn retry_after_missing_growth_reply_uses_same_ordinal_and_keeps_occupancy() {
+        let memory = DefaultMemoryImpl::default();
+        open_pool(memory.clone(), true);
+        let a = target(3);
+        let b = target(4);
+        record_shard(POOL, 0, a.clone());
+        let subjects = [id(11), id(12), id(13)];
+        let allow = || Ok::<_, ()>(());
+        let missing = ready(reserve_batch(
+            POOL,
+            &subjects,
+            None,
+            allow,
+            async |_, _, ordinal| {
+                assert_eq!(ordinal, 1);
+                Err(crate::sharding::payment::AcquireError::Call(
+                    crate::method::CallError::Reply(ic_wire::Error::Trailing),
+                ))
+            },
+        ));
+        assert_eq!(
+            missing,
+            Err(ReservationError::Placement(
+                "shard capacity reply unavailable"
+            ))
+        );
+        INDEX.set(None);
+        open_pool(memory.clone(), false);
+        assert_eq!(observe(id(9), a.shard).unwrap().live_placements, 2);
+
+        // Drop the successful batch reply as if it never reached the application.
+        let _ = ready(reserve_batch(
+            POOL,
+            &subjects,
+            None,
+            allow,
+            async |_, _, ordinal| {
+                assert_eq!(ordinal, 1);
+                Ok(Placement::Assigned(b.allocation.clone(), b.shard.to_text()))
+            },
+        ))
+        .unwrap();
+        INDEX.set(None);
+        open_pool(memory, false);
+        let all = List::<_, 3>::new(subjects.to_vec()).unwrap();
+        let replay = ready(assign_shards(POOL, &all, allow)).unwrap();
+        assert_eq!(replay.routes, [a.clone(), a.clone(), b.clone()]);
+        assert_eq!(replay.stopped, None);
+        assert_eq!(observe(id(9), a.shard).unwrap().live_placements, 2);
+        assert_eq!(observe(id(9), b.shard).unwrap().live_placements, 1);
+    }
+
+    #[test]
+    fn pending_and_revoked_batches_preserve_only_the_reserved_prefix() {
+        open_pool(DefaultMemoryImpl::default(), true);
+        let a = target(3);
+        let b = target(4);
+        record_shard(POOL, 0, a.clone());
+        let subjects = [id(11), id(12), id(13)];
+        let pending = Placement::Pending(b.allocation.clone());
+        let partial = ready(reserve_batch(
+            POOL,
+            &subjects,
+            None,
+            || Ok::<_, ()>(()),
+            async |_, _, _| Ok(pending.clone()),
+        ))
+        .unwrap();
+        assert_eq!(partial.routes, [a.clone(), a.clone()]);
+        assert_eq!(partial.stopped, Some(pending));
+
+        let permitted = Cell::new(true);
+        let authorize = || permitted.get().then_some(()).ok_or("revoked");
+        let lost = ready(reserve_batch(
+            POOL,
+            &subjects,
+            None,
+            authorize,
+            async |_, _, ordinal| {
+                assert_eq!(ordinal, 1);
+                permitted.set(false);
+                Ok(Placement::Assigned(b.allocation.clone(), b.shard.to_text()))
+            },
+        ));
+        assert_eq!(lost, Err(ReservationError::Authorization("revoked")));
+        assert_eq!(get_shard(POOL, id(13)), None);
+        assert!(observe(id(9), b.shard).is_err());
+        assert_eq!(observe(id(9), a.shard).unwrap().live_placements, 2);
+        let known = List::<_, 1>::new(vec![id(11)]).unwrap();
+        assert_eq!(
+            ready(assign_shards(POOL, &known, authorize)),
+            Err(ReservationError::Authorization("revoked"))
+        );
+    }
+}

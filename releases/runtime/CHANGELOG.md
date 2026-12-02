@@ -2,6 +2,20 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.297.0] - 2026-12-02
+
+### ➕ Added
+
+Hubs can call `canic::sharding::routes::assign_shards(pool, &subjects, authorize)` with an application-bounded `List<Principal, N>`. Results preserve input order and duplicate wallets. On a pending or refused growth request, the result includes the reserved prefix and Root’s placement outcome. Retrying the original batch reuses committed assignments. The existing fleet grant controls growth. [Canic #176](https://github.com/dragginzgame/canic/issues/176)
+
+Both workspaces select IC DB and its schema macros at 0.51.1.
+
+From the Canic checkout, exercise overlapping batches, lost replies and retained occupancy:
+
+```sh
+cargo test --locked -p canic --features storage,sharding --lib sharding::routes
+```
+
 ## [0.296.1] - 2026-12-02
 
 ### 🔧 Changed

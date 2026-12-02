@@ -991,6 +991,19 @@ keeps creation and reserve custody at Root. Applications call
 `sharding::routes::get_shard(pool, subject)` on reads. Canic requests and recovers
 the original growth ordinal internally. The application can distinguish a reserved
 route from a completed business write through its own admission or provisioning state.
+A bounded batch uses the same retained assignments and pool growth ordinal as a
+single reservation. The application chooses the input bound and supplies the
+authorization check. The hub handles subjects in input order, including duplicates,
+and saves occupancy once per changed shard in each synchronous pass. Growth uses
+the existing Root grant and its fleet ceiling. Adding capacity leaves existing
+wallets on their stored routes. The legacy retained-assignment review at
+`377fbce` above applies to batches as well.
+
+If Root reports pending or refuses capacity, the caller receives the assigned
+prefix and the original placement outcome. It may replay the entire input after
+a partial result or a lost reply. If authorization fails after an await, return
+only the application's error. Earlier committed routes remain durable.
+
 Account counts belong to the hub. A capacity ordinal retained at
 Root identifies an installed shard. Releasing an account must never remove that
 ordinal. Managed retirement of hub-local routes requires the hub to acknowledge
