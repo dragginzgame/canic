@@ -40,7 +40,7 @@ pub(crate) fn next(
     parts.extend([action.into(), quote(digest)]);
     if let Some(scope) = command.scope() {
         for (flag, value) in [
-            ("--config", scope.config.as_deref()),
+            ("--config", scope.selection.config.config.as_deref()),
             ("--state-dir", scope.state_dir.as_deref()),
         ] {
             if let Some(value) = value {
@@ -48,8 +48,8 @@ pub(crate) fn next(
             }
         }
         for (flag, value) in [
-            ("--app", scope.app.as_deref()),
-            ("--fleet", scope.fleet.as_deref()),
+            ("--app", scope.selection.app.as_deref()),
+            ("--fleet", scope.selection.fleet.as_deref()),
         ] {
             if let Some(value) = value {
                 parts.extend([flag.into(), quote(value)]);
@@ -59,7 +59,7 @@ pub(crate) fn next(
     if matches!(action, "apply" | "reconcile") {
         parts.extend(["--identity".into(), quote(identity.unwrap_or("IDENTITY"))]);
         let signer = match command {
-            FleetCommand::Plan { signer, .. }
+            FleetCommand::Plan(crate::args::PlanArgs { signer, .. })
             | FleetCommand::Apply { signer, .. }
             | FleetCommand::Reconcile { signer, .. } => Some(signer),
             FleetCommand::Bootstrap(stage) | FleetCommand::Placement(stage) => {

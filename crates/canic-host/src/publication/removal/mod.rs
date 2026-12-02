@@ -38,7 +38,7 @@ pub struct RemovalReceipt {
 pub(crate) fn validate(plan: &Plan, value: &PublicationRemoval) -> Result<()> {
     super::validate(plan, &value.publication)?;
     if value.publication_operation.len() != 64
-        || crate::unhex(&value.publication_operation)?.len() != 32
+        || crate::decode_hash(&value.publication_operation).is_err()
         || value.publication_operation != value.publication_operation.to_ascii_lowercase()
     {
         return Err(Error::Invalid(

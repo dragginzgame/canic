@@ -189,7 +189,7 @@ impl Plan {
             if id.to_text() != root.canister
                 || id == principal("aaaaa-aa")?
                 || id == principal("2vxsx-fae")?
-                || crate::unhex(&root.module)?.len() != 32
+                || crate::decode_hash(&root.module).is_err()
                 || root.module != root.module.to_ascii_lowercase()
             {
                 return Err(Error::Invalid(
@@ -210,7 +210,7 @@ impl Plan {
             {
                 return Err(Error::Invalid("invalid child upgrade target".into()));
             }
-            if crate::unhex(&managed.root_module)?.len() != 32
+            if crate::decode_hash(&managed.root_module).is_err()
                 || root == principal("aaaaa-aa")?
                 || root == principal("2vxsx-fae")?
                 || managed.execute_at_ns < self.created_at_ns
@@ -280,7 +280,7 @@ impl Plan {
             | PlanAction::UpgradeChild { target, .. }
             | PlanAction::MaintainRoot { target, .. } => {
                 principal(&target.canister)?;
-                if crate::unhex(&target.module)?.len() != 32 {
+                if crate::decode_hash(&target.module).is_err() {
                     return Err(Error::Invalid(
                         "upgrade needs an exact predecessor module hash".into(),
                     ));

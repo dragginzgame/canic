@@ -1,8 +1,6 @@
 //! Build the offline pool approval from the selected fleet and its exact Wasm inputs.
 use super::{FleetConfig, PoolGrant, RegistryConfig, WorkerPoolConfig, parent, topology};
-use crate::{
-    DeploymentName, Error, FleetPlanning, Result, SelectedFleet, artifact, store, supplier,
-};
+use crate::{Error, FleetPlanning, Result, SelectedFleet, artifact, store, supplier};
 use canic_management_protocol::{application::Arguments, stored};
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path};
@@ -63,36 +61,44 @@ fn install_args(config: &Path, args: Option<&Path>) -> Result<Arguments> {
     Arguments::new(input).map_err(supplier)
 }
 
-struct PoolInstall<'a> {
+struct InstanceInstall<'a> {
     component: &'a str,
     root: &'a str,
     store: &'a str,
     release: &'a ic_wasm_store_protocol::Release,
+    maximum: u8,
+    creation_budget: u64,
+    expires_at_ns: u64,
 }
 
-impl PoolInstall<'_> {
+impl InstanceInstall<'_> {
     fn resolve(
         &self,
         selected: &SelectedFleet,
         config: &Path,
-        args: &Arguments,
-    ) -> Result<(String, String, stored::Reference, Arguments)> {
+        args: Vec<u8>,
+    ) -> Result<stored::InstancePool> {
+        let args = Arguments::new(args).map_err(supplier)?;
         let fleet = &selected.config;
         let (manifest, upgrade_hooks) = manifest(selected, config, self.component, self.release)?;
         let (root, hub, store) = fleet.pool_bindings(self.component, self.root, self.store)?;
-        let arguments = topology(&fleet.canisters, self.component, &root, &hub, args)?;
+        let arguments = topology(&fleet.canisters, self.component, &root, &hub, &args)?;
         let arguments =
             fleet.pool_receiver_arguments(self.component, self.root, &root, arguments)?;
-        Ok((
+        Ok(stored::InstancePool {
             root,
             hub,
-            stored::Reference {
+            reference: stored::Reference {
                 upgrade_hooks,
                 store,
                 manifest,
             },
             arguments,
-        ))
+            component: self.component.to_owned(),
+            max_instances: self.maximum,
+            creation_budget: self.creation_budget,
+            expires_at_ns: self.expires_at_ns,
+        })
     }
 }
 
@@ -100,7 +106,6 @@ pub(crate) fn placement_plan(
     config_path: &Path,
     selected: &SelectedFleet,
     controller: &str,
-    compact: bool,
     pin: Option<[u8; 32]>,
 ) -> Result<FleetPlanning> {
     let principal = crate::network::principal(controller)?;
@@ -195,30 +200,6 @@ pub(crate) fn placement_plan(
         stored::CONFIGURE_SUBNET_CAPACITY,
     )?);
 
-    if compact
-        && instances.is_none()
-        && workers.is_empty()
-        && standby.is_none()
-        && shards.len() == 1
-    {
-        let PoolGrant { approval, request } = shards.remove(0);
-        return Ok(FleetPlanning::ShardPool {
-            routes: routes
-                .remove(&approval.pool)
-                .expect("configured hub routes"),
-            capacity,
-            increases,
-            request,
-            deployment: DeploymentName {
-                app: selected.app.clone(),
-                fleet: selected.fleet.clone(),
-                canister: approval.pool.clone(),
-            },
-            network: fleet.network.clone(),
-            controller: controller.to_owned(),
-            approval: Box::new(approval),
-        });
-    }
     let singleton = if let (Some(policy), Some(registry)) = (&fleet.policy.registry, &instances)
         && let Some(rule) = &policy.singleton
     {
@@ -340,30 +321,17 @@ fn registry_grant(
         selected
             .config
             .bind_hub_operator(&p.component, operator, inner.as_slice().to_vec())?;
-    let (root, hub, reference, arguments) = PoolInstall {
+    let pool = InstanceInstall {
         component: &p.component,
         root: &p.root,
         store: &p.store,
         release: &p.release,
+        maximum: p.max_instances,
+        creation_budget: p.creation_budget,
+        expires_at_ns,
     }
-    .resolve(
-        selected,
-        config_path,
-        &Arguments::new(args).map_err(supplier)?,
-    )?;
-    creation_grant(
-        stored::InstancePool {
-            root,
-            hub,
-            reference,
-            arguments,
-            component: p.component.clone(),
-            max_instances: p.max_instances,
-            creation_budget: p.creation_budget,
-            expires_at_ns,
-        },
-        stored::ChildCreationGrant::Dedicated,
-    )
+    .resolve(selected, config_path, args)?;
+    creation_grant(pool, stored::ChildCreationGrant::Dedicated)
 }
 
 fn worker_grant(
@@ -381,30 +349,17 @@ fn worker_grant(
         Some(minimum) => canic::topology::worker::reuse_policy(minimum).map_err(supplier)?,
         None => canic::topology::WORKER_GENERATION.to_vec(),
     };
-    let (root, hub, reference, arguments) = PoolInstall {
+    let pool = InstanceInstall {
         component: &p.component,
         root: &p.root,
         store: &p.store,
         release: &p.release,
+        maximum: p.max_workers,
+        creation_budget: p.creation_budget,
+        expires_at_ns,
     }
-    .resolve(
-        selected,
-        config_path,
-        &Arguments::new(args).map_err(supplier)?,
-    )?;
-    creation_grant(
-        stored::InstancePool {
-            root,
-            hub,
-            reference,
-            arguments,
-            component: p.component.clone(),
-            max_instances: p.max_workers,
-            creation_budget: p.creation_budget,
-            expires_at_ns,
-        },
-        stored::ChildCreationGrant::Worker,
-    )
+    .resolve(selected, config_path, args)?;
+    creation_grant(pool, stored::ChildCreationGrant::Worker)
 }
 
 fn standby_grant(

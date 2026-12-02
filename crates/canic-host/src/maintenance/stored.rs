@@ -11,7 +11,7 @@ pub(super) fn validate(plan: &Plan) -> Result<()> {
         || id == principal("aaaaa-aa")?
         || id == principal("2vxsx-fae")?
         || plan.target() == Some(&store.store.canister)
-        || crate::unhex(&store.store.module)?.len() != 32
+        || crate::decode_hash(&store.store.module).is_err()
         || store.store.module != store.store.module.to_ascii_lowercase()
         || store.sources.len() != children.len()
         || (!store.history.is_empty() && store.operation.is_none())

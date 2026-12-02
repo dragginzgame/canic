@@ -62,14 +62,13 @@ fn child_reports_keep_slots_names_and_ambiguity_distinct() {
     let operation = |canister: &str| FleetOperation {
         store_root: None,
         slot: Some(ChildId::FIRST),
-        upgrade: None,
-        management: Some(Approval {
+        child_approval: Some(canic_host::ChildApproval::Creation(Approval {
             manager: "root".into(),
             module_hash: [0; 32],
             creation_cycles: 1,
             execute_at_ns: 1,
             expires_at_ns: 2,
-        }),
+        })),
         deployment: Some(canic_host::DeploymentName {
             fleet: "fleet".into(),
             app: "app".into(),
@@ -97,7 +96,12 @@ fn child_reports_keep_slots_names_and_ambiguity_distinct() {
     snapshot.operations[0].network_id = "other-binding".into();
     check(&snapshot, "1", "named");
     snapshot.operations[0].network_id = "a".into();
-    snapshot.operations[0].management.as_mut().unwrap().manager = "another-root".into();
+    let Some(canic_host::ChildApproval::Creation(approval)) =
+        &mut snapshot.operations[0].child_approval
+    else {
+        unreachable!()
+    };
+    approval.manager = "another-root".into();
     check(&snapshot, "1", "named");
     snapshot.managers[1].reported = None;
     snapshot.managers[1].observation_error = Some("unavailable".into());
@@ -222,8 +226,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
     snapshot.operations.push(FleetOperation {
         store_root: None,
         slot: None,
-        upgrade: None,
-        management: None,
+        child_approval: None,
         deployment: None,
         operation: "original-operation".into(),
         network_id: "trust-b".into(),

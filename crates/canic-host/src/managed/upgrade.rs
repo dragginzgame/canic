@@ -12,9 +12,7 @@ pub(crate) fn approval(plan: &Plan) -> Result<Approval> {
         return Err(Error::Invalid("expected Root-owned child upgrade".into()));
     };
     let hash = |value: &str| {
-        crate::unhex(value)?
-            .try_into()
-            .map_err(|_| Error::Invalid("invalid module hash".into()))
+        crate::decode_hash(value).map_err(|_| Error::Invalid("invalid module hash".into()))
     };
     Ok(Approval {
         manager: owner.root.clone(),

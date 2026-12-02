@@ -37,8 +37,7 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
         operations: vec![FleetOperation {
             store_root: None,
             slot: None,
-            upgrade: None,
-            management: None,
+            child_approval: None,
             deployment: Some(DeploymentName {
                 app: "app".into(),
                 fleet: "demo".into(),

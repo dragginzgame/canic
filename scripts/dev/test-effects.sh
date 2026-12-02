@@ -18,9 +18,7 @@ for variant in original maintenance-candidate; do
         jq -r 'select(.reason == "compiler-message") | .message.rendered // empty' "$records" >&2
         exit 1
     fi
-    wasm=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic_effect_probe")
-        | .filenames[] | select(endswith(".wasm"))] | unique |
-        if length == 1 then .[0] else error("expected one probe Wasm artifact") end' "$records")
+    wasm=$(bash scripts/dev/cargo-artifact.sh wasm canic_effect_probe "$records")
     cp -- "$wasm" "target/effects/$variant.wasm"
 done
 cargo test --locked --manifest-path qualification/Cargo.toml -p canic-effect-probe --lib
@@ -50,9 +48,6 @@ fi
 records=$(mktemp target/effects/tests.XXXXXX.jsonl)
 "${test_command[@]}" "${tests[@]}" --no-run --message-format=json-render-diagnostics > "$records"
 for name in creation funding maintenance; do
-    executable=$(jq -ser --arg name "$name" '
-        [.[] | select(.reason == "compiler-artifact" and .target.name == $name and
-          .target.kind == ["test"]) | .executable | strings] | unique |
-        if length == 1 then .[0] else error("expected one test executable for " + $name) end' "$records")
+    executable=$(bash scripts/dev/cargo-artifact.sh test "$name" "$records")
     bash scripts/ci/publication-effect-stage.sh "$name" "$executable"
 done

@@ -32,7 +32,12 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
     if guided && (json || !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal()) {
         return Err(Error::Invalid("guided deploy requires an interactive terminal; use fleet bootstrap review/apply and fleet placement review/apply for automation".into()));
     }
-    let (path, fleet, journal) = operator.scope.resolve()?;
+    let crate::args::ResolvedFleet {
+        path,
+        fleet,
+        journal,
+        ..
+    } = operator.scope.resolve()?;
     let identity = &operator.identity;
     let icp = &operator.signer.icp_bin;
     let controller = canic_host::signing_principal(identity, icp)?;

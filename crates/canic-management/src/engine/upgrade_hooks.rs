@@ -47,18 +47,6 @@ pub(super) fn waiting(slot: ChildId) -> bool {
     })
 }
 
-fn frame(method: u64, value: &impl serde::Serialize) -> Vec<u8> {
-    canic::method::encode_frame(
-        value,
-        canic::method::Frame {
-            method,
-            direction: ic_wire::Direction::Request,
-        },
-        hook::LIMITS,
-    )
-    .expect("bounded upgrade hook request")
-}
-
 async fn call(a: &Approval, method: &str, args: Vec<u8>) -> Result<Vec<u8>, Failure> {
     Call::new(
         Principal::from_text(&a.child).expect("retained child"),
@@ -72,12 +60,35 @@ async fn call(a: &Approval, method: &str, args: Vec<u8>) -> Result<Vec<u8>, Fail
     .and_then(super::response)
 }
 
-async fn hook_call(a: &Approval, finish: bool, bytes: Vec<u8>) -> Result<Progress, Failure> {
-    let (name, method) = if finish {
-        ("canic_finish_upgrade", hook::FINISH)
-    } else {
-        ("canic_prepare_upgrade", hook::PREPARE)
-    };
+#[derive(Clone, Copy)]
+enum Hook {
+    Prepare,
+    Finish,
+}
+
+impl Hook {
+    fn endpoint(self) -> (&'static str, u64) {
+        match self {
+            Self::Prepare => ("canic_prepare_upgrade", hook::PREPARE),
+            Self::Finish => ("canic_finish_upgrade", hook::FINISH),
+        }
+    }
+
+    fn frame(self, request: &Request) -> Vec<u8> {
+        canic::method::encode_frame(
+            request,
+            canic::method::Frame {
+                method: self.endpoint().1,
+                direction: ic_wire::Direction::Request,
+            },
+            hook::LIMITS,
+        )
+        .expect("bounded upgrade hook request")
+    }
+}
+
+async fn hook_call(a: &Approval, hook: Hook, bytes: Vec<u8>) -> Result<Progress, Failure> {
+    let (name, method) = hook.endpoint();
     let reply = call(a, name, bytes).await?;
     canic::method::decode_frame::<Option<Progress>>(
         &reply,
@@ -91,16 +102,8 @@ async fn hook_call(a: &Approval, finish: bool, bytes: Vec<u8>) -> Result<Progres
     .ok_or(Failure::Mismatch)
 }
 
-async fn inspect(a: &Approval, finish: bool) -> Result<Progress, Failure> {
-    hook_call(
-        a,
-        finish,
-        frame(
-            if finish { hook::FINISH } else { hook::PREPARE },
-            &Request::Observe,
-        ),
-    )
-    .await
+async fn inspect(a: &Approval, hook: Hook) -> Result<Progress, Failure> {
+    hook_call(a, hook, hook.frame(&Request::Observe)).await
 }
 
 fn issue(slot: ChildId, phase: Phase, index: usize, bytes: &[u8]) {
@@ -111,34 +114,24 @@ fn issue(slot: ChildId, phase: Phase, index: usize, bytes: &[u8]) {
     });
 }
 
-async fn command(slot: ChildId, a: &Approval, activate: bool) -> Result<(), Failure> {
+async fn command(slot: ChildId, a: &Approval, hook: Hook) -> Result<(), Failure> {
     let s = state(slot).expect("maintenance");
-    let method = if activate {
-        hook::FINISH
-    } else {
-        hook::PREPARE
+    let (request, phase, index, fault) = match hook {
+        Hook::Prepare => (Request::Prepare(s.attempt), Phase::DrainIssued, 0, 20),
+        Hook::Finish => (
+            Request::Finish {
+                attempt: s.attempt,
+                evidence: s.before.ok_or(Failure::Mismatch)?,
+            },
+            Phase::ActivateIssued,
+            3,
+            23,
+        ),
     };
-    let request = if activate {
-        Request::Finish {
-            attempt: s.attempt,
-            evidence: s.before.ok_or(Failure::Mismatch)?,
-        }
-    } else {
-        Request::Prepare(s.attempt)
-    };
-    let bytes = frame(method, &request);
-    issue(
-        slot,
-        if activate {
-            Phase::ActivateIssued
-        } else {
-            Phase::DrainIssued
-        },
-        if activate { 3 } else { 0 },
-        &bytes,
-    );
-    let progress = hook_call(a, activate, bytes).await?;
-    super::fault(slot, if activate { 23 } else { 20 });
+    let bytes = hook.frame(&request);
+    issue(slot, phase, index, &bytes);
+    let progress = hook_call(a, hook, bytes).await?;
+    super::fault(slot, fault);
     if progress.attempt != s.attempt {
         return Err(Failure::Mismatch);
     }
@@ -173,7 +166,7 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
             {
                 return Err(Failure::Mismatch);
             }
-            let view = inspect(a, false).await?;
+            let view = inspect(a, Hook::Prepare).await?;
             if view.admission != Admission::Active || view.attempt.checked_add(1) != Some(s.attempt)
             {
                 return Err(Failure::Mismatch);
@@ -181,7 +174,7 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
             if api::time() > a.expires_at_ns {
                 return Err(Failure::Mismatch);
             }
-            command(slot, a, false).await?;
+            command(slot, a, Hook::Prepare).await?;
         }
         Phase::Draining => observe(slot, a).await?,
         Phase::Drained => {
@@ -216,7 +209,7 @@ pub(super) async fn observe(slot: ChildId, a: &Approval) -> Result<(), Failure> 
     let s = state(slot).expect("maintenance");
     match s.phase {
         Phase::DrainIssued | Phase::Draining => {
-            let view = inspect(a, false).await?;
+            let view = inspect(a, Hook::Prepare).await?;
             match prepared(s.attempt, view)? {
                 None if s.phase != Phase::Draining => mutate(slot, |s| s.phase = Phase::Draining),
                 None => (),
@@ -253,7 +246,7 @@ pub(super) async fn observe(slot: ChildId, a: &Approval) -> Result<(), Failure> 
             });
         }
         Phase::ActivateIssued => {
-            let view = inspect(a, true).await?;
+            let view = inspect(a, Hook::Finish).await?;
             if view.attempt != s.attempt || view.admission != Admission::Active {
                 return Err(Failure::Mismatch);
             }
@@ -272,7 +265,7 @@ pub(super) async fn resume(slot: ChildId, a: &Approval) -> Result<bool, Failure>
     match state(slot).expect("maintenance").phase {
         Phase::Stopped => runtime(slot, a, true).await?,
         Phase::Started => {
-            let view = inspect(a, true).await?;
+            let view = inspect(a, Hook::Finish).await?;
             let s = state(slot).expect("maintenance");
             if view.admission != Admission::Prepared
                 || view.attempt != s.attempt
@@ -296,7 +289,7 @@ pub(super) async fn resume(slot: ChildId, a: &Approval) -> Result<bool, Failure>
             {
                 return Err(Failure::Mismatch);
             }
-            let view = inspect(a, true).await?;
+            let view = inspect(a, Hook::Finish).await?;
             if view.attempt != s.attempt
                 || view.admission != Admission::Prepared
                 || s.after.as_ref() != Some(&view.evidence)
@@ -306,7 +299,7 @@ pub(super) async fn resume(slot: ChildId, a: &Approval) -> Result<bool, Failure>
             if api::time() > a.expires_at_ns {
                 return Err(Failure::Mismatch);
             }
-            command(slot, a, true).await?;
+            command(slot, a, Hook::Finish).await?;
         }
         Phase::Active => return Ok(true),
         _ => {}
@@ -375,7 +368,9 @@ pub async fn reopen_restarted_child(
         view.attempt == input.attempt && view.admission == admission && view.evidence == evidence
     };
     if original.phase != issued {
-        let view = inspect(a, true).await.map_err(|_| Refusal::Binding)?;
+        let view = inspect(a, Hook::Finish)
+            .await
+            .map_err(|_| Refusal::Binding)?;
         if !matches(&view, Admission::Prepared) {
             return Err(Refusal::Binding);
         }
@@ -387,19 +382,16 @@ pub async fn reopen_restarted_child(
         if input.expires_at_ns <= now || input.expires_at_ns - now > 3_600_000_000_000 {
             return Err(Refusal::Time);
         }
-        let bytes = frame(
-            hook::FINISH,
-            &Request::Finish {
-                attempt: input.attempt,
-                evidence: evidence.clone(),
-            },
-        );
+        let bytes = Hook::Finish.frame(&Request::Finish {
+            attempt: input.attempt,
+            evidence: evidence.clone(),
+        });
         upgrade::mutate(slot, |s| s.phase = issued);
-        if hook_call(a, true, bytes).await.is_err() {
+        if hook_call(a, Hook::Finish, bytes).await.is_err() {
             return Ok(upgrade::status(slot));
         }
     }
-    if let Ok(view) = inspect(a, true).await
+    if let Ok(view) = inspect(a, Hook::Finish).await
         && matches(&view, Admission::Active)
         && upgrade::status(slot).phase == issued
     {

@@ -4,6 +4,16 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 mkdir -p target/artifact-custody
 
+# A build may emit dependencies after the requested target. Never take the last Wasm.
+records=$(mktemp target/artifact-custody/selection.XXXXXX.jsonl)
+printf '%s\n' '{"reason":"compiler-artifact","target":{"name":"probe"},"filenames":["probe.wasm"]}' \
+    '{"reason":"compiler-artifact","target":{"name":"other"},"filenames":["other.wasm"]}' > "$records"
+select_probe() { bash scripts/dev/cargo-artifact.sh wasm "$1" "$records"; }
+[[ $(select_probe probe) == probe.wasm ]]
+if select_probe absent; then exit 1; fi
+printf '%s\n' '{"reason":"compiler-artifact","target":{"name":"probe"},"filenames":["other/probe.wasm"]}' >> "$records"
+if select_probe probe; then exit 1; fi
+
 # Cargo identifies each executable; the separate copies survive feature rebuilds.
 build_wasm() {
     local manifest=$1 package=$2 target_name=$3 destination=$4 features=$5 records wasm
@@ -14,10 +24,7 @@ build_wasm() {
         jq -r 'select(.reason == "compiler-message") | .message.rendered // empty' "$records" >&2
         return 1
     fi
-    wasm=$(jq -sr --arg name "$target_name" '[.[] |
-        select(.reason == "compiler-artifact" and .target.name == $name) |
-        .filenames[] | select(endswith(".wasm"))] | unique |
-        if length == 1 then .[0] else error("expected one Wasm artifact") end' "$records")
+    wasm=$(bash scripts/dev/cargo-artifact.sh wasm "$target_name" "$records")
     cp -- "$wasm" "$destination"
 }
 

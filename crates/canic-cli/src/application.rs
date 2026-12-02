@@ -12,10 +12,12 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
         signer,
         command,
     } = args;
-    let (config_path, config, selected) = selection.resolve()?;
-    let journal = state_dir
-        .clone()
-        .unwrap_or_else(|| selected.journal_path(&config_path));
+    let crate::args::ResolvedFleet {
+        path: config_path,
+        config,
+        fleet: selected,
+        journal,
+    } = selection.resolve(state_dir.as_deref())?;
     let (_, app) = config.select_app(Some(&selected.app))?;
     let definition = app
         .canisters

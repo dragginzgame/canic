@@ -63,7 +63,7 @@ pub struct PublicationProgress {
 
 pub(crate) fn validate(plan: &Plan, publication: &Publication) -> Result<()> {
     if let Some(id) = &publication.after_removal
-        && (id.len() != 64 || crate::unhex(id)?.len() != 32 || id != &id.to_ascii_lowercase())
+        && (id.len() != 64 || crate::decode_hash(id).is_err() || id != &id.to_ascii_lowercase())
     {
         return Err(Error::Invalid(
             "restoration requires an exact removal operation".into(),
@@ -74,7 +74,7 @@ pub(crate) fn validate(plan: &Plan, publication: &Publication) -> Result<()> {
         if id.to_text() != target.canister
             || id == principal("aaaaa-aa")?
             || id == principal("2vxsx-fae")?
-            || crate::unhex(&target.module)?.len() != 32
+            || crate::decode_hash(&target.module).is_err()
             || target.module != target.module.to_ascii_lowercase()
         {
             return Err(Error::Invalid(

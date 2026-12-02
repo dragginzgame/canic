@@ -27,21 +27,6 @@ pub(crate) fn plan_preview<'a>(
 ) -> Result<(Option<&'a str>, String)> {
     use canic_host::FleetPlanning;
     let mut text = match plan {
-        FleetPlanning::ShardPool {
-            deployment,
-            network,
-            controller,
-            approval,
-            capacity,
-            increases,
-            routes,
-            ..
-        } => {
-            let mut text = pool_header(&deployment.app, &deployment.fleet, network, controller)?;
-            pool_terms(&mut text, capacity.as_ref(), None, increases);
-            write_shard(&mut text, approval, routes.approval.1);
-            text
-        }
         FleetPlanning::PlacementPools {
             app,
             fleet,

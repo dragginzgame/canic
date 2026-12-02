@@ -12,27 +12,6 @@ use serde::Serialize;
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum FleetPlanning {
-    /// Offline review of a pool grant for supplied infrastructure. Creates no journal operation.
-    ShardPool {
-        /// Exact configure_shard_routes request to the hub in the creation approval.
-        routes: crate::PoolGrant<(String, u32)>,
-        /// Shared ceiling to approve before pool growth.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,
-        /// Count-only changes for existing approvals, bound to their original terms.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        increases: Vec<crate::PoolGrant<canic_management_protocol::stored::IncreasePoolLimit>>,
-        /// Application and fleet whose pool would be configured.
-        deployment: crate::DeploymentName,
-        /// Configured replica and trust binding.
-        network: crate::Network,
-        /// Proposed controller, without verification of on-chain authority.
-        controller: String,
-        /// Complete input to the bound Root’s approve_child_creation endpoint.
-        approval: Box<canic_management_protocol::stored::ShardPool>,
-        /// Exact Wire request bytes for the bound Root, ready for local qualification.
-        request: Vec<u8>,
-    },
     /// Independent pool approvals for a fleet with dedicated instances.
     PlacementPools {
         /// Direct hub configuration indexed by the creation grant’s pool.
@@ -111,32 +90,11 @@ pub enum FleetPlanning {
 
 pub(super) fn plan(
     store: &Store,
-    id: &str,
-    fleet: FleetPlan,
+    history: History,
     desired: FleetPlan,
     bytes: (&[u8], &[Vec<u8>], &[u8]),
-    individual: &[(String, Plan)],
     publications: &[(String, Plan)],
 ) -> Result<FleetPlanning> {
-    let Some(history) = super::history::load(store, id, &fleet, individual)? else {
-        if !individual.is_empty()
-            || desired.store.artifact != fleet.store.artifact
-            || desired.root.artifact != fleet.root.artifact
-            || !desired
-                .children
-                .iter()
-                .map(|c| &c.artifact)
-                .eq(fleet.children.iter().map(|c| &c.artifact))
-        {
-            return Err(Error::Blocked(format!(
-                "fleet creation {id} is unfinished; resume its original artifacts"
-            )));
-        }
-        return Ok(FleetPlanning::Create {
-            operation: id.into(),
-            fleet_plan: fleet,
-        });
-    };
     let History {
         mut children,
         root,
@@ -249,7 +207,7 @@ pub(super) fn plan(
         }
         let binding = &store_binding;
         for (id, pending) in publications {
-            if pending.network == fleet.root.network
+            if pending.network == desired.root.network
                 && pending.publication().is_some_and(|p| {
                     p.root.canister == root && p.store.canister == binding.canister
                 })

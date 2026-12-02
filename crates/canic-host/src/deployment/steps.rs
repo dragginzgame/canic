@@ -6,6 +6,45 @@ use canic::method::Contract;
 use canic_management_protocol::stored;
 use std::path::Path;
 
+pub(crate) fn retain(
+    held: &crate::store::Store,
+    step: Plan,
+    bytes: &[u8],
+) -> Result<(String, Plan)> {
+    if step.application_call().is_some() {
+        application::retain_call_locked(held, step, bytes, true)
+    } else {
+        crate::plan::retain_locked(held, step, bytes)
+    }
+}
+
+pub(crate) async fn apply<'a>(
+    journal: &Path,
+    location: &Path,
+    operation: &str,
+    step: &'a Plan,
+    identity: &str,
+    icp: &Path,
+) -> Result<Option<&'a application::Approval>> {
+    match crate::operation::apply_at(journal, location, operation, identity, icp).await? {
+        crate::ApplyOutcome::Publication { publication }
+            if publication.status.as_ref().is_some_and(|s| s.published) =>
+        {
+            Ok(None)
+        }
+        crate::ApplyOutcome::Call { call } => {
+            let request = step
+                .application_call()
+                .ok_or_else(|| Error::Invalid("unexpected application reply".into()))?;
+            check_reply(&request.method, &call.bytes)?;
+            Ok(Some(request))
+        }
+        _ => Err(Error::Blocked(format!(
+            "placement step {operation} is pending; resume the original placement approval"
+        ))),
+    }
+}
+
 pub(crate) fn prepare(
     config: &Path,
     fleet: &SelectedFleet,

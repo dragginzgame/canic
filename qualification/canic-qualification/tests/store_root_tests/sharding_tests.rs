@@ -375,8 +375,8 @@ expires_at_ns={}
     let text = String::from_utf8(plan(false)).unwrap();
     assert!(text.contains("Creation limit: 2 shards") && text.contains("Hub policy: 1 live keys"));
     let result: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
-    assert_eq!(result["action"], "shard_pool");
-    let bytes: Vec<u8> = serde_json::from_value(result["request"].clone()).unwrap();
+    assert_eq!(result["action"], "placement_pools");
+    let bytes: Vec<u8> = serde_json::from_value(result["shards"][0]["request"].clone()).unwrap();
     let frame = |direction| canic::method::Frame {
         method: stored::APPROVE_CHILD_CREATION,
         direction,
@@ -387,7 +387,10 @@ expires_at_ns={}
     else {
         panic!("expected shared creation grant")
     };
-    assert_eq!(result["approval"], serde_json::to_value(&approval).unwrap());
+    assert_eq!(
+        result["shards"][0]["approval"],
+        serde_json::to_value(&approval).unwrap()
+    );
     assert_eq!(approval.reference.manifest, manifest);
     assert_eq!(approval.arguments.as_slice(), &init);
     let reply = pic
@@ -596,7 +599,8 @@ expires_at_ns = {}
     assert!(text.contains("Creation limit: 2 shards") && text.contains("Hub policy: 1 live keys"));
     let both: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
     assert_eq!(both["action"], "placement_pools");
-    assert_eq!(both["shards"][0]["request"], result["request"]);
+    assert_eq!(both["shards"], result["shards"]);
+    assert_eq!(both["routes"], result["routes"]);
     assert_eq!(
         both["instances"]["approval"],
         serde_json::to_value(&projects).unwrap()

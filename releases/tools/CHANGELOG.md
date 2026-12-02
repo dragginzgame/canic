@@ -2,6 +2,18 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.297.0] - 2026-12-02
+
+Host shares registry and worker grant construction, hash decoding and the Root digest used by permanent slots. The CLI resolves each slot plan before dispatch. Fleet status represents a child’s creation or upgrade approval as one choice and preserves the existing JSON fields.
+
+Single-shard fleet planning emits the same `placement_pools` JSON as multi-pool planning. Read the first shard grant from `shards[0]` and its hub routing request from `routes[pool_name]`.
+
+With a configured fleet and bound infrastructure, inspect its proposed grants locally.
+
+```sh
+canic --json fleet plan --app toko --fleet staging --identity toko-staging-deploy
+```
+
 ## [0.296.1] - 2026-12-02
 
 Approvals identify their required signer. Fleet record admission tests change one field at a time from a valid v1 approval. [Canic #179](https://github.com/dragginzgame/canic/issues/179), [Canic #181](https://github.com/dragginzgame/canic/issues/181)

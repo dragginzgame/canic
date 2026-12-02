@@ -5,7 +5,7 @@ cd "$root"
 mkdir -p target/counter
 records=$(mktemp target/counter/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected CLI") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 # Cargo uses the same public filename for both features. Consume the reported
 # paths only after both commands finish, as independent fleet builds would.
 "$cli" artifact build --json --package example-counter > target/counter/v1.json &

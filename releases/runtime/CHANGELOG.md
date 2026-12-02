@@ -2,6 +2,18 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.298.2] - 2026-12-02
+
+Root’s managed upgrade hooks now use explicit prepare and finish operations with their existing Wire methods and journal positions.
+
+Canic’s examples and qualification workspace use IC DB and its schema macros at 0.52.2.
+
+With PocketIC prepared, exercise the DB roles and their generated Wire client locally.
+
+```sh
+bash scripts/dev/test-store.sh db-roles
+```
+
 ## [0.298.1] - 2026-12-02
 
 The installed shard verification regression exercises ledger proofs after upgrade. [Canic #177](https://github.com/dragginzgame/canic/issues/177)

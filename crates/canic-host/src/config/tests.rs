@@ -7,7 +7,7 @@ fn preview(
     selected: &SelectedFleet,
     controller: &str,
 ) -> Result<crate::FleetPlanning> {
-    sharding::placement_plan(config_path, selected, controller, true, None)
+    sharding::placement_plan(config_path, selected, controller, None)
 }
 
 #[test]

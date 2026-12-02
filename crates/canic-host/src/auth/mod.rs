@@ -104,9 +104,7 @@ fn hex32(field: &str, value: &str) -> Result<[u8; 32]> {
             "Auth {field} requires 64 lowercase hexadecimal digits, got {value:?}"
         )));
     }
-    crate::unhex(value)?
-        .try_into()
-        .map_err(|_| invalid("Auth identity must be 32 bytes"))
+    crate::decode_hash(value).map_err(|_| invalid("Auth identity must be 32 bytes"))
 }
 
 fn principal(value: &str) -> Result<wire::types::Principal> {

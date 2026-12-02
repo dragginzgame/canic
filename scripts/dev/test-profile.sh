@@ -7,8 +7,8 @@ cargo test --locked --manifest-path qualification/Cargo.toml -p canic-profile-wo
 records=$(mktemp target/profile/client.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
 cargo build --locked --manifest-path qualification/Cargo.toml -p canic-profile-client --message-format=json-render-diagnostics >> "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected CLI") end' "$records")
-client=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic-profile") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected profile client") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
+client=$(bash scripts/dev/cargo-artifact.sh executable canic-profile "$records")
 for variant in v1 v2 reject; do
     features=()
     case "$variant" in

@@ -65,7 +65,7 @@ pub(crate) fn validate(plan: &Plan, value: &Approval) -> Result<()> {
             .iter()
             .any(|s| s.len() > 1024 || s.contains('\0'))
         || plan.artifact.bytes > MAX_REQUEST_BYTES
-        || crate::unhex(&plan.artifact.sha256)?.len() != 32
+        || crate::decode_hash(&plan.artifact.sha256).is_err()
         || plan.artifact.sha256 != plan.artifact.sha256.to_ascii_lowercase()
     {
         return Err(Error::Invalid(

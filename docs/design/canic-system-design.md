@@ -1705,7 +1705,10 @@ creation_budget = 2000000000000
 
 For a bound fleet with built artifacts, `canic --json fleet plan` with
 `--controller PRINCIPAL` returns each decoded approval and Wire request.
-The `placement_pools` result carries creation grants for Root’s `approve_child_creation` endpoint and routing requests for the owning hubs. Planning is local. Root checks the submitting controller.
+A fleet with one or more pools gets a `placement_pools` review. Each entry in
+`shards` contains the decoded grant and exact request for Root’s
+`approve_child_creation` endpoint. The corresponding `routes` entry holds the
+request for the owning hub. Planning is local. Root checks the submitting controller.
 
 One Root owns its fleet's managed-child ceiling on one subnet. Permanent-service and placement plans
 default to 40,000 when `subnet_child_limit` is absent. A smaller explicit limit

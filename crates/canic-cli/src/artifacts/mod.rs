@@ -43,7 +43,11 @@ pub(crate) fn run(
             ..
         } => (selection, state_dir),
     };
-    let (_, selected, journal) = selection.resolve_journal(state_dir.as_deref())?;
+    let crate::args::ResolvedFleet {
+        fleet: selected,
+        journal,
+        ..
+    } = selection.resolve(state_dir.as_deref())?;
     let (operation, plan) = match command {
         FleetArtifactCommand::List { details, .. } => {
             return Ok(output(

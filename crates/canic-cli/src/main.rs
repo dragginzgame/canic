@@ -15,6 +15,7 @@ mod fleet;
 mod frontend;
 mod inspection;
 mod placements;
+mod planning;
 mod progress;
 mod status;
 mod subnet_comparison;
@@ -26,7 +27,7 @@ use args::help_command;
 use args::{
     AppCanisterCommand, AppCommand, ArtifactCommand, CanisterCommand, Cli, Commands, FleetCommand,
 };
-use canic_host::{Error, PlanInput};
+use canic_host::Error;
 use std::io::IsTerminal as _;
 #[cfg(test)]
 use std::path::PathBuf;
@@ -280,12 +281,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             left,
             right,
         } => {
-            let (_, _, selected) = selection.resolve()?;
+            let selected = selection.resolve(None)?.fleet;
             let report = canic_host::subnet_comparison::observe(&selected, left, right).await?;
             return Ok(subnet_comparison::output(&report, cli.json));
         }
         FleetCommand::Placements { selection } => {
-            let (_, _, selected) = selection.resolve()?;
+            let selected = selection.resolve(None)?.fleet;
             let report = canic_host::placements::observe(&selected).await?;
             return Ok(placements::output(&report, cli.json));
         }
@@ -295,7 +296,9 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 id,
                 selection,
             } => {
-                let (path, _, scope) = selection.resolve()?;
+                let crate::args::ResolvedFleet {
+                    path, fleet: scope, ..
+                } = selection.resolve(None)?;
                 let selected = canic_host::bind_canister(
                     &path,
                     &scope.app,
@@ -320,9 +323,9 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 )
             }
             CanisterCommand::PlanSnapshotReaders { name, selection } => {
-                let (path, _, fleet) = selection.resolve()?;
+                let resolved = selection.resolve(None)?;
                 Ok(serde_json::json!(
-                    fleet.snapshot_readers(&fleet.journal_path(&path), name)?
+                    resolved.fleet.snapshot_readers(&resolved.journal, name)?
                 ))
             }
             CanisterCommand::PlanFunding {
@@ -331,7 +334,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 expires_at_ns,
                 selection,
             } => {
-                let (_, _, fleet) = selection.resolve()?;
+                let fleet = selection.resolve(None)?.fleet;
                 let approval = fleet
                     .config
                     .child_funding(name, *budget_cycles, *expires_at_ns)?;
@@ -411,169 +414,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
         FleetCommand::List { config, app } => {
             return catalog::list(config.config.as_deref(), app.as_deref(), false, cli.json);
         }
-        FleetCommand::Plan {
-            canister,
-            wasm,
-            controller,
-            identity,
-            signer,
-            target,
-            previous_module,
-            root_module,
-            install_args,
-            reserved_child,
-            upgrade_attempt,
-            publication,
-            execute_at,
-            cycles,
-            scope,
-        } => {
-            let (config_path, selected, state_dir) = scope.resolve()?;
-            let config = &selected;
-            let controller = match (controller, identity) {
-                (Some(controller), None) => controller.clone(),
-                (None, Some(identity)) => canic_host::signing_principal(identity, &signer.icp_bin)?,
-                _ => return Err(Error::Invalid("select --identity or --controller".into())),
-            };
-            let dispatch = execute_at
-                .map(|seconds| {
-                    seconds
-                        .checked_mul(1_000_000_000)
-                        .ok_or_else(|| Error::Invalid("dispatch timestamp overflow".into()))
-                })
-                .transpose()?;
-            if canister.is_none() && wasm.is_none() && target.is_none() {
-                if root_module.is_some() {
-                    return Err(Error::Invalid(
-                        "whole-fleet planning uses the configured Root".into(),
-                    ));
-                }
-                let result = canic_host::plan_fleet(
-                    &state_dir,
-                    &config_path,
-                    config,
-                    &controller,
-                    *cycles,
-                    dispatch,
-                )?;
-                if !cli.json {
-                    let (operation, mut text) = status::plan_preview(&result, &state_dir)?;
-                    if let Some(digest) = operation {
-                        text.push_str(&progress::next(
-                            command,
-                            digest,
-                            "apply",
-                            identity.as_deref(),
-                        ));
-                    }
-                    return Ok(Output::Text(text));
-                }
-                let offline = matches!(
-                    result,
-                    canic_host::FleetPlanning::ShardPool { .. }
-                        | canic_host::FleetPlanning::PlacementPools { .. }
-                );
-                let mut output =
-                    serde_json::to_value(result).map_err(|e| Error::Invalid(e.to_string()))?;
-                if !offline {
-                    output["state_dir"] = serde_json::json!(state_dir);
-                }
-                return Ok(Output::Json(output));
-            }
-            if execute_at.is_some() && root_module.is_none() {
-                return Err(Error::Invalid(
-                    "--execute-at requires a whole-fleet plan or --root-module".into(),
-                ));
-            }
-            let input = PlanInput {
-                network: config.config.network.clone(),
-                signer: controller,
-                target: target.clone(),
-                previous_module: previous_module.clone(),
-                creation_cycles: cycles.unwrap_or(if target.is_some() {
-                    0
-                } else {
-                    1_000_000_000_000
-                }),
-            };
-            let (digest, plan) = if let Some(canister) = canister {
-                let wasm = config.wasm_path(&config_path, canister, wasm.as_deref())?;
-                if let Some(version) = &publication.publish_version {
-                    canic_host::create_publication_plan(
-                        &state_dir,
-                        &wasm,
-                        config,
-                        &input.signer,
-                        canic_host::PublicationInput {
-                            canister: canister.clone(),
-                            store: publication.store.clone().expect("Clap publication Store"),
-                            version: version.clone(),
-                            root_module: root_module.clone().expect("Clap publication Root module"),
-                            store_module: publication
-                                .store_module
-                                .clone()
-                                .expect("Clap publication Store module"),
-                        },
-                    )?
-                } else if let Some(root_module) = root_module {
-                    if config
-                        .config
-                        .canisters
-                        .get(canister)
-                        .is_some_and(|slot| slot.canister_type.as_deref() == Some("wasm-store"))
-                    {
-                        if execute_at.is_some() || publication.release.is_some() {
-                            return Err(Error::Invalid("Store bootstrap accepts neither an application release nor a child dispatch schedule".into()));
-                        }
-                        canic_host::create_store_plan(
-                            &state_dir,
-                            &wasm,
-                            input,
-                            config,
-                            canister,
-                            root_module,
-                        )?
-                    } else {
-                        let execute_at = execute_at
-                            .map(|seconds| {
-                                seconds.checked_mul(1_000_000_000).ok_or_else(|| {
-                                    Error::Invalid("dispatch timestamp overflow".into())
-                                })
-                            })
-                            .transpose()?;
-                        canic_host::create_managed_plan(
-                            &state_dir,
-                            &wasm,
-                            input,
-                            config,
-                            canister,
-                            root_module,
-                            execute_at,
-                            publication.release.as_deref().ok_or_else(|| Error::Invalid("managed child creation and upgrade require --release with a completed Wasm Store publication".into()))?,
-                            install_args.as_deref(),
-                            *upgrade_attempt,
-                            reserved_child.as_deref(),
-                        )?
-                    }
-                } else {
-                    canic_host::create_configured_plan(&state_dir, &wasm, input, config, canister)?
-                }
-            } else {
-                return Err(Error::Invalid("deployment requires a Canic fleet with Root and Wasm Store; select --canister or plan the whole fleet".into()));
-            };
-            if !cli.json {
-                let state = canic_host::status(&state_dir, &digest)?;
-                let mut text = status::render(&state, &state_dir)?;
-                text.push_str(&progress::next(
-                    command,
-                    &digest,
-                    "apply",
-                    identity.as_deref(),
-                ));
-                return Ok(Output::Text(text));
-            }
-            Ok(serde_json::json!({"operation": digest, "plan": plan,"state_dir":state_dir}))
-        }
+        FleetCommand::Plan(args) => return planning::run(command, args, cli.json),
         FleetCommand::Apply {
             digest,
             identity,
@@ -616,7 +457,11 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             scope,
             ..
         } => {
-            let (_, selected, state_dir, _) = scope.resolve_status()?;
+            let crate::args::StatusScope {
+                fleet: selected,
+                journal: state_dir,
+                ..
+            } = scope.resolve_status()?;
             if let Some(selected) = selected {
                 selected.check_operation(&state_dir, digest)?;
             }
@@ -639,9 +484,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             source_identity,
             signer,
         } => {
-            let path = selection.config.path(selection.app.as_deref())?;
-            let fleet = canic_host::load_config(&path)?
-                .select(selection.app.as_deref(), selection.fleet.as_deref())?;
+            let crate::args::ResolvedFleet { fleet, journal, .. } = selection.resolve(None)?;
             let values = if let Some(file) = file {
                 std::fs::read_to_string(file)
                     .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", file.display())))?
@@ -660,7 +503,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             }
             let results = canic_host::adoption::adopt(
                 &fleet,
-                &fleet.journal_path(&path),
+                &journal,
                 &values,
                 previous_root.as_deref(),
                 identity.as_deref(),
@@ -771,7 +614,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             watch,
             scope,
         } => {
-            let (config_path, configuration, state_dir, discrepancy) = scope.resolve_status()?;
+            let crate::args::StatusScope {
+                path: config_path,
+                fleet: configuration,
+                journal: state_dir,
+                warning: discrepancy,
+            } = scope.resolve_status()?;
             let session = canic_host::InspectionSession::new(identity.as_deref())?;
             let collect = || async {
                 let mut snapshot = fleet::collect(

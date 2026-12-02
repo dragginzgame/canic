@@ -120,7 +120,7 @@ pub fn bootstrap(
             slot.id = None;
         }
     }
-    match fleet_plan::plan_fleet_for(journal, config, &unbound, controller, None, None, true)? {
+    match fleet_plan::plan_bootstrap(journal, config, &unbound, controller)? {
         review @ (FleetPlanning::Create { .. } | FleetPlanning::Unchanged { .. }) => Ok(review),
         _ => Err(Error::Blocked(
             "bootstrap already exists with different installation inputs; inspect fleet status"
@@ -312,7 +312,6 @@ pub fn placement(
         config,
         &bound,
         controller,
-        false,
         shard_pin(journal, &bound, controller)?,
     )?;
     let deadlines = crate::config::sharding::placement_deadlines(&bound.config.policy)?;
@@ -392,11 +391,7 @@ pub async fn apply_placement(
         if marker(&prepared, &operation)? {
             plan::load(&location, &operation)?;
         } else {
-            let (actual, _) = if step.application_call().is_some() {
-                application::retain_call_locked(&held, step.clone(), &payload, true)?
-            } else {
-                plan::retain_locked(&held, step.clone(), &payload)?
-            };
+            let (actual, _) = steps::retain(&held, step.clone(), &payload)?;
             if actual != operation {
                 return Err(Error::Blocked(format!(
                     "step already has a different retained approval {actual}"
@@ -452,22 +447,7 @@ pub async fn apply_placement(
                 )));
             }
         }
-        match operation::apply_at(journal, &location, &operation, identity, icp).await? {
-            ApplyOutcome::Publication { publication }
-                if publication.status.as_ref().is_some_and(|s| s.published) => {}
-            ApplyOutcome::Call { call } => steps::check_reply(
-                &step
-                    .application_call()
-                    .ok_or_else(|| Error::Invalid("unexpected application reply".into()))?
-                    .method,
-                &call.bytes,
-            )?,
-            _ => {
-                return Err(Error::Blocked(format!(
-                    "placement step {operation} is pending; resume the original placement approval"
-                )));
-            }
-        }
+        steps::apply(journal, &location, &operation, &step, identity, icp).await?;
     }
     if !marker(&dir.join("complete"), id)? {
         store::put(&dir.join("complete"), id.as_bytes())?;

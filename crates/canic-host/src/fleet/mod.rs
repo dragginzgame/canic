@@ -85,6 +85,17 @@ pub struct FleetUpgrade {
     pub observation_error: Option<String>,
 }
 
+/// Retained authority used to check a managed child's fleet report.
+#[derive(Debug, Serialize)]
+pub enum ChildApproval {
+    /// Root's original creation approval.
+    #[serde(rename = "management")]
+    Creation(canic_management_protocol::Approval),
+    /// Root's approval for a specific upgrade.
+    #[serde(rename = "upgrade")]
+    Upgrade(canic_management_protocol::upgrade::Approval),
+}
+
 /// One admitted deployment step's public observation projection, excluding signed requests.
 #[derive(Debug, Serialize)]
 pub struct FleetOperation {
@@ -94,12 +105,9 @@ pub struct FleetOperation {
     /// Runtime slot bound by the retained plan, never inferred from config order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slot: Option<ChildId>,
-    /// Exact planned Root-owned work, used only to select and check read-only reports.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub management: Option<canic_management_protocol::Approval>,
-    /// Exact planned child upgrade; separate from historical creation authority.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub upgrade: Option<canic_management_protocol::upgrade::Approval>,
+    /// Managed child authority selected by this operation, when applicable.
+    #[serde(flatten)]
+    pub child_approval: Option<ChildApproval>,
     /// Names committed in the approved plan, if created through a fleet configuration.
     pub deployment: Option<crate::DeploymentName>,
     /// Digest of the original approval; whole-fleet steps share this status/apply address.
@@ -128,10 +136,24 @@ impl FleetOperation {
     /// Enduring owner explicitly named by creation or upgrade authority.
     #[must_use]
     pub fn management_owner(&self) -> Option<&str> {
-        self.management
-            .as_ref()
-            .map(|a| a.manager.as_str())
-            .or_else(|| self.upgrade.as_ref().map(|a| a.manager.as_str()))
+        match self.child_approval.as_ref()? {
+            ChildApproval::Creation(a) => Some(&a.manager),
+            ChildApproval::Upgrade(a) => Some(&a.manager),
+        }
+    }
+
+    pub(crate) fn creation(&self) -> Option<&canic_management_protocol::Approval> {
+        match &self.child_approval {
+            Some(ChildApproval::Creation(a)) => Some(a),
+            _ => None,
+        }
+    }
+
+    fn upgrade(&self) -> Option<&canic_management_protocol::upgrade::Approval> {
+        match &self.child_approval {
+            Some(ChildApproval::Upgrade(a)) => Some(a),
+            _ => None,
+        }
     }
 }
 
@@ -260,12 +282,14 @@ fn local_operation_status(
             "receipt does not match retained plan and target evidence".into(),
         ));
     }
-    let (management, upgrade) = match plan.action {
-        crate::PlanAction::CreateChild(_) => (Some(crate::managed::approval(&plan)?), None),
-        crate::PlanAction::UpgradeChild { .. } => {
-            (None, Some(crate::managed::upgrade::approval(&plan)?))
+    let child_approval = match plan.action {
+        crate::PlanAction::CreateChild(_) => {
+            Some(ChildApproval::Creation(crate::managed::approval(&plan)?))
         }
-        _ => (None, None),
+        crate::PlanAction::UpgradeChild { .. } => Some(ChildApproval::Upgrade(
+            crate::managed::upgrade::approval(&plan)?,
+        )),
+        _ => None,
     };
     let network_id = plan.network.binding_id()?;
     let approved_controller = plan.application_controller().to_owned();
@@ -276,8 +300,7 @@ fn local_operation_status(
                 .or_else(|| plan.store_upgrade_root())
                 .map(|root| root.canister.clone()),
             slot: plan.management().map(|owner| owner.slot),
-            upgrade,
-            management,
+            child_approval,
             deployment: plan.deployment,
             operation: id.into(),
             network_id,
@@ -379,7 +402,7 @@ fn check_report(
         && operations
             .iter()
             .filter(|operation| operation.network_id == network_id && operation.slot == Some(slot))
-            .filter_map(|operation| operation.management.as_ref())
+            .filter_map(FleetOperation::creation)
             .filter(|approval| approval.manager == manager)
             .any(|approval| report.approval.as_ref() != Some(approval))
     {
@@ -388,8 +411,7 @@ fn check_report(
     let upgrades = ordered_upgrades(operations, network_id, manager, slot);
     validate_upgrade_order(&upgrades)?;
     if !empty
-        && upgrades.first().is_some_and(|operation| {
-            let approval = operation.upgrade.as_ref().expect("selected upgrade");
+        && upgrades.first().is_some_and(|(_, approval)| {
             report.worker.as_ref() != Some(&approval.child)
                 || report
                     .approval
@@ -425,38 +447,30 @@ fn check_upgrade_report(
     Ok(())
 }
 
+type RetainedUpgrade<'a> = (
+    &'a FleetOperation,
+    &'a canic_management_protocol::upgrade::Approval,
+);
+
 fn ordered_upgrades<'a>(
     operations: &'a [FleetOperation],
     network_id: &str,
     manager: &str,
     slot: ChildId,
-) -> Vec<&'a FleetOperation> {
+) -> Vec<RetainedUpgrade<'a>> {
     let mut matching: Vec<_> = operations
         .iter()
-        .filter(|operation| {
-            operation.network_id == network_id
-                && operation.slot == Some(slot)
-                && operation
-                    .upgrade
-                    .as_ref()
-                    .is_some_and(|a| a.manager == manager)
-        })
+        .filter(|op| op.network_id == network_id && op.slot == Some(slot))
+        .filter_map(|op| Some((op, op.upgrade()?)))
+        .filter(|(_, approval)| approval.manager == manager)
         .collect();
-    matching.sort_by_key(|operation| {
-        operation
-            .upgrade
-            .as_ref()
-            .expect("selected upgrade")
-            .execute_at_ns
-    });
+    matching.sort_by_key(|(_, approval)| approval.execute_at_ns);
     matching
 }
 
-fn validate_upgrade_order(operations: &[&FleetOperation]) -> Result<()> {
-    for pair in operations.windows(2) {
-        let previous = pair[0].upgrade.as_ref().expect("selected upgrade");
-        let next = pair[1].upgrade.as_ref().expect("selected upgrade");
-        if !pair[0].receipt_retained
+fn validate_upgrade_order(operations: &[RetainedUpgrade<'_>]) -> Result<()> {
+    for [(operation, previous), (_, next)] in operations.array_windows() {
+        if !operation.receipt_retained
             || previous.child != next.child
             || previous.module_hash != next.previous_module
             || previous.execute_at_ns >= next.execute_at_ns
@@ -500,8 +514,7 @@ async fn observe_upgrade(
 ) -> Option<FleetUpgrade> {
     let matching = ordered_upgrades(operations, network_id, manager, slot);
     // Observe only the tip of a proven local chain; historical rows remain in inventory.
-    let operation = *matching.last()?;
-    let approval = operation.upgrade.as_ref().expect("selected upgrade");
+    let (operation, approval) = *matching.last()?;
     let result = if let Err(error) = validate_upgrade_order(&matching) {
         Err(error)
     } else if tokio::time::Instant::now() >= deadline {

@@ -6,7 +6,7 @@ cd "$root"
 mkdir -p target/endpoints
 records=$(mktemp target/endpoints/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected CLI") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 for variant in root manager faults maintenance worker; do
     features=()
     manifest=qualification/Cargo.toml

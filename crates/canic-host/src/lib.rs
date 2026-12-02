@@ -62,7 +62,7 @@ pub use config::{
     resolve_config_path,
 };
 pub use fleet::{
-    Availability, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
+    Availability, ChildApproval, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
     FleetStoreMaintenance, FleetUpgrade, fleet, fleet_standby_pool, fleet_with_config,
     fleet_with_identity, fleet_with_managers, save_fleet_report,
 };
@@ -146,4 +146,10 @@ fn unhex(text: &str) -> Result<Vec<u8>> {
             u8::from_str_radix(text, 16).map_err(supplier)
         })
         .collect()
+}
+
+fn decode_hash(text: &str) -> Result<[u8; 32]> {
+    unhex(text)?
+        .try_into()
+        .map_err(|_| Error::Invalid("expected a 32-byte hexadecimal hash".into()))
 }

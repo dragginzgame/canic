@@ -119,7 +119,7 @@ When a new command requires a newer Root contract, identify the required runtime
 
 ### Browse database rows with Explorer
 
-For a canister using `canic/db-store` and IC DB 0.51.1, mount browse alongside
+For a canister using `canic/db-store` and IC DB 0.52.0, mount browse alongside
 the application's existing `mount_db!`. Supply the attached session, a function
 `authorize(caller: ic_db::Principal) -> Result<(), String>` that checks the
 application's browse permission, and the fields Explorer may read. Include every

@@ -31,7 +31,7 @@ pub(crate) fn validate(plan: &Plan) -> Result<()> {
         || root.canister == *target
         || ["aaaaa-aa", "2vxsx-fae"].contains(&target.as_str())
         || ["aaaaa-aa", "2vxsx-fae"].contains(&root.canister.as_str())
-        || crate::unhex(&root.module)?.len() != 32
+        || crate::decode_hash(&root.module).is_err()
         || root.module != root.module.to_ascii_lowercase()
         || plan.previous_module() == Some(&plan.artifact.sha256)
         || plan
@@ -50,7 +50,7 @@ fn invalid() -> Error {
 }
 
 fn hash(value: &str) -> Result<[u8; 32]> {
-    crate::unhex(value)?.try_into().map_err(|_| invalid())
+    crate::decode_hash(value).map_err(|_| invalid())
 }
 
 pub(crate) fn approval(plan: &Plan) -> Result<wire::Approval> {

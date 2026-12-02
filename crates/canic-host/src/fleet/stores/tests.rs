@@ -5,7 +5,8 @@ const STORE: &str = "ryjl3-tyaaa-aaaaa-aaaba-cai";
 
 fn operation(network: Network) -> FleetOperation {
     let mut operation = root_operation(network);
-    operation.store_root = operation.management.take().map(|a| a.manager);
+    operation.store_root = operation.management_owner().map(str::to_owned);
+    operation.child_approval = None;
     operation.canister = Some(STORE.into());
     operation
 }

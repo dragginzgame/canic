@@ -794,14 +794,11 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
         .insert("app".into(), "app.args".into());
     std::fs::write(dir.join("app.args"), b"original").unwrap();
     let plan = || {
-        plan_fleet_for(
+        plan_bootstrap(
             &dir.join("journal"),
             &dir.join("canic.toml"),
             &fleet,
             &input().signer,
-            None,
-            None,
-            true,
         )
     };
     let FleetPlanning::Create {
@@ -986,7 +983,6 @@ expires_at_ns = 9000000000000000000
         &dir.join("canic.toml"),
         &fleet,
         &input().signer,
-        false,
         None,
     )
     .unwrap()

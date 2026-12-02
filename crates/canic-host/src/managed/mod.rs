@@ -123,7 +123,7 @@ pub fn create_managed_plan(
     }
     for (record, network) in &inventory.records {
         if input.target.is_some()
-            && record.management.is_some()
+            && record.creation().is_some()
             && record.deployment.as_ref().is_some_and(|name| {
                 name.app == selection.app
                     && name.fleet == selection.fleet
@@ -184,7 +184,7 @@ pub fn create_managed_plan(
             .records
             .iter()
             .filter(|(record, network)| {
-                record.management.is_some()
+                record.creation().is_some()
                     && network == &input.network
                     && record.approved_controller == root
             })
@@ -342,8 +342,7 @@ pub(crate) fn approval(plan: &Plan) -> Result<Approval> {
     };
     Ok(Approval {
         manager: owner.root.clone(),
-        module_hash: crate::unhex(&plan.artifact.sha256)?
-            .try_into()
+        module_hash: crate::decode_hash(&plan.artifact.sha256)
             .map_err(|_| Error::Invalid("invalid child module hash".into()))?,
         creation_cycles: plan.creation_cycles(),
         execute_at_ns: owner.execute_at_ns,

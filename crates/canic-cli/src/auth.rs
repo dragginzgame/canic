@@ -14,7 +14,12 @@ pub(crate) fn run(command: &FleetAuthCommand, json: bool) -> canic_host::Result<
             ..
         } => (selection, state_dir),
     };
-    let (path, selected, journal) = selection.resolve_journal(state_dir.as_deref())?;
+    let crate::args::ResolvedFleet {
+        path,
+        fleet: selected,
+        journal,
+        ..
+    } = selection.resolve(state_dir.as_deref())?;
     let (operation, plan) = match command {
         FleetAuthCommand::Plan {
             controller,

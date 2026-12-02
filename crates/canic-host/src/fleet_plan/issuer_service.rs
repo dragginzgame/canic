@@ -21,9 +21,7 @@ fn call(fleet: &FleetPlan, root: &Receipt) -> Result<signed::Call<'static>> {
     let args = Request {
         slot: child.slot,
         value: ServiceReservation {
-            fleet: crate::unhex(&fleet.digest()?)?
-                .try_into()
-                .map_err(|_| invalid())?,
+            fleet: crate::decode_hash(&fleet.digest()?).map_err(|_| invalid())?,
             creation: Approval {
                 manager: root.canister.clone(),
                 module_hash: child.release.hash,

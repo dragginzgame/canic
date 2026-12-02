@@ -6,7 +6,7 @@ mkdir -p target/growth
 cargo test --locked -p canic-management-protocol --lib
 records=$(mktemp target/growth/clients.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected CLI") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 "$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-worker > target/growth/worker.json
 cp -- "$(jq -r .wasm target/growth/worker.json)" target/growth/worker.wasm
 for variant in v2 reject; do

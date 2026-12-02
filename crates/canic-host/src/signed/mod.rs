@@ -300,12 +300,27 @@ pub(crate) async fn observe_store(
 }
 
 // Only these typed read contracts may obtain fresh authority, never mutation calls.
-fn metadata_call(plan: &Plan, store: Option<Principal>, deadline: u64) -> Result<Call<'static>> {
-    match store {
+fn metadata_call(
+    plan: &Plan,
+    store: Option<Principal>,
+    expires_at_ns: u64,
+) -> Result<(Authority<'_>, Call<'static>)> {
+    let deadline = expires_at_ns
+        .checked_sub(300_000_000_000)
+        .ok_or_else(|| Error::Invalid("invalid metadata observation authority".into()))?;
+    let call = match store {
         Some(canister) => crate::store_bootstrap::observation(plan, canister, deadline),
         None if plan.store_upgrade_root().is_some() => crate::store_upgrade::observation(plan),
         None => crate::publication::observation(plan, deadline),
-    }
+    }?;
+    Ok((
+        Authority {
+            network: &plan.network,
+            signer: &plan.signer,
+            expires_at_ns,
+        },
+        call,
+    ))
 }
 
 // A retry must use the deadline recorded before the original submission.
@@ -333,24 +348,8 @@ async fn observe_metadata(
     client: &ReadClient,
 ) -> Result<Vec<u8>> {
     let expires_at_ns = retained_deadline(path)?;
-    let dispatch_deadline = expires_at_ns
-        .checked_sub(300_000_000_000)
-        .ok_or_else(|| Error::Invalid("invalid metadata observation authority".into()))?;
-    let call = metadata_call(plan, store, dispatch_deadline)?;
-    execute_with(
-        path,
-        &Authority {
-            network: &plan.network,
-            signer: &plan.signer,
-            expires_at_ns,
-        },
-        &call,
-        identity,
-        icp,
-        client,
-        true,
-    )
-    .await
+    let (authority, call) = metadata_call(plan, store, expires_at_ns)?;
+    execute_with(path, &authority, &call, identity, icp, client, true).await
 }
 
 /// Admit retained operation evidence against its exact signed read contract.
@@ -364,17 +363,10 @@ pub(crate) fn retained_store(path: &Path, plan: &Plan, canister: Principal) -> R
 
 fn retained_metadata(path: &Path, plan: &Plan, store: Option<Principal>) -> Result<Vec<u8>> {
     let expires_at_ns: u64 = store::json(&path.join("authority.json"))?;
-    let deadline = expires_at_ns
-        .checked_sub(300_000_000_000)
-        .ok_or_else(|| Error::Invalid("invalid metadata observation authority".into()))?;
-    let call = metadata_call(plan, store, deadline)?;
+    let (authority, call) = metadata_call(plan, store, expires_at_ns)?;
     admit(
         &store::read(&path.join("signed.json"), store::MAX_RECORD)?,
-        &Authority {
-            network: &plan.network,
-            signer: &plan.signer,
-            expires_at_ns,
-        },
+        &authority,
         &call,
     )?;
     store::read(&path.join("reply.bin"), 2 * 1024 * 1024)

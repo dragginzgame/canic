@@ -8,7 +8,7 @@ cd "$fixture"
 git init -q
 mkdir -p qualification scripts/{ci,dev} target/effects server
 cp "$root"/scripts/ci/{observe-publication-effect.pl,publication-effect-stage.sh} scripts/ci/
-cp "$root/scripts/dev/test-effects.sh" scripts/dev/
+cp "$root"/scripts/dev/{test-effects,cargo-artifact}.sh scripts/dev/
 cp "$root/Cargo.lock" .
 cp "$root/qualification/Cargo.lock" qualification/
 ln -s "$root/vendor" vendor

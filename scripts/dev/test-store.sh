@@ -26,7 +26,7 @@ case "$scope" in
 esac
 records=$(mktemp target/store/cli.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected one CLI") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 build() {
     local name=$1 package=$2
     shift 2
@@ -37,7 +37,7 @@ build() {
 build_hub_example() {
     local name=$1
     cargo build --locked --release --target wasm32-unknown-unknown --manifest-path qualification/Cargo.toml -p canic-shard-hub --example "$name" --message-format=json-render-diagnostics > "$records"
-    cp -- "$(jq -sr '[.[] | select(.reason == "compiler-artifact") | .filenames[] | select(endswith(".wasm"))] | last' "$records")" "target/store/$name.wasm"
+    cp -- "$(bash scripts/dev/cargo-artifact.sh wasm "$name" "$records")" "target/store/$name.wasm"
 }
 build root canic-root
 if [[ "$scope" == relay ]]; then
@@ -110,9 +110,9 @@ fi
 if [[ "$scope" == all || "$scope" == directory ]]; then
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --test relay
     cargo build --locked --release -p canic-root --bin canic-root-client --message-format=json-render-diagnostics > "$records"
-    cp -- "$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic-root-client" and .executable != null) | .executable] | if length == 1 then .[0] else error("expected Root client") end' "$records")" target/store/root.client
+    cp -- "$(bash scripts/dev/cargo-artifact.sh executable canic-root-client "$records")" target/store/root.client
     cargo build --locked -p example-user-directory-hub --features operator-client --bin example-user-directory-hub-client --message-format=json-render-diagnostics > "$records"
-    cp -- "$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "example-user-directory-hub-client") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected hub codec") end' "$records")" target/store/hub.client
+    cp -- "$(bash scripts/dev/cargo-artifact.sh executable example-user-directory-hub-client "$records")" target/store/hub.client
     build recycled-miner example-miner-pool-miner
     build dormant canic-dormant
     "$cli" --json artifact endpoints "target/store/root.wasm" |
@@ -167,7 +167,7 @@ bash scripts/dev/prepare-root-maintenance-fixture.sh target/store/root.wasm targ
 if [[ "$scope" == all || "$scope" == root-maintenance ]]; then
     records=$(mktemp target/store/host-tests.XXXXXX.jsonl)
     cargo test --locked -p canic-host --lib --no-run --message-format=json-render-diagnostics > "$records"
-    CANIC_HOST_CUSTODY_TEST=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic_host") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected Host test executable") end' "$records")
+    CANIC_HOST_CUSTODY_TEST=$(bash scripts/dev/cargo-artifact.sh executable canic_host "$records")
     export CANIC_HOST_CUSTODY_TEST
 fi
 if [[ "$scope" == all || "$scope" == sharding || "$scope" == publication || "$scope" == dispatch || "$scope" == root-maintenance ]]; then

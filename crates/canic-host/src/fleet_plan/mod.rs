@@ -6,6 +6,7 @@ mod tests;
 mod cancellation;
 mod convergence;
 mod history;
+mod installation;
 mod issuer_service;
 mod record;
 mod releases;
@@ -239,7 +240,7 @@ impl FleetPlan {
     }
 
     fn validate(&self) -> Result<()> {
-        self.root.validate()?;
+        let root_operation = self.root.digest()?;
         let root = self.root.deployment.as_ref().ok_or_else(invalid)?;
         if self.children.is_empty()
             || self.version != plan::APPROVAL_VERSION
@@ -286,10 +287,10 @@ impl FleetPlan {
             if child.deployment.app != root.app
                 || child.deployment.fleet != root.fleet
                 || child.deployment.canister == root.canister
-                || child.parent.operation != self.root.digest()?
+                || child.parent.operation != root_operation
                 || child.artifact.bytes > artifact::MAX_ARTIFACT_BYTES
                 || child.creation_cycles != canic_management_protocol::CREATION_CYCLES
-                || crate::unhex(&child.artifact.sha256)?.len() != 32
+                || crate::decode_hash(&child.artifact.sha256).is_err()
                 || child.execute_at_ns < self.root.created_at_ns
                 || child.execute_at_ns.checked_add(CHILD_WINDOW_NS) != Some(self.root.expires_at_ns)
                 || child.execute_at_ns - self.root.created_at_ns > 3_000_000_000_000
@@ -338,10 +339,10 @@ impl FleetPlan {
                     .children
                     .iter()
                     .any(|c| c.deployment == store.deployment)
-                || store.parent.operation != self.root.digest()?
+                || store.parent.operation != root_operation
                 || store.creation_cycles != STORE_CYCLES
                 || store.artifact.bytes > artifact::MAX_WASM
-                || crate::unhex(&store.artifact.sha256)?.len() != 32
+                || crate::decode_hash(&store.artifact.sha256).is_err()
             {
                 return Err(invalid());
             }
@@ -595,32 +596,11 @@ pub fn plan_fleet(
     cycles: Option<u64>,
     execute_at_ns: Option<u64>,
 ) -> Result<FleetPlanning> {
-    plan_fleet_for(
-        journal,
-        config_path,
-        selected,
-        controller,
-        cycles,
-        execute_at_ns,
-        false,
-    )
-}
-
-pub(crate) fn plan_fleet_for(
-    journal: &Path,
-    config_path: &Path,
-    selected: &SelectedFleet,
-    controller: &str,
-    cycles: Option<u64>,
-    execute_at_ns: Option<u64>,
-    initial_only: bool,
-) -> Result<FleetPlanning> {
     selected.validate()?;
-    if !initial_only
-        && (!selected.config.policy.shard_pools.is_empty()
-            || selected.config.policy.registry.is_some()
-            || !selected.config.policy.worker_pools.is_empty()
-            || selected.config.standby_pool.is_some())
+    if !selected.config.policy.shard_pools.is_empty()
+        || selected.config.policy.registry.is_some()
+        || !selected.config.policy.worker_pools.is_empty()
+        || selected.config.standby_pool.is_some()
     {
         if cycles.is_some() || execute_at_ns.is_some() {
             return Err(Error::Invalid(
@@ -631,253 +611,77 @@ pub(crate) fn plan_fleet_for(
             config_path,
             selected,
             controller,
-            true,
             crate::deployment::shard_pin(journal, selected, controller)?,
         );
     }
-    if !initial_only
-        && selected
-            .config
-            .policy
-            .receiver_policy
-            .as_ref()
-            .is_some_and(|p| p.issuer.service().is_none())
+    if selected
+        .config
+        .policy
+        .receiver_policy
+        .as_ref()
+        .is_some_and(|p| p.issuer.service().is_none())
     {
         return Err(Error::Invalid("receiver install requires a resolved Root; bootstrap infrastructure and plan named Store-backed children".into()));
     }
-    let slots = &selected.config.canisters;
-    let mut stores = slots
-        .iter()
-        .filter(|(_, s)| s.canister_type.as_deref() == Some("wasm-store"));
-    let (store_name, store_slot) = stores
-        .next()
-        .ok_or_else(|| Error::Invalid("fleet requires a Wasm Store under Root".into()))?;
-    if stores.next().is_some() || slots.values().any(|s| s.id.is_some()) {
-        return Err(invalid());
-    }
-    let (root_name, _) = slots
-        .iter()
-        .find(|(_, s)| s.canister_type.as_deref() == Some("root") && s.parent.is_none())
-        .ok_or_else(invalid)?;
-    let children: Vec<_> = slots
-        .iter()
-        .filter(|(_, s)| {
-            s.parent.as_ref() == Some(root_name) && s.canister_type.as_deref() != Some("wasm-store")
-        })
-        .collect();
-    let limit = selected
-        .config
-        .policy
-        .subnet_child_limit
-        .unwrap_or(canic_management_protocol::stored::DEFAULT_SUBNET_CHILD_LIMIT);
-    if children.is_empty() || children.len() > limit as usize {
-        return Err(Error::Invalid(format!(
-            "fleet declares {} direct application children under {root_name}; supported range is 1..={limit} (Wasm Store is separate)",
-            children.len()
-        )));
-    }
-    let dynamic = selected.config.policy.dynamic_components();
-    for (name, slot) in slots {
-        let nested = slot
-            .parent
-            .as_ref()
-            .is_some_and(|parent| parent != root_name);
-        if (slot.parent.is_none() && name != root_name) || nested != dynamic.contains(name.as_str())
-        {
-            return Err(Error::Invalid(format!(
-                "{name} must be a direct service under {root_name} or a nested component with a declared allocation policy"
-            )));
-        }
-    }
-    if store_slot.parent.as_ref() != Some(root_name) {
-        return Err(invalid());
-    }
-    let root_bytes = store::read(
-        &selected.wasm_path(config_path, root_name, None)?,
-        artifact::MAX_ARTIFACT_BYTES,
-    )?;
-    let methods = artifact::exported_methods(&root_bytes)?;
-    if !selected.config.policy.attestation_receivers.is_empty()
-        && [
-            "prepare_role_key",
-            "issue_role_proof",
-            "close_role_issuance",
-            "observe_child_deployments",
-        ]
-        .iter()
-        .any(|required| {
-            !methods
-                .iter()
-                .any(|m| m.mode == "update" && m.name == *required)
-        })
-    {
-        return Err(Error::Invalid(
-            "the selected Root is missing required role issuance endpoints".into(),
-        ));
-    }
-    if let Some(service) = selected
-        .config
-        .policy
-        .receiver_policy
-        .as_ref()
-        .and_then(|p| p.issuer.service())
-        && !methods
-            .iter()
-            .any(|m| m.mode == "update" && m.name == "reserve_service")
-    {
-        return Err(Error::Invalid(format!(
-            "receiver_policy.issuer.service = {service:?} requires Root with reserve_service"
-        )));
-    }
-    let mut child_bytes: Vec<_> = children
-        .iter()
-        .map(|(name, _)| {
-            let bytes = store::read(
-                &selected.wasm_path(config_path, name, None)?,
-                artifact::MAX_ARTIFACT_BYTES,
-            )?;
-            crate::config::sharding::check_pool_requirements(&bytes, name, selected)?;
-            Ok(bytes)
-        })
-        .collect::<Result<_>>()?;
-    let store_bytes = store::read(
-        &selected.wasm_path(config_path, store_name, None)?,
-        artifact::MAX_WASM,
-    )?;
-    let now = crate::now()?;
-    let dispatch = execute_at_ns.unwrap_or(now);
-    let name = |slot: &str| DeploymentName {
-        app: selected.app.clone(),
-        fleet: selected.fleet.clone(),
-        canister: slot.into(),
-    };
-    let issuer_service = selected
-        .config
-        .policy
-        .receiver_policy
-        .as_ref()
-        .and_then(|p| p.issuer.service())
-        .map(str::to_owned);
-    let root = Plan {
-        version: plan::APPROVAL_VERSION,
-        network: selected.config.network.clone(),
-        signer: controller.into(),
-        artifact: artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?,
-        action: crate::PlanAction::Create {
-            bootstrap: (issuer_service.is_some()
-                || selected.config.policy.subnet_child_limit.is_some()
-                || children.len() > 3)
-                .then_some(canic_management_protocol::stored::RootBootstrap {
-                    services: u32::try_from(children.len()).map_err(|_| invalid())?,
-                    max_children: limit,
-                    allow_large_subnet: selected.config.policy.allow_large_subnet,
-                }),
-            cycles: cycles
-                .or_else(|| {
-                    (children.len() as u64 + 2)
-                        .checked_mul(1_000_000_000_000)?
-                        .checked_add(STORE_CYCLES)
-                })
-                .ok_or_else(invalid)?
-                .checked_sub(STORE_CYCLES)
-                .ok_or_else(invalid)?,
+    plan_permanent(
+        journal,
+        config_path,
+        selected,
+        controller,
+        PermanentRequest::Converge {
+            cycles,
+            execute_at_ns,
         },
-        created_at_ns: now,
-        expires_at_ns: dispatch.checked_add(CHILD_WINDOW_NS).ok_or_else(invalid)?,
-        deployment: Some(name(root_name)),
-    };
-    let definition = |index: usize| -> Result<FleetChild> {
-        let component = children[index].0;
-        let mut install_input = selected
-            .config
-            .policy
-            .service_install_args
-            .get(component)
-            .map(|path| {
-                store::read(
-                    &config_path.with_file_name(path),
-                    canic_management_protocol::application::MAX_ARGUMENT_BYTES,
-                )
-            })
-            .transpose()?;
+    )
+}
 
-        Ok(FleetChild {
-            upgrade_hooks: artifact::upgrade_hooks(&child_bytes[index])?,
-            slot: ChildId::service(index).ok_or_else(invalid)?,
-            deployment: name(children[index].0),
-            parent: CreatedCanister {
-                operation: String::new(),
-            },
-            artifact: artifact::admit_bounded(&child_bytes[index], artifact::MAX_ARTIFACT_BYTES)?,
-            release: {
-                crate::publication::release_manifest(
-                    ic_wasm_store_protocol::Release {
-                        name: children[index].0.clone(),
-                        version: artifact::digest(&child_bytes[index]),
-                    },
-                    &child_bytes[index],
-                )
-            },
-            funding_operator_type: selected
-                .config
-                .funding_operator_type(children[index].0)
-                .map(str::to_owned),
-            route_operator_type: selected
-                .config
-                .route_operator_type(children[index].0)
-                .map(str::to_owned),
-            receiver: if selected.config.receiver_selected(children[index].0) {
-                let application = install_input.take().unwrap_or_default();
-                if selected
-                    .config
-                    .policy
-                    .attestation_receivers
-                    .contains(component)
-                    && (application.len() != 16 || application == [0; 16])
-                {
-                    return Err(Error::Invalid(format!(
-                        "service_install_args.{component} must supply a nonzero 16-byte DB service nonce"
-                    )));
-                }
-                Some(FleetReceiver {
-                    policy: selected
-                        .config
-                        .policy
-                        .receiver_policy
-                        .clone()
-                        .ok_or_else(invalid)?,
-                    application,
-                })
-            } else {
-                None
-            },
-            install_input,
-            receiver_type: selected
-                .config
-                .policy
-                .attestation_receivers
-                .contains(children[index].0)
-                .then(|| children[index].1.canister_type.clone())
-                .flatten(),
-            creation_cycles: canic_management_protocol::CREATION_CYCLES,
-            execute_at_ns: dispatch,
-        })
+pub(crate) fn plan_bootstrap(
+    journal: &Path,
+    config_path: &Path,
+    selected: &SelectedFleet,
+    controller: &str,
+) -> Result<FleetPlanning> {
+    selected.validate()?;
+    plan_permanent(
+        journal,
+        config_path,
+        selected,
+        controller,
+        PermanentRequest::Bootstrap,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum PermanentRequest {
+    Bootstrap,
+    Converge {
+        cycles: Option<u64>,
+        execute_at_ns: Option<u64>,
+    },
+}
+
+fn plan_permanent(
+    journal: &Path,
+    config_path: &Path,
+    selected: &SelectedFleet,
+    controller: &str,
+    request: PermanentRequest,
+) -> Result<FleetPlanning> {
+    let (cycles, execute_at_ns) = match request {
+        PermanentRequest::Bootstrap => (None, None),
+        PermanentRequest::Converge {
+            cycles,
+            execute_at_ns,
+        } => (cycles, execute_at_ns),
     };
-    let mut value = FleetPlan {
-        shard_verifier: selected.config.policy.has_attested_shards(),
-        issuer_service,
-        version: plan::APPROVAL_VERSION,
-        children: (0..children.len()).map(definition).collect::<Result<_>>()?,
-        root,
-        store: FleetStore {
-            deployment: name(store_name),
-            parent: CreatedCanister {
-                operation: String::new(),
-            },
-            artifact: artifact::admit(&store_bytes)?,
-            creation_cycles: STORE_CYCLES,
-        },
-    };
+    let installation::Installation {
+        plan: mut value,
+        root_bytes,
+        mut child_bytes,
+        store_bytes,
+    } = installation::prepare(config_path, selected, controller, cycles, execute_at_ns)?;
+    let now = value.root.created_at_ns;
+    let root_slot = value.root.deployment.as_ref().ok_or_else(invalid)?;
     let store = Store::open(journal)?;
     // One fleet reservation covers Root and its children before any ID is known.
     let (ids, issues) = crate::fleet::operation_ids(journal, true)?;
@@ -896,7 +700,7 @@ pub(crate) fn plan_fleet_for(
             if cancelled(&dir, &id)? {
                 continue;
             }
-            if old.reserves(&name(root_name)) {
+            if old.reserves(root_slot) {
                 if old.belongs(selected)
                     && old.root.signer == controller
                     && cycles.is_none_or(|budget| old.creation_cycles() == budget)
@@ -1017,7 +821,26 @@ pub(crate) fn plan_fleet_for(
                     .into(),
             ));
         }
-        if initial_only && let Some(history) = history::load(&store, &id, &old, &individual)? {
+        let Some(history) = history::load(&store, &id, &old, &individual)? else {
+            if !individual.is_empty()
+                || value.store.artifact != old.store.artifact
+                || value.root.artifact != old.root.artifact
+                || !value
+                    .children
+                    .iter()
+                    .map(|c| &c.artifact)
+                    .eq(old.children.iter().map(|c| &c.artifact))
+            {
+                return Err(Error::Blocked(format!(
+                    "fleet creation {id} is unfinished; resume its original artifacts"
+                )));
+            }
+            return Ok(FleetPlanning::Create {
+                operation: id,
+                fleet_plan: old,
+            });
+        };
+        if matches!(request, PermanentRequest::Bootstrap) {
             if let Some((pending, _)) = history.pending {
                 return Err(Error::Blocked(format!(
                     "deployment {pending} is pending; inspect fleet status"
@@ -1035,11 +858,11 @@ pub(crate) fn plan_fleet_for(
                 .map(|child| child.deployment.canister.as_str())
                 .chain(
                     (history.root_module != value.root.artifact.sha256)
-                        .then_some(root_name.as_str()),
+                        .then_some(root_slot.canister.as_str()),
                 )
                 .chain(
                     (history.store_binding.module != value.store.artifact.sha256)
-                        .then_some(store_name.as_str()),
+                        .then_some(value.store.deployment.canister.as_str()),
                 )
                 .collect::<Vec<_>>();
             if !changed.is_empty() {
@@ -1054,18 +877,16 @@ pub(crate) fn plan_fleet_for(
         }
         return convergence::plan(
             &store,
-            &id,
-            old,
+            history,
             value,
             (&root_bytes, &child_bytes, store_bytes.as_slice()),
-            &individual,
             &publications,
         );
     }
     if !individual.is_empty() {
         return Err(Error::Blocked("fleet contains single-canister operations; whole-fleet planning requires its retained creation approval".into()));
     }
-    if initial_only {
+    if matches!(request, PermanentRequest::Bootstrap) {
         crate::config::sharding::placement_deadlines(&selected.config.policy)?;
         if let Some(policy) = &selected.config.standby_pool
             && policy.expires_at_ns <= now
@@ -1076,10 +897,11 @@ pub(crate) fn plan_fleet_for(
             )));
         }
     }
+    let root_operation = value.root.digest()?;
     for child in &mut value.children {
-        child.parent.operation = value.root.digest()?;
+        child.parent.operation.clone_from(&root_operation);
     }
-    value.store.parent.operation = value.root.digest()?;
+    value.store.parent.operation = root_operation;
     let id = value.digest()?;
     let dir = store.operation(&id)?;
     let held_parent = ic_host_fs::Directory::open(journal, 0)

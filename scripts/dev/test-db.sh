@@ -10,7 +10,7 @@ rustc -Vv > "$out/compiler.txt"
 git rev-parse HEAD > "$out/source-head.txt"
 tar --exclude=node_modules --exclude=dist -cf "$out/source.tar" Cargo.toml Cargo.lock rust-toolchain.toml crates/canic \
     qualification/Cargo.toml qualification/Cargo.lock qualification/canic-db-witness \
-    scripts/dev/test-db.sh
+    scripts/dev/{test-db,cargo-artifact}.sh
 for label in normal fault incompatible; do
     features=()
     if [[ "$label" == fault ]]; then features=(--features fault-injection); fi
@@ -21,18 +21,18 @@ for label in normal fault incompatible; do
     cargo build --manifest-path qualification/Cargo.toml --locked -p canic-db-witness \
         "${features[@]}" --target wasm32-unknown-unknown --release \
         --message-format=json-render-diagnostics > "$out/$label-build.jsonl"
-    artifact=$(jq -ers '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic_db_witness") | .filenames[] | select(endswith(".wasm"))] | if length == 1 then .[0] else error("expected one Wasm artifact") end' "$out/$label-build.jsonl")
+    artifact=$(bash scripts/dev/cargo-artifact.sh wasm canic_db_witness "$out/$label-build.jsonl")
     cp "$artifact" "$out/$label.wasm"
 done
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$out/cli.jsonl"
-CANIC_CLI=$(jq -es '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected one CLI") end' -r "$out/cli.jsonl")
+CANIC_CLI=$(bash scripts/dev/cargo-artifact.sh executable canic "$out/cli.jsonl")
 export CANIC_CLI
 "$CANIC_CLI" --json artifact endpoints "$out/normal.wasm" |
     jq -e '[.endpoints[] | select(.name | startswith("canic_db_")) | [.mode,.name]] == [["query","canic_db_inspect"]]' >/dev/null
 cargo build --locked --manifest-path qualification/Cargo.toml -p canic-db-witness \
     --example schema-transition --release --target wasm32-unknown-unknown \
     --message-format=json-render-diagnostics > "$out/schema-transition-build.jsonl"
-CANIC_DB_TRANSITION_WASM=$(jq -ers '[.[] | select(.reason == "compiler-artifact" and .target.name == "schema-transition") | .filenames[] | select(endswith(".wasm"))] | if length == 1 then .[0] else error("expected transition Wasm") end' "$out/schema-transition-build.jsonl")
+CANIC_DB_TRANSITION_WASM=$(bash scripts/dev/cargo-artifact.sh wasm schema-transition "$out/schema-transition-build.jsonl")
 export CANIC_DB_TRANSITION_WASM
 # Build the same artifacts the fleet planner inspects, including the registry Store.
 for spec in 'root canic-root fault-injection' 'store ic-wasm-store' \

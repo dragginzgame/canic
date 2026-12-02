@@ -56,7 +56,7 @@ pub(crate) fn validate(plan: &Plan, source: &StoredArtifact) -> Result<()> {
         || id.to_text() != source.store.canister
         || id == principal("aaaaa-aa")?
         || id == principal("2vxsx-fae")?
-        || crate::unhex(&source.store.module)?.len() != 32
+        || crate::decode_hash(&source.store.module).is_err()
         || source.store.module != source.store.module.to_ascii_lowercase()
         || source
             .maintenance

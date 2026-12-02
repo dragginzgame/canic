@@ -179,7 +179,7 @@ impl crate::SelectedFleet {
         };
         let mut records = inventory.records.iter().filter(|(record, network)| {
             network == &self.config.network
-                && record.management.is_some()
+                && record.creation().is_some()
                 && record.deployment.as_ref().is_some_and(|name| {
                     name.app == self.app && name.fleet == self.fleet && name.canister == service
                 })

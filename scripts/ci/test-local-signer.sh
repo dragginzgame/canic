@@ -11,7 +11,7 @@ mkdir -p target
 fixture=$(mktemp -d "$root/target/signer-test.XXXXXXXX")
 records="$fixture/build.jsonl"
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -ers '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected CLI executable") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 "$cli" app build --config apps/examples/counter/canic.toml
 cp -R apps/examples/counter/artifacts "$fixture/artifacts"
 cd "$fixture"

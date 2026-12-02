@@ -132,7 +132,7 @@ fn automatic_root_observations_keep_exact_networks_and_deduplicate_explicit_sele
         root_operation(first.clone()),
         root_operation(second.clone()),
     ];
-    let root = operations[0].management.as_ref().unwrap().manager.clone();
+    let root = operations[0].creation().unwrap().manager.clone();
     let targets = BTreeMap::from([
         ((operations[0].network_id.clone(), root.clone()), first),
         ((operations[1].network_id.clone(), root.clone()), second),
@@ -164,7 +164,7 @@ fn automatic_root_observations_keep_exact_networks_and_deduplicate_explicit_sele
 fn root_reports_cannot_substitute_another_approval_or_a_self_child() {
     let operation = root_operation(Network::Mainnet);
     let network = operation.network_id.clone();
-    let approval = operation.management.clone().unwrap();
+    let approval = operation.creation().unwrap().clone();
     let root = approval.manager.clone();
     let operations = [operation];
     let before = serde_json::to_value(&operations).unwrap();
@@ -241,18 +241,41 @@ fn manager_observation_budget_includes_every_network_bound_owner() {
 
 fn upgrade_operation(network: Network) -> FleetOperation {
     let mut operation = root_operation(network);
-    let creation = operation.management.take().unwrap();
+    let creation = operation.creation().unwrap().clone();
     let child = "ryjl3-tyaaa-aaaaa-aaaba-cai";
     operation.canister = Some(child.into());
-    operation.upgrade = Some(canic_management_protocol::upgrade::Approval {
-        manager: creation.manager,
-        child: child.into(),
-        previous_module: creation.module_hash,
-        module_hash: [9; 32],
-        execute_at_ns: creation.execute_at_ns,
-        expires_at_ns: creation.expires_at_ns,
-    });
+    operation.child_approval = Some(ChildApproval::Upgrade(
+        canic_management_protocol::upgrade::Approval {
+            manager: creation.manager,
+            child: child.into(),
+            previous_module: creation.module_hash,
+            module_hash: [9; 32],
+            execute_at_ns: creation.execute_at_ns,
+            expires_at_ns: creation.expires_at_ns,
+        },
+    ));
     operation
+}
+
+#[test]
+fn fleet_json_exposes_only_the_corresponding_child_approval() {
+    let mut operation = root_operation(Network::Mainnet);
+    let creation = serde_json::to_value(&operation).unwrap();
+    assert_eq!(
+        creation["management"],
+        serde_json::to_value(operation.creation().unwrap()).unwrap()
+    );
+    assert!(creation.get("upgrade").is_none());
+    operation.child_approval = None;
+    let other = serde_json::to_value(operation).unwrap();
+    assert!(other.get("management").is_none() && other.get("upgrade").is_none());
+    let operation = upgrade_operation(Network::Mainnet);
+    let upgrade = serde_json::to_value(&operation).unwrap();
+    assert_eq!(
+        upgrade["upgrade"],
+        serde_json::to_value(operation.upgrade().unwrap()).unwrap()
+    );
+    assert!(upgrade.get("management").is_none());
 }
 
 #[test]
@@ -288,14 +311,14 @@ fn upgrade_only_inventory_selects_roots_by_exact_network() {
         select_managers(&operations, &targets, &Default::default()).unwrap(),
         targets
     );
-    assert!(operations.iter().all(|op| op.management.is_none()));
+    assert!(operations.iter().all(|op| op.creation().is_none()));
 }
 
 #[test]
 fn upgrade_reports_must_match_the_entire_retained_approval() {
     use canic_management_protocol::upgrade::{Phase, Status};
     let operation = upgrade_operation(Network::Mainnet);
-    let expected = operation.upgrade.as_ref().unwrap();
+    let expected = operation.upgrade().unwrap();
     assert!(check_upgrade_report(expected, &Status::default()).is_ok());
     let matching = Status {
         approval: Some(expected.clone()),
@@ -326,7 +349,7 @@ fn upgrade_reports_must_match_the_entire_retained_approval() {
 #[test]
 fn upgrade_target_also_constrains_creation_report_inventory() {
     let operation = upgrade_operation(Network::Mainnet);
-    let expected = operation.upgrade.as_ref().unwrap();
+    let expected = operation.upgrade().unwrap();
     let manager = expected.manager.clone();
     let network = operation.network_id.clone();
     let mut report = canic_management_protocol::Status {
@@ -346,7 +369,7 @@ fn upgrade_target_also_constrains_creation_report_inventory() {
     report.approval.as_mut().unwrap().module_hash = [8; 32];
     assert!(check_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
     report.approval.as_mut().unwrap().module_hash =
-        operations[0].upgrade.as_ref().unwrap().previous_module;
+        operations[0].upgrade().unwrap().previous_module;
     report.worker = Some("r7inp-6aaaa-aaaaa-aaabq-cai".into());
     assert!(check_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
 }

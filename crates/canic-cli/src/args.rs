@@ -113,71 +113,69 @@ pub(super) struct FleetScope {
     /// Select a journal directory. For status, this alone inspects that journal directly.
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
-    /// Select a canic.toml outside normal workspace discovery.
-    #[arg(long, value_name = "PATH", value_parser = canonical_declaration)]
-    pub(super) config: Option<PathBuf>,
-    /// Select an app; required when the config has multiple apps.
-    #[arg(long)]
-    pub(super) app: Option<String>,
-    /// Select a fleet within the app; required when the app has multiple fleets.
-    #[arg(long)]
-    pub(super) fleet: Option<String>,
+    #[command(flatten)]
+    pub(super) selection: CanisterConfigArgs,
+}
+
+pub(super) struct ResolvedFleet {
+    pub(super) path: PathBuf,
+    pub(super) config: canic_host::Config,
+    pub(super) fleet: canic_host::SelectedFleet,
+    pub(super) journal: PathBuf,
+}
+
+pub(super) struct StatusScope {
+    pub(super) path: PathBuf,
+    pub(super) fleet: Option<canic_host::SelectedFleet>,
+    pub(super) journal: PathBuf,
+    pub(super) warning: Option<String>,
+}
+
+fn journal_path(
+    path: &std::path::Path,
+    fleet: &canic_host::SelectedFleet,
+    state_dir: Option<&std::path::Path>,
+) -> PathBuf {
+    state_dir.map_or_else(|| fleet.journal_path(path), std::path::Path::to_path_buf)
 }
 
 impl FleetScope {
-    fn config_path(&self) -> canic_host::Result<PathBuf> {
-        canic_host::resolve_config_path(
-            std::path::Path::new(""),
-            self.config.as_deref(),
-            self.app.as_deref(),
-        )
+    pub(super) fn resolve(&self) -> canic_host::Result<ResolvedFleet> {
+        self.selection.resolve(self.state_dir.as_deref())
     }
 
-    fn journal(&self, path: &std::path::Path, fleet: &canic_host::SelectedFleet) -> PathBuf {
-        self.state_dir
-            .clone()
-            .unwrap_or_else(|| fleet.journal_path(path))
-    }
-
-    pub(super) fn resolve(
-        &self,
-    ) -> canic_host::Result<(PathBuf, canic_host::SelectedFleet, PathBuf)> {
-        let path = self.config_path()?;
-        let selected =
-            canic_host::load_config(&path)?.select(self.app.as_deref(), self.fleet.as_deref())?;
-        let journal = self.journal(&path, &selected);
-        Ok((path, selected, journal))
-    }
-
-    pub(super) fn resolve_status(
-        &self,
-    ) -> canic_host::Result<(
-        PathBuf,
-        Option<canic_host::SelectedFleet>,
-        PathBuf,
-        Option<String>,
-    )> {
+    pub(super) fn resolve_status(&self) -> canic_host::Result<StatusScope> {
         if let Some(journal) = &self.state_dir
-            && self.config.is_none()
-            && self.app.is_none()
-            && self.fleet.is_none()
+            && self.selection.config.config.is_none()
+            && self.selection.app.is_none()
+            && self.selection.fleet.is_none()
         {
-            return Ok((PathBuf::new(), None, journal.clone(), None));
+            return Ok(StatusScope {
+                path: PathBuf::new(),
+                fleet: None,
+                journal: journal.clone(),
+                warning: None,
+            });
         }
-        let path = self.config_path()?;
+        let path = self.selection.config.path(self.selection.app.as_deref())?;
         let (selected, warning) = canic_host::local_fleet::select_for_status(
             &path,
-            self.app.as_deref(),
-            self.fleet.as_deref(),
+            self.selection.app.as_deref(),
+            self.selection.fleet.as_deref(),
         )?;
-        let journal = self.journal(&path, &selected);
-        Ok((path, Some(selected), journal, warning))
+        let journal = journal_path(&path, &selected, self.state_dir.as_deref());
+        Ok(StatusScope {
+            path,
+            fleet: Some(selected),
+            journal,
+            warning,
+        })
     }
 
     pub(super) fn operation_dir(&self, digest: &str) -> canic_host::Result<PathBuf> {
-        let (_, selected, journal) = self.resolve()?;
-        selected.check_operation(&journal, digest)?;
-        Ok(journal)
+        let resolved = self.resolve()?;
+        resolved.fleet.check_operation(&resolved.journal, digest)?;
+        Ok(resolved.journal)
     }
 }
 
@@ -419,56 +417,7 @@ pub(super) enum FleetCommand {
     },
     /// Plan deployment, maintenance or publication, or preview child placement and standby pool policy.
     #[command(mut_arg("icp_bin", |arg| arg.conflicts_with("controller")))]
-    Plan {
-        #[command(flatten)]
-        scope: FleetScope,
-        /// App-defined slot for deployment or artifact publication; repeats reuse its plan.
-        #[arg(long, value_name = "SLOT")]
-        canister: Option<String>,
-        /// Local Wasm input; omit for a named canister with an app-defined Wasm path.
-        #[arg(long, value_name = "WASM_FILE")]
-        wasm: Option<PathBuf>,
-        /// Controller principal to bind into this exact plan.
-        #[arg(
-            long,
-            value_name = "PRINCIPAL",
-            required_unless_present = "identity",
-            conflicts_with = "identity"
-        )]
-        controller: Option<String>,
-        /// Read this signer's public principal and bind it as the controller; signs nothing.
-        #[arg(long, required_unless_present = "controller")]
-        identity: Option<String>,
-        #[command(flatten)]
-        signer: SignerArgs,
-        /// Existing canister to upgrade, preserving its principal.
-        #[arg(long, value_name = "PRINCIPAL", requires = "previous_module")]
-        target: Option<String>,
-        /// Certified module hash from the previous deployment receipt.
-        #[arg(long, requires = "target")]
-        previous_module: Option<String>,
-        /// Exact reviewed Root module for child management, Store bootstrap or publication.
-        #[arg(long, value_name = "SHA256", requires = "canister")]
-        root_module: Option<String>,
-        /// Exact initialization or upgrade frame to retain in a Store-backed child plan.
-        #[arg(long, value_name = "FILE", requires_all = ["canister", "root_module", "release"])]
-        install_args: Option<PathBuf>,
-        /// Install at the principal Root reserved for this permanent slot.
-        #[arg(long, requires = "install_args", conflicts_with = "target")]
-        reserved_child: Option<String>,
-        /// Exact nonzero attempt for a child with managed upgrade hooks.
-        #[arg(long, requires = "target", value_parser = clap::value_parser!(u64).range(1..))]
-        upgrade_attempt: Option<u64>,
-        #[command(flatten)]
-        publication: Box<PublicationArgs>,
-        /// Optional future Unix seconds for Root's child dispatch; default is ready once approved.
-        /// Reopening a slot keeps its original schedule.
-        #[arg(long, value_name = "UNIX_SECONDS")]
-        execute_at: Option<u64>,
-        /// Total creation debit ceiling including fees: fleet defaults to 3T/4T for one/two apps, plus 1T for Store; single creation 1T, upgrade zero.
-        #[arg(long, value_parser = clap::value_parser!(u64).range(0..=5_000_000_000_000))]
-        cycles: Option<u64>,
-    },
+    Plan(PlanArgs),
     /// Approve this exact digest and apply or resume its original signed attempts.
     Apply {
         #[command(flatten)]
@@ -611,23 +560,18 @@ pub(super) struct CanisterConfigArgs {
 impl CanisterConfigArgs {
     pub(super) fn resolve(
         &self,
-    ) -> canic_host::Result<(PathBuf, canic_host::Config, canic_host::SelectedFleet)> {
+        state_dir: Option<&std::path::Path>,
+    ) -> canic_host::Result<ResolvedFleet> {
         let path = self.config.path(self.app.as_deref())?;
         let config = canic_host::load_config(&path)?;
-        let selected = config.select(self.app.as_deref(), self.fleet.as_deref())?;
-        Ok((path, config, selected))
-    }
-
-    pub(super) fn resolve_journal(
-        &self,
-        state_dir: Option<&std::path::Path>,
-    ) -> canic_host::Result<(PathBuf, canic_host::SelectedFleet, PathBuf)> {
-        let (path, _, selected) = self.resolve()?;
-        let journal = state_dir.map_or_else(
-            || selected.journal_path(&path),
-            std::path::Path::to_path_buf,
-        );
-        Ok((path, selected, journal))
+        let fleet = config.select(self.app.as_deref(), self.fleet.as_deref())?;
+        let journal = journal_path(&path, &fleet, state_dir);
+        Ok(ResolvedFleet {
+            path,
+            config,
+            fleet,
+            journal,
+        })
     }
 }
 
@@ -708,7 +652,7 @@ impl FleetCommand {
         match self {
             Self::Bootstrap(stage) | Self::Placement(stage) => Some(&stage.operator().scope),
             Self::Deploy(operator) => Some(&operator.scope),
-            Self::Plan { scope, .. }
+            Self::Plan(PlanArgs { scope, .. })
             | Self::Cancel { scope, .. }
             | Self::Apply { scope, .. }
             | Self::Reconcile { scope, .. }
@@ -928,6 +872,58 @@ pub(super) fn parse_cli(mut argv: Vec<std::ffi::OsString>) -> Result<Cli, clap::
         }
     }
     Cli::from_arg_matches(&command.try_get_matches_from(argv)?)
+}
+
+#[derive(Args)]
+pub(super) struct PlanArgs {
+    #[command(flatten)]
+    pub(super) scope: FleetScope,
+    /// App-defined slot for deployment or artifact publication; repeats reuse its plan.
+    #[arg(long, value_name = "SLOT")]
+    pub(super) canister: Option<String>,
+    /// Local Wasm input; omit for a named canister with an app-defined Wasm path.
+    #[arg(long, value_name = "WASM_FILE")]
+    pub(super) wasm: Option<PathBuf>,
+    /// Controller principal to bind into this exact plan.
+    #[arg(
+        long,
+        value_name = "PRINCIPAL",
+        required_unless_present = "identity",
+        conflicts_with = "identity"
+    )]
+    pub(super) controller: Option<String>,
+    /// Read this signer's public principal and bind it as the controller; signs nothing.
+    #[arg(long, required_unless_present = "controller")]
+    pub(super) identity: Option<String>,
+    #[command(flatten)]
+    pub(super) signer: SignerArgs,
+    /// Existing canister to upgrade, preserving its principal.
+    #[arg(long, value_name = "PRINCIPAL", requires = "previous_module")]
+    pub(super) target: Option<String>,
+    /// Certified module hash from the previous deployment receipt.
+    #[arg(long, requires = "target")]
+    pub(super) previous_module: Option<String>,
+    /// Exact reviewed Root module for child management, Store bootstrap or publication.
+    #[arg(long, value_name = "SHA256", requires = "canister")]
+    pub(super) root_module: Option<String>,
+    /// Exact initialization or upgrade frame to retain in a Store-backed child plan.
+    #[arg(long, value_name = "FILE", requires_all = ["canister", "root_module", "release"])]
+    pub(super) install_args: Option<PathBuf>,
+    /// Install at the principal Root reserved for this permanent slot.
+    #[arg(long, requires = "install_args", conflicts_with = "target")]
+    pub(super) reserved_child: Option<String>,
+    /// Exact nonzero attempt for a child with managed upgrade hooks.
+    #[arg(long, requires = "target", value_parser = clap::value_parser!(u64).range(1..))]
+    pub(super) upgrade_attempt: Option<u64>,
+    #[command(flatten)]
+    pub(super) publication: Box<PublicationArgs>,
+    /// Optional future Unix seconds for Root's child dispatch; default is ready once approved.
+    /// Reopening a slot keeps its original schedule.
+    #[arg(long, value_name = "UNIX_SECONDS")]
+    pub(super) execute_at: Option<u64>,
+    /// Total creation debit ceiling including fees: fleet defaults to 3T/4T for one/two apps, plus 1T for Store; single creation 1T, upgrade zero.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(0..=5_000_000_000_000))]
+    pub(super) cycles: Option<u64>,
 }
 
 #[derive(Args)]

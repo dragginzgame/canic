@@ -162,22 +162,10 @@ async fn start_inner(
     }
     let selected = crate::load_config(path)?.select(Some(&app), Some(&fleet))?;
     stage(StartupProgress::Working("Plan initial installation"));
-    let operation = match crate::fleet_plan::plan_fleet_for(
-        &journal,
-        path,
-        &selected,
-        &controller,
-        None,
-        None,
-        true,
-    )? {
+    let operation = match crate::fleet_plan::plan_bootstrap(&journal, path, &selected, &controller)?
+    {
         FleetPlanning::Create { operation, .. } => Some(operation),
         FleetPlanning::Unchanged { .. } => None,
-        FleetPlanning::ShardPool { .. } | FleetPlanning::PlacementPools { .. } => {
-            return Err(Error::Blocked(
-                "placement requires service installation and separate pool approvals".into(),
-            ));
-        }
         _ => {
             return Err(Error::Blocked(
                 "fleet deployment changed; review the explicit operation with canic fleet plan"

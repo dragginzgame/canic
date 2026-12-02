@@ -5,7 +5,7 @@ cd "$root"
 mkdir -p target/publication
 records=$(mktemp target/publication/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
-cli=$(jq -sr '[.[] | select(.reason == "compiler-artifact" and .target.name == "canic") | .executable | select(. != null)] | unique | if length == 1 then .[0] else error("expected one CLI") end' "$records")
+cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 for entry in root:canic-root store:ic-wasm-store; do
     name=${entry%%:*}
     package=${entry#*:}
