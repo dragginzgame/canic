@@ -49,7 +49,7 @@ fn child_record(dir: &Path, wasm: &Path) -> (String, Plan) {
             root_module: "01".repeat(32),
             execute_at_ns: at,
             slot: ChildId::FIRST,
-            arguments: None,
+            arguments: Vec::new(),
             upgrade_hooks: false,
             reserved_child: None,
             upgrade_attempt: None,
@@ -280,7 +280,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
             }),
             Some(ManagedOwner {
                 child_evidence_only: false,
-                arguments: None,
+                arguments: Vec::new(),
                 upgrade_hooks: false,
                 reserved_child: None,
                 upgrade_attempt: None,
@@ -826,7 +826,7 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
         let crate::PlanAction::UpgradeChild { owner, .. } = &mut blob.action else {
             panic!("expected child upgrade")
         };
-        owner.arguments = Some(vec![1]);
+        owner.arguments = vec![1];
         owner.upgrade_attempt = Some(1);
         owner.upgrade_hooks = true;
         owner.child_evidence_only = child_evidence_only;
@@ -911,7 +911,7 @@ fn assert_application_arguments(
         .unwrap()
     };
     let approved_args = named(1);
-    owner.arguments = Some(approved_args.clone());
+    owner.arguments.clone_from(&approved_args);
     plan.validate().unwrap();
     let digest = plan.digest().unwrap();
     assert_ne!(digest, original.digest().unwrap());
@@ -1016,16 +1016,19 @@ fn assert_application_arguments(
     let crate::PlanAction::CreateChild(owner) = &mut plan.action else {
         unreachable!()
     };
-    owner.arguments = Some(named(2));
+    owner.arguments = named(2);
     assert_ne!(digest, plan.digest().unwrap());
     assert!(!crate::plan::same_authority(original, &plan));
-    for arguments in [vec![], vec![0; application::MAX_ARGUMENT_BYTES + 1]] {
-        let crate::PlanAction::CreateChild(owner) = &mut plan.action else {
-            unreachable!()
-        };
-        owner.arguments = Some(arguments);
-        assert!(plan.validate().is_err());
-    }
+    let crate::PlanAction::CreateChild(owner) = &mut plan.action else {
+        unreachable!()
+    };
+    owner.arguments.clear();
+    assert_eq!(plan.digest().unwrap(), original.digest().unwrap());
+    let crate::PlanAction::CreateChild(owner) = &mut plan.action else {
+        unreachable!()
+    };
+    owner.arguments = vec![0; application::MAX_ARGUMENT_BYTES + 1];
+    assert!(plan.validate().is_err());
 }
 
 // Both effect readers must retain delivery across partial recovery replies and

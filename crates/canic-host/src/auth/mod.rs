@@ -62,9 +62,9 @@ pub struct AuthConfig {
     /// Canonical network identity; not the Host transport/trust digest.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub network_id: String,
-    /// Logical application identity; independent of display names and fleet instances.
+    /// Credential audience as 64 lowercase hexadecimal digits. Inherited from a matching receiver policy when omitted.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub application_id: String,
+    pub audience_id: String,
     /// Credential role accepted for the authenticated caller.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
@@ -94,11 +94,15 @@ fn invalid(message: &str) -> Error {
     Error::Invalid(message.into())
 }
 
-fn hex32(value: &str) -> Result<[u8; 32]> {
-    if value.len() != 64 || value != value.to_ascii_lowercase() {
-        return Err(invalid(
-            "Auth identities and keys require 64 lowercase hexadecimal digits",
-        ));
+fn hex32(field: &str, value: &str) -> Result<[u8; 32]> {
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err(Error::Invalid(format!(
+            "Auth {field} requires 64 lowercase hexadecimal digits, got {value:?}"
+        )));
     }
     crate::unhex(value)?
         .try_into()
@@ -122,10 +126,10 @@ impl AuthConfig {
         let grant = wire::Grant {
             receiver: principal(receiver)?,
             issuer: principal(&self.issuer)?,
-            key: hex32(&self.key)?,
+            key: hex32("key", &self.key)?,
             audience: model::AudienceId {
-                canonical_network_id: hex32(&self.network_id)?,
-                application_id: hex32(&self.application_id)?,
+                canonical_network_id: hex32("network_id", &self.network_id)?,
+                application_id: hex32("audience_id", &self.audience_id)?,
             },
             grant: model::DelegatedRoleGrant {
                 target: Text::new(self.role.clone()).map_err(supplier)?,
@@ -212,7 +216,7 @@ pub struct AuthReceipt {
 pub(crate) fn validate(plan: &Plan, approval: &AuthApproval) -> Result<()> {
     for target in [&approval.root, &approval.receiver] {
         principal(&target.canister)?;
-        hex32(&target.module)?;
+        hex32("module", &target.module)?;
     }
     if approval.root.canister == approval.receiver.canister
         || approval.receiver.canister != approval.grant.receiver.to_text()

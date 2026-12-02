@@ -537,6 +537,32 @@ package outside its supplier's supported range merely to remove a duplicate.
   every upstream release. Routine validation and deployment use their reviewed
   locked inputs; batch optional refreshes at requested maintenance boundaries.
 
+### Review qualification before deployment
+
+Before freezing a release candidate, trace the selected release and publication
+targets to the consumers they actually exercise. For migrations in the release,
+also inspect the affected repository-owned Make targets, CI jobs, scripts and
+operator instructions. A Cargo lockfile shows only part of the selection. Look
+for scripts that fetch a tag or archive, apply a migration patch, inject test
+code, select a predecessor executable or dispatch tests by historical name.
+Check the effective source, package and test selection against the consumer
+and behavior each target claims to qualify.
+
+Complete a hard cut by exercising the supported caller against the candidate
+and retiring superseded adapters, aliases, comparison modes, fixtures and their
+entrypoints together. Review assertions tied to old names, bytes or diagnostics.
+Preserve distinct obligations such as refusal without data loss, approval
+identity and rollback through the smallest fixture that demonstrates them.
+Keep a historical input when a named supported version pair, independent
+protocol reference or explicitly maintained comparison requires that input.
+Record that purpose at the owning target.
+
+If a required gate patches an obsolete caller, selects a missing test or
+exercises a different version from the one it claims, correct the gate and
+verify the affected path before delivery. Track unrelated optional cleanup
+with its owner. Use the existing release preflight and focused evidence for
+this review; a release does not trigger a sibling audit.
+
 <a id="repository-files-no-symlinks"></a>
 
 ## Repository files: self-contained source and packages

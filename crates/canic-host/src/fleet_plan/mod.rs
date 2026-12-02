@@ -161,7 +161,7 @@ pub struct FleetPlan {
     pub store: FleetStore,
 }
 
-const CONTRACT: &str = "canic:sparse/service-fleet-plan.v1";
+const CONTRACT: &str = "canic:managed-install/service-fleet-plan.v1";
 const CHILD_WINDOW_NS: u64 = 600_000_000_000;
 
 impl FleetPlan {
@@ -207,11 +207,9 @@ impl FleetPlan {
             .iter()
             .any(|child| child.install_input.is_some());
         match (self.issuer_service.is_some(), inputs, receiver) {
-            (true, _, true) => "canic:typed-services/named-issuer-fleet-plan.v1",
-            (false, true, true) => "canic:typed-services/service-input-fleet-plan.v1",
-            (false, false, true) => "canic:typed-services/receiver-service-fleet-plan.v1",
-            (true, _, false) => "canic:sparse/named-issuer-fleet-plan.v1",
-            (false, true, false) => "canic:sparse/service-input-fleet-plan.v1",
+            (true, _, _) => "canic:managed-install/named-issuer-fleet-plan.v1",
+            (false, true, _) => "canic:managed-install/service-input-fleet-plan.v1",
+            (false, false, true) => "canic:managed-install/receiver-service-fleet-plan.v1",
             (false, false, false) => CONTRACT,
         }
     }
@@ -363,7 +361,7 @@ impl FleetPlan {
             artifact: child.artifact.clone(),
             action: crate::PlanAction::CreateChild(ManagedOwner {
                 child_evidence_only: false,
-                arguments: None,
+                arguments: Vec::new(),
                 upgrade_hooks: child.upgrade_hooks,
                 reserved_child: None,
                 upgrade_attempt: None,
@@ -456,7 +454,7 @@ impl FleetPlan {
             && let crate::PlanAction::CreateChild(owner) = &mut plan.action
         {
             owner.child_evidence_only = true;
-            owner.arguments = Some(arguments);
+            owner.arguments = arguments;
             plan.validate()?;
         }
         Ok(plan)
@@ -950,7 +948,7 @@ pub(crate) fn plan_fleet_for(
                 &value.root.controller,
                 child.install_input.clone().unwrap_or_default(),
             )?;
-            if plan.management().ok_or_else(invalid)?.arguments != arguments {
+            if plan.management().ok_or_else(invalid)?.arguments != arguments.unwrap_or_default() {
                 return Err(Error::Blocked(format!(
                     "service install input for {} differs from its retained approval",
                     name.canister

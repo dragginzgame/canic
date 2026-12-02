@@ -2,6 +2,19 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.296.0] - 2026-12-02
+
+### 🔧 Changed
+
+The optional DB adapter and qualification workspace use IC DB 0.51.0. Applications with stored Account or Subaccount fields need fresh stores or an application-owned data migration. Relay qualification uses the published 0.2.3 library and its matching counter fixture.
+
+With PocketIC prepared, exercise the installed DB roles and the Relay counter upgrade.
+
+```sh
+bash scripts/dev/test-store.sh db-roles
+bash scripts/dev/test-store.sh relay ../ic-relay
+```
+
 ## [0.295.0] - 2026-12-02
 
 ### 🔧 Changed

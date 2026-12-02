@@ -214,7 +214,7 @@ pub(super) fn plan(
             deployment: Some(selected.deployment.clone()),
             action: PlanAction::CreateChild(crate::ManagedOwner {
                 child_evidence_only: arguments.is_some(),
-                arguments,
+                arguments: arguments.unwrap_or_default(),
                 upgrade_hooks: selected.upgrade_hooks,
                 reserved_child: None,
                 upgrade_attempt: None,
@@ -343,7 +343,7 @@ pub(super) fn plan(
             "plan this child with --upgrade-attempt and its required reopen arguments".into(),
         ));
     }
-    owner.arguments = None;
+    owner.arguments.clear();
     owner.execute_at_ns = selected.execute_at_ns;
     owner.root_module = root_module;
     {

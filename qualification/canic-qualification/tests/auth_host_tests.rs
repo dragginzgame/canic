@@ -109,7 +109,7 @@ async fn approval_journey(operator_owned: bool) {
         "network":{"kind":"Local", "url":url, "root_key":hex(&owner.client().root_key().await.unwrap()), "root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(), "routing_canister":root.to_text()},
         "journal":"journal", "canisters":{"root":{"id":root.to_text()}, "receiver":{"id":receiver.to_text()}},
         "auth":[{"root":"root", "receiver":"receiver", "issuer":Principal::from_slice(&[1]).to_text(),
-            "key":hex(&KEY), "network_id":hex(&[0x11;32]), "application_id":hex(&[0x22;32]),
+            "key":hex(&KEY), "network_id":hex(&[0x11;32]), "audience_id":hex(&[0x22;32]),
             "role":"user", "scopes":["read"], "not_before_ns":now - SECOND, "expires_at_ns":now + 600 * SECOND}]
     }}}}});
     if operator_owned {

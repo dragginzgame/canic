@@ -754,7 +754,7 @@ fn borrowed_fleet_record_preserves_owned_json_wire_and_digest() {
     retired["contract"] = "canic:fleet-plan.v1".into();
     assert!(serde_json::from_value::<FleetPlan>(retired).is_err());
     let mut positional = serde_json::to_value(&fleet).unwrap();
-    positional["contract"] = "canic:service-fleet-plan.v1".into();
+    positional["contract"] = "canic:sparse/service-fleet-plan.v1".into();
     assert!(serde_json::from_value::<FleetPlan>(positional).is_err());
     let original = Owned {
         contract: CONTRACT.into(),
@@ -797,7 +797,7 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
         issuer: crate::IssuerSelection::Principal(issuer.into()),
         role: "user".into(),
         network_id: "11".repeat(32),
-        application_id: "22".repeat(32),
+        audience_id: "22".repeat(32),
         limits: canic::auth::install::LimitsPolicy {
             max_sessions: None,
             max_admitted_logins: None,
@@ -863,10 +863,8 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
             ChildId::FIRST,
         )
         .unwrap();
-    let args = canic::auth::install::Install::decode(
-        child.management().unwrap().arguments.as_ref().unwrap(),
-    )
-    .unwrap();
+    let args =
+        canic::auth::install::Install::decode(&child.management().unwrap().arguments).unwrap();
     assert_eq!(args.issuer.to_text(), issuer);
     assert_eq!(args.root.to_text(), root.canister);
     assert_eq!(args.application, b"original");
@@ -901,10 +899,7 @@ fn service_install_uses_only_the_original_approved_bytes() {
             ChildId::FIRST,
         )
         .unwrap();
-    assert_eq!(
-        plan.management().unwrap().arguments.as_deref(),
-        Some(b"original".as_slice())
-    );
+    assert_eq!(plan.management().unwrap().arguments.as_slice(), b"original");
 }
 
 #[test]

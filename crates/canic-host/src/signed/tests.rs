@@ -176,7 +176,7 @@ async fn recovery_retains_exact_attempt_and_deadline_after_effect_expiry() {
     let (_, mut plan, _) = fixture();
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
-        arguments: None,
+        arguments: Vec::new(),
         upgrade_hooks: false,
         reserved_child: None,
         upgrade_attempt: None,
@@ -484,7 +484,7 @@ async fn observation_authority_cannot_dispatch_effects_after_approval_expiry() {
     let (_, mut plan, mut call) = fixture_expiry(false);
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
-        arguments: None,
+        arguments: Vec::new(),
         upgrade_hooks: false,
         reserved_child: None,
         upgrade_attempt: None,
@@ -558,7 +558,7 @@ async fn stored_observation_rejects_other_contracts_before_signing() {
     let (_, mut plan, _) = fixture();
     plan.action = crate::PlanAction::CreateChild(crate::ManagedOwner {
         child_evidence_only: false,
-        arguments: None,
+        arguments: Vec::new(),
         upgrade_hooks: false,
         reserved_child: None,
         upgrade_attempt: None,

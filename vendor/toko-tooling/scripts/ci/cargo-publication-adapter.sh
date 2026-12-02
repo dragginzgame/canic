@@ -66,15 +66,19 @@ perl "$self/cargo-publication-selection.pl" "$selection/metadata.json" \
 arguments=()
 while IFS= read -r -d '' package; do arguments+=(--package "$package"); done < "$selection/packages.nul"
 [[ ${#arguments[@]} -gt 0 ]] || exit 2
+# Keep all attempts under the shared lock's parent. Pass simply expanded Make
+# variables so the adapter wins over inherited overrides and paths stay literal.
+attempt="$parent/$mode.${selection##*/}"
+verify_make=("${CARGO_PUBLISH_MAKE:-make}" --no-print-directory
+    "CARGO_PUBLISH_SELECTION_DIR:=${selection//\$/\$\$}"
+    "CARGO_PUBLISH_ATTEMPT_DIR:=${attempt//\$/\$\$}"
+    "CARGO_PUBLISH_MODE:=$mode")
 for target in "${verify_targets[@]}"; do
     if [[ -n "${RELEASE_TIMING_JOURNAL:-}" ]]; then
         perl "$self/release-timing.pl" run "publication-admission:$target" executed \
-            "${CARGO_PUBLISH_MAKE:-make}" --no-print-directory "$target"
+            "${verify_make[@]}" "$target"
     else
-        "${CARGO_PUBLISH_MAKE:-make}" --no-print-directory "$target"
+        "${verify_make[@]}" "$target"
     fi
 done
-# Every invocation uses the same parent lock; unique selection evidence is never
-# the runner's lock namespace. Retained incomplete attempts prevent blind replay.
-attempt="$parent/$mode.${selection##*/}"
 exec bash "$self/run-cargo-publication.sh" "$mode" "$attempt" "$source" "$registry" "${arguments[@]}" ${options[@]+"${options[@]}"}

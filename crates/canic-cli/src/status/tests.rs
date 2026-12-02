@@ -497,13 +497,13 @@ fn receipts_are_historical_and_display_escaping_preserves_raw_evidence() {
 
 fn managed_state(upgrade: bool) -> serde_json::Value {
     let mut value = state();
-    let owner = serde_json::json!({"upgrade_hooks":false, "child_evidence_only":false, "root":"rrkah-fqaaa-aaaaa-aaaaq-cai", "root_module":"d".repeat(64),
+    let owner = serde_json::json!({"upgrade_hooks":false, "child_evidence_only":false, "arguments":[], "root":"rrkah-fqaaa-aaaaa-aaaaq-cai", "root_module":"d".repeat(64),
         "execute_at_ns":1_500_000_000_u64, "slot":canic_management_protocol::children::ChildId::FIRST, "source":{
             "store":{"canister":"aaaaa-aa","module":"f".repeat(64)}, "manifest":{"release":{"name":"worker","version":"v1"},"hash":([1;32]),"bytes":8,"chunks":[([1;32])]}}});
     value["plan"]["action"] = if upgrade {
-        serde_json::json!({"contract":"canic:sparse/store-child-upgrade.v1","approval":{"owner":owner,"target":{"canister":"ryjl3-tyaaa-aaaaa-aaaba-cai","module":"c".repeat(64)}}})
+        serde_json::json!({"contract":"canic:sparse/managed-child-upgrade.v1","approval":{"owner":owner,"target":{"canister":"ryjl3-tyaaa-aaaaa-aaaba-cai","module":"c".repeat(64)}}})
     } else {
-        serde_json::json!({"contract":"canic:sparse/store-child-creation.v1","approval":owner})
+        serde_json::json!({"contract":"canic:sparse/managed-child-install.v1","approval":owner})
     };
     value["effects"] = serde_json::json!({"stage":"reply_retained"});
     value

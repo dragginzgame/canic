@@ -60,7 +60,8 @@ pub fn create_managed_plan(
                 canic_management_protocol::application::MAX_ARGUMENT_BYTES,
             )
         })
-        .transpose()?;
+        .transpose()?
+        .unwrap_or_default();
     selection.validate()?;
     let role_service = input.target.is_none()
         && selection
@@ -220,30 +221,27 @@ pub fn create_managed_plan(
                 &root,
                 &input.controller,
             )?;
-            Some(receiver_config.db_service_install_args(
+            receiver_config.db_service_install_args(
                 canister,
                 &root,
-                &arguments.unwrap_or_default(),
+                &arguments,
                 pin,
                 &input.controller,
-            )?)
+            )?
         } else {
-            let application = selection.config.bind_hub_operator(
-                canister,
-                &input.controller,
-                arguments.unwrap_or_default(),
-            )?;
-            Some(receiver_config.receiver_install_args(canister, &root, application)?)
+            let application =
+                selection
+                    .config
+                    .bind_hub_operator(canister, &input.controller, arguments)?;
+            receiver_config.receiver_install_args(canister, &root, application)?
         }
     } else if input.target.is_none()
         && (selection.config.route_operator_type(canister).is_some()
             || selection.config.funding_operator_type(canister).is_some())
     {
-        Some(selection.config.bind_hub_operator(
-            canister,
-            &input.controller,
-            arguments.unwrap_or_default(),
-        )?)
+        selection
+            .config
+            .bind_hub_operator(canister, &input.controller, arguments)?
     } else {
         arguments
     };

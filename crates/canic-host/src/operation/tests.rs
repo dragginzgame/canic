@@ -64,40 +64,56 @@ fn replacement_codecs_preserve_retained_management_and_ledger_arguments() {
 }
 
 #[test]
-fn management_requests_match_the_previous_root_wire_schema() {
-    use ic_platform_protocol::{management as mgmt, management_chunks as chunks};
-    let target = ic_platform_types::Principal::from_slice(&[3; 29]);
-    let creation = mgmt::CreateCanisterArgs {
-        settings: Some(mgmt::CanisterSettings {
-            controllers: Some(vec![target]),
-            ..Default::default()
-        }),
-        sender_canister_version: Some(17),
-    }
-    .encode(4096)
-    .unwrap();
-    assert_eq!(creation, wire_fixture("root-create"));
-    for store_canister in [None, Some(target)] {
-        let installation = mgmt::InstallChunkedCodeArgs {
-            mode: mgmt::InstallMode::Upgrade(None),
-            target_canister: target,
-            store_canister,
-            chunk_hashes_list: vec![chunks::ChunkHash { hash: vec![1; 32] }],
-            wasm_module_hash: vec![2; 32],
-            arg: b"retained application arguments".to_vec(),
-            sender_canister_version: Some(17),
-        }
-        .encode(8192)
-        .unwrap();
-        assert_eq!(
-            installation,
-            wire_fixture(if store_canister.is_some() {
-                "chunked-store"
-            } else {
-                "chunked"
+fn chunked_root_install_binds_target_bootstrap_and_ordered_artifact_hashes() {
+    use ic_platform_protocol::{management as mgmt, management_chunks::ChunkHash};
+    let mut plan = plan();
+    plan.deployment = Some(crate::DeploymentName {
+        app: "app".into(),
+        fleet: "local".into(),
+        canister: "root".into(),
+    });
+    let bootstrap = canic_management_protocol::stored::RootBootstrap {
+        services: 1,
+        max_children: 10,
+        allow_large_subnet: false,
+    };
+    plan.action = crate::PlanAction::Create {
+        cycles: 4_000_000_000_000,
+        bootstrap: Some(bootstrap),
+    };
+    let chunk = vec![9; super::INSTALL_CHUNK_BYTES];
+    let tail = vec![5; super::INSTALL_CHUNK_BYTES - 1];
+    let wasm = [chunk.as_slice(), tail.as_slice()].concat();
+    plan.artifact = Artifact {
+        bytes: wasm.len(),
+        sha256: crate::artifact::digest(&wasm),
+    };
+    plan.validate().unwrap();
+    let target = Principal::from_slice(&[3; 29]);
+    let call = super::install_call(&plan, &wasm, target).unwrap();
+    assert_eq!(call.canister, Principal::management_canister());
+    assert_eq!(call.effective, target);
+    assert_eq!(call.method, "install_chunked_code");
+    let expected = mgmt::InstallChunkedCodeArgs {
+        mode: mgmt::InstallMode::Install,
+        target_canister: target,
+        store_canister: None,
+        chunk_hashes_list: [chunk, tail]
+            .iter()
+            .map(|part| ChunkHash {
+                hash: canic_management_protocol::digest(part).to_vec(),
             })
-        );
-    }
+            .collect(),
+        wasm_module_hash: canic_management_protocol::digest(&wasm).to_vec(),
+        arg: ic_wire::evolution::encode_closed_core(
+            &bootstrap,
+            ic_wire::Encoding::Payload,
+            canic_management_protocol::LIMITS,
+        )
+        .unwrap(),
+        sender_canister_version: None,
+    };
+    assert_eq!(call.args, expected.encode(8192).unwrap());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "example-user-directory-schema"
-version = "0.295.0"
+version = "0.296.0"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true

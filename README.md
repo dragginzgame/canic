@@ -96,12 +96,19 @@ make deps-list
 make RELEASE_GROUP=tools release-prepare VERSION=0.288.1
 ```
 
-Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. The complete existing qualification gate applies to either group. Tools also run the current CLI against the released Root from the historical `v0.288.0` tag and its locked dependencies. Keep that tag available in the release checkout and advance the compatibility fixture deliberately when the supported baseline changes.
+Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. Each publication qualifies the CLI against the current Root from the release checkout and its committed lockfiles. When both groups are ready, prepare their versions individually and put both tags on the same commit. Select both groups in one publication to run the shared suite once and submit their eight versioned packages to Cargo in dependency order.
 
 ```sh
-make RELEASE_GROUP=tools publish-check
+# Publish just the tools.
 make RELEASE_GROUP=tools publish
+
+# Or publish both tagged groups together.
+make RELEASE_GROUP="runtime tools" publish
 ```
+
+Use `publish-check` in place of `publish` for a dry run. Each invocation runs qualification. If a combined upload is interrupted, use its retained publication intent and check each exact version on crates.io before selecting any remaining packages with `PACKAGE`.
+
+On Linux x86-64, a tools-only change confined to the Store or management status renderer, its status tests, and the tools changelog runs lint, the CLI journey, and the installed publication suite. The selector compares the complete change against a full suite followed by a successful crates.io upload on the same host. It checks both lockfiles and manifests against the normal tools version transaction. A Host change, a changed dependency or tool configuration, or missing evidence runs the full suite. Keep the publication evidence directory for the next release. Dry runs, partial package uploads and narrowed runs cannot establish a baseline. [Toko Tooling #409 — publication identity for validation hooks](https://github.com/dragginzgame/toko-tooling/issues/409)
 
 When a new command requires a newer Root contract, identify the required runtime version in that command’s diagnostic. Keep existing commands usable on the supported baseline. Release new runtime packages before tools that depend on them. A fleet owner separately approves any deployed Root upgrade.
 
@@ -112,7 +119,7 @@ When a new command requires a newer Root contract, identify the required runtime
 
 ### Browse database rows with Explorer
 
-For a canister using `canic/db-store` and IC DB 0.50.3, mount browse alongside
+For a canister using `canic/db-store` and IC DB 0.51.0, mount browse alongside
 the application's existing `mount_db!`. Supply the attached session, a function
 `authorize(caller: ic_db::Principal) -> Result<(), String>` that checks the
 application's browse permission, and the fields Explorer may read. Include every

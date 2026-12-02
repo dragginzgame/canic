@@ -2,6 +2,46 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.295.0] - 2026-12-02
+
+### 🔧 Changed
+
+Rename `application_id` to `audience_id` in fleet receiver policies and explicit Auth grants in `canic.toml`. Keep the existing 64 lowercase hex digits. To check that the CLI can load an updated app declaration, run the following from its workspace.
+
+```sh
+canic app list
+```
+
+Managed child creation and upgrade approvals always retain the exact argument bytes, including an empty sequence. New action and whole-fleet domains bind this format. Finish or recover existing managed operations and fleet journals with their originating Host. [Canic #172 — Canonical managed approval arguments](https://github.com/dragginzgame/canic/issues/172)
+
+Typed endpoint inspection reports unsupported Canic metadata. Callable exports remain available for unannotated Wasms. [Canic #173 — Consolidate unsupported endpoint metadata diagnostics](https://github.com/dragginzgame/canic/issues/173)
+
+```sh
+canic artifact endpoints path/to/canister.wasm
+```
+
+### 🧪 Testing
+
+After a successful same-host full publication, a tools release limited to CLI status presentation can use the focused gate. With the prepared simulator, use the usual dry run to see which gate applies and verify the archives.
+
+```sh
+make RELEASE_GROUP=tools publish-check
+```
+
+Debug Host builds optimize SHA-256 while checking the same retained Wasm bytes. On Linux x86-64 the Store-readiness bootstrap qualification took 80 seconds, down from 253 seconds with the same CLI workflow and simulator.
+
+With both release tags on the same clean commit and the simulator prepared, one publication qualifies and packages runtime and tools together.
+
+```sh
+make RELEASE_GROUP="runtime tools" publish
+```
+
+Tools publication qualifies the current Root through the shared workspace journey. The chunked-install test verifies the request that Host actually builds. With the simulator prepared, run the journey locally. [Canic #171 — Qualify the current Root](https://github.com/dragginzgame/canic/issues/171) · [Canic #174 — Verify the Host install operation](https://github.com/dragginzgame/canic/issues/174)
+
+```sh
+make journey-test
+```
+
 ## [0.294.0] - 2026-12-02
 
 ### 🔧 Changed

@@ -23,3 +23,8 @@ u128::MAX + 1 and the wrong Candid text type.
 The public mainnet key at `../../src/network/mainnet-root.der` is the 133-byte
 DER trust anchor shipped in Topology 0.109.2 (`src/mainnet/root.der`), also used
 by the prior Agent. It is public trust material, never an operator identity.
+
+Platform independently decodes management creation and chunked installation requests in
+[its protocol qualification](https://github.com/dragginzgame/ic-platform/blob/d0f9734d30ebfbfd2c884a3f96e122141c77a99d/qualification/engine-view-consumer/tests/ledger.rs#L508).
+Canic tests the management destination, effective Root principal, bootstrap policy,
+ordered chunk hashes and module commitment through Host’s install operation.

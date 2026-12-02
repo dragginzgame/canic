@@ -71,7 +71,7 @@ fn replanning_refuses_conflicting_and_duplicate_reservations_in_either_directory
         if kind == 2 {
             first.action = PlanAction::CreateChild(ManagedOwner {
                 child_evidence_only: false,
-                arguments: None,
+                arguments: Vec::new(),
                 upgrade_hooks: false,
                 reserved_child: None,
                 upgrade_attempt: None,
@@ -252,7 +252,7 @@ fn incomplete_or_conflicting_record_authority_is_rejected_at_decode() {
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         root_module: "01".repeat(32),
         execute_at_ns: 100,
-        arguments: None,
+        arguments: Vec::new(),
         upgrade_hooks: false,
         reserved_child: None,
         upgrade_attempt: None,
@@ -263,7 +263,21 @@ fn incomplete_or_conflicting_record_authority_is_rejected_at_decode() {
         serde_json::from_value::<Plan>(original.clone()).unwrap(),
         plan
     );
-    for field in ["slot", "source"] {
+    assert_eq!(
+        original["action"]["approval"]["arguments"],
+        serde_json::json!([])
+    );
+    // Reconstruct the former signed input from the ordered journal JSON.
+    let old_contract = "canic:sparse/store-child-creation.v1";
+    let old_record = serde_json::to_string(&plan)
+        .unwrap()
+        .replace(plan.action.contract(), old_contract)
+        .replace("\"arguments\":[],", "");
+    let old_digest =
+        artifact::digest(&[old_contract.as_bytes(), &[0], old_record.as_bytes()].concat());
+    assert_ne!(plan.digest().unwrap(), old_digest);
+    assert!(serde_json::from_str::<Plan>(&old_record).is_err());
+    for field in ["slot", "source", "arguments"] {
         let mut record = original.clone();
         record["action"]["approval"]
             .as_object_mut()

@@ -91,7 +91,7 @@ types = ["project", "project_ledger"]
 issuer = "{registry}"
 role = "user"
 network_id = "{}"
-application_id = "{}"
+audience_id = "{}"
 limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns = 60000000000 }}
 "#,
         root.id,

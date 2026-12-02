@@ -77,10 +77,10 @@ pub enum PlanAction {
         sequence: u64,
     },
     /// Root creates its permanently assigned child with the protocol's fixed grant.
-    #[serde(rename = "canic:sparse/store-child-creation.v1")]
+    #[serde(rename = "canic:sparse/managed-child-install.v1")]
     CreateChild(ManagedOwner),
     /// Root upgrades its existing child.
-    #[serde(rename = "canic:sparse/store-child-upgrade.v1")]
+    #[serde(rename = "canic:sparse/managed-child-upgrade.v1")]
     UpgradeChild {
         /// Existing child and predecessor code.
         target: UpgradeTarget,
@@ -244,8 +244,8 @@ impl PlanAction {
             Self::BootstrapRoot { .. } => ROOT_BOOTSTRAP,
             Self::CreateStore { .. } => "canic:sparse/store-bootstrap.v1",
             Self::UpgradeStore { .. } => "canic:sparse/store-maintenance.v1",
-            Self::CreateChild(_) => "canic:sparse/store-child-creation.v1",
-            Self::UpgradeChild { .. } => "canic:sparse/store-child-upgrade.v1",
+            Self::CreateChild(_) => "canic:sparse/managed-child-install.v1",
+            Self::UpgradeChild { .. } => "canic:sparse/managed-child-upgrade.v1",
             Self::MaintainRoot { .. } => "canic:sparse/service-root-maintenance.v1",
         }
     }

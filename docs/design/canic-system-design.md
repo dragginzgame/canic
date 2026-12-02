@@ -1170,7 +1170,7 @@ This follows legacy revision `377fbce`, whose
 retains an unfinished child operation under its original owner.
 
 Fresh fleet approvals encode permanent services as one collection with explicit slot
-IDs. The receiver policy uses the same `types` field as the fleet declaration. Receiver-bearing approvals use distinct v1 contract domains so a historical `roles` approval cannot authorize the new representation. The dispatch window belongs to the fleet approval. Unsigned fleet discovery
+IDs. The receiver policy uses the same `types` field as the fleet declaration. Receiver-bearing approvals use distinct v1 contract domains so a historical `roles` approval cannot authorize the new representation. Managed child approvals bind an explicit byte sequence for installation or upgrade, including empty arguments. Whole-fleet approvals that derive managed child operations use the same contract generation. Earlier journals require their originating Host for recovery. The dispatch window belongs to the fleet approval. Unsigned fleet discovery
 reads consecutive occupied services until the first empty slot, subject to its observation deadline, including
 when Host has no local journal. Placement pools keep their own inventories.
 Fresh Roots start without service records. Admission assigns consecutive permanent service ordinals independently of placement IDs. Host journals use child-1, child-2 and subsequent numbered directories. Superseded records require their original executable. Fresh service-only fleets may set the same optional ceiling. Host binds the ceiling and bootstrap service count into the Root creation approval and install bytes. An exact retry of an admitted service consumes no new slot. The 40,000 default is an admission backstop. Per-child record budgets, custody response sizes and directory limits apply independently.
@@ -1483,8 +1483,7 @@ an independently installed hub. Root controls each managed shard.
 `fleet auth plan` sends nothing; ordinary apply/status/reconcile own execution
 and exact signed-attempt custody. Revocation derives from a configuration's
 successful retained reply, never an edited config or an unknown outcome.
-Canonical network/application identities are explicit, not display names or the
-Host transport digest. Auth approvals are not deployment-slot reservations or
+Fleet Auth configuration explicitly pairs `network_id` with `audience_id` to identify the credential audience. The Canic app name and directory are independent of this pair. Auth approvals are not deployment-slot reservations or
 deployment receipts. Known Auth grants fence preservation upgrades of the authoritative Root in that
 journal, including after revocation. A receiver grant permits ordinary upgrades of
 the application. A Root that has never issued a grant can reopen its empty grant

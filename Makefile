@@ -7,12 +7,14 @@ $(error Select RELEASE_GROUP=runtime or RELEASE_GROUP=tools)
 endif
 endif
 export RELEASE_GROUP
-ifeq ($(RELEASE_GROUP),runtime)
-CARGO_PUBLISH_PACKAGES := canic-macros canic canic-dormant canic-management-protocol canic-management canic-root
-else ifeq ($(RELEASE_GROUP),tools)
-CARGO_PUBLISH_PACKAGES := canic-host canic-cli
-else ifneq ($(strip $(RELEASE_GROUP)),)
-$(error Unknown RELEASE_GROUP; select runtime or tools)
+runtime_packages := canic-macros canic canic-dormant canic-management-protocol canic-management canic-root
+tools_packages := canic-host canic-cli
+ifneq ($(strip $(RELEASE_GROUP)),)
+ifeq ($(filter $(RELEASE_GROUP),runtime tools),$(RELEASE_GROUP))
+CARGO_PUBLISH_PACKAGES := $(foreach group,$(RELEASE_GROUP),$($(group)_packages))
+else
+$(error Select runtime, tools, or "runtime tools" in publication order)
+endif
 endif
 CARGO_PUBLISH_REGISTRY := crates-io
 CARGO_PUBLISH_VERIFY_TARGETS := publication-admission
@@ -121,8 +123,7 @@ CI_TEST_TARGETS := check-wire-endpoints metrics-test notebook-test test effect-t
 ci: lint
 	$(MAKE) -j1 $(CI_TEST_TARGETS)
 
-# Publication keeps the complete CI roster. Only installed effect executions
-# have a qualified retry contract. Compilation and other checks run normally.
+# The full publication gate uses the CI roster with the installed effect retry stage.
 .PHONY: publication-admission publication-effect-test
 .PHONY: release-prepare publication-tag
 release-prepare:
@@ -134,12 +135,7 @@ publication-tag:
 publication-admission:
 	bash scripts/ci/publication-preflight.sh
 	bash scripts/ci/release-group.sh roster $(CARGO_PUBLISH_PACKAGES)
-	@echo "Running the complete publication gate; group-specific stage selection is not yet qualified."
-	$(MAKE) -j1 lint
-	$(MAKE) -j1 $(subst effect-test,publication-effect-test,$(CI_TEST_TARGETS))
-ifeq ($(RELEASE_GROUP),tools)
-	bash scripts/dev/test-journey.sh released-root
-endif
+	python3 scripts/ci/publication-gate.py "$(MAKE)" lint $(subst effect-test,publication-effect-test,$(CI_TEST_TARGETS))
 
 publication-effect-test:
 	bash scripts/dev/test-effects.sh publication

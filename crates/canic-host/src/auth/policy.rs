@@ -57,8 +57,8 @@ pub struct ReceiverPolicy {
     pub role: String,
     /// Canonical network identifier as lowercase hexadecimal.
     pub network_id: String,
-    /// Logical application audience as lowercase hexadecimal.
-    pub application_id: String,
+    /// Credential audience as 64 lowercase hexadecimal digits, chosen independently of the Canic app name.
+    pub audience_id: String,
     /// Bounds for this fleet.
     pub limits: LimitsPolicy,
 }
@@ -129,8 +129,8 @@ impl ReceiverPolicy {
             IssuerSelection::Service { service } => crate::config::name(service)?,
             IssuerSelection::Principal(_) => {}
         }
-        hex32(&self.network_id)?;
-        hex32(&self.application_id)?;
+        hex32("network_id", &self.network_id)?;
+        hex32("audience_id", &self.audience_id)?;
         let limits = &self.limits;
         crate::config::positive_count(
             "receiver_policy.limits.max_session_secs",
@@ -233,7 +233,7 @@ impl FleetConfig {
                 (&mut grant.root, &policy.root),
                 (&mut grant.role, &policy.role),
                 (&mut grant.network_id, &policy.network_id),
-                (&mut grant.application_id, &policy.application_id),
+                (&mut grant.audience_id, &policy.audience_id),
             ] {
                 if value.is_empty() {
                     value.clone_from(expected);
@@ -409,8 +409,8 @@ impl ReceiverPolicy {
         Install {
             root,
             issuer: principal(issuer)?,
-            network: hex32(&self.network_id)?,
-            audience: hex32(&self.application_id)?,
+            network: hex32("network_id", &self.network_id)?,
+            audience: hex32("audience_id", &self.audience_id)?,
             role: self.role.clone(),
             limits: self.limits.clone(),
             application,

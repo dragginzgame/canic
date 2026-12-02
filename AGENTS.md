@@ -202,6 +202,9 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 
 ## Delivery and checks
 
+- From this workspace, “deploy” defaults to Canic. Before starting a release in
+  another repository, even when the request names it, ask for explicit confirmation
+  naming the target repository and publication destination. Proceed once confirmed.
 - A maintainer request to “deploy” authorizes the GitHub release commit and tag
   and crates.io publication of eligible product packages in the selected release group. A live fleet
   deployment requires a named fleet.

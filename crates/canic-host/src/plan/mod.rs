@@ -42,9 +42,8 @@ pub struct ManagedOwner {
     pub upgrade_hooks: bool,
     /// Observe permanent child evidence separately from other Root custody.
     pub child_evidence_only: bool,
-    /// Exact application initialization bytes; absent preserves historical empty arguments.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub arguments: Option<Vec<u8>>,
+    /// Exact application install or upgrade arguments, including the empty byte sequence.
+    pub arguments: Vec<u8>,
     /// Exact empty principal reserved for this installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reserved_child: Option<String>,
@@ -61,6 +60,12 @@ pub struct ManagedOwner {
     pub slot: canic_management_protocol::children::ChildId,
     /// Exact published Store content.
     pub source: crate::StoredArtifact,
+}
+
+impl ManagedOwner {
+    pub(crate) fn uses_application_stage(&self) -> bool {
+        self.upgrade_hooks || !self.arguments.is_empty()
+    }
 }
 
 /// Operator-selected inputs for a one-canister plan.
@@ -213,13 +218,13 @@ impl Plan {
             {
                 return Err(Error::Invalid("invalid Root-owned child approval".into()));
             }
-            if managed.arguments.as_ref().is_some_and(|args| {
-                args.is_empty()
-                    || args.len() > canic_management_protocol::application::MAX_ARGUMENT_BYTES
-            }) {
-                return Err(Error::Invalid(
-                    "application arguments require Store-backed management".into(),
-                ));
+            if managed.arguments.len() > canic_management_protocol::application::MAX_ARGUMENT_BYTES
+            {
+                return Err(Error::Invalid(format!(
+                    "managed arguments contain {} bytes, maximum {}",
+                    managed.arguments.len(),
+                    canic_management_protocol::application::MAX_ARGUMENT_BYTES
+                )));
             }
             if let Some(id) = &managed.reserved_child
                 && (self.target().is_some()
@@ -234,7 +239,7 @@ impl Plan {
                 != (managed.upgrade_hooks && self.target().is_some())
                 || (self.target().is_some()
                     && !managed.upgrade_hooks
-                    && managed.arguments.is_some())
+                    && !managed.arguments.is_empty())
                 || managed.upgrade_attempt == Some(0)
             {
                 return Err(Error::Invalid(
@@ -396,13 +401,13 @@ pub(crate) fn prepare(
             ));
         }
     };
-    if let PlanAction::CreateChild(owner) = &mut action
-        && let Some(bytes) = &owner.arguments
-    {
-        owner.child_evidence_only |=
-            canic::topology::directory::DbService::from_receiver(bytes, principal(&owner.root)?)
-                .map_err(|e| Error::Invalid(e.into()))?
-                .is_some();
+    if let PlanAction::CreateChild(owner) = &mut action {
+        owner.child_evidence_only |= canic::topology::directory::DbService::from_receiver(
+            &owner.arguments,
+            principal(&owner.root)?,
+        )
+        .map_err(|e| Error::Invalid(e.into()))?
+        .is_some();
     }
     let plan = Plan {
         version: APPROVAL_VERSION,

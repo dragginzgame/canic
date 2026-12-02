@@ -107,7 +107,8 @@ table under `apps.APP.fleets.FLEET` in the existing config. It has these fields:
 | `root`, `receiver` | Distinct bound Root and receiver slots with reviewed Wasms matching installed code |
 | `issuer` | Application-approved issuer principal |
 | `key` | Ed25519 verification public key, 64 lowercase hex digits; never a private key |
-| `network_id`, `application_id` | Explicit canonical identities, each 64 lowercase hex digits; not display names or Host's network-binding digest |
+| `network_id` | Canonical Auth network identifier, 64 lowercase hex digits |
+| `audience_id` | Credential audience within that network, 64 lowercase hex digits |
 | `role`, `scopes` | Application role and a nonempty, sorted, unique list of application scopes |
 | `not_before_ns`, `expires_at_ns` | Original finite authority window, in Unix nanoseconds |
 
@@ -364,13 +365,24 @@ types = ["user_hub", "user_shard"]
 issuer = "rrkah-fqaaa-aaaaa-aaaaq-cai"
 role = "user"
 network_id = "1111111111111111111111111111111111111111111111111111111111111111"
-application_id = "2222222222222222222222222222222222222222222222222222222222222222"
+audience_id = "2222222222222222222222222222222222222222222222222222222222222222"
 [apps.toko.fleets.local.receiver_policy.limits]
 default_session_secs = 60
 max_session_secs = 1800
 max_proof_ttl_ns = 60000000000
 max_admitted_logins = 10_000
 ```
+
+In this example, `toko` is the app selected by `--app toko`. The issuer and
+receivers use the pair `(network_id, audience_id)` to identify the intended
+audience of a credential. Choose the audience explicitly and keep it stable
+when renaming the app or moving its directory. To keep credentials for staging
+and production separate on the same Auth network, give them different audience IDs.
+
+For existing configs, rename `application_id` to `audience_id` in both
+`receiver_policy` and any explicit `auth` grants. Keep the same hex value to
+preserve the credential audience. Canic passes the decoded 32 bytes to IC Auth
+in its protocol field `application_id`.
 
 `types` selects app canister types. The `role` field selects the credential
 role they accept. Receivers inherit the IC Auth starting profile. Set
@@ -391,8 +403,8 @@ installed receiver.
 Use the lower-level handler mounts for custom subject admission.
 
 Each receiver still needs an individual Root grant. Existing explicit declarations
-work. A selected receiver's grant can omit root, issuer, role, network_id and
-application_id; explicit values must agree with the policy. Each grant keeps
+work. A selected receiver's grant can omit `root`, `issuer`, `role`, `network_id` and
+`audience_id`. Explicit values must agree with the policy. Each grant keeps
 its own receiver identity, verification key, scopes, controller and time window.
 
 Named Store-backed creations and shard-pool approvals bind the encoded receiver

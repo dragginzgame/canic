@@ -58,7 +58,7 @@ fn fixture() -> (std::path::PathBuf, SelectedFleet) {
         issuer: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
         key: "11".repeat(32),
         network_id: "22".repeat(32),
-        application_id: "33".repeat(32),
+        audience_id: "33".repeat(32),
         role: "user".into(),
         scopes: vec!["read".into()],
         not_before_ns: now - 1,
@@ -212,7 +212,7 @@ fn a_prior_receiver_upgrade_allows_grant_planning_but_a_root_upgrade_blocks_it()
                     root_module: "22".repeat(32),
                     slot: canic_management_protocol::children::ChildId::FIRST,
                     source: crate::tests::stored_source(slot, &bytes),
-                    arguments: None,
+                    arguments: Vec::new(),
                     upgrade_hooks: false,
                     reserved_child: None,
                     upgrade_attempt: None,
@@ -376,7 +376,7 @@ fn auth_config_requires_bound_distinct_slots_and_canonical_application_grants() 
     bad.receiver = bad.root.clone();
     assert!(bad.grant(&selected.config).is_err());
     let mut bad = config.clone();
-    bad.application_id = "AA".repeat(32);
+    bad.audience_id = "AA".repeat(32);
     assert!(bad.grant(&selected.config).is_err());
     let mut bad = config.clone();
     bad.issuer = "2vxsx-fae".into();
@@ -464,7 +464,7 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
         issuer = "rrkah-fqaaa-aaaaa-aaaaq-cai"
         role = "user"
         network_id = "{}"
-        application_id = "{}"
+        audience_id = "{}"
         limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns = 60000000000, max_sessions = 7, max_admitted_logins = 10000 }}
     "#, "11".repeat(32), "22".repeat(32))).unwrap();
     config.policy.receiver_policy = Some(policy);
@@ -566,7 +566,7 @@ fn receiver_grant_inherits_only_install_identity_and_preserves_its_own_authority
         issuer: crate::IssuerSelection::Principal(original.issuer.clone()),
         role: original.role.clone(),
         network_id: original.network_id.clone(),
-        application_id: original.application_id.clone(),
+        audience_id: original.audience_id.clone(),
         limits: canic::auth::install::LimitsPolicy {
             default_session_secs: 1,
             max_session_secs: 60,
@@ -580,9 +580,17 @@ fn receiver_grant_inherits_only_install_identity_and_preserves_its_own_authority
     grant.issuer.clear();
     grant.role.clear();
     grant.network_id.clear();
-    grant.application_id.clear();
+    grant.audience_id.clear();
     config.resolve_receiver_grants().unwrap();
+    assert_eq!(
+        config.auth[0]
+            .grant(config)
+            .unwrap()
+            .audience
+            .application_id,
+        [0x33; 32]
+    );
     assert_eq!(config.auth, [original]);
-    config.auth[0].application_id = "00".repeat(32);
+    config.auth[0].audience_id = "00".repeat(32);
     assert!(config.resolve_receiver_grants().is_err());
 }

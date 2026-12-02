@@ -78,24 +78,20 @@ fn inspection_refuses_non_wasm_oversize_and_nonregular_inputs() {
 }
 
 #[test]
-fn retired_endpoint_sections_report_the_required_rebuild() {
-    for section in [
-        "canic:signature:v1:query:q",
-        "canic:limits:v1:update:u",
-        "canic:mount:v1:query:q",
-    ] {
-        let mut wasm = b"\0asm\x01\0\0\0".to_vec();
-        let len = u8::try_from(section.len()).unwrap();
-        wasm.extend([0, len + 1, len]);
-        wasm.extend(section.bytes());
-        let error = crate::artifact::inspected_methods(&wasm).unwrap_err();
-        assert!(crate::artifact::exported_methods(&wasm).is_ok());
-        assert!(
-            error
-                .to_string()
-                .contains("Rebuild this Wasm with the matching Canic runtime")
-        );
-    }
+fn unsupported_metadata_is_distinct_from_an_empty_endpoint_set() {
+    let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+    assert!(
+        crate::artifact::inspected_methods(&wasm)
+            .unwrap()
+            .is_empty()
+    );
+    let section = b"canic:endpoint:v2:query:q";
+    let len = u8::try_from(section.len()).unwrap();
+    wasm.extend([0, len + 1, len]);
+    wasm.extend(section);
+    let error = crate::artifact::inspected_methods(&wasm).unwrap_err();
+    assert!(error.to_string().contains("Rebuild this Wasm"));
+    assert!(crate::artifact::exported_methods(&wasm).unwrap().is_empty());
 }
 
 #[test]

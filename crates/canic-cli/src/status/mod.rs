@@ -269,7 +269,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     .expect("writing to String");
     if let Some(auth) = plan.auth() {
         writeln!(output,
-            "\nAuth action: {}\nRoot: {}\nReceiver: {}\nReceiver controller: {}\nReceiver module: {}\nIssuer: {}\nPublic key: {}\nCanonical network ID: {}\nApplication ID: {}\nCredential role: {}\nScopes: {}\nGrant window: {}–{} Unix ns\nAuth reply: {} (historical; not receiver readiness)",
+            "\nAuth action: {}\nRoot: {}\nReceiver: {}\nReceiver controller: {}\nReceiver module: {}\nIssuer: {}\nPublic key: {}\nCanonical network ID: {}\nAudience ID: {}\nCredential role: {}\nScopes: {}\nGrant window: {}–{} Unix ns\nAuth reply: {} (historical; not receiver readiness)",
             if auth.revoke { "revoke" } else { "configure" },
             escape(&auth.root.canister), escape(&auth.receiver.canister), escape(auth.expected_receiver_controller(&plan.controller)), escape(&auth.receiver.module),
             auth.grant.issuer.to_text(),

@@ -506,15 +506,6 @@ fn read_metadata(
     for payload in Parser::new(0).parse_all(bytes) {
         match payload.map_err(supplier)? {
             Payload::CustomSection(section) => {
-                if inspect_endpoints
-                    && ["canic:signature:v1:", "canic:limits:v1:", "canic:mount:v1:"]
-                        .iter()
-                        .any(|prefix| section.name().starts_with(prefix))
-                {
-                    return Err(Error::Invalid(
-                        "retired Canic endpoint metadata. Rebuild this Wasm with the matching Canic runtime to inspect endpoint metadata.".into(),
-                    ));
-                }
                 if let Some(key) = section.name().strip_prefix("canic:endpoint:v1:") {
                     let (mode, name) = key
                         .split_once(':')
@@ -541,6 +532,16 @@ fn read_metadata(
                     "canic:module:endpoint-metrics" => {
                         recorder = true;
                         continue;
+                    }
+                    name if name.starts_with("canic:module:")
+                        || name.starts_with("canic:pool:") =>
+                    {
+                        continue;
+                    }
+                    name if inspect_endpoints && name.starts_with("canic:") => {
+                        return Err(Error::Invalid(format!(
+                            "unsupported Canic metadata section {name}. Rebuild this Wasm with the matching Canic runtime to inspect endpoint metadata."
+                        )));
                     }
                     _ => continue,
                 };

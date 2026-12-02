@@ -99,7 +99,7 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
         }),
         Some(crate::ManagedOwner {
             child_evidence_only: false,
-            arguments: None,
+            arguments: Vec::new(),
             upgrade_hooks: false,
             reserved_child: None,
             upgrade_attempt: None,
