@@ -7,6 +7,10 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## IC Relay 0.2.5 — 2026-12-02
+
+The qualification workspace built its two-service counter fixture with crates.io `ic-relay` 0.2.5. The installed `pending_delivery_survives_managed_upgrades` case passed with a pending outbox entry across both Root-managed upgrades. Retrying delivery left the receiving counter at one. Both module versions in this test use Relay 0.2.5.
+
 ## IC threshold Ed25519 issuer — 2026-11-30
 
 An installed service on a local PocketIC application subnet issued credentials using the IC management signer on a fiduciary subnet. The original browser renewed after a stopped upgrade and revalidation of the retained public key. After rotation the replacement signature verified, and receiver admission succeeded after Root replaced its grant and the receiver refreshed. With a zero-cycle cap, the live quote exceeded the allowance and the new intent remained unresolved. The completion count stayed at three. The initial run used a local Platform build. After adopting published Runtime 0.23.30 and Protocol 0.3.12 in both lockfiles, the standard Auth suite built the threshold Wasm and passed all 24 installed cases.

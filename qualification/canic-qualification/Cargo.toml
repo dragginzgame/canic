@@ -35,6 +35,7 @@ canic = { workspace = true, features = ["sharding"] }
 canic-artifact-probe.workspace = true
 canic-asset-catalog.workspace = true
 canic-auth-witness.workspace = true
+canic-directory-protocol.workspace = true
 canic-effect-probe.workspace = true
 canic-greeting-witness.workspace = true
 canic-host.workspace = true

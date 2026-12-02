@@ -2,6 +2,14 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.298.1] - 2026-12-02
+
+The installed shard verification regression exercises ledger proofs after upgrade. [Canic #177](https://github.com/dragginzgame/canic/issues/177)
+
+Qualification builds the Relay counter against crates.io `ic-relay` 0.2.5, checks current placement exports, and uses Testkit for simulator setup. [Canic #178](https://github.com/dragginzgame/canic/issues/178), [Canic #180](https://github.com/dragginzgame/canic/issues/180), [Canic #182](https://github.com/dragginzgame/canic/issues/182)
+
+The directory receiver and its host inspection test import one private query contract. [Canic #183](https://github.com/dragginzgame/canic/issues/183)
+
 ## [0.298.0] - 2026-12-02
 
 A freshly enrolled managed shard retains its Root verification key across upgrades. A ready per-parent singleton can obtain a receiver-bound proof of its installed canister type.

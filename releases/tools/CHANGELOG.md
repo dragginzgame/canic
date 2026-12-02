@@ -2,6 +2,10 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.296.1] - 2026-12-02
+
+Approvals identify their required signer. Fleet record admission tests change one field at a time from a valid v1 approval. [Canic #179](https://github.com/dragginzgame/canic/issues/179), [Canic #181](https://github.com/dragginzgame/canic/issues/181)
+
 ## [0.296.0] - 2026-12-02
 
 Host approvals and JSON plans identify the required principal as `signer`. Controller evidence in canister receipts keeps its original meaning. Finish pending operations with their original tools before switching. Fresh approvals use the new v1 contract and digest.

@@ -184,15 +184,9 @@ mod role_layout {
     use canic::topology::attestation::RoleMethod;
     use ic_wire as wire;
 
-    // This package does not depend on the receiver crate or its VISITS state.
-    mod protocol {
-        use canic::attested_method as query;
-        include!("../../canic-directory-witness/src/visit_count.rs");
-    }
-
     #[test]
     fn reads_the_shared_query_descriptor_without_linking_the_receiver() {
-        type Query = protocol::visits;
+        type Query = canic_directory_protocol::visits;
         assert_eq!(Query::NAME, "visits");
         assert_eq!(Query::ID, wire::method_id("visits"));
         assert_eq!(Query::CANISTER_TYPES, &["user_shard"]);

@@ -156,14 +156,9 @@ async fn visit_hub() -> Result<u64, String> {
     .map_err(|e| format!("{e:?}"))?
 }
 
-mod protocol {
-    #[canic::attested_method(canister_types = &["user_shard"])]
-    pub(super) fn visits() -> u64 {}
-}
-
 // visits
 // Read the visit count for a caller with an attested user-shard type.
-#[canic::query(attested_method = protocol::visits)]
+#[canic::query(attested_method = canic_directory_protocol::visits)]
 fn visits() -> u64 {
     VISITS.get()
 }
@@ -172,7 +167,7 @@ fn visits() -> u64 {
 async fn read_visits(receiver: Principal) -> Result<u64, String> {
     let calls = CALLS.with(|s| s.get().expect("installed issuer").clone());
     calls
-        .call_cached::<protocol::visits>(receiver, 5, ())
+        .call_cached::<canic_directory_protocol::visits>(receiver, 5, ())
         .await
         .map_err(|e| format!("{e:?}"))
 }

@@ -4,6 +4,7 @@ members = [
     "canic-asset-catalog",
     "canic-auth-witness",
     "canic-db-witness",
+    "canic-directory-protocol",
     "canic-directory-witness",
     "canic-effect-probe",
     "canic-greeting-witness",
@@ -32,6 +33,7 @@ canic = { path = "../crates/canic" }
 canic-artifact-probe = { path = "canic-artifact-probe" }
 canic-asset-catalog = { path = "canic-asset-catalog" }
 canic-auth-witness = { path = "canic-auth-witness" }
+canic-directory-protocol = { path = "canic-directory-protocol" }
 canic-effect-probe = { path = "canic-effect-probe" }
 canic-greeting-witness = { path = "canic-greeting-witness" }
 canic-host = { path = "../crates/canic-host" }
@@ -57,7 +59,7 @@ ic-platform-crypto = { package = "ic-platform", version = "0.35.1", default-feat
 ic-platform-protocol = { version = "0.3.12", default-features = false }
 ic-platform-runtime = { version = "0.23.31", default-features = false, features = ["entrypoint-macros", "system-raw"] }
 ic-platform-types = { version = "0.21.6", default-features = false }
-ic-relay = "=0.2.3"
+ic-relay = "=0.2.5"
 ic-storage = "0.80.0"
 ic-testkit = { version = "0.111.0", default-features = false, features = ["managed-server"] }
 ic-timers = "0.46.13"
