@@ -179,13 +179,16 @@ async fn issuer_real_calls_bind_accounts_renewals_and_exact_results() {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &approved),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(approved.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &bytes),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes),
         Ok(())
     );
     assert!(receiver_refresh(pic, f.target, f.installer).await.is_ok());

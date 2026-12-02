@@ -532,6 +532,26 @@ impl std::fmt::Display for FundingError {
 
 impl std::error::Error for FundingError {}
 
+/// Controller decision for a child funded directly by Root.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum ChildFundingChange {
+    /// Approve a finite budget or observe the existing approval.
+    Configure(ChildFunding),
+    /// Close future spending and retain outstanding debits.
+    Stop(ic_platform_types::Principal),
+}
+
+/// Change Root's funding of a child.
+#[cfg(feature = "endpoints")]
+pub struct ChangeChildFunding;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ChangeChildFunding {
+    const NAME: &'static str = "change_child_funding";
+    const ID: u64 = ic_wire::method_id("canic.root.change_child_funding.v1");
+    type Input = ChildFundingChange;
+    type Output = Result<ChildFundingStatus, FundingError>;
+}
+
 /// Approve the rule once or observe the original grant.
 #[cfg(feature = "endpoints")]
 pub struct ConfigureChildFunding;

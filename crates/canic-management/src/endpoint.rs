@@ -12,9 +12,9 @@ pub use ic_platform_runtime as runtime;
 /// Admission before Platform copies arguments. Authorization deliberately comes first.
 ///
 /// # Errors
-/// Refuses non-controllers on private methods, then oversized request frames.
+/// Refuses unauthorized callers and methods fenced by placement or snapshot custody.
 #[doc(hidden)]
-pub fn admit(limit: usize, private: bool, _method: u64) -> Result<(), String> {
+pub fn admit(private: bool, _method: u64) -> Result<(), String> {
     if private && !runtime::system::is_controller(&runtime::system::caller()) {
         return Err("controller required".into());
     }
@@ -28,9 +28,6 @@ pub fn admit(limit: usize, private: bool, _method: u64) -> Result<(), String> {
     ) && crate::backup::occupied()
     {
         return Err("active child snapshot prevents fleet maintenance".into());
-    }
-    if ic_platform_runtime::system::argument_size() > limit {
-        return Err("management frame too large".into());
     }
     Ok(())
 }

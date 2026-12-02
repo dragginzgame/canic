@@ -243,18 +243,41 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
     let frame = EstablishSession::encode_request(&input).unwrap();
     let outsider = CanisterId::self_authenticating(b"not-the-browser");
     let grant = grant(target, now);
-    let configure = enrollment_request(enrollment::CONFIGURE, &grant);
+    let previous_replacement = enrollment::Replacement {
+        previous: grant.clone(),
+        generation: 1,
+        key: grant.key,
+        expires_at_ns: grant.expires_at_ns,
+    };
+    for old_frame in [
+        enrollment_request(0x4341_5554_4801, &grant),
+        enrollment_request(0x4341_5554_4802, &grant),
+        enrollment_request(
+            ic_wire::method_id("canic.root.replace_auth_access.v1"),
+            &previous_replacement,
+        ),
+    ] {
+        assert!(
+            pic.update_call(root, installer, "change_auth_access", old_frame)
+                .await
+                .is_err()
+        );
+    }
+    let configure = enrollment_request(
+        enrollment::CHANGE_ACCESS,
+        &enrollment::AccessChange::Grant(grant.clone()),
+    );
     assert!(
-        pic.update_call(root, browser, "grant_auth_access", configure.clone())
+        pic.update_call(root, browser, "change_auth_access", configure.clone())
             .await
             .is_err()
     );
     let response = pic
-        .update_call(root, installer, "grant_auth_access", configure.clone())
+        .update_call(root, installer, "change_auth_access", configure.clone())
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Ok(())
     );
     let forged = enrollment::Request {
@@ -590,13 +613,16 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
         .update_call(
             root,
             installer,
-            "revoke_auth_access",
-            enrollment_request(enrollment::REVOKE, &grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(grant.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Ok(())
     );
     assert_eq!(
@@ -608,11 +634,11 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
     assert!(revoked.generation > refreshed.generation);
     // An exact approval retry cannot reenable a retired key.
     let response = pic
-        .update_call(root, installer, "grant_auth_access", configure.clone())
+        .update_call(root, installer, "change_auth_access", configure.clone())
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Ok(())
     );
     assert!(receiver_refresh(pic, target, installer).await.is_ok());
@@ -629,11 +655,11 @@ async fn receiver_mounts_bind_callers_preserve_refusals_and_rollback() {
         .await
         .unwrap();
     let response = pic
-        .update_call(root, installer, "grant_auth_access", configure)
+        .update_call(root, installer, "change_auth_access", configure)
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Ok(())
     );
     receiver_refresh(pic, target, installer).await.unwrap();

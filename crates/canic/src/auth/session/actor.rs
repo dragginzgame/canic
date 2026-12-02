@@ -16,7 +16,7 @@ pub(super) fn configuration(
     };
     let audience = AudienceId {
         canonical_network_id: CanonicalId::from_bytes(input.network),
-        fleet_id: CanonicalId::from_bytes(input.audience),
+        application_id: CanonicalId::from_bytes(input.audience),
     };
     let mut memory = MemoryConfig::starting_profile(audience, binding);
     if let Some(seconds) = max_login_secs {

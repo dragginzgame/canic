@@ -58,7 +58,6 @@ pub struct CreatedCanister {
 #[serde(deny_unknown_fields)]
 pub struct FleetReceiver {
     /// Enrollment configuration retained in the fleet approval.
-    #[serde(with = "record::RetainedReceiverPolicy")]
     pub policy: crate::ReceiverPolicy,
     /// Raw application input; an attested DB service requires its 16-byte nonce.
     pub application: Vec<u8>,
@@ -202,19 +201,18 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
-        if self.issuer_service.is_some() {
-            return "canic:sparse/named-issuer-fleet-plan.v1";
-        }
-        if self
+        let receiver = self.children.iter().any(|child| child.receiver.is_some());
+        let inputs = self
             .children
             .iter()
-            .any(|child| child.install_input.is_some())
-        {
-            "canic:sparse/service-input-fleet-plan.v1"
-        } else if self.children.iter().any(|child| child.receiver.is_some()) {
-            "canic:sparse/receiver-service-fleet-plan.v1"
-        } else {
-            CONTRACT
+            .any(|child| child.install_input.is_some());
+        match (self.issuer_service.is_some(), inputs, receiver) {
+            (true, _, true) => "canic:typed-services/named-issuer-fleet-plan.v1",
+            (false, true, true) => "canic:typed-services/service-input-fleet-plan.v1",
+            (false, false, true) => "canic:typed-services/receiver-service-fleet-plan.v1",
+            (true, _, false) => "canic:sparse/named-issuer-fleet-plan.v1",
+            (false, true, false) => "canic:sparse/service-input-fleet-plan.v1",
+            (false, false, false) => CONTRACT,
         }
     }
 

@@ -116,10 +116,10 @@ if [[ "$scope" == all || "$scope" == directory ]]; then
     build dormant canic-dormant
     "$cli" --json artifact endpoints "target/store/root.wasm" |
         jq -e '[.endpoints[].name] as $names |
-            ($names | contains(["acquire_placement", "approve_child_creation", "configure_subnet_capacity", "increase_pool_limit", "configure_child_funding", "stop_child_funding"])) and
-            all("configure_capacity", "increase_pool", "canic_configure_shard_routes", "canic_observe_shard", "canic_begin_shard_drain", "configure_shards", "configure_instances", "configure_workers", "configure_singleton", "stop_application_child_funding"; . as $name | ($names | index($name) == null))' >/dev/null
+            ($names | contains(["acquire_placement", "approve_child_creation", "configure_subnet_capacity", "increase_pool_limit", "change_child_funding", "change_auth_access"])) and
+            all("configure_child_funding", "stop_child_funding", "grant_auth_access", "replace_auth_access", "revoke_auth_access", "configure_capacity", "increase_pool", "canic_configure_shard_routes", "canic_observe_shard", "canic_begin_shard_drain", "configure_shards", "configure_instances", "configure_workers", "configure_singleton", "stop_application_child_funding"; . as $name | ($names | index($name) == null))' >/dev/null
     help=$(cargo run --quiet --locked -p canic-root --bin canic-root-client -- encode --help)
-    for action in configure-child-funding stop-child-funding approve-child-creation configure-subnet-capacity; do
+    for action in change-child-funding change-auth-access approve-child-creation configure-subnet-capacity; do
         grep -qw -- "$action" <<<"$help"
     done
     build directory canic-directory-witness --manifest qualification/Cargo.toml --features placement,role-probe,funding

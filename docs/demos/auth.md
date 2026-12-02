@@ -61,9 +61,9 @@ the application hook runs.
 ## Direct Root enrollment
 
 The additional `auth-enrollment` feature uses the supplier engine to validate
-and install a complete, authenticated Root snapshot. Root mounts `grant_auth_access`, `replace_auth_access`, `revoke_auth_access`, `fetch_auth_enrollment` and
+and install a complete, authenticated Root snapshot. Root mounts `change_auth_access`, `fetch_auth_enrollment` and
 `refresh_auth_receiver`. Its existing
-controller guard admits configuration and revocation; the snapshot is bound to
+controller guard admits explicit grant, replacement and revocation variants. The snapshot is bound to
 the actual configured receiver. No controller gains browser identity or user
 permission. Root retains up to 32 receiver principals, each with an immutable audience,
 issuer, role and scopes. Each grant also binds an Ed25519 key and a finite deadline. Each principal
@@ -93,7 +93,7 @@ For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness
 
 ### Key replacement policy
 
-A controller can call `replace-auth-access` to rotate a receiver’s verification key or extend its deadline, including after expiry. The approval names the exact previous grant and generation. Root preserves the receiver, issuer, audience and permissions, remembers retired keys across upgrades, and refuses replacement after revocation. An exact retry returns the recorded replacement.
+A controller can call `change-auth-access` with the `Replace` variant to rotate a receiver’s verification key or extend its deadline, including after expiry. The approval names the exact previous grant and generation. Root preserves the receiver, issuer, audience and permissions, remembers retired keys across upgrades, and refuses replacement after revocation. An exact retry returns the recorded replacement. Replacement retries are bound to the current controller update’s digest domain.
 
 A receiver can use an earlier snapshot through its original freshness deadline. Once it adopts the new generation, users sign in again under the current key. This also applies to expiry-only renewal. An expired receiver resumes authentication only after accepting a fresh snapshot.
 
@@ -677,9 +677,11 @@ Fresh stateful Auth installations use stable leases exclusively. Existing 0.50 o
 
 Auth 0.56.0 uses a new portable-claims signing domain and rejects earlier claims and stable issuer and receiver checkpoints. Upgrade issuers and receivers together on fresh Auth state, enroll the receivers, and obtain new browser credentials.
 
-Both lockfiles select registry engine `ic-auth` 0.56.0, `ic-auth-wire` 0.53.2 and
-`ic-auth-protocol-types` 0.44.3. The private browser client is packed from the
-independently qualified supplier revision `831d6051d73837041cffb5bdbff5ced47516a505`. Session
+Auth 0.57.0 names the audience field `application_id` in Rust and TypeScript. It preserves 0.56.0 signed claims and checkpoint layouts.
+
+Both lockfiles select registry engine `ic-auth` 0.57.0, `ic-auth-wire` 0.54.0 and
+`ic-auth-protocol-types` 0.45.0. The private browser client is packed from the
+independently qualified supplier revision `5c242bdda39e4b4a6acef560ab6b479ba7b615d2`. Session
 admission and read replies carry the verified optional `ext` field (up to
 4096 bytes). In a scoped endpoint, `auth.user_id()` returns these verified bytes
 as `Option<&[u8]>`. Pre-registration sessions may have no binding. Toko can

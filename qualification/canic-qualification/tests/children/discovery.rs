@@ -201,16 +201,8 @@ async fn discovers_nine_children_without_local_deployment_records() {
 
     // An older executable's absent slot endpoint is unknown, not an empty slot.
     let old = pic.create_canister().await;
-    pic.install_canister(
-        old,
-        std::fs::read(
-            repo().join("qualification/canic-qualification/fixtures/root-one-child-history.wasm"),
-        )
-        .unwrap(),
-        vec![],
-        None,
-    )
-    .await;
+    pic.install_canister(old, b"\0asm\x01\0\0\0".to_vec(), vec![], None)
+        .await;
     value["apps"]["discovery"]["fleets"]["local"]["canisters"]["root"]["id"] =
         serde_json::json!(old.to_text());
     std::fs::write(&config, toml::to_string(&value).unwrap()).unwrap();

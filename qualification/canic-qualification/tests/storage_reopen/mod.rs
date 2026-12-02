@@ -2,22 +2,6 @@
 use super::*;
 use ic_testkit::pocket_ic::{ErrorCode, common::rest::BlobCompression};
 
-// The frozen Roots call probe("Root") and require a nonempty positional Greeting.
-// The current starter speaks the sparse protocol, so use the historical reply here.
-pub(super) fn historical_child() -> Vec<u8> {
-    wat::parse_str(
-        r#"(module
-        (import "ic0" "msg_reply_data_append" (func $append (param i32 i32)))
-        (import "ic0" "msg_reply" (func $reply))
-        (memory (export "memory") 1)
-        (data (i32.const 0) "IW\01\00\00\00\00\00\00\00\01\04Root")
-        (func (export "canister_update probe")
-            (call $append (i32.const 0) (i32.const 16))
-            (call $reply)))"#,
-    )
-    .unwrap()
-}
-
 #[tokio::test]
 async fn old_and_invalid_backings_refuse_without_initialization() {
     let mut server = Server::start(
@@ -39,47 +23,42 @@ async fn old_and_invalid_backings_refuse_without_initialization() {
         .unwrap();
     let pic = owner.client();
     let current = children::artifact("root.wasm");
-    for (name, expected) in [
+    // Load populated predecessor layouts into an inert module. Only the candidate
+    // executes on upgrade, so a trap must come from reopening these bytes.
+    let owner_wasm = b"\0asm\x01\0\0\0";
+    for (image, expected) in [
         (
-            "root-one-child-history.wasm",
-            "3de14eb8422bb99c57f9c63870523460fb9d7b3d4c5f0ef5f7a75cc0c1333c3a",
+            include_bytes!("../../fixtures/root-one-child-history.stable.gz").as_slice(),
+            "b5e61eea4a903532d8c16f048ad8091dd4f8d1a557916dd8ce7e5cbdf5a8c0e8",
         ),
         (
-            "root-greeting-records.wasm",
-            "0b51b0b4c5f980c9a40d13ac65f6d92f4d1b6b47c211727b6b59eb5ec1aeaa30",
+            include_bytes!("../../fixtures/root-greeting-records.stable.gz").as_slice(),
+            "3f3bf6a3e6e025698fbe7eb0d9c888d70b35a1b694ed138bcc3eff00e27c322a",
         ),
     ] {
-        let old = std::fs::read(
-            repo()
-                .join("qualification/canic-qualification/fixtures")
-                .join(name),
-        )
-        .unwrap();
-        let hash: String = digest(&old).iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(hash, expected);
         let root = pic.create_canister().await;
-        pic.install_canister(root, old.clone(), vec![], None).await;
-        let input = children::input(
-            root,
-            historical_child(),
-            pic.get_time().await.as_nanos_since_unix_epoch(),
-        );
-        historical_stage(pic, root, &input).await.unwrap();
-        pic.advance_time(Duration::from_secs(11)).await;
-        settle(pic).await;
-        let retained = historical_status(pic, root).await;
-        assert_eq!(retained.phase, Phase::Ready);
+        pic.install_canister(root, owner_wasm.to_vec(), vec![], None)
+            .await;
+        pic.set_stable_memory(root, image.to_vec(), BlobCompression::Gzip)
+            .await;
         let stable = pic.get_stable_memory(root).await;
-        assert!(
+        let hash: String = digest(&stable).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hash, expected);
+        let refusal =
             canic_qualification::upgrade_stopped(pic, root, current.clone(), vec![], None)
                 .await
-                .is_err()
+                .expect_err("Root must refuse the populated predecessor layout");
+        assert!(
+            matches!(
+                refusal.error_code,
+                ErrorCode::CanisterCalledTrap | ErrorCode::CanisterTrapped
+            ),
+            "{refusal:?}"
         );
         assert_eq!(pic.get_stable_memory(root).await, stable);
-        assert_eq!(historical_status(pic, root).await, retained);
         assert_eq!(
             pic.canister_status(root, None).await.unwrap().module_hash,
-            Some(digest(&old).to_vec())
+            Some(digest(owner_wasm).to_vec())
         );
     }
 
@@ -197,45 +176,4 @@ async fn old_and_invalid_backings_refuse_without_initialization() {
         ic_testkit::server::Deletion::Attempted
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
-}
-
-pub(super) async fn historical_status(pic: &PocketIc, root: CanisterId) -> Status {
-    let reply = pic
-        .query_call(
-            root,
-            CanisterId::anonymous(),
-            "status",
-            crate::positional::request(&(), STATUS, LIMITS),
-        )
-        .await
-        .unwrap();
-    // The pinned executables append the historical maintenance-build flag to Status.
-    crate::positional::reply::<(Status, bool)>(reply, STATUS, LIMITS).0
-}
-
-pub(super) async fn historical_stage(
-    pic: &PocketIc,
-    root: CanisterId,
-    input: &Stage,
-) -> Result<Status, Refusal> {
-    let reply = pic
-        .update_call(
-            root,
-            CanisterId::anonymous(),
-            "stage",
-            crate::positional::request(
-                input,
-                20,
-                ic_wire::Limits {
-                    bytes: 528_384,
-                    allocation: 4_788_224,
-                    nodes: 1024,
-                    depth: 12,
-                },
-            ),
-        )
-        .await
-        .unwrap();
-    crate::positional::reply::<Result<(Status, bool), Refusal>>(reply, 20, LIMITS)
-        .map(|(status, _)| status)
 }

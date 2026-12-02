@@ -12,7 +12,7 @@ thread_local! { static STATE: RefCell<Option<State<DefaultMemoryImpl>>> = const 
 /// Initialize the profile worker state for this installation.
 #[runtime::init(
     runtime = runtime,
-    guard = lifecycle_guard,
+    guard = allow,
     decode = lifecycle_decode,
     max_bytes = 0,
     on_error = endpoint_error,
@@ -24,7 +24,7 @@ fn init((): ()) {
 /// Reopen the profile worker state from the preceding executable.
 #[runtime::post_upgrade(
     runtime = runtime,
-    guard = lifecycle_guard,
+    guard = allow,
     decode = lifecycle_decode,
     max_bytes = 0,
     on_error = endpoint_error,
@@ -34,14 +34,6 @@ fn post_upgrade((): ()) {
         .with_borrow_mut(|state| *state = Some(storage::open(DefaultMemoryImpl::default(), false)));
     #[cfg(feature = "reject-upgrade")]
     api::trap("profile qualification: reject after restoration");
-}
-
-/// Reject oversized frames before copying the request. The handler owns operation-specific checks.
-fn bounded() -> Result<(), String> {
-    if ic_platform_runtime::system::argument_size() > LIMITS.bytes {
-        return Err("profile frame too large".into());
-    }
-    Ok(())
 }
 
 fn decode_put(bytes: &[u8]) -> Result<Put, ic_wire::Error> {
@@ -115,9 +107,9 @@ fn encode_info(value: Info) -> Result<Vec<u8>, ic_wire::Error> {
 
 #[runtime::update(
     runtime = runtime,
-    guard = bounded,
+    guard = allow,
     decode = decode_put,
-    max_bytes = 4096,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "put",
     encode = encode_put,
@@ -134,9 +126,9 @@ fn put(input: Put) -> ProfileResult {
 
 #[runtime::query(
     runtime = runtime,
-    guard = bounded,
+    guard = allow,
     decode = decode_get,
-    max_bytes = 4096,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "get",
     encode = encode_get,
@@ -153,9 +145,9 @@ fn get(user_id: u64) -> ProfileResult {
 /// Report the installed worker's executable and state information.
 #[runtime::query(
     runtime = runtime,
-    guard = bounded,
+    guard = allow,
     decode = decode_info,
-    max_bytes = 4096,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "info",
     encode = encode_info,
@@ -185,8 +177,8 @@ fn endpoint_error(error: impl std::fmt::Debug) -> ! {
     ic_platform_runtime::system::trap(&format!("endpoint refused: {error:?}"))
 }
 
-/// The IC admits lifecycle calls. The declared argument budget still applies.
-fn lifecycle_guard() -> Result<(), std::convert::Infallible> {
+/// Public reads and writes use the handler’s checks after Platform bounds the input.
+fn allow() -> Result<(), std::convert::Infallible> {
     Ok(())
 }
 

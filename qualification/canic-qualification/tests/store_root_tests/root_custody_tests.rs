@@ -92,14 +92,14 @@ async fn host_root_maintenance_preserves_stopped_store_operation_and_signed_inst
         let grant =
             crate::credential::grant(worker, pic.get_time().await.as_nanos_since_unix_epoch());
         use canic::auth::enrollment;
-        for (name, method) in [
-            ("grant_auth_access", enrollment::CONFIGURE),
-            ("revoke_auth_access", enrollment::REVOKE),
+        for change in [
+            enrollment::AccessChange::Grant(grant.clone()),
+            enrollment::AccessChange::Revoke(grant),
         ] {
             root.update::<_, Result<(), enrollment::Error>>(
-                name,
-                method,
-                &grant,
+                "change_auth_access",
+                enrollment::CHANGE_ACCESS,
+                &change,
                 enrollment::LIMITS,
             )
             .await

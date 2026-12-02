@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$PWD"
 source_repo="${1:-../ic-auth}"
-revision=831d6051d73837041cffb5bdbff5ced47516a505
+revision=5c242bdda39e4b4a6acef560ab6b479ba7b615d2
 out="$root/target/auth-browser"
 mkdir -p "$out"
 scratch=$(mktemp -d "$out/source.XXXXXX")

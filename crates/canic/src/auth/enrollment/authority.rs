@@ -135,7 +135,7 @@ impl Authority {
     /// Refuses stale approvals, invalid keys, expired deadlines and namespace changes.
     pub fn replace(&mut self, input: &super::Replacement, now: u64) -> Result<bool, Error> {
         self.observe(now)?;
-        let approval = super::digest(&(super::REPLACE, input))?;
+        let approval = super::digest(&(super::CHANGE_ACCESS, input))?;
         if self.row.revoked {
             return Err(Error::Conflict);
         }

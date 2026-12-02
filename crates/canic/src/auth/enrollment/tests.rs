@@ -6,7 +6,7 @@ pub(in crate::auth) fn grant() -> Grant {
         receiver: Principal::from_slice(&[1]),
         audience: AudienceId {
             canonical_network_id: [1; 32],
-            fleet_id: [2; 32],
+            application_id: [2; 32],
         },
         issuer: Principal::from_slice(&[2]),
         key: [
@@ -217,7 +217,7 @@ fn complete_reply_validation_precedes_atomic_metadata_and_entry_installation() {
         match fault {
             0 => reply.pull.authority = Principal::from_slice(&[4]),
             1 => reply.snapshot.grant.receiver = Principal::from_slice(&[4]),
-            2 => reply.snapshot.grant.audience.fleet_id = [9; 32],
+            2 => reply.snapshot.grant.audience.application_id = [9; 32],
             3 => reply.snapshot.request.challenge = [9; 32],
             4 => reply.snapshot.request.receipt_deadline_ns += 1,
             5 => reply.snapshot.issued_at_ns += 1,

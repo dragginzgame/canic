@@ -282,24 +282,14 @@ fn standby_status() -> Option<stored::SpareCounts> {
     sharding::standby::policy::spare_counts()
 }
 
-// configure_child_funding
-// Start fixed deposits below an approved balance or observe the original grant.
-// guard  : Root controller
-// limits : default Wire limits
-#[canic::update(contract = stored::ConfigureChildFunding, guard = require_controller)]
-fn configure_child_funding(
-    input: stored::ChildFunding,
+#[canic::update(contract = stored::ChangeChildFunding, guard = require_controller)]
+fn change_child_funding(
+    change: stored::ChildFundingChange,
 ) -> Result<stored::ChildFundingStatus, stored::FundingError> {
-    sharding::funding::configure(input)
-}
-
-// stop_child_funding
-// Revoke future payments at their approved owner; retain prior and unresolved debits.
-#[canic::update(contract = stored::StopChildFunding, guard = require_controller)]
-fn stop_child_funding(
-    child: ic_platform_types::Principal,
-) -> Result<stored::ChildFundingStatus, stored::FundingError> {
-    sharding::funding::stop(child)
+    match change {
+        stored::ChildFundingChange::Configure(rule) => sharding::funding::configure(rule),
+        stored::ChildFundingChange::Stop(child) => sharding::funding::stop(child),
+    }
 }
 
 // acquire_placement

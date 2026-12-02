@@ -62,7 +62,7 @@ async fn threshold_credentials_reopen_rotate_and_obey_the_approved_fee() {
     let input = Install {
         root: login::principal(f.root),
         issuer: approved.issuer,
-        audience: approved.audience.fleet_id,
+        audience: approved.audience.application_id,
         network: approved.audience.canonical_network_id,
         role: "user".into(),
         limits: LimitsPolicy {
@@ -93,12 +93,16 @@ async fn threshold_credentials_reopen_rotate_and_obey_the_approved_fee() {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &approved),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(approved.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response)
+        .unwrap();
     receiver_refresh(pic, f.target, f.root).await.unwrap();
     let issue = login::request(1);
     let first = login::call(&f, login::account(), issuer::ISSUE, &issue)
@@ -194,12 +198,16 @@ async fn threshold_credentials_reopen_rotate_and_obey_the_approved_fee() {
         .update_call(
             f.root,
             f.installer,
-            "replace_auth_access",
-            enrollment_request(enrollment::REPLACE, &replacement),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Replace(replacement.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::REPLACE, &reply).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply)
+        .unwrap();
     receiver_refresh(pic, f.target, f.root).await.unwrap();
     pic.advance_time(Duration::from_secs(3)).await;
     assert_eq!(

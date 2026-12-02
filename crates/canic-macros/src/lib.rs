@@ -411,14 +411,14 @@ fn expand_endpoint(
                 /// Apply the declared guard before admitting the request frame.
                 fn __canic_admit() -> Result<(), String> {
                     #guard
-                    ::canic::method::admit_request::<#request>(__CANIC_REQUEST.bytes)
+                    ::canic::method::admit_request::<#request>()
                 }
 
                 #[platform::#kind(
                     runtime = platform,
                     guard = __canic_admit,
                     decode = __canic_decode,
-                    max_bytes = 4294967295,
+                    max_bytes = __CANIC_REQUEST.bytes,
                     on_error = __canic_fail,
                     name = #export,
                     encode = __canic_encode,

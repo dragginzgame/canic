@@ -76,6 +76,20 @@ pub struct AuthConfig {
     pub expires_at_ns: u64,
 }
 
+fn require_change_access(wasm: &[u8]) -> Result<()> {
+    use canic::method::Contract;
+    if artifact::exported_methods(wasm)?
+        .iter()
+        .any(|method| method.mode == "update" && method.name == wire::ChangeAuthAccess::NAME)
+    {
+        Ok(())
+    } else {
+        Err(invalid(
+            "Auth Root Wasm is missing update change_auth_access",
+        ))
+    }
+}
+
 fn invalid(message: &str) -> Error {
     Error::Invalid(message.into())
 }
@@ -111,7 +125,7 @@ impl AuthConfig {
             key: hex32(&self.key)?,
             audience: model::AudienceId {
                 canonical_network_id: hex32(&self.network_id)?,
-                fleet_id: hex32(&self.application_id)?,
+                application_id: hex32(&self.application_id)?,
             },
             grant: model::DelegatedRoleGrant {
                 target: Text::new(self.role.clone()).map_err(supplier)?,
@@ -172,8 +186,7 @@ pub struct AuthApproval {
     pub grant: wire::Grant,
     /// Terminal revocation of this exact grant; false configures a fresh Root.
     pub revoke: bool,
-    /// Omitted for historical Root-owned approvals, preserving their exact bytes.
-    #[serde(default, skip_serializing_if = "ReceiverController::is_root")]
+    /// Sole controller explicitly bound by this approval.
     pub receiver_controller: ReceiverController,
 }
 impl AuthApproval {
@@ -278,6 +291,7 @@ pub fn create_receiver_auth_plan(
         &selected.wasm_path(config_path, &config.root, supplied.as_deref())?,
         artifact::MAX_ARTIFACT_BYTES,
     )?;
+    require_change_access(&root_bytes)?;
     let root_artifact = artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?;
     let receiver_bytes = store::read(
         &selected.wasm_path(config_path, &config.receiver, None)?,
@@ -349,6 +363,7 @@ pub fn create_auth_revocation(
     }
     if let Some((id, _)) = successor_root(&held.path, &plan, &plans(&held.path)?)? {
         let (successor, wasm) = plan::load(&held.operation(&id)?, &id)?;
+        require_change_access(&wasm)?;
         bytes = wasm;
         plan.artifact = successor.artifact;
     }

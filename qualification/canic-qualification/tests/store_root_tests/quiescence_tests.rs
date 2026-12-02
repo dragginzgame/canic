@@ -447,30 +447,3 @@ async fn cuj5_refused_upgrade_preserves_the_original_maintenance_attempt() {
     let stopped = server.stop().unwrap();
     assert!(stopped.process.cleanup.is_empty(), "{stopped:?}");
 }
-
-#[tokio::test(flavor = "current_thread")]
-async fn refused_upgrade_keeps_the_original_single_child_root() {
-    let (_, binary) = support::inputs();
-    let (mut server, owner) = support::instance(&binary).await;
-    let pic = owner.client();
-    let operator = CanisterId::self_authenticating(b"Root journal predecessor");
-    let id = pic
-        .create_canister_with_settings(Some(operator), None)
-        .await;
-    pic.add_cycles(id, 10_000_000_000_000).await;
-    pic.install_canister(
-        id,
-        include_bytes!("../../fixtures/root-one-child-history.wasm").to_vec(),
-        vec![],
-        Some(operator),
-    )
-    .await;
-    let root = Client { pic, id, operator };
-    super::refuse_old_backing(&root).await;
-    assert_eq!(
-        owner.close(std::time::Duration::from_secs(10)).await,
-        ic_testkit::server::Deletion::Attempted
-    );
-    let stopped = server.stop().unwrap();
-    assert!(stopped.process.cleanup.is_empty(), "{stopped:?}");
-}

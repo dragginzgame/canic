@@ -31,10 +31,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 #[cfg(feature = "auth-enrollment")]
 use sha2::{Digest, Sha256};
 
-/// Explicit Root grant approval method; no application login authority.
-pub const CONFIGURE: u64 = 0x4341_5554_4801;
-/// Terminal revocation of the selected key.
-pub const REVOKE: u64 = 0x4341_5554_4802;
 /// Actual receiver's direct snapshot pull.
 pub const SNAPSHOT: u64 = 0x4341_5554_4803;
 /// Controller asks a registered receiver to perform its own protected pull.
@@ -122,7 +118,7 @@ impl Grant {
     pub fn audience(&self) -> types::AudienceId {
         types::AudienceId {
             canonical_network_id: CanonicalId::from_bytes(self.audience.canonical_network_id),
-            fleet_id: CanonicalId::from_bytes(self.audience.fleet_id),
+            application_id: CanonicalId::from_bytes(self.audience.application_id),
         }
     }
 
@@ -296,9 +292,6 @@ pub struct Replacement {
     pub expires_at_ns: u64,
 }
 
-/// Replace one grant with a fresh explicit controller approval.
-pub const REPLACE: u64 = ic_wire::method_id("canic.root.replace_auth_access.v1");
-
 impl Grant {
     #[cfg(feature = "auth-enrollment")]
     fn same_namespace(&self, other: &Self) -> bool {
@@ -310,15 +303,28 @@ impl Grant {
     }
 }
 
-/// Operator codec for an explicit grant replacement.
+/// One controller decision over a receiver's enrollment.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum AccessChange {
+    /// Install a grant or confirm its exact retry.
+    Grant(Grant),
+    /// Rotate the key or extend the deadline of an existing grant.
+    Replace(Replacement),
+    /// Close the matching grant permanently.
+    Revoke(Grant),
+}
+
+/// Wire domain for controller enrollment changes.
+pub const CHANGE_ACCESS: u64 = ic_wire::method_id("canic.root.change_auth_access.v1");
+/// Root's controller enrollment update.
 #[cfg(feature = "endpoints")]
-pub struct ReplaceAuthAccess;
+pub struct ChangeAuthAccess;
 #[cfg(feature = "endpoints")]
-impl crate::method::Contract for ReplaceAuthAccess {
-    const NAME: &'static str = "replace_auth_access";
-    const ID: u64 = REPLACE;
+impl crate::method::Contract for ChangeAuthAccess {
+    const NAME: &'static str = "change_auth_access";
+    const ID: u64 = CHANGE_ACCESS;
     const REQUEST: Limits = LIMITS;
     const REPLY: Limits = LIMITS;
-    type Input = Replacement;
+    type Input = AccessChange;
     type Output = Result<(), Error>;
 }

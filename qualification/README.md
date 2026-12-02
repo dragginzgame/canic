@@ -30,7 +30,7 @@ inputs. Each runner selects its own cases and features.
 
 ## Managed local startup
 
-The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. Toko Tooling 0.47.0 selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](../docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
+The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. Toko Tooling 0.47.1 selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](../docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
 
 ## Root-managed peer installation and recovery
 
@@ -165,8 +165,10 @@ Application child funding is exercised by `bash scripts/dev/test-store.sh direct
 The installed directory participant contributes one stable key to its existing
 bootstrap, initializes IC Timers and opens `canic_management::funding`. The
 parent mounts configure, stop and request. The child mounts the balance watcher.
-Root forwards the operator's exact grant to the managed parent. Use the Root
-client's `stop-child-funding CHILD --parent PARENT` for revocation. The directory suite checks the built funding exports and codec for the standard Root. Installed upgrades must preserve cancellation for a parent-held grant.
+The operator sends the approval to its payer. For Root, the client encodes
+`change-child-funding` with a `Configure` or `Stop` variant. The directory
+suite checks the Root exports, predecessor-frame refusal and the parent’s funding endpoints.
+Installed upgrades must preserve cancellation for a parent-held grant.
 
 `bash scripts/dev/test-store.sh directory` exercises Root availability with two
 installed hubs. Each hub requests its first shard while Root is stopped. After
@@ -279,7 +281,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
 
-Both workspaces select Wire 0.34.3 for Canic and Auth Wire 0.53.2 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.117.0 contracts. Both workspaces select Storage 0.80.6. Auth 0.56.0, Blob Storage 0.117.0
+Both workspaces select Wire 0.34.4 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.0 contracts. Both workspaces select Storage 0.80.7. Auth 0.57.0, Blob Storage 0.118.0
 and the current DB witness consume leases from the same application bootstrap. The
 separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
@@ -321,10 +323,7 @@ The counter checks persistent state, write fencing, failed-upgrade rollback and 
 reinitialize damaged storage. The managed variant publishes through Store and upgrades
 through Root. Run `bash scripts/dev/test-publication.sh counter_managed::` for that path.
 
-The CLI journey also builds a pinned historical crates.io Root and client as a
-fleetless artifact fixture with Auth and role issuance. It checks that both updates are exported, the Wasm fits
-direct installation, the paired native client encodes the role-key command, and
-the consumer lockfile stays byte-identical. To run that case on its own after
+The CLI journey builds the supplied Root and its native client from a generated downstream workspace using the selected Canic checkout. It inspects the current update exports, compares the reported Wasm size with the built file, executes the client’s role-key encoder, and verifies that the consumer lockfile stays byte-identical. To run that case on its own after
 `make canic`, use `bash scripts/dev/test-locked-root.sh "$(command -v canic)"`
 from the repository root.
 
@@ -676,7 +675,7 @@ also checked hub-only admission across a Wasm upgrade.
 ### Threshold browser issuer
 
 `make auth-test` builds the `threshold-issuer` witness against the published
-Platform Runtime 0.23.30 and Protocol 0.3.12, then exercises it on a disposable
+Platform Runtime 0.23.31 and Protocol 0.3.12, then exercises it on a disposable
 PocketIC application subnet and signing subnet. Root controls the canister. The
 operator named at install approves the key and per-signature fee cap.
 

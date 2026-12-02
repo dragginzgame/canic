@@ -29,9 +29,9 @@ pub(super) async fn enroll(
         ..grant.clone()
     };
     root.update::<_, Result<(), enrollment::Error>>(
-        "grant_auth_access",
-        enrollment::CONFIGURE,
-        &grant,
+        "change_auth_access",
+        enrollment::CHANGE_ACCESS,
+        &enrollment::AccessChange::Grant(grant),
         enrollment::LIMITS,
     )
     .await
@@ -233,7 +233,7 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
         issuer: install.issuer,
         audience: model::AudienceId {
             canonical_network_id: install.network,
-            fleet_id: install.audience,
+            application_id: install.audience,
         },
         key: canic_auth_witness::KEY,
         grant: model::DelegatedRoleGrant {
@@ -778,9 +778,9 @@ async fn check_receipts(
         {
             owner
                 .update::<_, Result<(), enrollment::Error>>(
-                    "revoke_auth_access",
-                    enrollment::REVOKE,
-                    grant,
+                    "change_auth_access",
+                    enrollment::CHANGE_ACCESS,
+                    &enrollment::AccessChange::Revoke(grant.clone()),
                     enrollment::LIMITS,
                 )
                 .await

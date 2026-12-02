@@ -29,7 +29,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
     let args = Install {
         root: Principal::from_slice(f.root.as_slice()),
         issuer: grant.issuer,
-        audience: grant.audience.fleet_id,
+        audience: grant.audience.application_id,
         network: grant.audience.canonical_network_id,
         role: "user".into(),
         limits: LimitsPolicy {
@@ -80,12 +80,16 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(grant.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply)
+        .unwrap();
     receiver_refresh(pic, target, f.installer).await.unwrap();
     pic.advance_time(Duration::from_secs(3)).await;
     pic.tick().await;
@@ -296,12 +300,16 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &later_grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(later_grant.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply)
+        .unwrap();
     receiver_refresh(pic, later, f.installer).await.unwrap();
     let issuer::Status::Issued { credential, .. } = renewed else {
         panic!("expected renewed proof")
@@ -372,12 +380,16 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         .update_call(
             f.root,
             f.installer,
-            "revoke_auth_access",
-            enrollment_request(enrollment::REVOKE, &grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(grant.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &revoked).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &revoked)
+        .unwrap();
     receiver_refresh(pic, target, f.installer).await.unwrap();
     assert_eq!(
         coordinator_write(pic, target, browser).await,
@@ -585,7 +597,7 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
     let init = Install {
         root: Principal::from_slice(f.root.as_slice()),
         issuer: original.issuer,
-        audience: original.audience.fleet_id,
+        audience: original.audience.application_id,
         network: original.audience.canonical_network_id,
         role: "user".into(),
         limits: LimitsPolicy {
@@ -608,12 +620,15 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &original),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(original.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &configure)
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &configure)
         .unwrap();
     receiver_refresh(pic, target, f.installer).await.unwrap();
     pic.advance_time(Duration::from_secs(3)).await;
@@ -633,19 +648,25 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
             .update_call(
                 f.root,
                 f.installer,
-                "replace_auth_access",
-                enrollment_request(enrollment::REPLACE, input),
+                "change_auth_access",
+                enrollment_request(
+                    enrollment::CHANGE_ACCESS,
+                    &enrollment::AccessChange::Replace(input.clone()),
+                ),
             )
             .await
             .unwrap();
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::REPLACE, &bytes)
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes)
     };
     assert!(
         pic.update_call(
             f.root,
             browser,
-            "replace_auth_access",
-            enrollment_request(enrollment::REPLACE, &rotate)
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Replace(rotate.clone())
+            )
         )
         .await
         .is_err()
@@ -779,12 +800,16 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
         .update_call(
             f.root,
             f.installer,
-            "revoke_auth_access",
-            enrollment_request(enrollment::REVOKE, &current),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(current.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &revoked).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &revoked)
+        .unwrap();
     assert_eq!(replace(&renewed).await, Err(enrollment::Error::Conflict));
     f.close().await;
 }

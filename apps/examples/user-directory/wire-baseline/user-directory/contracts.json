@@ -582,7 +582,7 @@
                 }
               },
               {
-                "name": "fleet_id",
+                "name": "application_id",
                 "value": {
                   "k": "ref",
                   "name": "Wire__u8__32__a6c3ffa4fc6f7348"
@@ -965,7 +965,7 @@
             "variants": [
               {
                 "id": 0,
-                "name": "Fleet",
+                "name": "Application",
                 "value": {
                   "k": "ref",
                   "name": "Wire_AudienceId_8bc0869c74aa09df"
@@ -4183,7 +4183,7 @@
                 }
               },
               {
-                "name": "fleet_id",
+                "name": "application_id",
                 "value": {
                   "k": "ref",
                   "name": "Wire__u8__32__a6c3ffa4fc6f7348"
@@ -4566,7 +4566,7 @@
             "variants": [
               {
                 "id": 0,
-                "name": "Fleet",
+                "name": "Application",
                 "value": {
                   "k": "ref",
                   "name": "Wire_AudienceId_8bc0869c74aa09df"

@@ -201,7 +201,7 @@ macro_rules! mount_endpoints {
                 protocol::$($limits)::+, $crate::endpoint::declared_response_limits(protocol::$($id)::+));
 
             fn admit() -> Result<(), String> {
-                $crate::endpoint::admit(protocol::$($limits)::+.bytes, $private, protocol::$($id)::+)
+                $crate::endpoint::admit($private, protocol::$($id)::+)
             }
 
             fn decode(bytes: &[u8]) -> Result<($($request)?), wire::Error> {
@@ -216,8 +216,6 @@ macro_rules! mount_endpoints {
                     method: protocol::$($id)::+, direction: wire::Direction::Response
                 }, $crate::endpoint::response_limits(protocol::$($id)::+))
             }
-            // Platform requires a literal physical ceiling; the guard owns the
-            // tighter protocol-specific limit and runs before argument copying.
             const _: () = assert!(protocol::$($limits)::+.bytes <= 2_097_152);
 
             #[runtime::$kind(
@@ -226,7 +224,7 @@ macro_rules! mount_endpoints {
                 guard = admit,
                 decode = decode,
                 encode = encode,
-                max_bytes = 2097152,
+                max_bytes = protocol::$($limits)::+.bytes,
                 on_error = $crate::endpoint::fail,
             )]
             $($asynchronous)? fn $name(_input: ($($request)?)) -> Reply {

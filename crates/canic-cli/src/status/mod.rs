@@ -275,7 +275,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
             auth.grant.issuer.to_text(),
             hex(&auth.grant.key),
             hex(&auth.grant.audience.canonical_network_id),
-            hex(&auth.grant.audience.fleet_id),
+            hex(&auth.grant.audience.application_id),
             escape(auth.grant.grant.target.as_str()),
             auth.grant.grant.scopes.as_slice().iter().map(|s| escape(s.as_str())).collect::<Vec<_>>().join(", "),
             auth.grant.not_before_ns, auth.grant.expires_at_ns,

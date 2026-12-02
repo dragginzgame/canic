@@ -13,7 +13,7 @@ make auth-browser-test
 ```
 
 Preparation reads `../ic-auth` only through `git archive` at
-`831d6051d73837041cffb5bdbff5ced47516a505` (Auth 0.54.0, browser client 0.2.0). Dirty supplier source,
+`5c242bdda39e4b4a6acef560ab6b479ba7b615d2` (Auth 0.57.0, browser client 0.2.0). Dirty supplier source,
 including qualification work, is excluded. `prepare-auth-browser.sh PATH` accepts
 another checkout containing that commit. The private npm package is not assumed
 published: its deterministic tarball lives in `target/auth-browser/`, with its

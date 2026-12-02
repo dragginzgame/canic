@@ -3,26 +3,17 @@ use super::*;
 const WASM: &[u8] = b"\0asm\x01\0\0\0";
 
 #[test]
-fn child_identity_refuses_retired_json_names() {
+fn child_identity_json_round_trips_service_and_placement_slots() {
     use canic_management_protocol::children::ChildId;
     for (identity, encoded) in [
         (ChildId::FIRST, r#"{"service":0}"#),
         (ChildId::SECOND, r#"{"service":1}"#),
+        (ChildId::SHARDS[0], r#"{"placement":0}"#),
     ] {
         assert_eq!(serde_json::to_string(&identity).unwrap(), encoded);
         assert_eq!(serde_json::from_str::<ChildId>(encoded).unwrap(), identity);
     }
-    for invalid in [
-        "\"First\"",
-        "\"Second\"",
-        "0",
-        "1",
-        "2",
-        "-1",
-        "\"Third\"",
-        "null",
-        "{}",
-    ] {
+    for invalid in ["0", "{}", r#"{"service":"0"}"#, r#"{"placement":16}"#] {
         assert!(serde_json::from_str::<ChildId>(invalid).is_err());
     }
 }

@@ -28,13 +28,16 @@ async fn configure(f: &super::Fixture) -> enrollment::Grant {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(grant.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &bytes),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes),
         Ok(())
     );
     grant
@@ -61,21 +64,21 @@ async fn held_authenticated_replies_keep_receiver_bindings_and_revocation_isolat
     )
     .await;
     let second_grant = grant(second, pic.get_time().await.as_nanos_since_unix_epoch());
-    for (method, id) in [
-        ("grant_auth_access", enrollment::CONFIGURE),
-        ("revoke_auth_access", enrollment::REVOKE),
+    for change in [
+        enrollment::AccessChange::Grant(second_grant.clone()),
+        enrollment::AccessChange::Revoke(second_grant.clone()),
     ] {
         let bytes = pic
             .update_call(
                 second_root,
                 f.installer,
-                method,
-                enrollment_request(id, &second_grant),
+                "change_auth_access",
+                enrollment_request(enrollment::CHANGE_ACCESS, &change),
             )
             .await
             .unwrap();
         assert_eq!(
-            enrollment_response::<Result<(), enrollment::Error>>(id, &bytes),
+            enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes),
             Ok(())
         );
     }
@@ -552,13 +555,16 @@ async fn expired_held_response_cannot_clear_newer_pending_or_committed_revocatio
             .update_call(
                 f.root,
                 f.installer,
-                "revoke_auth_access",
-                enrollment_request(enrollment::REVOKE, &grant),
+                "change_auth_access",
+                enrollment_request(
+                    enrollment::CHANGE_ACCESS,
+                    &enrollment::AccessChange::Revoke(grant.clone()),
+                ),
             )
             .await
             .unwrap();
         assert_eq!(
-            enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &bytes),
+            enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes),
             Ok(())
         );
         let new_call = pic

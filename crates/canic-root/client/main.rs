@@ -31,8 +31,8 @@ enum Command {
     RestartFailedChild { approval: String },
     /// Bind a fresh Root refill to a permanent service ordinal.
     ReserveChild { slot: u32, principal: Principal },
-    /// Replace a receiver grant under its exact prior authority (JSON).
-    ReplaceAuthAccess { approval: String },
+    /// Grant, replace or revoke receiver access (JSON).
+    ChangeAuthAccess { approval: String },
     /// Explicitly reopen admission after a confirmed restart of a drained child (JSON).
     ReopenRestartedChild { approval: String },
     /// Read Root diagnostics, newest first, optionally before a sequence in this incarnation.
@@ -59,10 +59,8 @@ enum Command {
     ConfigureSubnetCapacity { approval: String },
     /// Approve a creation grant for the named requester.
     ApproveChildCreation { approval: String },
-    /// Approve recurring top-ups or inspect the original approval.
-    ConfigureChildFunding { approval: String },
-    /// Stop future deposits to the named child.
-    StopChildFunding { child: Principal },
+    /// Configure or stop Root funding for a child (JSON).
+    ChangeChildFunding { approval: String },
     /// Approve the standby pool policy from the reviewed fleet plan.
     ConfigureStandby { approval: String },
     /// Hand a claimable spare to the exact destination Root.
@@ -125,10 +123,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &serde_json::from_str(&approval)?,
         )?,
         Action::Encode {
-            command: Command::ReplaceAuthAccess { approval },
-        } => request::<canic::auth::enrollment::ReplaceAuthAccess>(&serde_json::from_str(
-            &approval,
-        )?)?,
+            command: Command::ChangeAuthAccess { approval },
+        } => {
+            request::<canic::auth::enrollment::ChangeAuthAccess>(&serde_json::from_str(&approval)?)?
+        }
         Action::Encode {
             command: Command::ReserveChild { slot, principal },
         } => request::<canic_management_protocol::application::ReserveChild>(
@@ -205,13 +203,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &serde_json::from_str(&approval)?,
         )?,
         Action::Encode {
-            command: Command::ConfigureChildFunding { approval },
-        } => request::<canic_management_protocol::stored::ConfigureChildFunding>(
+            command: Command::ChangeChildFunding { approval },
+        } => request::<canic_management_protocol::stored::ChangeChildFunding>(
             &serde_json::from_str(&approval)?,
         )?,
-        Action::Encode {
-            command: Command::StopChildFunding { child },
-        } => request::<canic_management_protocol::stored::StopChildFunding>(&child)?,
 
         Action::Encode {
             command: Command::ConfigureStandby { approval },
@@ -291,9 +286,9 @@ fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
         reply.map_err(|e| format!("reservation refused: {e:?}"))?;
         return Ok(json!({"reserved":true}));
     }
-    if let Ok(reply) = canic::auth::enrollment::ReplaceAuthAccess::decode_reply(bytes) {
-        reply.map_err(|e| format!("grant replacement refused: {e:?}"))?;
-        return Ok(json!({"replaced":true}));
+    if let Ok(reply) = canic::auth::enrollment::ChangeAuthAccess::decode_reply(bytes) {
+        reply.map_err(|e| format!("enrollment change refused: {e:?}"))?;
+        return Ok(json!({"accepted":true}));
     }
     if let Ok(reply) = canic_management_protocol::upgrade::ReopenRestartedChild::decode_reply(bytes)
     {
@@ -329,11 +324,7 @@ fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
         reply.map_err(|e| format!("child creation: {e:?}"))?;
         return Ok(json!({"approved":true}));
     }
-    if let Ok(reply) = canic_management_protocol::stored::ConfigureChildFunding::decode_reply(bytes)
-    {
-        return Ok(serde_json::to_value(reply?)?);
-    }
-    if let Ok(reply) = canic_management_protocol::stored::StopChildFunding::decode_reply(bytes) {
+    if let Ok(reply) = canic_management_protocol::stored::ChangeChildFunding::decode_reply(bytes) {
         return Ok(serde_json::to_value(reply?)?);
     }
 

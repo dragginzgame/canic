@@ -1,5 +1,6 @@
 use super::{AuthReceipt, wire};
 use crate::{Error, Plan, Result, operation, signed, store, supplier};
+use canic::method::Contract;
 use std::path::Path;
 
 fn call(plan: &Plan) -> Result<signed::Call<'static>> {
@@ -7,27 +8,16 @@ fn call(plan: &Plan) -> Result<signed::Call<'static>> {
         .auth()
         .ok_or_else(|| Error::Invalid("Auth plan required".into()))?;
     let root = crate::network::principal(&approval.root.canister)?;
+    let change = if approval.revoke {
+        wire::AccessChange::Revoke(approval.grant.clone())
+    } else {
+        wire::AccessChange::Grant(approval.grant.clone())
+    };
     Ok(signed::Call {
         canister: root,
         effective: root,
-        method: if approval.revoke {
-            "revoke_auth_access"
-        } else {
-            "grant_auth_access"
-        },
-        args: canic::method::encode_frame(
-            &approval.grant,
-            canic::method::Frame {
-                method: if approval.revoke {
-                    wire::REVOKE
-                } else {
-                    wire::CONFIGURE
-                },
-                direction: ic_wire::Direction::Request,
-            },
-            wire::LIMITS,
-        )
-        .map_err(supplier)?,
+        method: wire::ChangeAuthAccess::NAME,
+        args: wire::ChangeAuthAccess::encode_request(&change).map_err(supplier)?,
     })
 }
 
@@ -37,25 +27,17 @@ pub(super) fn receipt(dir: &Path, plan: &Plan) -> Result<Option<AuthReceipt>> {
         return Ok(None);
     }
     signed::validate_retained(&path, plan, &call(plan)?)?;
-    let revoked = plan.auth().expect("Auth caller").revoke;
-    let reply: std::result::Result<(), wire::Error> = canic::method::decode_frame(
-        &store::read(&path.join("reply.bin"), wire::LIMITS.bytes)?,
-        canic::method::Frame {
-            method: if revoked {
-                wire::REVOKE
-            } else {
-                wire::CONFIGURE
-            },
-            direction: ic_wire::Direction::Response,
-        },
-        wire::LIMITS,
-    )
+    let approval = plan.auth().expect("Auth caller");
+    let reply = wire::ChangeAuthAccess::decode_reply(&store::read(
+        &path.join("reply.bin"),
+        wire::ChangeAuthAccess::REPLY.bytes,
+    )?)
     .map_err(supplier)?;
     reply
         .map_err(|e| Error::Blocked(format!("Auth returned {e:?}; original response retained")))?;
     Ok(Some(AuthReceipt {
         operation: plan.digest()?,
-        revoked,
+        revoked: approval.revoke,
     }))
 }
 

@@ -280,7 +280,7 @@ async fn installed_roles(journey: Journey) {
         issuer: policy.issuer,
         audience: model::AudienceId {
             canonical_network_id: policy.network,
-            fleet_id: policy.audience,
+            application_id: policy.audience,
         },
         key: canic_auth_witness::KEY,
         grant: model::DelegatedRoleGrant {

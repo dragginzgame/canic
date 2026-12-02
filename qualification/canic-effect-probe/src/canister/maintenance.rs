@@ -143,7 +143,7 @@ fn encode_executable(value: bool) -> Result<Vec<u8>, ic_wire::Error> {
     runtime = runtime,
     guard = controller,
     decode = decode_executable,
-    max_bytes = 2097152,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "executable",
     encode = encode_executable,

@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "canic"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic-macros",
  "clap",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.293.0"
+version = "0.294.0"
 dependencies = [
  "canic",
  "canic-host",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "canic-dormant"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.293.0"
+version = "0.294.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "canic-macros"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "canic-management-protocol",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "canic-management-protocol"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "ic-platform-protocol",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "canic-root"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "canic-management",
@@ -933,7 +933,7 @@ dependencies = [
 
 [[package]]
 name = "example-counter"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "clap",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "example-metrics"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "clap",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-hub"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "clap",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "example-miner-pool-miner"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "example-notebook"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "ic-platform-runtime",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "example-template"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "serde",
@@ -1008,7 +1008,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-hub"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "clap",
@@ -1022,7 +1022,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-schema"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "ic-db",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "example-user-directory-shard"
-version = "0.294.0"
+version = "0.295.0"
 dependencies = [
  "canic",
  "example-user-directory-schema",
@@ -1410,9 +1410,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth"
-version = "0.56.0"
+version = "0.57.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03b6ce03a565db867ae73141030b807d130be4351d9dbb02d215b87e1fa53f1e"
+checksum = "9e110ed76e6db7650b5d07a652ac25829b3c748d076e7ded47b54e4f839b70ae"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-platform",
@@ -1425,9 +1425,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth-protocol-types"
-version = "0.44.3"
+version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "758a258a078024372d1addef980dc861beb3c0484e98840c17812a1ad69cee30"
+checksum = "b6cbb0bf6b922330e322ef1562b6b2287d6106ac44453612260652e19fdad381"
 dependencies = [
  "ic-platform-types",
  "serde",
@@ -1435,9 +1435,9 @@ dependencies = [
 
 [[package]]
 name = "ic-auth-wire"
-version = "0.53.2"
+version = "0.54.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0770027db590c4b0917c210edf0de97ef7b0e469da71db0065a3d5ffa60ebd2"
+checksum = "45c24d8515cbb4dd7dbb9569929a3ae250c901ed3bdb1601a6c389e9262ed79e"
 dependencies = [
  "ic-auth-protocol-types",
  "ic-wire",
@@ -1446,9 +1446,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage"
-version = "0.117.0"
+version = "0.118.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1e986ca1c8940b6d274baaea0930f57e13d8ddd0360d43a06add0a503a4626d"
+checksum = "43b4db2507c16377e2c39d9886940760231bad092e509dd8bb0522ebf6e9fb07"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1461,9 +1461,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage-wire"
-version = "0.117.0"
+version = "0.118.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2431302b67b448529d9ed652356029da380a91e92df07be31b722fb9031b0dbd"
+checksum = "fd836f81916f8cb4c827a7e66c88394e7cd87b78a798df4e5ebde1e621e89f25"
 dependencies = [
  "ic-blob-storage",
  "ic-platform-types",
@@ -1486,9 +1486,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.50.3"
+version = "0.50.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0352d0df14ac31084d5da38e4ce989d299e72f9fb8ff02dae2f5573ad7c8ba6"
+checksum = "d7d494a7eb81068b89ba364d7459a86da797890367b71198953aabe5e73923a2"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1507,9 +1507,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.50.3"
+version = "0.50.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35649812541b2a388def15469e51add7eee87edf6ca4849aaeb4b5f1a1253c46"
+checksum = "1ff76779056ad3f18a1f078371072d992ff0cfec6baa0d932fb206592118524d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1585,9 +1585,9 @@ dependencies = [
 
 [[package]]
 name = "ic-logging"
-version = "0.26.2"
+version = "0.26.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e6aef3124d919ae66798cf41317a9119c4be3aaa9a8568fbfb8bf6ac8aff29b"
+checksum = "b10c61855f79d3d42558cccb1b5b08c10344d0719d875fa1fb2e7d8bb9c1e797"
 
 [[package]]
 name = "ic-management-canister-types"
@@ -1602,15 +1602,15 @@ dependencies = [
 
 [[package]]
 name = "ic-metrics"
-version = "0.30.25"
+version = "0.30.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31fb8c5ed27d621bbf44e5ebf5667be40aa807c437b62de3386996fdf67688ed"
+checksum = "1c36d10932540ec716c22ab62edb235e5017d4586ad57c6fecf71160ea950da7"
 
 [[package]]
 name = "ic-platform"
-version = "0.35.1"
+version = "0.35.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "897a2b545078b7ca4cb3432819afa35161864647537b049f31fc70e5b6dcd61d"
+checksum = "ca45a4286cadb593524125bfa78d704d1e0febc6dce25526968904916a6b28a3"
 dependencies = [
  "crypto-bigint",
  "curve25519-dalek",
@@ -1629,9 +1629,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-macros"
-version = "0.23.30"
+version = "0.23.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b70ad385f50365a66eaa529d7b475e226c0705c7dbe82f196222d9ab8784a5c"
+checksum = "029340d2d1f5c6c9e879b9267024c51fbb37a4d2c27b9431a8a24aa72e962c1b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1653,9 +1653,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-runtime"
-version = "0.23.30"
+version = "0.23.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aa06937f4b0335e35e4d0142b5964df3bc1afaafa6507990ea890f8876b5ece"
+checksum = "3bb4311fae29e97e578c1fe0fc48736f1a0439b62b2eda15ef4af16db6f8b96b"
 dependencies = [
  "ic-platform-macros",
  "ic-platform-protocol",
@@ -1665,9 +1665,9 @@ dependencies = [
 
 [[package]]
 name = "ic-platform-runtime-guard"
-version = "0.23.30"
+version = "0.23.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe64b5c78c4625e8a173c63ead773e9fac6bce17195acbd1f5e59764b1144de0"
+checksum = "e38e286025c9b00661be04a9465bec8c36d945ab7deb90a3b06add48d3940a4d"
 
 [[package]]
 name = "ic-platform-types"
@@ -1698,9 +1698,9 @@ dependencies = [
 
 [[package]]
 name = "ic-storage"
-version = "0.80.6"
+version = "0.80.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "598e7b4093383b82777ed0a592841f8788bd737eae4c149a2dc3d7188deaccae"
+checksum = "c05304659ee51ef353c5a8d2c76df8a513d6cbc93a10a5e2b2a9935d620ad60d"
 dependencies = [
  "ic-platform-runtime",
  "serde",
@@ -1765,9 +1765,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store"
-version = "0.15.1"
+version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6cdeac6490806dad0493c41adc2d57c984cc3e5f99b68264b688dc17a50292f"
+checksum = "bc4df160d0b8c3f31dbc4d4d97f5e0c454ad8b93a30b875b19151b2d8db3e2e2"
 dependencies = [
  "ic-platform-protocol",
  "ic-platform-runtime",
@@ -1782,9 +1782,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wasm-store-protocol"
-version = "0.15.1"
+version = "0.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ccc0bf36a3c8e4b4848585e7fb5d4872bdd99241aba0b0037660427b7811b21"
+checksum = "fc51731a710dea6311a0b39a5f9268a6f15891382e1cea4f9cc0ee87b32d7186"
 dependencies = [
  "ic-wire",
  "serde",
@@ -1794,9 +1794,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire"
-version = "0.34.3"
+version = "0.34.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d44e6a7b6565084de2c15f70736cde6c9e44848a290de14acd2edcc107c278f2"
+checksum = "a73bcc4b4b7c58ca2f8a6c7def04e7ec092104d66ea00aed57e83530be10151c"
 dependencies = [
  "bytemuck",
  "ic-platform-types",
@@ -1809,9 +1809,9 @@ dependencies = [
 
 [[package]]
 name = "ic-wire-derive"
-version = "0.34.3"
+version = "0.34.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa8906a438684c92079b3b6cfc9c4f7f0f89878a9a481e023873c3efebeccdfd"
+checksum = "2fcb514992dad7c50823e33c3d79e6fefda0b4f8dbbd3252a77cc871cfcf8bfa"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3437,9 +3437,9 @@ dependencies = [
 
 [[package]]
 name = "toko-tooling"
-version = "0.47.0"
+version = "0.47.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acd5426e8fe16b4e8c36ae3134a807f29d2b6a245ef06bae1b4efb39a3a7149a"
+checksum = "1d615d80abcb92b5221580b1d51736505b05c51c13efafaaaf2e0922bfc0eae1"
 
 [[package]]
 name = "toml"

@@ -120,7 +120,10 @@ async fn approval_journey(operator_owned: bool) {
     let artifacts = dir.join("artifacts");
     std::fs::create_dir(&artifacts).unwrap();
     let configured_root = artifacts.join("root.wasm");
-    std::fs::copy(&receiver_wasm, &configured_root).unwrap();
+    // Review a different executable with the right endpoint to exercise installed hash drift.
+    let mut wrong_root = std::fs::read(&root_wasm).unwrap();
+    wrong_root.extend_from_slice(b"\0\x02\x01x"); // Wasm custom section named x.
+    std::fs::write(&configured_root, wrong_root).unwrap();
     let wrong_journal = dir.join("wrong-code");
     let wrong_plan = cli(
         &dir,
@@ -358,13 +361,16 @@ async fn approval_journey(operator_owned: bool) {
         .update_call(
             root,
             operator,
-            "revoke_auth_access",
-            enrollment_request(enrollment::REVOKE, &wrong),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(wrong.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Err(enrollment::Error::Conflict)
     );
     let status = cli(&dir, &["fleet", "status", id]);

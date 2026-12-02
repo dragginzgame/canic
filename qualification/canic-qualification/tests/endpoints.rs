@@ -361,15 +361,19 @@ async fn management_mounts_preserve_contracts_authority_and_reply_rollback() {
                 .await
                 .unwrap_err();
                 assert_eq!(oversized.reject_code, RejectCode::CanisterError);
-                assert!(
-                    oversized
-                        .reject_message
-                        .contains(if private && caller == outsider {
-                            "controller required"
-                        } else {
-                            "management frame too large"
-                        })
-                );
+                if private && caller == outsider {
+                    assert!(oversized.reject_message.contains("controller required"));
+                } else {
+                    let expected = format!(
+                        "ArgumentTooLarge {{ actual: {}, maximum: {} }}",
+                        limits.bytes + 1,
+                        limits.bytes
+                    );
+                    assert!(
+                        oversized.reject_message.contains(&expected),
+                        "{variant}/{method}: {oversized:?}"
+                    );
+                }
             }
             // Creation shares an ID; upgrade observations bind an exact approval.
             let reader = if private { controller } else { outsider };

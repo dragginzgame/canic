@@ -832,11 +832,20 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     };
     let mut record = serde_json::to_value(&fleet_plan).unwrap();
     let policy = &record["children"][0]["receiver"]["policy"];
-    assert_eq!(policy["roles"], serde_json::json!(["app"]));
+    assert_eq!(policy["types"], serde_json::json!(["app"]));
     assert_eq!(policy["role"], "user");
     let retained: FleetPlan = serde_json::from_value(record.clone()).unwrap();
-    assert_eq!(retained.digest().unwrap(), fleet_plan.digest().unwrap());
-    record["contract"] = CONTRACT.into();
+    assert_eq!(serde_json::to_value(&retained).unwrap(), record);
+    assert_eq!(retained.digest().unwrap(), operation);
+    record["contract"] = "canic:sparse/receiver-service-fleet-plan.v1".into();
+    assert!(serde_json::from_value::<FleetPlan>(record.clone()).is_err());
+    let policy = record["children"][0]["receiver"]["policy"]
+        .as_object_mut()
+        .unwrap();
+    let types = policy.remove("types").unwrap();
+    policy.insert("roles".into(), types);
+    assert!(serde_json::from_value::<FleetPlan>(record.clone()).is_err());
+    record["contract"] = fleet_plan.contract().into();
     assert!(serde_json::from_value::<FleetPlan>(record).is_err());
     let root = Receipt {
         operation: fleet_plan.root.digest().unwrap(),

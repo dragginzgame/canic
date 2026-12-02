@@ -208,7 +208,9 @@ async fn named_profile(pic: &PocketIc, entry: CanisterId) {
     }
     let oversized = write(vec![0; 129]).await.unwrap_err();
     assert!(
-        oversized.reject_message.contains("request byte limit"),
+        oversized
+            .reject_message
+            .contains("ArgumentTooLarge { actual: 129, maximum: 128 }"),
         "{oversized:?}"
     );
     // This request fits the input budget. Its handler writes before its reply exceeds 72 bytes.

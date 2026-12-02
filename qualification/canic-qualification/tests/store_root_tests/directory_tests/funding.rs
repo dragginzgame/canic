@@ -33,12 +33,27 @@ pub(super) async fn exercise(root: &Client<'_>, target: CanisterId, sibling: Can
         budget_cycles: 2 * amount,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
     };
+    for old_frame in [
+        ConfigureChildFunding::encode_request(&rule).unwrap(),
+        StopChildFunding::encode_request(&rule.child).unwrap(),
+    ] {
+        assert!(
+            pic.update_call(
+                root.id,
+                root.operator,
+                stored::ChangeChildFunding::NAME,
+                old_frame
+            )
+            .await
+            .is_err()
+        );
+    }
     let configure = async |r: &ChildFunding| {
         root.update::<_, Result<ChildFundingStatus, stored::FundingError>>(
-            ConfigureChildFunding::NAME,
-            ConfigureChildFunding::ID,
-            r,
-            ConfigureChildFunding::REPLY,
+            stored::ChangeChildFunding::NAME,
+            stored::ChangeChildFunding::ID,
+            &stored::ChildFundingChange::Configure(r.clone()),
+            stored::ChangeChildFunding::REPLY,
         )
         .await
     };
@@ -46,8 +61,11 @@ pub(super) async fn exercise(root: &Client<'_>, target: CanisterId, sibling: Can
         pic.update_call(
             root.id,
             sibling,
-            ConfigureChildFunding::NAME,
-            ConfigureChildFunding::encode_request(&rule).unwrap()
+            stored::ChangeChildFunding::NAME,
+            stored::ChangeChildFunding::encode_request(&stored::ChildFundingChange::Configure(
+                rule.clone()
+            ))
+            .unwrap()
         )
         .await
         .is_err()
@@ -112,10 +130,10 @@ pub(super) async fn exercise(root: &Client<'_>, target: CanisterId, sibling: Can
     assert_eq!(configure(&rule).await.unwrap(), spent);
     let closed = root
         .update::<_, Result<ChildFundingStatus, stored::FundingError>>(
-            StopChildFunding::NAME,
-            StopChildFunding::ID,
-            &rule.child,
-            StopChildFunding::REPLY,
+            stored::ChangeChildFunding::NAME,
+            stored::ChangeChildFunding::ID,
+            &stored::ChildFundingChange::Stop(rule.child),
+            stored::ChangeChildFunding::REPLY,
         )
         .await
         .unwrap();

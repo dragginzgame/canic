@@ -155,7 +155,7 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             receiver: Principal::from_slice(receiver.as_slice()),
             audience: canic::auth::protocol::model::AudienceId {
                 canonical_network_id: [0x11; 32],
-                fleet_id: [0x22; 32],
+                application_id: [0x22; 32],
             },
             issuer: Principal::from_slice(issuer.as_slice()),
             key: KEY,
@@ -170,19 +170,23 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             not_before_ns: now,
             expires_at_ns: now + 600_000_000_000,
         };
-        let bytes = enrollment_frame(enrollment::CONFIGURE, ic_wire::Direction::Request, &grant);
+        let bytes = enrollment_frame(
+            enrollment::CHANGE_ACCESS,
+            ic_wire::Direction::Request,
+            &enrollment::AccessChange::Grant(grant.clone()),
+        );
         authorities.push(json!({
             "canister": root.to_text(), "configure": bytes,
-            "revoke": enrollment_frame(enrollment::REVOKE, ic_wire::Direction::Request, &grant),
+            "revoke": enrollment_frame(enrollment::CHANGE_ACCESS, ic_wire::Direction::Request, &enrollment::AccessChange::Revoke(grant.clone())),
         }));
         let result = pic
-            .update_call(*root, installer, "grant_auth_access", bytes)
+            .update_call(*root, installer, "change_auth_access", bytes)
             .await
             .unwrap();
         let reply: Result<(), enrollment::Error> = canic::method::decode_frame(
             &result,
             canic::method::Frame {
-                method: enrollment::CONFIGURE,
+                method: enrollment::CHANGE_ACCESS,
                 direction: ic_wire::Direction::Response,
             },
             enrollment::LIMITS,
@@ -232,8 +236,7 @@ async fn installed_browser_profiles_preserve_identity_recovery_and_logout() {
             "refreshMethod": enrollment::REFRESH_METHOD,
             "refresh": enrollment::encode_refresh_request().unwrap(),
             "refreshOk": enrollment_frame(enrollment::REFRESH, response, &Ok::<(), enrollment::Error>(())),
-            "revokeOk": enrollment_frame(enrollment::REVOKE, response, &Ok::<(), enrollment::Error>(())),
-            "configureOk": enrollment_frame(enrollment::CONFIGURE, response, &Ok::<(), enrollment::Error>(())),
+            "accessOk": enrollment_frame(enrollment::CHANGE_ACCESS, response, &Ok::<(), enrollment::Error>(())),
         } });
     let output = repo.join("target/auth-browser-installed");
     std::fs::create_dir_all(&output).unwrap();

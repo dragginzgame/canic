@@ -128,7 +128,7 @@ pub fn grant(target: CanisterId, now: u64) -> enrollment::Grant {
         receiver: Principal::from_slice(target.as_slice()),
         audience: canic_auth_witness::protocol::model::AudienceId {
             canonical_network_id: [0x11; 32],
-            fleet_id: [0x22; 32],
+            application_id: [0x22; 32],
         },
         issuer: Principal::from_slice(&[1]),
         key: KEY,

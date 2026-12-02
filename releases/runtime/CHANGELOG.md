@@ -2,6 +2,37 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.295.0] - 2026-12-02
+
+### 🔧 Changed
+
+Auth 0.57.0 and Auth Wire 0.54.0 expose the credential audience as `application_id`. Rebuild Rust and browser clients that use that field. The signed claims and checkpoint layout carry forward from 0.56.0. Blob Storage and Blob Wire now use 0.118.0. Use fresh Blob backing for the new callback receipt and reference-app catalog formats. Both workspaces select Toko Tooling 0.47.1.
+
+With PocketIC and the browser dependencies prepared, exercise the mounted endpoints and generated browser client.
+
+```sh
+make auth-test auth-browser-test blob-test
+```
+
+Canic passes each endpoint’s declared request byte limit directly to IC Platform Runtime 0.23.31. Authorized oversized requests report their actual size and limit before Platform copies or decodes the input. Caller guards still run first. [IC Platform #48 — constant endpoint limits](https://github.com/dragginzgame/ic-platform/issues/48)
+
+With PocketIC prepared, exercise the installed management endpoints.
+
+```sh
+make endpoint-test
+```
+
+Root exports two controller updates for enrollment and child funding. `change_auth_access` accepts `Grant`, `Replace` and `Revoke`. `change_child_funding` accepts `Configure` and `Stop` for Root-funded children. The five previous Root exports are retired. With a selected fleet, matching Root client and controller identity, pass a reviewed replacement as `{"Replace":{...}}` to rotate a grant. To close a funding grant, set `STOP_JSON` to `{"Stop":"<child-principal>"}` with the funded child’s principal.
+
+```sh
+canic fleet call --canister root --identity "$OPERATOR" change-auth-access "$REPLACE_JSON"
+canic fleet call --canister root --identity "$OPERATOR" change-child-funding "$STOP_JSON"
+```
+
+### 🧪 Testing
+
+Two compressed stable-memory images cover historical layout refusal. Removing four frozen Wasms saves 3.32 MiB. [Canic #168 — Trim frozen qualification Wasms](https://github.com/dragginzgame/canic/issues/168)
+
 ## [0.294.0] - 2026-12-01
 
 ### 🔧 Changed

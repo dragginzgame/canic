@@ -2,20 +2,6 @@
 use super::{ChildId, FleetPlan, invalid};
 use serde::{Deserialize, Serialize};
 
-// Fleet approval digests use the historical field names and declaration order.
-#[derive(Deserialize, Serialize)]
-#[serde(remote = "crate::ReceiverPolicy", deny_unknown_fields)]
-pub(super) struct RetainedReceiverPolicy {
-    root: String,
-    #[serde(rename = "roles")]
-    canister_types: Vec<String>,
-    issuer: crate::IssuerSelection,
-    role: String,
-    network_id: String,
-    application_id: String,
-    limits: canic::auth::install::LimitsPolicy,
-}
-
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ServiceRecord<Name, Root, Children, Store> {

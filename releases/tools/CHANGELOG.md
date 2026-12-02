@@ -2,6 +2,28 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.294.0] - 2026-12-02
+
+### 🔧 Changed
+
+Whole-fleet approvals now use the same receiver policy `types` field as `canic.toml`. New receiver approvals have distinct digest domains. Complete or recover previously approved work with its original Host. [Canic #169 — Canonical receiver policy in fleet approvals](https://github.com/dragginzgame/canic/issues/169) With the repository toolchain installed, verify the approval encoding and retained-journal checks.
+
+```sh
+cargo test --locked -p canic-host fleet_plan::tests
+```
+
+Auth planning requires a Root that exports `change_auth_access`. Host uses a new approval domain and rejects predecessor Auth plans, signed attempts and receipts.
+
+With the prepared simulator, exercise grant and revocation plans against installed Roots.
+
+```sh
+make auth-test
+```
+
+### 🧪 Testing
+
+The downstream journey verifies the current Root, its client and the consumer lockfile. The Host JSON test covers current service and placement identities. [Canic #167 — Replace the historical Root build](https://github.com/dragginzgame/canic/issues/167) · [Canic #170 — Test current child identities](https://github.com/dragginzgame/canic/issues/170)
+
 ## [0.293.0] - 2026-12-01
 
 ### 🔧 Changed

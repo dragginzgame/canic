@@ -2,9 +2,25 @@ use super::*;
 use crate::{CanisterConfig, FleetConfig, Network, tests::directory};
 use std::collections::BTreeMap;
 
+fn root_module(methods: &[&str]) -> Vec<u8> {
+    // Each supplied update exports the same empty Wasm function.
+    let mut wasm = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x03\x02\x01\0".to_vec();
+    let mut exports = vec![u8::try_from(methods.len()).unwrap()];
+    for method in methods {
+        let name = format!("canister_update {method}");
+        exports.push(u8::try_from(name.len()).unwrap());
+        exports.extend(name.bytes());
+        exports.extend([0, 0]);
+    }
+    wasm.extend([7, u8::try_from(exports.len()).unwrap()]);
+    wasm.extend(exports);
+    wasm.extend([10, 4, 1, 2, 0, 11]);
+    wasm
+}
+
 fn fixture() -> (std::path::PathBuf, SelectedFleet) {
     let dir = directory();
-    std::fs::write(dir.join("root.wasm"), b"\0asm\x01\0\0\0").unwrap();
+    std::fs::write(dir.join("root.wasm"), root_module(&["change_auth_access"])).unwrap();
     let now = crate::now().unwrap();
     let mut selected = crate::tests::selected_fleet(
         "demo",
@@ -64,19 +80,22 @@ fn fleet_toml_requires_an_array_of_receiver_grants() {
 fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
     let approval = plan.auth().unwrap();
     let root = crate::network::principal(&approval.root.canister).unwrap();
+    let id = wire::CHANGE_ACCESS;
+    let frame = canic::method::Frame {
+        method: id,
+        direction: ic_wire::Direction::Request,
+    };
+    let args = canic::method::encode_frame(
+        &wire::AccessChange::Grant(approval.grant.clone()),
+        frame,
+        wire::LIMITS,
+    )
+    .unwrap();
     let call = crate::signed::Call {
         canister: root,
         effective: root,
         method,
-        args: canic::method::encode_frame(
-            &approval.grant,
-            canic::method::Frame {
-                method: wire::CONFIGURE,
-                direction: ic_wire::Direction::Request,
-            },
-            wire::LIMITS,
-        )
-        .unwrap(),
+        args,
     };
     let path = dir.join(plan.digest().unwrap()).join("auth");
     std::fs::create_dir_all(&path).unwrap();
@@ -90,7 +109,7 @@ fn retained_reply(dir: &Path, plan: &Plan, method: &str) -> std::path::PathBuf {
         canic::method::encode_frame(
             &Ok::<(), wire::Error>(()),
             canic::method::Frame {
-                method: wire::CONFIGURE,
+                method: id,
                 direction: ic_wire::Direction::Response,
             },
             wire::LIMITS,
@@ -229,8 +248,26 @@ fn auth_receipts_require_exact_retained_call_and_revocation_does_not_consume_mut
     legacy.version = 5;
     assert!(legacy.digest().is_err());
     assert!(serde_json::from_value::<Plan>(serde_json::to_value(legacy).unwrap()).is_err());
-    let path = retained_reply(&dir, &plan, "grant_auth_access");
+    let mut predecessor = serde_json::to_value(&plan).unwrap();
+    predecessor["action"]["contract"] = serde_json::json!("canic:sparse/auth-access.v1");
+    assert!(serde_json::from_value::<Plan>(predecessor).is_err());
+    retained_reply(&dir, &plan, "grant_auth_access");
+    assert!(execution::receipt(&dir.join(&id), &plan).is_err());
+    let path = retained_reply(&dir, &plan, "change_auth_access");
     assert!(execution::receipt(&dir.join(&id), &plan).unwrap().is_some());
+    let old_reply = canic::method::encode_frame(
+        &Ok::<(), wire::Error>(()),
+        canic::method::Frame {
+            method: 0x4341_5554_4801,
+            direction: ic_wire::Direction::Response,
+        },
+        wire::LIMITS,
+    )
+    .unwrap();
+    std::fs::write(path.join("reply.bin"), old_reply).unwrap();
+    assert!(execution::receipt(&dir.join(&id), &plan).is_err());
+    retained_reply(&dir, &plan, "change_auth_access");
+
     let mut upgrade = plan.clone();
     upgrade.action = crate::maintenance::tests::action();
     if let PlanAction::MaintainRoot { target, .. } = &mut upgrade.action {
@@ -262,6 +299,23 @@ fn auth_receipts_require_exact_retained_call_and_revocation_does_not_consume_mut
 }
 
 #[test]
+fn predecessor_root_cannot_authorize_an_auth_plan() {
+    let (dir, selected) = fixture();
+    std::fs::write(
+        dir.join("root.wasm"),
+        root_module(&["grant_auth_access", "revoke_auth_access"]),
+    )
+    .unwrap();
+    let result = create_auth_plan(
+        &dir,
+        &dir.join("canic.toml"),
+        &selected,
+        &crate::signed::tests::controller(),
+    );
+    assert!(matches!(result, Err(Error::Invalid(reason)) if reason.contains("change_auth_access")));
+}
+
+#[test]
 fn revocation_binds_the_completed_successor_without_changing_the_original_grant() {
     let (dir, selected) = fixture();
     let (id, grant) = create_auth_plan(
@@ -271,8 +325,8 @@ fn revocation_binds_the_completed_successor_without_changing_the_original_grant(
         &crate::signed::tests::controller(),
     )
     .unwrap();
-    retained_reply(&dir, &grant, "grant_auth_access");
-    let bytes = b"\0asm\x01\0\0\0\0\x02\x01x";
+    retained_reply(&dir, &grant, "change_auth_access");
+    let bytes = &root_module(&["change_auth_access", "other"])[..];
     let wasm = dir.join("successor.wasm");
     std::fs::write(&wasm, bytes).unwrap();
     let mut upgrade = grant.clone();
@@ -337,17 +391,26 @@ fn operator_controller_is_bound_into_the_plan_and_retained_for_revocation() {
     let (dir, mut selected) = fixture();
     let path = dir.join("canic.toml");
     let signer = crate::signed::tests::controller();
-    let legacy = create_auth_plan(&dir.join("legacy"), &path, &selected, &signer)
+    let root_owned = create_auth_plan(&dir.join("root_owned"), &path, &selected, &signer)
         .unwrap()
         .1;
-    let legacy_json = serde_json::to_value(&legacy).unwrap();
-    assert!(legacy_json["auth"].get("receiver_controller").is_none());
+    let root_owned_json = serde_json::to_value(&root_owned).unwrap();
     assert_eq!(
-        serde_json::from_slice::<Plan>(&serde_json::to_vec(&legacy).unwrap())
+        root_owned_json["action"]["approval"]["receiver_controller"],
+        "root"
+    );
+    let mut missing_controller = root_owned_json;
+    missing_controller["action"]["approval"]
+        .as_object_mut()
+        .unwrap()
+        .remove("receiver_controller");
+    assert!(serde_json::from_value::<Plan>(missing_controller).is_err());
+    assert_eq!(
+        serde_json::from_slice::<Plan>(&serde_json::to_vec(&root_owned).unwrap())
             .unwrap()
             .digest()
             .unwrap(),
-        legacy.digest().unwrap()
+        root_owned.digest().unwrap()
     );
 
     let config = selected.config.auth.first_mut().unwrap();
@@ -366,10 +429,10 @@ fn operator_controller_is_bound_into_the_plan_and_retained_for_revocation() {
         signer
     );
     let mut same_times = plan.clone();
-    same_times.created_at_ns = legacy.created_at_ns;
-    same_times.expires_at_ns = legacy.expires_at_ns;
-    assert_ne!(legacy.digest().unwrap(), same_times.digest().unwrap());
-    retained_reply(&dir, &plan, "grant_auth_access");
+    same_times.created_at_ns = root_owned.created_at_ns;
+    same_times.expires_at_ns = root_owned.expires_at_ns;
+    assert_ne!(root_owned.digest().unwrap(), same_times.digest().unwrap());
+    retained_reply(&dir, &plan, "change_auth_access");
     selected
         .config
         .auth

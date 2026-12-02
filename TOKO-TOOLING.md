@@ -777,6 +777,9 @@ storage allocation, admission, backing access or persistence integrations.
 
 These rules apply to handwritten and generated Rust.
 
+- In IC DB entity declarations that use managed timestamps, place the
+  `timestamps` argument on its own line immediately after the closing
+  parenthesis of `fields(...)`. Keep the authored field order.
 - Start with module comments and inner attributes, then child module declarations
   (including `mod tests;`), then imports. Leave one blank line before the import
   block and one before the following item. Prefer one nested `use` per crate
@@ -848,12 +851,12 @@ These rules apply to handwritten and generated Rust.
   `#[cfg(test)]` on unit-test modules. Apply the [Wasm target guard rule](#wasm-target-guards)
   to any target condition on the declaration. Declare fixture-only package roles explicitly.
 
-For import and test layout examples, see the [Rust hygiene guide](https://github.com/dragginzgame/toko-tooling/blob/3846fcb68e52a00c4a5ee5376c3e4ab8ac1f80af/docs/principles/rust-code-hygiene.md).
+For import and test layout examples, see the [Rust hygiene guide](https://github.com/dragginzgame/toko-tooling/blob/800aa258368f7b01f830ae94e0f75ef39fbdb712/docs/principles/rust-code-hygiene.md).
 
 Prefer `#[expect(..., reason = "...")]` over `#[allow(...)]` for Rust lint
 suppressions. Repositories must review every `allow` for conversion and retain
 one only with a concrete reason why an expectation cannot work. Follow the
-[lint suppression rule](https://github.com/dragginzgame/toko-tooling/blob/3846fcb68e52a00c4a5ee5376c3e4ab8ac1f80af/docs/principles/rust-code-hygiene.md#lint-suppressions).
+[lint suppression rule](https://github.com/dragginzgame/toko-tooling/blob/800aa258368f7b01f830ae94e0f75ef39fbdb712/docs/principles/rust-code-hygiene.md#lint-suppressions).
 
 ### Wasm target guards
 
@@ -1130,7 +1133,7 @@ where one exists.
 Read the applicable
 [workspace/tooling contracts](https://github.com/dragginzgame/toko-tooling/blob/9308f8ef79d4047ecbc7f96f4cb42f0d28f57c9c/rules/engineering-details.md#rust-workspaces-and-portable-tooling)
 for manifests, dependencies, hooks, installers or shared snapshots, and the
-[Rust hygiene guide](https://github.com/dragginzgame/toko-tooling/blob/3846fcb68e52a00c4a5ee5376c3e4ab8ac1f80af/docs/principles/rust-code-hygiene.md) for Rust implementation.
+[Rust hygiene guide](https://github.com/dragginzgame/toko-tooling/blob/800aa258368f7b01f830ae94e0f75ef39fbdb712/docs/principles/rust-code-hygiene.md) for Rust implementation.
 
 ## Host support
 

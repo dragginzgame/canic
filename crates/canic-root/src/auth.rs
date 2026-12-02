@@ -1,5 +1,7 @@
 //! Root controllers approve per-receiver grants. Root retains each grant on its management backing.
-use canic::auth::enrollment::{self as enrollment, Error, Grant, Request, Snapshot, transport};
+use canic::auth::enrollment::{
+    self as enrollment, AccessChange, Error, Request, Snapshot, transport,
+};
 use canic_management::auth_grants;
 use enrollment::types::Principal;
 use ic_platform_runtime::{self as runtime, system as api};
@@ -10,60 +12,18 @@ fn controller<const ID: u64>() -> Result<(), String> {
     transport::admit::<ID>()
 }
 
-// grant_auth_access
-// Approve one receiver grant or confirm an exact retry.
-// guard  : Root controller
-// limits : enrollment::LIMITS (8,192 bytes each way)
-canic::__canic_inspect!(wire, "grant_auth_access", update, enrollment::CONFIGURE, Grant, Result<(), Error>, enrollment::LIMITS, enrollment::LIMITS);
-#[runtime::update(
-    runtime = runtime,
-    guard = controller::<{enrollment::CONFIGURE}>,
-    decode = transport::decode::<Grant, {enrollment::CONFIGURE}>,
-    max_bytes = 8192,
-    on_error = endpoint_error,
-    name = "grant_auth_access",
-    encode = transport::encode::<Result<(), Error>, {enrollment::CONFIGURE}>,
-)]
-fn grant_auth_access(grant: Grant) -> Result<(), Error> {
-    let receiver = grant.receiver;
-    auth_grants::configure(grant, api::time(), || {
-        canic_management::sharding::standby::permits_enrollment(receiver)
-    })
-}
-
-// Only the Root controller can replace an existing enrollment grant.
-canic::__canic_inspect!(wire, "replace_auth_access", update, enrollment::REPLACE, enrollment::Replacement, Result<(), Error>, enrollment::LIMITS, enrollment::LIMITS);
-#[runtime::update(
-    runtime = runtime,
-    guard = controller::<{enrollment::REPLACE}>,
-    decode = transport::decode::<enrollment::Replacement, {enrollment::REPLACE}>,
-    max_bytes = 8192,
-    on_error = endpoint_error,
-    name = "replace_auth_access",
-    encode = transport::encode::<Result<(), Error>, {enrollment::REPLACE}>,
-)]
-#[allow(clippy::needless_pass_by_value)]
-fn replace_auth_access(input: enrollment::Replacement) -> Result<(), Error> {
-    auth_grants::replace(&input, api::time())
-}
-
-// revoke_auth_access
-// Close the matching receiver grant while preserving grants for other receivers.
-// guard  : Root controller
-// limits : enrollment::LIMITS (8,192 bytes each way)
-canic::__canic_inspect!(wire, "revoke_auth_access", update, enrollment::REVOKE, Grant, Result<(), Error>, enrollment::LIMITS, enrollment::LIMITS);
-#[runtime::update(
-    runtime = runtime,
-    guard = controller::<{enrollment::REVOKE}>,
-    decode = transport::decode::<Grant, {enrollment::REVOKE}>,
-    max_bytes = 8192,
-    on_error = endpoint_error,
-    name = "revoke_auth_access",
-    encode = transport::encode::<Result<(), Error>, {enrollment::REVOKE}>,
-)]
-#[allow(clippy::needless_pass_by_value)]
-fn revoke_auth_access(grant: Grant) -> Result<(), Error> {
-    auth_grants::revoke(&grant, api::time())
+#[canic::update(contract = enrollment::ChangeAuthAccess, guard = canic::guard::require_controller)]
+fn change_auth_access(change: AccessChange) -> Result<(), Error> {
+    match change {
+        AccessChange::Grant(grant) => {
+            let receiver = grant.receiver;
+            auth_grants::configure(grant, api::time(), || {
+                canic_management::sharding::standby::permits_enrollment(receiver)
+            })
+        }
+        AccessChange::Replace(input) => auth_grants::replace(&input, api::time()),
+        AccessChange::Revoke(grant) => auth_grants::revoke(&grant, api::time()),
+    }
 }
 
 // fetch_auth_enrollment

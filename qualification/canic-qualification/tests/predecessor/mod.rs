@@ -44,17 +44,15 @@ async fn qualify_predecessor(completed: bool) {
         .await;
     let input = children::input(
         root,
-        storage_reopen::historical_child(),
+        historical_child(),
         pic.get_time().await.as_nanos_since_unix_epoch(),
     );
-    storage_reopen::historical_stage(pic, root, &input)
-        .await
-        .unwrap();
+    historical_stage(pic, root, &input).await.unwrap();
     if completed {
         pic.advance_time(Duration::from_secs(11)).await;
         settle(pic).await;
     }
-    let retained = storage_reopen::historical_status(pic, root).await;
+    let retained = historical_status(pic, root).await;
     assert_eq!(
         retained.phase,
         if completed {
@@ -68,7 +66,7 @@ async fn qualify_predecessor(completed: bool) {
         .await
         .expect_err("old inline custody must stay with its original Root");
     assert_eq!(pic.get_stable_memory(root).await, stable);
-    assert_eq!(storage_reopen::historical_status(pic, root).await, retained);
+    assert_eq!(historical_status(pic, root).await, retained);
     assert_eq!(
         pic.canister_status(root, None).await.unwrap().module_hash,
         Some(digest(&original).to_vec())
@@ -78,4 +76,61 @@ async fn qualify_predecessor(completed: bool) {
         ic_testkit::server::Deletion::Attempted
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
+}
+
+// The frozen Root calls probe("Root") and requires a nonempty positional Greeting.
+// The current starter speaks the sparse protocol, so use the historical reply here.
+fn historical_child() -> Vec<u8> {
+    wat::parse_str(
+        r#"(module
+        (import "ic0" "msg_reply_data_append" (func $append (param i32 i32)))
+        (import "ic0" "msg_reply" (func $reply))
+        (memory (export "memory") 1)
+        (data (i32.const 0) "IW\01\00\00\00\00\00\00\00\01\04Root")
+        (func (export "canister_update probe")
+            (call $append (i32.const 0) (i32.const 16))
+            (call $reply)))"#,
+    )
+    .unwrap()
+}
+
+async fn historical_status(pic: &PocketIc, root: CanisterId) -> Status {
+    let reply = pic
+        .query_call(
+            root,
+            CanisterId::anonymous(),
+            "status",
+            crate::positional::request(&(), STATUS, LIMITS),
+        )
+        .await
+        .unwrap();
+    // The pinned executables append the historical maintenance-build flag to Status.
+    crate::positional::reply::<(Status, bool)>(reply, STATUS, LIMITS).0
+}
+
+async fn historical_stage(
+    pic: &PocketIc,
+    root: CanisterId,
+    input: &Stage,
+) -> Result<Status, Refusal> {
+    let reply = pic
+        .update_call(
+            root,
+            CanisterId::anonymous(),
+            "stage",
+            crate::positional::request(
+                input,
+                20,
+                ic_wire::Limits {
+                    bytes: 528_384,
+                    allocation: 4_788_224,
+                    nodes: 1024,
+                    depth: 12,
+                },
+            ),
+        )
+        .await
+        .unwrap();
+    crate::positional::reply::<Result<(Status, bool), Refusal>>(reply, 20, LIMITS)
+        .map(|(status, _)| status)
 }

@@ -31,7 +31,7 @@ async fn check_capacity(rows: u32) {
     let install = Install {
         root: Principal::from_slice(f.root.as_slice()),
         issuer: grant.issuer,
-        audience: grant.audience.fleet_id,
+        audience: grant.audience.application_id,
         network: grant.audience.canonical_network_id,
         role: "user".into(),
         limits: LimitsPolicy {
@@ -54,12 +54,16 @@ async fn check_capacity(rows: u32) {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &grant),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(grant.clone()),
+            ),
         )
         .await
         .unwrap();
-    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply).unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply)
+        .unwrap();
     let login = |index: u32, now| {
         let id = index.to_le_bytes();
         let mut key = [0; 32];

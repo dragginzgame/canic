@@ -1170,7 +1170,7 @@ This follows legacy revision `377fbce`, whose
 retains an unfinished child operation under its original owner.
 
 Fresh fleet approvals encode permanent services as one collection with explicit slot
-IDs. The dispatch window belongs to the fleet approval. Unsigned fleet discovery
+IDs. The receiver policy uses the same `types` field as the fleet declaration. Receiver-bearing approvals use distinct v1 contract domains so a historical `roles` approval cannot authorize the new representation. The dispatch window belongs to the fleet approval. Unsigned fleet discovery
 reads consecutive occupied services until the first empty slot, subject to its observation deadline, including
 when Host has no local journal. Placement pools keep their own inventories.
 Fresh Roots start without service records. Admission assigns consecutive permanent service ordinals independently of placement IDs. Host journals use child-1, child-2 and subsequent numbered directories. Superseded records require their original executable. Fresh service-only fleets may set the same optional ceiling. Host binds the ceiling and bootstrap service count into the Root creation approval and install bytes. An exact retry of an admitted service consumes no new slot. The 40,000 default is an admission backstop. Per-child record budgets, custody response sizes and directory limits apply independently.
@@ -2000,9 +2000,10 @@ new Root's public methods.
 
 Root's controller calls `redeliver_directory_revision` to repeat delivery for an existing
 service and revision. Revision changes, unknown recipients, invalid or unavailable directories,
-and unconfirmed deliveries have distinct Wire replies. The payment owner and child together
-identify a `stop_child_funding` request on Root. Root handles its own approvals locally and
-verifies the retained application parent before forwarding a stop to that owner.
+and unconfirmed deliveries have distinct Wire replies. Root’s controller calls `change_child_funding` with an explicit
+`Configure` approval or `Stop` child principal for a Root-funded child. Application
+parents administer their own grants. Both paths retain outstanding debits under the
+funding policy studied at legacy revision `377fbce` below.
 The controller's shard and standby observations and the former Root's standby handoff
 observation are replicated calls. Fresh Roots expose `execute_snapshot_step` and `lookup_snapshot_step` with
 the existing snapshot frames. Each step reserves its own reply budget and records its original result under the operation and step identity. Opening the ledger does not load previous result payloads. Signed calls retain their original method names.

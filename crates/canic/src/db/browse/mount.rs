@@ -14,8 +14,7 @@ macro_rules! mount_db_browse {
             use ::ic_db::{BrowseFrom, BrowseValue, FieldType, IndexValue, QueryCursor, TypeBody};
 
             fn admit() -> Result<(), String> {
-                $guard(runtime::system::caller())?;
-                $crate::method::admit_request::<Request>(Browse::REQUEST.bytes)
+                $guard(runtime::system::caller())
             }
 
             fn read<C: ::ic_db::CompiledCanister>(
@@ -257,7 +256,7 @@ macro_rules! mount_db_browse {
             $crate::__canic_builtin! {
                 wire, Browse::ID, (Browse::REQUEST, Browse::REPLY), runtime::query, "canic_db_browse", (
                     runtime = runtime, guard = admit, decode = Browse::decode_request,
-                    max_bytes = 2048, on_error = fail, encode = encode,
+                    max_bytes = Browse::REQUEST.bytes, on_error = fail, encode = encode,
                 ),
                 [] fn browse(request: Request) -> Result<Page, Refusal> {
                     let limits = $crate::mount_db_browse!(@limits $($limits)?);

@@ -315,7 +315,7 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
         issuer: receiver.issuer,
         audience: model::AudienceId {
             canonical_network_id: [0x11; 32],
-            fleet_id: [0x22; 32],
+            application_id: [0x22; 32],
         },
         key: canic_auth_witness::KEY,
         grant: canic::auth::protocol::model::DelegatedRoleGrant {

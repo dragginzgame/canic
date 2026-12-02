@@ -5,20 +5,17 @@ mod maintenance;
 
 use ic_platform_types::Principal;
 
-use crate::{Fault, LIMITS};
+use crate::Fault;
 use ic_platform_runtime::{
     call::{Call, Completion, SubmitError, Wait},
     system as api,
 };
 use std::{future::Future, pin::pin, task::Poll};
 
-/// Require a controller and reject oversized frames before decoding.
+/// Require a controller before Platform reads the request.
 fn controller() -> Result<(), String> {
     if !api::is_controller(&api::caller()) {
         return Err("controller required".into());
-    }
-    if ic_platform_runtime::system::argument_size() > LIMITS.bytes {
-        return Err("request too large".into());
     }
     Ok(())
 }

@@ -36,7 +36,7 @@ pub enum PlanAction {
     #[serde(rename = "canic:sparse/application-call.v1")]
     Call(crate::application::Approval),
     /// Configure or revoke one exact Auth grant; grants no installation authority.
-    #[serde(rename = "canic:sparse/auth-access.v1")]
+    #[serde(rename = "canic:sparse/change-auth-access.v1")]
     Auth(Box<crate::AuthApproval>),
     /// Publish immutable artifact bytes through Root; grants no installation authority.
     #[serde(rename = "canic:sparse/artifact-publication.v1")]
@@ -237,7 +237,7 @@ impl PlanAction {
     pub(super) const fn contract(&self) -> &'static str {
         match self {
             Self::Call(_) => "canic:sparse/application-call.v1",
-            Self::Auth(_) => "canic:sparse/auth-access.v1",
+            Self::Auth(_) => "canic:sparse/change-auth-access.v1",
             Self::Publish(_) => "canic:sparse/artifact-publication.v1",
             Self::Remove(_) => "canic:sparse/artifact-removal.v1",
             Self::Create { .. } => "canic:sparse/deployment-create.v1",

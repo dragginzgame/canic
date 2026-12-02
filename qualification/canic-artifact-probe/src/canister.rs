@@ -84,25 +84,12 @@ const MANAGEMENT_LIMITS: Limits = Limits {
     skipping: 65_536,
 };
 
-/// Check controller authority before admitting a frame of the selected size.
-fn guard(limit: usize) -> Result<(), String> {
+/// Require the controller before Platform reads the request.
+fn controller() -> Result<(), String> {
     if !api::is_controller(&api::caller()) {
         return Err("controller required".into());
     }
-    if ic_platform_runtime::system::argument_size() > limit {
-        return Err("request too large".into());
-    }
     Ok(())
-}
-
-/// Require a controller within the status and reconciliation frame budget.
-fn controller() -> Result<(), String> {
-    guard(LIMITS.bytes)
-}
-
-/// Require a controller within the artifact upload budget.
-fn uploader() -> Result<(), String> {
-    guard(ARTIFACT_LIMITS.bytes)
 }
 
 fn decode_stage(bytes: &[u8]) -> Result<Approval, ic_wire::Error> {
@@ -131,9 +118,9 @@ fn encode_stage(value: Result<Status, AdmissionError>) -> Result<Vec<u8>, ic_wir
 /// Stage the controller's approved artifact for upload.
 #[runtime::update(
     runtime = runtime,
-    guard = uploader,
+    guard = controller,
     decode = decode_stage,
-    max_bytes = 2097152,
+    max_bytes = ARTIFACT_LIMITS.bytes,
     on_error = endpoint_error,
     name = "stage",
     encode = encode_stage,
@@ -187,7 +174,7 @@ fn encode_status(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
     runtime = runtime,
     guard = controller,
     decode = decode_status,
-    max_bytes = 2097152,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "status",
     encode = encode_status,
@@ -368,7 +355,7 @@ fn encode_reconcile(value: Status) -> Result<Vec<u8>, ic_wire::Error> {
     runtime = runtime,
     guard = controller,
     decode = decode_reconcile,
-    max_bytes = 2097152,
+    max_bytes = LIMITS.bytes,
     on_error = endpoint_error,
     name = "reconcile",
     encode = encode_reconcile,

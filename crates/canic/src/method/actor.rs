@@ -82,13 +82,10 @@ pub(super) fn decode_result<M: Contract>(
 /// Admit the request before Platform copies the argument. Session views are
 /// receiver-produced authority and cannot be decoded as endpoint inputs.
 #[doc(hidden)]
-pub fn admit_request<T: 'static>(maximum: usize) -> Result<(), String> {
+pub fn admit_request<T: 'static>() -> Result<(), String> {
     #[cfg(feature = "auth")]
     if std::any::TypeId::of::<T>() == std::any::TypeId::of::<crate::auth::protocol::SessionView>() {
         return Err("a session parameter requires an explicit scope".into());
-    }
-    if runtime::system::argument_size() > maximum {
-        return Err("request byte limit exceeded".into());
     }
     Ok(())
 }

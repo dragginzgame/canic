@@ -105,14 +105,20 @@ async fn journey(revoke_shard: bool) {
     let shard_grant = grant(shard, now);
     for (method, id, request) in [
         (
-            "grant_auth_access",
-            enrollment::CONFIGURE,
-            enrollment_request(enrollment::CONFIGURE, &shard_grant),
+            "change_auth_access",
+            enrollment::CHANGE_ACCESS,
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(shard_grant.clone()),
+            ),
         ),
         (
-            "revoke_auth_access",
-            enrollment::REVOKE,
-            enrollment_request(enrollment::REVOKE, &shard_grant),
+            "change_auth_access",
+            enrollment::CHANGE_ACCESS,
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(shard_grant.clone()),
+            ),
         ),
         (
             "refresh_auth_receiver",
@@ -134,13 +140,19 @@ async fn journey(revoke_shard: bool) {
             .update_call(
                 f.root,
                 f.installer,
-                "grant_auth_access",
-                enrollment_request(enrollment::CONFIGURE, &approval),
+                "change_auth_access",
+                enrollment_request(
+                    enrollment::CHANGE_ACCESS,
+                    &enrollment::AccessChange::Grant(approval.clone()),
+                ),
             )
             .await
             .unwrap();
         assert_eq!(
-            enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &response),
+            enrollment_response::<Result<(), enrollment::Error>>(
+                enrollment::CHANGE_ACCESS,
+                &response
+            ),
             Ok(())
         );
         assert_eq!(
@@ -176,13 +188,16 @@ async fn journey(revoke_shard: bool) {
         .update_call(
             f.root,
             f.installer,
-            "revoke_auth_access",
-            enrollment_request(enrollment::REVOKE, &revoked),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Revoke(revoked.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::REVOKE, &response),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &response),
         Ok(())
     );
     refresh(pic, f.installer, f.root, retired, revoke_shard)
@@ -207,13 +222,16 @@ async fn journey(revoke_shard: bool) {
         .update_call(
             f.root,
             f.installer,
-            "grant_auth_access",
-            enrollment_request(enrollment::CONFIGURE, &revoked),
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(revoked.clone()),
+            ),
         )
         .await
         .unwrap();
     assert_eq!(
-        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CONFIGURE, &reply),
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply),
         Ok(())
     );
     for (receiver, revision) in [(other, active_revision), (retired, retired_revision)] {
@@ -244,43 +262,39 @@ async fn full_root_retains_revoked_slots_and_exact_approvals() {
     let f = fixture(false).await;
     let pic = f.owner.client();
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
-    let submit = |method, id, value: enrollment::Grant| async move {
+    let submit = |value: enrollment::AccessChange| async move {
         let bytes = pic
-            .update_call(f.root, f.installer, method, enrollment_request(id, &value))
+            .update_call(
+                f.root,
+                f.installer,
+                "change_auth_access",
+                enrollment_request(enrollment::CHANGE_ACCESS, &value),
+            )
             .await
             .unwrap();
-        enrollment_response::<Result<(), enrollment::Error>>(id, &bytes)
+        enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes)
     };
     for n in 0..enrollment::MAX_RECEIVERS {
         let target = CanisterId::self_authenticating(n.to_be_bytes());
-        submit(
-            "grant_auth_access",
-            enrollment::CONFIGURE,
-            grant(target, now),
-        )
-        .await
-        .unwrap();
+        submit(enrollment::AccessChange::Grant(grant(target, now)))
+            .await
+            .unwrap();
     }
     let first = grant(CanisterId::self_authenticating(0_usize.to_be_bytes()), now);
-    submit("revoke_auth_access", enrollment::REVOKE, first.clone())
+    submit(enrollment::AccessChange::Revoke(first.clone()))
         .await
         .unwrap();
-    submit("grant_auth_access", enrollment::CONFIGURE, first.clone())
+    submit(enrollment::AccessChange::Grant(first.clone()))
         .await
         .unwrap();
     let mut conflict = first;
     conflict.expires_at_ns += 1;
     assert_eq!(
-        submit("grant_auth_access", enrollment::CONFIGURE, conflict).await,
+        submit(enrollment::AccessChange::Grant(conflict)).await,
         Err(enrollment::Error::Conflict)
     );
     assert_eq!(
-        submit(
-            "grant_auth_access",
-            enrollment::CONFIGURE,
-            grant(f.target, now)
-        )
-        .await,
+        submit(enrollment::AccessChange::Grant(grant(f.target, now))).await,
         Err(enrollment::Error::Capacity)
     );
     f.close().await;
