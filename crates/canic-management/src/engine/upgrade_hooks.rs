@@ -21,12 +21,12 @@ fn state(slot: ChildId) -> Option<Maintenance> {
 fn mutate(slot: ChildId, f: impl FnOnce(&mut Maintenance)) {
     STATE.with_borrow_mut(|state| {
         let state = state.as_mut().expect("open engine");
-        let mut artifact = state.artifact.rows()[&slot].clone();
-        let Artifact::Application(_, lifecycle) = &mut artifact else {
-            panic!("application custody")
-        };
-        f(lifecycle.upgrades.last_mut().expect("admitted maintenance"));
-        state.artifact.set(slot, artifact).expect("child artifact");
+        state.artifact.update_latest(slot, |artifact| {
+            let Artifact::Application(_, lifecycle) = artifact else {
+                panic!("application custody")
+            };
+            f(lifecycle.upgrades.last_mut().expect("admitted maintenance"));
+        });
     });
 }
 

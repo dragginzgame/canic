@@ -20,7 +20,7 @@ use crate::{
 };
 pub use cancellation::{Cancellation, cancel_fleet_plan};
 use canic_management_protocol::children::ChildId;
-pub use convergence::FleetPlanning;
+pub use convergence::{FleetPlanning, PlacementPlan};
 pub(crate) use history::{completed, permits_upgrade};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -612,7 +612,9 @@ pub fn plan_fleet(
             selected,
             controller,
             crate::deployment::shard_pin(journal, selected, controller)?,
-        );
+            |_, _| {},
+        )
+        .map(FleetPlanning::PlacementPools);
     }
     if selected
         .config
@@ -1089,6 +1091,24 @@ pub(crate) fn bootstrap_receipts(
         );
     }
     Ok(slots)
+}
+
+pub(crate) fn installed_ids(
+    dir: &Path,
+    id: &str,
+    plan: &FleetPlan,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    bootstrap_receipts(dir, plan)?
+        .into_iter()
+        .map(|(slot, receipt)| {
+            let receipt = receipt.ok_or_else(|| {
+                Error::Blocked(format!(
+                    "bootstrap {id} needs installation receipts for {slot}; resume bootstrap apply"
+                ))
+            })?;
+            Ok((slot, receipt.canister))
+        })
+        .collect()
 }
 
 pub(crate) fn status(dir: &Path, id: &str) -> Result<crate::FleetStatus> {

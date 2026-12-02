@@ -63,18 +63,7 @@ pub(crate) fn shard_pin(
 fn installed(dir: &Path, id: &str, fleet: &SelectedFleet) -> Result<SelectedFleet> {
     let plan = fleet_plan::load(dir, id)?;
     let mut bound = fleet.clone();
-    let receipts = fleet_plan::bootstrap_receipts(dir, &plan)?;
-    let missing = receipts
-        .iter()
-        .filter(|(_, r)| r.is_none())
-        .map(|(name, _)| name.as_str())
-        .collect::<Vec<_>>();
-    if !missing.is_empty() {
-        return Err(Error::Blocked(format!(
-            "bootstrap {id} needs installation receipts for {}; resume bootstrap apply",
-            missing.join(", ")
-        )));
-    }
+    let receipts = fleet_plan::installed_ids(dir, id, &plan)?;
     if let Some(name) = receipts
         .keys()
         .find(|name| !bound.config.canisters.contains_key(*name))
@@ -84,10 +73,7 @@ fn installed(dir: &Path, id: &str, fleet: &SelectedFleet) -> Result<SelectedFlee
         )));
     }
     for (name, slot) in &mut bound.config.canisters {
-        let retained = receipts
-            .get(name)
-            .and_then(Option::as_ref)
-            .map(|r| &r.canister);
+        let retained = receipts.get(name);
         if slot.id.as_ref().is_some_and(|v| Some(v) != retained) {
             return Err(Error::Blocked(format!(
                 "declared {name} principal differs from bootstrap {id}"
@@ -162,9 +148,15 @@ pub async fn apply_bootstrap(
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub(crate) enum PlacementTerms<T> {
+    PlacementPools(T),
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 struct Placement {
     bootstrap: String,
-    terms: FleetPlanning,
+    terms: PlacementTerms<crate::PlacementPlan>,
     steps: Vec<Plan>,
 }
 
@@ -240,6 +232,7 @@ fn report(journal: &Path, dir: &Path, parent: &str) -> Result<PlacementReview> {
             }
         }
     }
+    let PlacementTerms::PlacementPools(terms) = record.terms;
     Ok(PlacementReview {
         complete,
         started: marker(&dir.join("approved"), &id)?,
@@ -249,7 +242,7 @@ fn report(journal: &Path, dir: &Path, parent: &str) -> Result<PlacementReview> {
             .ok_or_else(|| Error::Invalid("empty placement approval".into()))?
             .expires_at_ns,
         operation: id,
-        terms: record.terms,
+        terms: FleetPlanning::PlacementPools(terms),
         steps: record.steps,
     })
 }
@@ -308,11 +301,15 @@ pub fn placement(
             )));
         }
     }
+    let mut artifacts = std::collections::BTreeMap::new();
     let preview = crate::config::sharding::placement_plan(
         config,
         &bound,
         controller,
         shard_pin(journal, &bound, controller)?,
+        |name, bytes| {
+            artifacts.insert(name.to_owned(), bytes);
+        },
     )?;
     let deadlines = crate::config::sharding::placement_deadlines(&bound.config.policy)?;
     let now = crate::now()?;
@@ -324,7 +321,7 @@ pub fn placement(
     let parent_dir = crate::output_publication::prepare(&base, 0o700)?;
     let (name, staged) = crate::staging_directory::allocate(&parent_dir, ".placement")?;
     let mut plans = Vec::new();
-    for (mut plan, bytes) in steps::prepare(config, &bound, controller, &preview)? {
+    for (mut plan, bytes) in steps::prepare(config, &bound, controller, &preview, artifacts)? {
         plan.created_at_ns = now;
         plan.expires_at_ns = expires;
         let digest = plan.digest()?;
@@ -333,7 +330,7 @@ pub fn placement(
     }
     let record = Placement {
         bootstrap: parent.clone(),
-        terms: preview,
+        terms: PlacementTerms::PlacementPools(preview),
         steps: plans,
     };
     store::put_in(
@@ -548,4 +545,31 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
         },
         placement,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placement_record_keeps_its_original_digest_input_and_action_tag() {
+        let terms = r#"{"action":"placement_pools","routes":{},"app":"app","fleet":"fleet","network":{"kind":"Mainnet"},"controller":"owner"}"#;
+        let original = format!(r#"{{"bootstrap":"original","terms":{terms},"steps":[]}}"#);
+        let record: Placement = serde_json::from_str(&original).unwrap();
+        assert_eq!(serde_json::to_string(&record).unwrap(), original);
+        let expected =
+            artifact::digest(&[b"canic:fleet-placement.v1\0", original.as_bytes()].concat());
+        let reopened: Placement =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&record).unwrap()).unwrap();
+        assert_eq!(reopened.digest().unwrap(), expected);
+        let PlacementTerms::PlacementPools(plan) = reopened.terms;
+        assert_eq!(
+            serde_json::to_string(&FleetPlanning::PlacementPools(plan)).unwrap(),
+            terms
+        );
+        assert!(
+            serde_json::from_str::<Placement>(&original.replace("placement_pools", "unchanged"))
+                .is_err()
+        );
+    }
 }

@@ -27,7 +27,7 @@ pub(crate) fn plan_preview<'a>(
 ) -> Result<(Option<&'a str>, String)> {
     use canic_host::FleetPlanning;
     let mut text = match plan {
-        FleetPlanning::PlacementPools {
+        FleetPlanning::PlacementPools(canic_host::PlacementPlan {
             app,
             fleet,
             network,
@@ -40,7 +40,7 @@ pub(crate) fn plan_preview<'a>(
             instances,
             singleton,
             workers,
-        } => {
+        }) => {
             let mut text = pool_header(app, fleet, network, controller)?;
             pool_terms(
                 &mut text,
@@ -208,7 +208,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
             escape(&call.method),
             plan.artifact.sha256,
             plan.artifact.bytes,
-            state.effects.get("call").map_or("unknown", String::as_str),
+            state.effects.get("call").map_or("unknown", |s| s.as_str()),
             escape(&journal.to_string_lossy())
         ));
     }
@@ -385,9 +385,12 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     let rows: Vec<_> = if store_upgrade {
         // Scans retain many read/continuation pairs. Summarize their states here;
         // the original per-attempt evidence remains in Host JSON and the journal.
-        let mut counts = BTreeMap::<&str, usize>::new();
-        for evidence in effects.values().filter(|s| s.as_str() != "not_submitted") {
-            *counts.entry(evidence.as_str()).or_default() += 1;
+        let mut counts = BTreeMap::<canic_host::AttemptState, usize>::new();
+        for evidence in effects
+            .values()
+            .filter(|s| **s != canic_host::AttemptState::NotSubmitted)
+        {
+            *counts.entry(*evidence).or_default() += 1;
         }
         if counts.is_empty() {
             vec![["No retained request attempts".into(), "0".into()]]
@@ -408,7 +411,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
             .map(|(effect, evidence)| {
                 [
                     effect.clone(),
-                    evidence_description(effect, evidence, plan.target().is_some()).into(),
+                    evidence_description(effect, *evidence, plan.target().is_some()).into(),
                 ]
             })
             .collect()
@@ -449,7 +452,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     }
     if effects
         .values()
-        .any(|value| value == "signed_attempt_retained_outcome_unknown")
+        .any(|value| *value == canic_host::AttemptState::SignedAttemptRetainedOutcomeUnknown)
     {
         output.push_str("An uncertain attempt may have executed. Preserve this operation and its signed attempt; expiry does not establish failure or authorize a replacement.\n");
     }
@@ -522,17 +525,24 @@ fn render_fleet(state: &canic_host::FleetStatus, journal: &Path) -> Result<Strin
     Ok(output)
 }
 
-fn evidence_description<'a>(effect: &str, evidence: &'a str, upgrade: bool) -> &'a str {
+fn evidence_description(
+    effect: &str,
+    evidence: canic_host::AttemptState,
+    upgrade: bool,
+) -> &'static str {
     match evidence {
-        "not_submitted" if effect == "create" && upgrade => {
+        canic_host::AttemptState::NotSubmitted if effect == "create" && upgrade => {
             "Not applicable to this upgrade (not submitted)"
         }
-        "not_submitted" => "Not submitted",
-        "authority_retained_not_signed" => "Recovery request prepared; not signed",
-        "signed_attempt_retained_outcome_unknown" => "Signed attempt retained; outcome UNKNOWN",
-        "reply_retained" => "Reply retained; not itself proof of success",
-        "rejection_retained" => "Rejection retained",
-        _ => evidence,
+        canic_host::AttemptState::NotSubmitted => "Not submitted",
+        canic_host::AttemptState::AuthorityRetainedNotSigned => {
+            "Recovery request prepared; not signed"
+        }
+        canic_host::AttemptState::SignedAttemptRetainedOutcomeUnknown => {
+            "Signed attempt retained; outcome UNKNOWN"
+        }
+        canic_host::AttemptState::ReplyRetained => "Reply retained; not itself proof of success",
+        canic_host::AttemptState::RejectionRetained => "Rejection retained",
     }
 }
 

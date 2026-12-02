@@ -22,23 +22,16 @@ pub(super) fn prepare(
     execute_at_ns: Option<u64>,
 ) -> Result<Installation> {
     let slots = &selected.config.canisters;
-    let mut stores = slots
-        .iter()
-        .filter(|(_, s)| s.canister_type.as_deref() == Some("wasm-store"));
-    let (store_name, store_slot) = stores
-        .next()
-        .ok_or_else(|| Error::Invalid("fleet requires a Wasm Store under Root".into()))?;
-    if stores.next().is_some() || slots.values().any(|s| s.id.is_some()) {
+    let store_name = selected.config.infrastructure_slot("wasm-store")?;
+    let root_name = selected.config.infrastructure_slot("root")?;
+    if slots[root_name].parent.is_some() || slots.values().any(|s| s.id.is_some()) {
         return Err(invalid());
     }
-    let (root_name, _) = slots
-        .iter()
-        .find(|(_, s)| s.canister_type.as_deref() == Some("root") && s.parent.is_none())
-        .ok_or_else(invalid)?;
     let children: Vec<_> = slots
         .iter()
         .filter(|(_, s)| {
-            s.parent.as_ref() == Some(root_name) && s.canister_type.as_deref() != Some("wasm-store")
+            s.parent.as_deref() == Some(root_name)
+                && s.canister_type.as_deref() != Some("wasm-store")
         })
         .collect();
     let limit = selected
@@ -65,7 +58,7 @@ pub(super) fn prepare(
             )));
         }
     }
-    if store_slot.parent.as_ref() != Some(root_name) {
+    if slots[store_name].parent.as_deref() != Some(root_name) {
         return Err(invalid());
     }
     let root_bytes = store::read(

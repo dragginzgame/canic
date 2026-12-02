@@ -90,7 +90,7 @@ pub(crate) fn status(dir: &Path, plan: &Plan) -> Result<crate::CanisterStatus> {
         plan: plan.clone(),
         effects: std::collections::BTreeMap::from([(
             "auth".into(),
-            operation::attempt_state(&dir.join("auth"))?.into(),
+            operation::attempt_state(&dir.join("auth"))?,
         )]),
         receipt: None,
         management: None,

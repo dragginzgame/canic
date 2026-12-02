@@ -2,6 +2,7 @@ use canic_host::{Fleet, FleetCanister};
 
 pub(super) fn canister_type<'a>(
     snapshot: &'a Fleet,
+    index: &super::ReportIndex<'_>,
     target: &'a FleetCanister,
     links: &[crate::args::RouteLink],
 ) -> &'a str {
@@ -12,7 +13,7 @@ pub(super) fn canister_type<'a>(
     {
         return canister_type;
     }
-    if let Some(name) = name(snapshot, &target.network_id, &target.canister)
+    if let Some(name) = index.name(&target.network_id, &target.canister)
         && let Some(canister_type) = snapshot
             .configuration
             .as_ref()
@@ -24,7 +25,7 @@ pub(super) fn canister_type<'a>(
     if let Some(manager) = snapshot.managers.iter().find(|manager| {
         manager.network_id == target.network_id && manager.manager == target.canister
     }) {
-        return if super::manager_kind(snapshot, manager) == "Root" {
+        return if index.manager_kind(manager) == "Root" {
             "root"
         } else {
             "manager"
@@ -37,7 +38,7 @@ pub(super) fn canister_type<'a>(
                 .as_ref()
                 .is_some_and(|status| status.worker.as_ref() == Some(&target.canister))
     }) {
-        return if super::manager_kind(snapshot, manager) == "Root" {
+        return if index.manager_kind(manager) == "Root" {
             "child"
         } else {
             "worker"
@@ -61,24 +62,6 @@ pub(super) fn canister_type<'a>(
         }
     }
     "—"
-}
-
-pub(super) fn name(snapshot: &Fleet, network: &str, principal: &str) -> Option<String> {
-    let config = snapshot.configuration.as_ref()?;
-    if config.config.network.binding_id().ok().as_deref() != Some(network) {
-        return None;
-    }
-    let names: Vec<_> = config
-        .config
-        .canisters
-        .keys()
-        .filter(|slot| super::slot_state(snapshot, slot).identity() == Some(principal))
-        .cloned()
-        .collect();
-    match names.as_slice() {
-        [name] => Some(name.clone()),
-        _ => None,
-    }
 }
 
 pub(super) fn is_controller(snapshot: &Fleet, target: &FleetCanister) -> bool {

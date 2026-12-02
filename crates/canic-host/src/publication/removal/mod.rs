@@ -418,7 +418,7 @@ pub(crate) fn status(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<crate::Can
         plan: plan.clone(),
         effects: std::collections::BTreeMap::from([(
             "removal".into(),
-            operation::attempt_state(&dir.join("removal"))?.into(),
+            operation::attempt_state(&dir.join("removal"))?,
         )]),
         receipt: None,
         management: None,

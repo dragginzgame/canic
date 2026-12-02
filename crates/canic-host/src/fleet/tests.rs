@@ -20,7 +20,7 @@ async fn partial_inventory_keeps_uncertain_work_without_exporting_attempts() {
     assert_eq!(snapshot.issues.len(), 1);
     assert_eq!(
         snapshot.operations[0].effects["create"],
-        "signed_attempt_retained_outcome_unknown"
+        crate::AttemptState::SignedAttemptRetainedOutcomeUnknown
     );
     assert!(snapshot.operations[0].canister.is_none());
     assert!(

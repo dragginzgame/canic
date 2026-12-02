@@ -117,14 +117,14 @@ pub(crate) async fn install<'a>(
         None,
     )
     .unwrap();
-    let canic_host::FleetPlanning::PlacementPools {
+    let canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
         capacity: Some(capacity),
         standby,
         mut workers,
         instances: None,
         shards,
         ..
-    } = plan
+    }) = plan
     else {
         panic!("expected independent worker grant");
     };

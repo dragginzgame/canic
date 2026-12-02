@@ -3,7 +3,9 @@ mod tests;
 
 mod inspect;
 pub(crate) use inspect::inspect;
+mod index;
 mod labels;
+use index::ReportIndex;
 mod metrics;
 mod stores;
 mod terminal;
@@ -72,25 +74,6 @@ fn spare_summary(snapshot: &Fleet) -> String {
     }
 }
 
-fn manager_kind(snapshot: &Fleet, manager: &canic_host::FleetManager) -> &'static str {
-    let planned_root = snapshot.operations.iter().any(|operation| {
-        operation.network_id == manager.network_id
-            && operation.management_owner() == Some(manager.manager.as_str())
-    });
-    let declared_root = snapshot.configuration.as_ref().is_some_and(|config| {
-        config.config.network.binding_id().ok().as_deref() == Some(&manager.network_id)
-            && config.config.canisters.iter().any(|(name, slot)| {
-                slot.canister_type.as_deref() == Some("root")
-                    && slot_state(snapshot, name).identity() == Some(manager.manager.as_str())
-            })
-    });
-    if planned_root || declared_root {
-        "Root"
-    } else {
-        "Manager"
-    }
-}
-
 fn declared_routes(snapshot: &Fleet, links: &[crate::args::RouteLink]) -> Result<String> {
     if links.is_empty() {
         return Ok(String::new());
@@ -124,6 +107,7 @@ fn declared_routes(snapshot: &Fleet, links: &[crate::args::RouteLink]) -> Result
 }
 
 fn render(snapshot: &Fleet, routes: &str) -> String {
+    let index = ReportIndex::new(snapshot);
     let mut html = include_str!("header.html").to_owned();
     write!(html,
         "<header><p class=eyebrow>CANIC / FLEET OBSERVATION</p><h1>Your deployment fleet</h1><p>Snapshot collected <time data-ns=\"{}\">{} Unix seconds</time>. Regenerate the report to refresh.</p></header><div class=summary><strong>{} canisters</strong><strong>{} operations</strong><strong>{} inventory issues</strong></div><p class=scope>Scope: local deployment journal and explicitly selected observations. Certified module and controller reads are sampled separately. Canister cycle balances and running/stopped status are not observed.</p>",
@@ -165,7 +149,7 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
                         .as_deref()
                         .unwrap_or("—")
                 )),
-                escape(&slot_status(snapshot, slot))
+                escape(&index.slot_status(slot))
             )
             .expect("writing to String");
         }
@@ -235,14 +219,14 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
             write!(
                 html,
                 "<article><span class=badge>{} report (uncertified)</span><h3>{}</h3>",
-                manager_kind(snapshot, manager),
+                index.manager_kind(manager),
                 escape(&manager.manager)
             )
             .expect("writing to String");
             write!(
                 html,
                 "<p>Child: <strong>{}</strong></p>",
-                escape(&child_label(snapshot, manager))
+                escape(&child_label(&index, manager))
             )
             .expect("String write");
             if let Some(status) = &manager.reported {
@@ -348,13 +332,13 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
                 html,
                 "<dt>{}</dt><dd>{}</dd>",
                 escape(effect),
-                escape(match evidence.as_str() {
-                    "signed_attempt_retained_outcome_unknown" =>
+                escape(match evidence {
+                    canic_host::AttemptState::SignedAttemptRetainedOutcomeUnknown =>
                         "Signed attempt retained · outcome unknown",
-                    "reply_retained" => "Reply retained",
-                    "rejection_retained" => "Rejection retained",
-                    "not_submitted" => "Not submitted",
-                    other => other,
+                    canic_host::AttemptState::ReplyRetained => "Reply retained",
+                    canic_host::AttemptState::RejectionRetained => "Rejection retained",
+                    canic_host::AttemptState::NotSubmitted => "Not submitted",
+                    canic_host::AttemptState::AuthorityRetainedNotSigned => evidence.as_str(),
                 })
             )
             .expect("writing to a String");
@@ -389,82 +373,6 @@ fn configured_network(config: &canic_host::SelectedFleet) -> String {
     match &config.config.network {
         canic_host::Network::Mainnet => "IC mainnet".into(),
         canic_host::Network::Local { url, .. } => format!("Local replica: {url}"),
-    }
-}
-
-enum SlotState<'a> {
-    Configured(&'a str),
-    Retained(&'a str),
-    Pending(&'a str),
-    Unplanned,
-    Issue(String),
-}
-
-impl SlotState<'_> {
-    fn identity(&self) -> Option<&str> {
-        match self {
-            Self::Configured(id) | Self::Retained(id) => Some(id),
-            Self::Pending(_) | Self::Unplanned | Self::Issue(_) => None,
-        }
-    }
-}
-
-fn slot_status(snapshot: &Fleet, slot: &str) -> String {
-    match slot_state(snapshot, slot) {
-        SlotState::Configured(id) => format!("{id} (configured identity; metadata below)"),
-        SlotState::Retained(id) => format!("{id} (retained deployment identity)"),
-        SlotState::Pending(id) => format!("Awaiting deployment; operation {id}"),
-        SlotState::Unplanned => "Not planned".into(),
-        SlotState::Issue(message) => message,
-    }
-}
-
-fn slot_state<'a>(snapshot: &'a Fleet, slot: &str) -> SlotState<'a> {
-    let Some(config) = &snapshot.configuration else {
-        return SlotState::Issue("No fleet configuration".into());
-    };
-    let configured_id = config
-        .config
-        .canisters
-        .get(slot)
-        .and_then(|slot| slot.id.as_ref());
-    let network_id = match config.config.network.binding_id() {
-        Ok(id) => id,
-        Err(error) => return SlotState::Issue(format!("Invalid configured network: {error}")),
-    };
-    let matches: Vec<_> = snapshot
-        .operations
-        .iter()
-        .filter(|operation| {
-            operation.deployment.as_ref().is_some_and(|name| {
-                name.fleet == config.fleet && name.app == config.app && name.canister == slot
-            })
-        })
-        .collect();
-    if matches
-        .iter()
-        .any(|operation| operation.network_id != network_id)
-    {
-        return SlotState::Issue("Network conflict; retained operation uses a different network binding. Inspect original evidence below".into());
-    }
-    if let Some(id) = configured_id {
-        if matches
-            .iter()
-            .any(|operation| operation.canister.as_ref() != Some(id))
-        {
-            return SlotState::Issue("Identity conflict; configured ID disagrees with retained operation. Inspect original evidence below".into());
-        }
-        return SlotState::Configured(id);
-    }
-    if matches.len() > 1 {
-        return SlotState::Issue("Conflicting named operations; inspect JSON evidence".into());
-    }
-    let Some(operation) = matches.first() else {
-        return SlotState::Unplanned;
-    };
-    match &operation.canister {
-        Some(id) => SlotState::Retained(id),
-        None => SlotState::Pending(&operation.operation),
     }
 }
 
@@ -525,9 +433,9 @@ pub(crate) fn publish(
     Ok(())
 }
 
-fn child_label(snapshot: &Fleet, manager: &canic_host::FleetManager) -> String {
+fn child_label(index: &ReportIndex, manager: &canic_host::FleetManager) -> String {
     let label = format!("slot {}", slot_number(manager));
-    match child_identity(snapshot, manager) {
+    match index.child_identity(manager) {
         Some(identity) => format!("{label} · {identity}"),
         None => label,
     }
@@ -535,30 +443,6 @@ fn child_label(snapshot: &Fleet, manager: &canic_host::FleetManager) -> String {
 
 fn slot_number(manager: &canic_host::FleetManager) -> usize {
     manager.slot.service_index().unwrap_or(manager.slot.index()) + 1
-}
-
-fn child_identity(snapshot: &Fleet, manager: &canic_host::FleetManager) -> Option<String> {
-    let mut names = snapshot
-        .operations
-        .iter()
-        .filter(|op| {
-            op.network_id == manager.network_id
-                && op.slot == Some(manager.slot)
-                && op.management_owner() == Some(manager.manager.as_str())
-        })
-        .filter_map(|op| op.deployment.as_ref());
-    // Repeated records may name one child; conflicting names cannot choose a winner.
-    let planned = names
-        .next()
-        .filter(|first| names.all(|name| name == *first));
-    let reported = manager
-        .reported
-        .as_ref()
-        .and_then(|status| status.worker.as_deref());
-    planned
-        .map(|name| name.canister.clone())
-        .or_else(|| reported.and_then(|id| labels::name(snapshot, &manager.network_id, id)))
-        .or_else(|| reported.map(str::to_owned))
 }
 
 /// Project the selected fleet's public binding, callable exports and optional reviewed schemas.
@@ -569,10 +453,11 @@ fn console_data(
     app_port: Option<std::num::NonZeroU16>,
 ) -> Result<Vec<u8>> {
     use std::collections::BTreeMap;
+    let index = ReportIndex::new(snapshot);
     let mut canisters = BTreeMap::new();
     let mut methods = BTreeMap::new();
     for slot in selected.config.canisters.keys() {
-        let state = slot_state(snapshot, slot);
+        let state = index.slot_state(slot);
         if let Some(id) = state.identity() {
             canisters.insert(slot, id.to_owned());
         }

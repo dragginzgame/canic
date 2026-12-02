@@ -752,6 +752,22 @@ fn select<'a, T>(
 }
 
 impl FleetConfig {
+    pub(crate) fn infrastructure_slot(&self, kind: &str) -> Result<&str> {
+        let mut matches = self
+            .canisters
+            .iter()
+            .filter(|(_, slot)| slot.canister_type.as_deref() == Some(kind));
+        let (name, _) = matches
+            .next()
+            .ok_or_else(|| Error::Invalid(format!("fleet requires a {kind} slot")))?;
+        if matches.next().is_some() {
+            return Err(Error::Invalid(format!(
+                "fleet requires exactly one {kind} slot"
+            )));
+        }
+        Ok(name)
+    }
+
     fn validate(&self) -> Result<()> {
         if let Some(policy) = &self.policy.snapshots {
             policy.validate()?;

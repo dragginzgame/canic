@@ -4,6 +4,36 @@ use canic_management_protocol::{Status, store_maintenance, stored, upgrade};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// Evidence available locally for a single effect attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttemptState {
+    /// Prepared authority has not been signed.
+    AuthorityRetainedNotSigned,
+    /// No retained request attempt.
+    NotSubmitted,
+    /// A rejection is retained.
+    RejectionRetained,
+    /// A reply is retained.
+    ReplyRetained,
+    /// The request was signed and its remote outcome is unknown.
+    SignedAttemptRetainedOutcomeUnknown,
+}
+
+impl AttemptState {
+    /// Stable spelling used in machine-readable reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AuthorityRetainedNotSigned => "authority_retained_not_signed",
+            Self::NotSubmitted => "not_submitted",
+            Self::RejectionRetained => "rejection_retained",
+            Self::ReplyRetained => "reply_retained",
+            Self::SignedAttemptRetainedOutcomeUnknown => "signed_attempt_retained_outcome_unknown",
+        }
+    }
+}
+
 /// Local evidence for one retained approval; not a live observation.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
@@ -22,7 +52,7 @@ pub struct CanisterStatus {
     /// Validated original plan.
     pub plan: Plan,
     /// Local request custody; a reply alone does not prove success.
-    pub effects: BTreeMap<String, String>,
+    pub effects: BTreeMap<String, AttemptState>,
     /// Historical deployment completion, when retained.
     pub receipt: Option<Receipt>,
     /// Authenticated child progress, when retained.

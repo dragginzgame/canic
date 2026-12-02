@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 
 pub(super) fn render(
     snapshot: &Fleet,
+    index: &super::super::ReportIndex,
     canisters: &[&FleetCanister],
     links: &[crate::args::RouteLink],
     details: bool,
@@ -42,7 +43,7 @@ pub(super) fn render(
         .unwrap_or_default();
     let mut canisters = canisters.to_vec();
     canisters.sort_by_cached_key(|target| {
-        let name = labels::name(snapshot, &target.network_id, &target.canister);
+        let name = index.name(&target.network_id, &target.canister);
         (
             tree.iter()
                 .position(|(slot, _)| Some(*slot) == name.as_deref())
@@ -67,7 +68,8 @@ pub(super) fn render(
                             .iter()
                             .map(|id| {
                                 external.get(id).cloned().unwrap_or_else(|| {
-                                    labels::name(snapshot, &target.network_id, id)
+                                    index
+                                        .name(&target.network_id, id)
                                         .unwrap_or_else(|| id.clone())
                                 })
                             })
@@ -76,7 +78,7 @@ pub(super) fn render(
                     },
                 )
             };
-            let name = labels::name(snapshot, &target.network_id, &target.canister);
+            let name = index.name(&target.network_id, &target.canister);
             let mut label = name.clone().unwrap_or_else(|| "—".into());
             if let Some(config) = configuration
                 && let Some(name) = &name
@@ -87,8 +89,7 @@ pub(super) fn render(
                 while let Some(slot) = parent {
                     if !visited.insert(slot)
                         || !canisters.iter().any(|candidate| {
-                            super::super::slot_state(snapshot, slot).identity()
-                                == Some(candidate.canister.as_str())
+                            index.slot_state(slot).identity() == Some(candidate.canister.as_str())
                         })
                     {
                         complete = false;
@@ -116,7 +117,8 @@ pub(super) fn render(
             [
                 label,
                 target.canister.clone(),
-                crate::topology::type_label(labels::canister_type(snapshot, target, links)).into(),
+                crate::topology::type_label(labels::canister_type(snapshot, index, target, links))
+                    .into(),
                 controllers,
                 if target.observation_error.is_none()
                     && target.module_hash.is_some()
@@ -205,7 +207,8 @@ pub(super) fn render(
         writeln!(output, "  {label} = {}", escape(id)).expect("writing to String");
     }
     for target in canisters {
-        let name = labels::name(snapshot, &target.network_id, &target.canister)
+        let name = index
+            .name(&target.network_id, &target.canister)
             .unwrap_or_else(|| target.canister.clone());
         if details {
             writeln!(

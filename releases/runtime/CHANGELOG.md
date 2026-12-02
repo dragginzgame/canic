@@ -2,6 +2,18 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.298.3] - 2026-12-02
+
+Root updates the active upgrade record in place during phase transitions. Directory delivery builds the routing tree once per revision during fanout and follows the parent chain for targeted delivery.
+
+Both workspaces select IC DB and its schema macros at 0.52.3.
+
+On an installed fleet, inspect Root's reports with the CLI.
+
+```sh
+canic fleet status
+```
+
 ## [0.298.2] - 2026-12-02
 
 Root’s managed upgrade hooks now use explicit prepare and finish operations with their existing Wire methods and journal positions.

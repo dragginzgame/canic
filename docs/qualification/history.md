@@ -7,6 +7,19 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Root upgrade phase writes — 2026-12-02
+
+A native debug benchmark compared 200 writes per case with 1, 100 and 1,000
+completed upgrades on the same child. Updating via the previous whole-row path
+averaged 24, 57 and 182 microseconds per write. Updating the active head averaged
+8, 16 and 21 microseconds respectively. Each case reopened the journal and
+checked the completed records. These measurements cover native storage execution.
+The stable head and history page formats remain the same.
+
+```sh
+cargo test --locked -p canic-management --all-features measure_upgrade_phase_write -- --ignored --nocapture
+```
+
 ## IC Relay 0.2.5 — 2026-12-02
 
 The qualification workspace built its two-service counter fixture with crates.io `ic-relay` 0.2.5. The installed `pending_delivery_survives_managed_upgrades` case passed with a pending outbox entry across both Root-managed upgrades. Retrying delivery left the receiving counter at one. Both module versions in this test use Relay 0.2.5.

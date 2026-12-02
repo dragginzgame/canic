@@ -973,7 +973,7 @@ expires_at_ns = 9000000000000000000
     ] {
         fleet.config.canisters.get_mut(slot).unwrap().id = Some(id.into());
     }
-    let FleetPlanning::PlacementPools {
+    let crate::PlacementPlan {
         capacity: Some(capacity),
         shards,
         instances: Some(project),
@@ -984,6 +984,7 @@ expires_at_ns = 9000000000000000000
         &fleet,
         &input().signer,
         None,
+        |_, _| {},
     )
     .unwrap()
     else {

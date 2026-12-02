@@ -1,6 +1,6 @@
 [package]
 name = "canic-dormant"
-version = "0.298.2"
+version = "0.298.3"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

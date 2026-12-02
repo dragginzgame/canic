@@ -1337,6 +1337,10 @@ parentage.
 [Legacy topology validation](https://github.com/dragginzgame/canic-legacy/blob/377fbce/crates/canic-core/src/ops/cascade/tests/mod.rs)
 and [state fanout](https://github.com/dragginzgame/canic-legacy/blob/377fbce/crates/canic-core/src/workflow/cascade/state.rs).
 
+During directory fanout Root shares a routing index across named services. It
+checks the revision after an awaited delivery before reusing that index.
+Targeted delivery follows the target’s parent chain to its named service.
+
 Qualify the stored directory and topology cascade in a Canic fleet before
 adding Toko peer admission. Exercise a lookup inside the installed application:
 a Host inventory reconstructed from Root's public child reports proves only

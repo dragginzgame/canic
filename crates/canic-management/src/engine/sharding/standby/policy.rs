@@ -162,19 +162,7 @@ pub async fn adopt(
                 .values()
                 .filter_map(|a| a.sources())
                 .any(|a| a.creation.reference.store == *text)
-            || pools.standby.iter().any(|(_, a)| match a {
-                Asset::Issued => false,
-                Asset::ReservedChild(id, _)
-                | Asset::Transfer(id, ..)
-                | Asset::AwaitingRelease(id)
-                | Asset::Empty(id)
-                | Asset::Quarantined(id, _)
-                | Asset::AwaitingHandoff(id)
-                | Asset::Available(id, _)
-                | Asset::Claimed(id, _)
-                | Asset::Released(id, _)
-                | Asset::Reset(id, ..) => id.to_text() == *text,
-            })
+            || pools.standby.iter().any(|(_, a)| a.principal() == Some(id))
         {
             return Err(StandbyPoolError::CustodyOccupied(
                 "import principal already belongs to this fleet".into(),

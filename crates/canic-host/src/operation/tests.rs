@@ -171,7 +171,7 @@ fn typed_status_preserves_json_evidence_and_absent_field_shapes() {
         plan: plan(),
         effects: std::collections::BTreeMap::from([(
             "install".into(),
-            "signed_attempt_retained_outcome_unknown".into(),
+            crate::AttemptState::SignedAttemptRetainedOutcomeUnknown,
         )]),
         receipt: None,
         management: None,

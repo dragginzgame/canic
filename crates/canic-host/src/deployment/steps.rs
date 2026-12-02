@@ -1,6 +1,6 @@
 //! Materialize publications and direct calls from the typed placement preview.
 use crate::{
-    Error, FleetPlanning, Plan, Result, SelectedFleet, application, publication, supplier,
+    Error, PlacementPlan, Plan, Result, SelectedFleet, application, publication, supplier,
 };
 use canic::method::Contract;
 use canic_management_protocol::stored;
@@ -49,9 +49,10 @@ pub(crate) fn prepare(
     config: &Path,
     fleet: &SelectedFleet,
     controller: &str,
-    terms: &FleetPlanning,
+    terms: &PlacementPlan,
+    mut artifacts: std::collections::BTreeMap<String, Vec<u8>>,
 ) -> Result<Vec<(Plan, Vec<u8>)>> {
-    let FleetPlanning::PlacementPools {
+    let PlacementPlan {
         routes,
         capacity,
         shards,
@@ -61,28 +62,14 @@ pub(crate) fn prepare(
         standby,
         increases,
         ..
-    } = terms
-    else {
-        return Err(Error::Invalid(
-            "expected a complete placement review".into(),
-        ));
-    };
+    } = terms;
     if !increases.is_empty() {
         return Err(Error::Blocked(
             "pool limit increases require a separate maintenance approval".into(),
         ));
     }
-    let slot = |kind: &str| {
-        fleet
-            .config
-            .canisters
-            .iter()
-            .find(|(_, s)| s.canister_type.as_deref() == Some(kind))
-            .map(|(name, _)| name.as_str())
-            .ok_or_else(|| Error::Invalid(format!("missing {kind}")))
-    };
-    let root = slot("root")?;
-    let store = slot("wasm-store")?;
+    let root = fleet.config.infrastructure_slot("root")?;
+    let store = fleet.config.infrastructure_slot("wasm-store")?;
     let module = |name| crate::inspect(&fleet.wasm_path(config, name, None)?).map(|a| a.sha256);
     let root_module = module(root)?;
     let store_module = module(store)?;
@@ -120,7 +107,9 @@ pub(crate) fn prepare(
             )));
         }
         steps.push(publication::prepare_publication(
-            &fleet.wasm_path(config, name, None)?,
+            artifacts
+                .remove(name)
+                .ok_or_else(|| Error::Invalid(format!("missing inspected Wasm for {name}")))?,
             fleet,
             controller,
             crate::PublicationInput {

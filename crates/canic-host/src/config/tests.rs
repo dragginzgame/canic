@@ -7,7 +7,8 @@ fn preview(
     selected: &SelectedFleet,
     controller: &str,
 ) -> Result<crate::FleetPlanning> {
-    sharding::placement_plan(config_path, selected, controller, None)
+    sharding::placement_plan(config_path, selected, controller, None, |_, _| {})
+        .map(crate::FleetPlanning::PlacementPools)
 }
 
 #[test]
@@ -1027,11 +1028,11 @@ minimum_import_cycles = 500000000000
     let canic_management_protocol::stored::StandbyPolicy { root, .. } =
         selected.config.standby_pool.as_ref().unwrap();
     assert_eq!(root, "root");
-    let crate::FleetPlanning::PlacementPools {
+    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
         standby: Some(grant),
         capacity: Some(capacity),
         ..
-    } = preview(
+    }) = preview(
         Path::new("canic.toml"),
         &selected,
         "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1054,10 +1055,10 @@ minimum_import_cycles = 500000000000
         let config: Config =
             toml::from_str(&source.replace("subnet_child_limit = 4", setting)).unwrap();
         let selected = config.select(None, None).unwrap();
-        let crate::FleetPlanning::PlacementPools {
+        let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
             capacity: Some(capacity),
             ..
-        } = preview(
+        }) = preview(
             Path::new("canic.toml"),
             &selected,
             "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1337,12 +1338,12 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
             None,
         )
     };
-    let crate::FleetPlanning::PlacementPools {
+    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
         workers,
         shards,
         increases,
         ..
-    } = plan(&selected).unwrap()
+    }) = plan(&selected).unwrap()
     else {
         panic!("worker approvals")
     };
@@ -1428,11 +1429,11 @@ creation_budget = 2000000000000
     );
     let mut fleet = fleet;
     fleet.config.policy.top_up_children.clear();
-    let crate::FleetPlanning::PlacementPools {
+    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
         instances: Some(project),
         singleton: Some(child),
         ..
-    } = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap()
+    }) = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap()
     else {
         panic!("expected project and ledger approvals")
     };

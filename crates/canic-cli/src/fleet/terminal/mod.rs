@@ -24,6 +24,7 @@ pub(crate) fn render(
     details: bool,
     color: bool,
 ) -> String {
+    let index = super::ReportIndex::new(snapshot);
     let mut output = if let Some(config) = &snapshot.configuration {
         format!(
             "{} / {} · {}\n",
@@ -73,14 +74,13 @@ pub(crate) fn render(
         for slot in config.config.canisters.keys() {
             if !snapshot.canisters.iter().any(|target| {
                 config.config.network.binding_id().ok().as_deref() == Some(&target.network_id)
-                    && super::slot_state(snapshot, slot).identity()
-                        == Some(target.canister.as_str())
+                    && index.slot_state(slot).identity() == Some(target.canister.as_str())
             }) {
                 writeln!(
                     output,
                     "  {}: {}",
                     escape(slot),
-                    escape(&super::slot_status(snapshot, slot))
+                    escape(&index.slot_status(slot))
                 )
                 .expect("writing to String");
             }
@@ -132,7 +132,7 @@ pub(crate) fn render(
             .expect("writing to String");
         }
         output.push_str(&inventory::render(
-            snapshot, &canisters, links, details, color,
+            snapshot, &index, &canisters, links, details, color,
         ));
     }
     if snapshot.canisters.is_empty() {
@@ -150,11 +150,11 @@ pub(crate) fn render(
     }
     for ((network, owner), mut entries) in reports {
         entries.sort_by_key(|entry| entry.slot);
-        let name = labels::name(snapshot, network, owner).unwrap_or_else(|| owner.clone());
+        let name = index.name(network, owner).unwrap_or_else(|| owner.clone());
         write!(
             output,
             "\n{} report (uncertified) · {}",
-            super::manager_kind(snapshot, entries[0]),
+            index.manager_kind(entries[0]),
             escape(&name)
         )
         .expect("String write");
@@ -167,7 +167,7 @@ pub(crate) fn render(
             .map(|entry| {
                 [
                     super::slot_number(entry).to_string(),
-                    super::child_identity(snapshot, entry).unwrap_or_else(|| "—".into()),
+                    index.child_identity(entry).unwrap_or_else(|| "—".into()),
                     entry
                         .reported
                         .as_ref()
@@ -195,10 +195,11 @@ pub(crate) fn render(
         }
     }
     if details {
-        output.push_str(&metrics::render(snapshot));
+        output.push_str(&metrics::render(snapshot, &index));
     }
     for report in &snapshot.stores {
-        let name = labels::name(snapshot, &report.network_id, &report.store)
+        let name = index
+            .name(&report.network_id, &report.store)
             .unwrap_or_else(|| report.store.clone());
         write!(
             output,
@@ -290,8 +291,13 @@ pub(crate) fn render(
         )
         .expect("writing to String");
         for (effect, evidence) in &operation.effects {
-            writeln!(output, "    {}: {}", escape(effect), escape(evidence))
-                .expect("writing to String");
+            writeln!(
+                output,
+                "    {}: {}",
+                escape(effect),
+                escape(evidence.as_str())
+            )
+            .expect("writing to String");
         }
         if details {
             writeln!(

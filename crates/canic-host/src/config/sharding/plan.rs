@@ -1,6 +1,6 @@
 //! Build the offline pool approval from the selected fleet and its exact Wasm inputs.
 use super::{FleetConfig, PoolGrant, RegistryConfig, WorkerPoolConfig, parent, topology};
-use crate::{Error, FleetPlanning, Result, SelectedFleet, artifact, store, supplier};
+use crate::{Error, PlacementPlan, Result, SelectedFleet, artifact, store, supplier};
 use canic_management_protocol::{application::Arguments, stored};
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path};
@@ -34,20 +34,6 @@ fn checked_wasm(selected: &SelectedFleet, config: &Path, component: &str) -> Res
     Ok(bytes)
 }
 
-fn manifest(
-    selected: &SelectedFleet,
-    config: &Path,
-    component: &str,
-    release: &ic_wasm_store_protocol::Release,
-) -> Result<(ic_wasm_store_protocol::Manifest, bool)> {
-    let wasm = checked_wasm(selected, config, component)?;
-    artifact::check_wasm_header_and_size(&wasm, artifact::MAX_ARTIFACT_BYTES)?;
-    Ok((
-        crate::publication::release_manifest(release.clone(), &wasm),
-        artifact::upgrade_hooks(&wasm)?,
-    ))
-}
-
 fn install_args(config: &Path, args: Option<&Path>) -> Result<Arguments> {
     let input = args
         .map(|path| {
@@ -65,7 +51,6 @@ struct InstanceInstall<'a> {
     component: &'a str,
     root: &'a str,
     store: &'a str,
-    release: &'a ic_wasm_store_protocol::Release,
     maximum: u8,
     creation_budget: u64,
     expires_at_ns: u64,
@@ -75,12 +60,12 @@ impl InstanceInstall<'_> {
     fn resolve(
         &self,
         selected: &SelectedFleet,
-        config: &Path,
+        release: (ic_wasm_store_protocol::Manifest, bool),
         args: Vec<u8>,
     ) -> Result<stored::InstancePool> {
         let args = Arguments::new(args).map_err(supplier)?;
         let fleet = &selected.config;
-        let (manifest, upgrade_hooks) = manifest(selected, config, self.component, self.release)?;
+        let (manifest, upgrade_hooks) = release;
         let (root, hub, store) = fleet.pool_bindings(self.component, self.root, self.store)?;
         let arguments = topology(&fleet.canisters, self.component, &root, &hub, &args)?;
         let arguments =
@@ -107,7 +92,8 @@ pub(crate) fn placement_plan(
     selected: &SelectedFleet,
     controller: &str,
     pin: Option<[u8; 32]>,
-) -> Result<FleetPlanning> {
+    mut inspected: impl FnMut(&str, Vec<u8>),
+) -> Result<PlacementPlan> {
     let principal = crate::network::principal(controller)?;
     if principal.to_text() != controller
         || principal == ic_platform_types::Principal::anonymous()
@@ -120,12 +106,19 @@ pub(crate) fn placement_plan(
     let fleet = &selected.config;
     let deadlines = check_inputs(selected, config_path)?;
     use canic::{method::Contract, sharding::ConfigureShardRoutes};
+    let mut manifest = |component: &str, release: &ic_wasm_store_protocol::Release| -> Result<_> {
+        let bytes = checked_wasm(selected, config_path, component)?;
+        artifact::check_wasm_header_and_size(&bytes, artifact::MAX_ARTIFACT_BYTES)?;
+        let hooks = artifact::upgrade_hooks(&bytes)?;
+        let manifest = crate::publication::release_manifest(release.clone(), &bytes);
+        inspected(component, bytes);
+        Ok((manifest, hooks))
+    };
     let mut routes = BTreeMap::new();
     let mut increases = Vec::new();
     let mut shards = Vec::with_capacity(fleet.policy.shard_pools.len());
     for pool in &fleet.policy.shard_pools {
-        let (manifest, upgrade_hooks) =
-            manifest(selected, config_path, &pool.component, &pool.release)?;
+        let (manifest, upgrade_hooks) = manifest(&pool.component, &pool.release)?;
         let args = install_args(config_path, pool.install_args.as_deref())?;
         let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args, pin)?;
         if let Some(old) = pool.increase_from {
@@ -153,6 +146,7 @@ pub(crate) fn placement_plan(
         let instance = registry_grant(
             controller,
             pool,
+            manifest(&pool.component, &pool.release)?,
             selected,
             config_path,
             deadlines[pool.component.as_str()],
@@ -173,7 +167,14 @@ pub(crate) fn placement_plan(
         .policy
         .worker_pools
         .iter()
-        .map(|p| worker_grant(p, selected, config_path, deadlines[p.component.as_str()]))
+        .map(|p| {
+            worker_grant(
+                p,
+                manifest(&p.component, &p.release)?,
+                selected,
+                deadlines[p.component.as_str()],
+            )
+        })
         .collect::<Result<Vec<_>>>()?;
     let standby = fleet
         .standby_pool
@@ -224,8 +225,7 @@ pub(crate) fn placement_plan(
                 ))
             })?;
         super::super::positive_count("registry.singleton.maximum", rule.maximum, max_children)?;
-        let (manifest, upgrade_hooks) =
-            manifest(selected, config_path, &rule.component, &rule.release)?;
+        let (manifest, upgrade_hooks) = manifest(&rule.component, &rule.release)?;
         Some(Box::new(creation_grant(
             stored::SingletonGrant {
                 receiver,
@@ -246,7 +246,7 @@ pub(crate) fn placement_plan(
     } else {
         None
     };
-    Ok(FleetPlanning::PlacementPools {
+    Ok(PlacementPlan {
         routes,
         singleton,
         capacity,
@@ -268,9 +268,10 @@ fn check_inputs<'a>(
 ) -> Result<BTreeMap<&'a str, u64>> {
     let fleet = &selected.config;
     let deadlines = placement_deadlines(&fleet.policy)?;
+    let dynamic = fleet.policy.dynamic_components();
     for (name, slot) in &fleet.canisters {
         if slot.wasm.is_some()
-            && !deadlines.contains_key(name.as_str())
+            && !dynamic.contains(name.as_str())
             && !matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
         {
             checked_wasm(selected, config_path, name)?;
@@ -312,6 +313,7 @@ pub(crate) fn placement_deadlines(
 fn registry_grant(
     operator: &str,
     p: &RegistryConfig,
+    release: (ic_wasm_store_protocol::Manifest, bool),
     selected: &SelectedFleet,
     config_path: &Path,
     expires_at_ns: u64,
@@ -325,19 +327,18 @@ fn registry_grant(
         component: &p.component,
         root: &p.root,
         store: &p.store,
-        release: &p.release,
         maximum: p.max_instances,
         creation_budget: p.creation_budget,
         expires_at_ns,
     }
-    .resolve(selected, config_path, args)?;
+    .resolve(selected, release, args)?;
     creation_grant(pool, stored::ChildCreationGrant::Dedicated)
 }
 
 fn worker_grant(
     p: &WorkerPoolConfig,
+    release: (ic_wasm_store_protocol::Manifest, bool),
     selected: &SelectedFleet,
-    config_path: &Path,
     expires_at_ns: u64,
 ) -> Result<PoolGrant<stored::InstancePool>> {
     if selected.config.receiver_selected(&p.component) {
@@ -353,12 +354,11 @@ fn worker_grant(
         component: &p.component,
         root: &p.root,
         store: &p.store,
-        release: &p.release,
         maximum: p.max_workers,
         creation_budget: p.creation_budget,
         expires_at_ns,
     }
-    .resolve(selected, config_path, args)?;
+    .resolve(selected, release, args)?;
     creation_grant(pool, stored::ChildCreationGrant::Worker)
 }
 

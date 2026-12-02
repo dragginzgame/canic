@@ -125,7 +125,7 @@ pub struct FleetOperation {
     /// Approved sole controller, not a current controller observation.
     pub approved_controller: String,
     /// Exact local effect evidence classes from the status command.
-    pub effects: BTreeMap<String, String>,
+    pub effects: BTreeMap<String, crate::AttemptState>,
     /// Whether an internally consistent terminal receipt has been retained.
     pub receipt_retained: bool,
     /// Whether this plan's original admission deadline has passed.

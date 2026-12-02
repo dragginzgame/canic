@@ -1,9 +1,6 @@
 //! Start and verify a persistent fleet through the existing deployment journal.
 use super::{exists, selection, set_running};
-use crate::{
-    ApplyOutcome, Error, FleetPlanning, Network, OperationStatus, Result, SelectedFleet, store,
-    supplier,
-};
+use crate::{ApplyOutcome, Error, FleetPlanning, Network, Result, SelectedFleet, store, supplier};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -317,40 +314,32 @@ async fn installed_services(
     }
     let mut ids = BTreeMap::new();
     for operation in operations {
-        if let OperationStatus::Fleet(status) = crate::status(journal, &operation)? {
-            if status.cancellation.is_some() {
-                continue;
-            }
-            if status.fleet_plan.root.network != selected.config.network
-                || status.fleet_plan.root.signer != controller
-            {
+        let dir = journal.join(&operation);
+        if !crate::fleet_plan::exists(&dir)? {
+            crate::status(journal, &operation)?;
+            continue;
+        }
+        let plan = crate::fleet_plan::load(&dir, &operation)?;
+        if crate::fleet_plan::cancelled(&dir, &operation)? {
+            continue;
+        }
+        if !plan.belongs(selected) || plan.root.signer != controller {
+            return Err(Error::Blocked(
+                "fleet installation has another fleet, network or controller".into(),
+            ));
+        }
+        for (slot, principal) in crate::fleet_plan::installed_ids(&dir, &operation, &plan)? {
+            if ids.insert(slot, principal).is_some() {
                 return Err(Error::Blocked(
-                    "fleet installation has another network or controller".into(),
+                    "conflicting fleet installation evidence".into(),
                 ));
-            }
-            for step in std::iter::once(Some(status.root))
-                .chain(std::iter::once(status.store.state))
-                .chain(status.children.into_iter().map(|child| child.state))
-            {
-                let step = step.ok_or_else(|| Error::Blocked("pending installation".into()))?;
-                let receipt = step
-                    .receipt
-                    .ok_or_else(|| Error::Blocked("missing installation receipt".into()))?;
-                let deployment = step
-                    .plan
-                    .deployment
-                    .ok_or_else(|| Error::Invalid("missing deployment name".into()))?;
-                if deployment.app != selected.app
-                    || deployment.fleet != selected.fleet
-                    || ids.insert(deployment.canister, receipt.canister).is_some()
-                {
-                    return Err(Error::Blocked(
-                        "conflicting fleet installation evidence".into(),
-                    ));
-                }
             }
         }
     }
+    let root_slot = selected.config.infrastructure_slot("root")?;
+    let root_id = ids
+        .get(root_slot)
+        .ok_or_else(|| Error::Blocked("missing installed Root".into()))?;
     let network = &selected.config.network;
     let client = network.client()?;
     let dynamic = selected.config.policy.dynamic_components();
@@ -361,7 +350,7 @@ async fn installed_services(
         .filter(|(name, _)| !dynamic.contains(name.as_str()))
         .collect();
     let total = services.len();
-    for (completed, (name, slot)) in services.into_iter().enumerate() {
+    for (completed, (name, _)) in services.into_iter().enumerate() {
         stage(StartupProgress::Checks {
             stage: "Verify installed canisters",
             completed,
@@ -372,18 +361,10 @@ async fn installed_services(
             .get(name)
             .ok_or_else(|| Error::Blocked(format!("missing installed service {name}")))?;
         let wasm = crate::artifact::inspect(&selected.wasm_path(path, name, None)?)?;
-        let root = slot.canister_type.as_deref() == Some("root");
-        let expected = if root {
+        let expected = if name == root_slot {
             controller
         } else {
-            let root = selected
-                .config
-                .canisters
-                .iter()
-                .find(|(_, s)| s.canister_type.as_deref() == Some("root"))
-                .and_then(|(n, _)| ids.get(n))
-                .ok_or_else(|| Error::Blocked("missing installed Root".into()))?;
-            root.as_str()
+            root_id
         };
         let (hash, controllers) = crate::fleet::observe(&client, target).await?;
         if hash != wasm.sha256 || controllers != [expected] {

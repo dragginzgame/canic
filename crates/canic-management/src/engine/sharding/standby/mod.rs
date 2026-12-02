@@ -38,17 +38,8 @@ pub fn permits_enrollment(receiver: Principal) -> bool {
         !pools.retirements.values().any(|r| {
             r.target().shard == receiver
                 && r.phase != canic_management_protocol::stored::RetirementPhase::Returned
-        }) && !pools.standby.iter().any(|(_, asset)| match asset {
-            Asset::ReservedChild(id, _)
-            | Asset::Transfer(id, ..)
-            | Asset::AwaitingRelease(id)
-            | Asset::AwaitingHandoff(id)
-            | Asset::Quarantined(id, _)
-            | Asset::Empty(id)
-            | Asset::Available(id, _)
-            | Asset::Released(id, _)
-            | Asset::Reset(id, ..) => *id == receiver,
-            _ => false,
+        }) && !pools.standby.iter().any(|(_, asset)| {
+            !matches!(asset, Asset::Claimed(..)) && asset.principal() == Some(receiver)
         })
     })
 }
@@ -94,30 +85,26 @@ pub fn list(
             .skip(start as usize)
             .take(32)
         {
-            let (id, state) = match asset {
-                Asset::Issued => (None, "creation issued"),
-                Asset::Empty(id) | Asset::Available(id, _) => (
-                    Some(id),
+            let state = match asset {
+                Asset::Issued => "creation issued",
+                Asset::Empty(_) | Asset::Available(_, _) => {
                     if pools.reserved_for_payment(index) {
                         "reserved for payment"
                     } else {
                         "ready"
-                    },
-                ),
-                Asset::Claimed(id, _) => (Some(id), "claimed"),
-                Asset::Released(id, _) => (Some(id), "released"),
-                Asset::Reset(id, ..) => (Some(id), "reset in progress"),
-                Asset::AwaitingHandoff(id) => (Some(id), "awaiting handoff"),
-                Asset::AwaitingRelease(id) => (Some(id), "awaiting release"),
-                Asset::Quarantined(id, _) => (Some(id), "quarantined"),
-                Asset::Transfer(id, _, _, phase) => (
-                    Some(id),
-                    match phase {
-                        canic::sharding::standby::TransferPhase::Confirmed => "transferred",
-                        _ => "transfer in progress",
-                    },
-                ),
-                Asset::ReservedChild(id, _) => (Some(id), "reserved for service"),
+                    }
+                }
+                Asset::Claimed(_, _) => "claimed",
+                Asset::Released(_, _) => "released",
+                Asset::Reset(..) => "reset in progress",
+                Asset::AwaitingHandoff(_) => "awaiting handoff",
+                Asset::AwaitingRelease(_) => "awaiting release",
+                Asset::Quarantined(_, _) => "quarantined",
+                Asset::Transfer(_, _, _, phase) => match phase {
+                    canic::sharding::standby::TransferPhase::Confirmed => "transferred",
+                    _ => "transfer in progress",
+                },
+                Asset::ReservedChild(_, _) => "reserved for service",
             };
             let source = match source {
                 Source::Service(_) => "service creation",
@@ -128,7 +115,7 @@ pub fn list(
                 Source::Shard(_) => "shard",
             };
             rows.push(StandbyRow {
-                principal: id.map(Principal::to_text),
+                principal: asset.principal().map(|id| id.to_text()),
                 state: state.into(),
                 source: source.into(),
             });

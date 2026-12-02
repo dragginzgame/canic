@@ -132,3 +132,57 @@ fn assert_application_artifact_codec(sources: &canic_management_protocol::stored
         "arguments cannot outlive their effect/source history"
     );
 }
+
+#[test]
+#[ignore = "native upgrade history cost measurement"]
+fn measure_upgrade_phase_write() {
+    let slot = ChildId::FIRST;
+    for count in [1, 100, 1000] {
+        let memory = ic_storage::DefaultMemoryImpl::default();
+        let runtime = canic::storage::bootstrap(memory, true, "manager", KEYS, 4096);
+        let mut rows = ChildRows::<Journal>::open(&runtime, JOURNAL_KEY, true);
+        let history = (0..count)
+            .map(|version| upgrade::Status {
+                approval: Some(upgrade::Approval {
+                    manager: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+                    child: "ryjl3-tyaaa-aaaaa-aaaba-cai".into(),
+                    previous_module: [1; 32],
+                    module_hash: [2; 32],
+                    execute_at_ns: version,
+                    expires_at_ns: version + 1000,
+                }),
+                phase: upgrade::Phase::Ready,
+                attempts: [1; 2],
+                requests: [Some([3; 32]); 2],
+                previous_version: Some(version),
+                observed_version: Some(version + 1),
+                failure: None,
+            })
+            .collect();
+        let expected: Vec<_> = history;
+        rows.set(
+            slot,
+            Journal(Default::default(), Default::default(), expected.clone()),
+        )
+        .unwrap();
+        let start = std::time::Instant::now();
+        for i in 0..200 {
+            let mut value = rows.rows()[&slot].clone();
+            value.1.attempts[0] = u8::from(i % 2 != 0);
+            rows.set(slot, value).unwrap();
+        }
+        let full_row = start.elapsed() / 200;
+        let start = std::time::Instant::now();
+        for i in 0..200 {
+            rows.update_upgrade(slot, |active| active.attempts[0] = u8::from(i % 2 != 0));
+        }
+        println!(
+            "{count} completed upgrades: {full_row:?} full row, {:?} active head",
+            start.elapsed() / 200
+        );
+        drop(rows);
+        let reopened = ChildRows::<Journal>::open(&runtime, JOURNAL_KEY, false);
+        assert_eq!(reopened.rows()[&slot].2, expected);
+        assert_eq!(reopened.rows()[&slot].1.attempts[0], 1);
+    }
+}

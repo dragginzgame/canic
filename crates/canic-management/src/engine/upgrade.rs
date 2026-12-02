@@ -36,9 +36,7 @@ pub fn status(slot: ChildId) -> UpgradeStatus {
 pub(super) fn mutate(slot: ChildId, f: impl FnOnce(&mut UpgradeStatus)) {
     STATE.with_borrow_mut(|state| {
         let state = state.as_mut().expect("initialized manager");
-        let mut value = state.journal.rows()[&slot].clone();
-        f(&mut value.1);
-        state.set_journal(slot, value);
+        state.journal.update_upgrade(slot, f);
     });
 }
 

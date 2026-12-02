@@ -43,14 +43,20 @@ impl Setup<'_> {
             }
             return Ok(Vec::new());
         }
+        let mut artifacts = std::collections::BTreeMap::new();
         let preview = crate::config::sharding::placement_plan(
             self.config,
             &fleet,
             self.controller,
             crate::deployment::shard_pin(self.journal, &fleet, self.controller)?,
+            |name, bytes| {
+                artifacts.insert(name.to_owned(), bytes);
+            },
         )?;
-        let terms = serde_json::to_value(&preview).map_err(supplier)?;
-        let steps = steps::prepare(self.config, &fleet, self.controller, &preview)?;
+        let terms =
+            serde_json::to_value(crate::deployment::PlacementTerms::PlacementPools(&preview))
+                .map_err(supplier)?;
+        let steps = steps::prepare(self.config, &fleet, self.controller, &preview, artifacts)?;
         if bound {
             if store::json::<serde_json::Value>(&binding)? != terms {
                 return Err(Error::Blocked("placement terms differ from the retained startup approvals; inspect fleet status".into()));

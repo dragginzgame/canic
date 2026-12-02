@@ -373,7 +373,7 @@ pub(crate) fn status(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<crate::Can
         management: None,
         effects: std::collections::BTreeMap::from([(
             "call".into(),
-            crate::operation::attempt_state(&dir.join("call"))?.into(),
+            crate::operation::attempt_state(&dir.join("call"))?,
         )]),
         detail: crate::StatusDetail::Call {
             call: receipt(dir, plan, bytes)?,

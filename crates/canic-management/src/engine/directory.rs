@@ -7,6 +7,8 @@ use canic_management_protocol::children::ChildId;
 use ic_platform_types::Principal;
 use ic_timers::{Lifetime, Observation, OnceDemand, OnceNext, OnceResult};
 
+use std::collections::BTreeMap;
+
 enum Binding {
     Service(ServiceInstall),
     Child(canic::topology::Install),
@@ -80,59 +82,99 @@ fn service_directory() -> Result<Directory, RedeliveryError> {
     Ok(directory)
 }
 
-// Build paths only from committed installations, using their retained parent and role.
-fn paths(recipient: &Service) -> Vec<Vec<Hop>> {
-    STATE.with_borrow(|state| {
-        let state = state.as_ref().expect("open engine");
-        let mut children = std::collections::BTreeMap::<Principal, Vec<Hop>>::new();
-        let mut service = None;
-        for (slot, journal) in state.journal.rows() {
-            #[cfg(feature = "sharding")]
-            if state.pools.withdrawn(*slot) {
-                continue;
-            }
-            if journal.0.phase != canic_management_protocol::Phase::Ready {
-                continue;
-            }
-            let artifact = &state.artifact.rows()[slot];
-            let Artifact::Application(source, _) = artifact else {
-                continue;
-            };
-            let canister = super::worker(&journal.0);
-            let generation = source.creation.operation;
-            if canister == recipient.canister {
-                service = Some(Hop {
-                    shard_pool: None,
+// A propagation pass reads committed installations once. Nothing here authorizes installation.
+struct Routes {
+    hops: BTreeMap<Principal, (Option<Principal>, Hop)>,
+    children: BTreeMap<Principal, Vec<Principal>>,
+}
+
+impl Routes {
+    fn read() -> Self {
+        let mut routes = Self {
+            hops: BTreeMap::new(),
+            children: BTreeMap::new(),
+        };
+        STATE.with_borrow(|state| {
+            let state = state.as_ref().expect("open engine");
+            for (slot, journal) in state.journal.rows() {
+                #[cfg(feature = "sharding")]
+                if state.pools.withdrawn(*slot) {
+                    continue;
+                }
+                if journal.0.phase != canic_management_protocol::Phase::Ready {
+                    continue;
+                }
+                let artifact = &state.artifact.rows()[slot];
+                let Artifact::Application(source, _) = artifact else {
+                    continue;
+                };
+                let canister = super::worker(&journal.0);
+                let (parent, canister_type) = match binding(artifact) {
+                    Some(Binding::Service(service)) => (None, service.canister_type),
+                    Some(Binding::Child(child)) => {
+                        routes
+                            .children
+                            .entry(child.parent)
+                            .or_default()
+                            .push(canister);
+                        (Some(child.parent), child.canister_type)
+                    }
+                    None => continue,
+                };
+                routes.hops.insert(
                     canister,
-                    generation,
-                    canister_type: recipient.canister_type.clone(),
-                });
-            } else if let Some(Binding::Child(binding)) = binding(artifact) {
-                children.entry(binding.parent).or_default().push(Hop {
-                    #[cfg(feature = "sharding")]
-                    shard_pool: state.pools.shard_pool_name(*slot).map(str::to_owned),
-                    #[cfg(not(feature = "sharding"))]
-                    shard_pool: None,
-                    canister,
-                    generation,
-                    canister_type: binding.canister_type,
-                });
+                    (
+                        parent,
+                        Hop {
+                            #[cfg(feature = "sharding")]
+                            shard_pool: parent
+                                .and_then(|_| state.pools.shard_pool_name(*slot))
+                                .map(str::to_owned),
+                            #[cfg(not(feature = "sharding"))]
+                            shard_pool: None,
+                            canister,
+                            generation: source.creation.operation,
+                            canister_type,
+                        },
+                    ),
+                );
             }
+        });
+        routes
+    }
+
+    fn path_to(&self, mut child: Principal) -> Option<Vec<Hop>> {
+        let mut path = Vec::new();
+        loop {
+            let (parent, hop) = self.hops.get(&child)?;
+            path.push(hop.clone());
+            if path.len() > self.hops.len() {
+                return None;
+            }
+            let Some(parent) = parent else { break };
+            child = *parent;
         }
-        let mut paths = vec![vec![service.expect("ready named installation")]];
+        path.reverse();
+        Some(path)
+    }
+
+    fn branch(&mut self, service: Principal) -> Vec<Vec<Hop>> {
+        let Some((None, root)) = self.hops.get(&service) else {
+            return Vec::new();
+        };
+        let mut paths = vec![vec![root.clone()]];
         let mut cursor = 0;
         while cursor < paths.len() {
-            let path = paths[cursor].clone();
-            let parent = path.last().expect("addressed service").canister;
-            for child in children.remove(&parent).unwrap_or_default() {
-                let mut next = path.clone();
-                next.push(child);
+            let parent = paths[cursor].last().expect("addressed service").canister;
+            for child in self.children.remove(&parent).unwrap_or_default() {
+                let mut next = paths[cursor].clone();
+                next.push(self.hops[&child].1.clone());
                 paths.push(next);
             }
             cursor += 1;
         }
         paths
-    })
+    }
 }
 
 /// Retry one service's delivery under its original revision.
@@ -151,7 +193,12 @@ pub async fn redeliver_directory_revision(
         .iter()
         .find(|s| s.name == name)
         .ok_or(RedeliveryError::UnknownService)?;
-    publish_branch(&directory, recipient, None).await?;
+    publish_branch(
+        &directory,
+        recipient,
+        Routes::read().branch(recipient.canister),
+    )
+    .await?;
     Ok(revision)
 }
 
@@ -160,14 +207,11 @@ pub async fn redeliver_directory_revision(
 async fn publish_branch(
     directory: &Directory,
     recipient: &Service,
-    child: Option<Principal>,
+    paths: Vec<Vec<Hop>>,
 ) -> Result<bool, RedeliveryError> {
     let mut delivered = false;
     let mut result = Ok(());
-    for path in paths(recipient) {
-        if child.is_some_and(|id| path.last().is_none_or(|hop| hop.canister != id)) {
-            continue;
-        }
+    for path in paths {
         if service_directory()?.ne(directory) {
             return Err(RedeliveryError::RevisionChanged);
         }
@@ -198,13 +242,35 @@ async fn propagate(revision: u64, child: Option<Principal>) -> OnceResult {
     if let Ok(current) = service_directory()
         && current.revision == revision
     {
-        for recipient in &current.services {
-            match publish_branch(&current, recipient, child).await {
-                Err(_) => observation = Observation::ExpectedFailure,
-                Ok(true) if observation == Observation::NoWork => {
-                    observation = Observation::Success
+        let mut routes = Routes::read();
+        if let Some(id) = child {
+            if let Some(path) = routes.path_to(id)
+                && let Some(recipient) = current
+                    .services
+                    .iter()
+                    .find(|service| service.canister == path[0].canister)
+            {
+                observation = match publish_branch(&current, recipient, vec![path]).await {
+                    Ok(true) => Observation::Success,
+                    Ok(false) => Observation::NoWork,
+                    Err(_) => Observation::ExpectedFailure,
+                };
+            }
+        } else {
+            let mut revision = crate::storage::revision();
+            for recipient in &current.services {
+                // Another message can change custody while the preceding branch awaits a reply.
+                if revision != crate::storage::revision() {
+                    routes = Routes::read();
+                    revision = crate::storage::revision();
                 }
-                Ok(_) => {}
+                match publish_branch(&current, recipient, routes.branch(recipient.canister)).await {
+                    Err(_) => observation = Observation::ExpectedFailure,
+                    Ok(true) if observation == Observation::NoWork => {
+                        observation = Observation::Success
+                    }
+                    Ok(_) => {}
+                }
             }
         }
     }

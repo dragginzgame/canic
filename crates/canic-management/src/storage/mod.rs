@@ -246,6 +246,16 @@ impl<T: Paged> ChildRows<T> {
         Self { rows, stable }
     }
 
+    /// Change an existing active record in place. An encoding failure traps the IC message.
+    pub fn update_latest(&mut self, slot: ChildId, f: impl FnOnce(&mut T)) {
+        let row = self.rows.get_mut(&slot).expect("retained child");
+        let previous = row.len();
+        f(row);
+        assert_eq!(previous, row.len(), "phase update cannot append history");
+        write_pages(&mut self.stable, slot.index() as u32, previous, row).expect("child phase");
+        changed();
+    }
+
     pub fn set(&mut self, slot: ChildId, value: T) -> Result<(), &'static str> {
         let old_len = self.rows.get(&slot).map_or(0, Paged::len);
         write_pages(&mut self.stable, slot.index() as u32, old_len, &value)?;
@@ -255,6 +265,24 @@ impl<T: Paged> ChildRows<T> {
     }
 }
 
+impl ChildRows<Journal> {
+    pub fn update_upgrade(&mut self, slot: ChildId, f: impl FnOnce(&mut upgrade::Status)) {
+        let row = self.rows.get_mut(&slot).expect("retained child");
+        f(&mut row.1);
+        self.stable.insert(
+            (slot.index() as u32, 0),
+            encode_head(row).expect("child journal"),
+        );
+        changed();
+    }
+}
+
+fn encode_head<T: Paged>(row: &T) -> Result<Vec<u8>, &'static str> {
+    let mut head = (row.len() as u64).to_le_bytes().to_vec();
+    head.extend(row.head().encode()?);
+    Ok(head)
+}
+
 pub(super) fn write_pages<T: Paged>(
     stable: &mut ic_storage::adapter::StableBTreeMap<(u32, u64), Vec<u8>>,
     slot: u32,
@@ -262,8 +290,7 @@ pub(super) fn write_pages<T: Paged>(
     value: &T,
 ) -> Result<(), &'static str> {
     let n = value.len();
-    let mut head = (n as u64).to_le_bytes().to_vec();
-    head.extend(value.head().encode()?);
+    let head = encode_head(value)?;
     // Completed predecessors are immutable. The latest delivery may settle in place.
     let start = if n == old_len {
         n.saturating_sub(1)

@@ -102,7 +102,7 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
             }
             return Ok(Output::Text(text));
         }
-        let offline = matches!(result, canic_host::FleetPlanning::PlacementPools { .. });
+        let offline = matches!(result, canic_host::FleetPlanning::PlacementPools(_));
         let mut output = serde_json::to_value(result).map_err(|e| Error::Invalid(e.to_string()))?;
         if !offline {
             output["state_dir"] = serde_json::json!(state_dir);

@@ -48,25 +48,31 @@ pub(crate) fn rows<'a>(
     parents: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
 ) -> Vec<(&'a str, String)> {
     let parents: BTreeMap<_, _> = parents.into_iter().collect();
+    let mut children = BTreeMap::<_, Vec<_>>::new();
+    for (&slot, &parent) in &parents {
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(slot);
+        }
+    }
     let mut rows = Vec::new();
     let mut visited = BTreeSet::new();
     for (slot, parent) in &parents {
         if parent.is_none_or(|parent| !parents.contains_key(parent)) {
-            walk(&parents, slot, "", "", &mut visited, &mut rows);
+            walk(&children, slot, "", "", &mut visited, &mut rows);
         }
     }
     // Loaded configuration is validated. Keep malformed synthetic/partial snapshots
     // finite and visible rather than dropping an entire cycle from a report.
     for slot in parents.keys() {
         if !visited.contains(slot) {
-            walk(&parents, slot, "", "", &mut visited, &mut rows);
+            walk(&children, slot, "", "", &mut visited, &mut rows);
         }
     }
     rows
 }
 
 fn walk<'a>(
-    parents: &BTreeMap<&'a str, Option<&'a str>>,
+    by_parent: &BTreeMap<&'a str, Vec<&'a str>>,
     slot: &'a str,
     prefix: &str,
     carry: &str,
@@ -77,15 +83,13 @@ fn walk<'a>(
         return;
     }
     rows.push((slot, prefix.into()));
-    let children: Vec<_> = parents
-        .iter()
-        .filter(|(_, parent)| **parent == Some(slot))
-        .map(|(name, _)| *name)
-        .collect();
+    let Some(children) = by_parent.get(slot) else {
+        return;
+    };
     for (index, child) in children.iter().enumerate() {
         let last = index + 1 == children.len();
         walk(
-            parents,
+            by_parent,
             child,
             &format!("{carry}{}", if last { "└─ " } else { "├─ " }),
             &format!("{carry}{}", if last { "   " } else { "│  " }),

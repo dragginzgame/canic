@@ -16,7 +16,7 @@ use ic_platform_protocol::{candid::Limits, ledger, management as mgmt};
 use ic_platform_types::Principal;
 use serde::{Deserialize, Serialize};
 pub use status::{
-    CanisterStatus, FleetChildStatus, FleetStatus, FleetStepStatus, ManagementStatus,
+    AttemptState, CanisterStatus, FleetChildStatus, FleetStatus, FleetStepStatus, ManagementStatus,
     OperationStatus, StatusDetail,
 };
 use std::path::Path;
@@ -655,7 +655,7 @@ pub(crate) fn status_loaded(
     if plan.publication().is_some() {
         return crate::publication::status(dir, digest, &plan, bytes);
     }
-    let mut effects = std::collections::BTreeMap::<String, String>::new();
+    let mut effects = std::collections::BTreeMap::new();
     let effect_names: Vec<_> = match plan.action {
         crate::PlanAction::Auth(_)
         | crate::PlanAction::Call(_)
@@ -681,18 +681,18 @@ pub(crate) fn status_loaded(
     if plan.chunked_root_install() {
         for index in 0..bytes.len().div_ceil(INSTALL_CHUNK_BYTES) {
             let step = format!("upload-{index}");
-            effects.insert(step.clone(), attempt_state(&dir.join(step))?.into());
+            effects.insert(step.clone(), attempt_state(&dir.join(step))?);
         }
     }
     for effect in effect_names {
         let path = dir.join(effect);
-        effects.insert(effect.into(), attempt_state(&path)?.into());
+        effects.insert(effect.into(), attempt_state(&path)?);
     }
     if plan.management().is_some() {
         for index in 0..crate::managed::OBSERVATIONS {
             let path = dir.join(format!("observe/{index}/reconcile"));
             if path.join("authority.json").try_exists().map_err(supplier)? {
-                effects.insert(format!("reconcile/{index}"), attempt_state(&path)?.into());
+                effects.insert(format!("reconcile/{index}"), attempt_state(&path)?);
             }
         }
     }
@@ -701,10 +701,7 @@ pub(crate) fn status_loaded(
         for index in 0..crate::store_bootstrap::OBSERVATIONS {
             let path = dir.join(format!("store-observe/{index}"));
             if path.try_exists().map_err(supplier)? {
-                effects.insert(
-                    format!("store-observe/{index}"),
-                    attempt_state(&path)?.into(),
-                );
+                effects.insert(format!("store-observe/{index}"), attempt_state(&path)?);
             }
         }
     }
@@ -737,18 +734,21 @@ pub(crate) fn status_loaded(
     })
 }
 
-pub(crate) fn attempt_state(path: &Path) -> Result<&'static str> {
+pub(crate) fn attempt_state(path: &Path) -> Result<AttemptState> {
     for (file, state) in [
-        ("reply.bin", "reply_retained"),
-        ("rejected.json", "rejection_retained"),
-        ("signed.json", "signed_attempt_retained_outcome_unknown"),
-        ("authority.json", "authority_retained_not_signed"),
+        ("reply.bin", AttemptState::ReplyRetained),
+        ("rejected.json", AttemptState::RejectionRetained),
+        (
+            "signed.json",
+            AttemptState::SignedAttemptRetainedOutcomeUnknown,
+        ),
+        ("authority.json", AttemptState::AuthorityRetainedNotSigned),
     ] {
         if path.join(file).try_exists().map_err(supplier)? {
             return Ok(state);
         }
     }
-    Ok("not_submitted")
+    Ok(AttemptState::NotSubmitted)
 }
 
 /// Read completion through the effect owner, including Store handover/readiness evidence.

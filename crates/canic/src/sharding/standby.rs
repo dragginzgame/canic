@@ -126,6 +126,26 @@ pub enum Asset {
     ReservedChild(Principal, u32),
 }
 
+impl Asset {
+    /// Retained canister principal once creation or adoption has identified it.
+    #[must_use]
+    pub const fn principal(&self) -> Option<Principal> {
+        match self {
+            Self::Issued => None,
+            Self::ReservedChild(id, _)
+            | Self::Transfer(id, ..)
+            | Self::AwaitingRelease(id)
+            | Self::Empty(id)
+            | Self::Quarantined(id, _)
+            | Self::AwaitingHandoff(id)
+            | Self::Available(id, _)
+            | Self::Claimed(id, _)
+            | Self::Released(id, _)
+            | Self::Reset(id, ..) => Some(*id),
+        }
+    }
+}
+
 /// Progress of a source fleet's handoff to one approved destination.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum TransferPhase {

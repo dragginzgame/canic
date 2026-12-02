@@ -115,12 +115,13 @@ pub(crate) fn retain_publication(
     input: PublicationInput,
     expected: Option<&protocol::Manifest>,
 ) -> Result<(String, Plan)> {
-    let (plan, bytes) = prepare_publication(wasm, selection, controller, input, expected)?;
+    let bytes = store::read(wasm, artifact::MAX_ARTIFACT_BYTES)?;
+    let (plan, bytes) = prepare_publication(bytes, selection, controller, input, expected)?;
     plan::retain_locked(&store::Store::open(journal)?, plan, &bytes)
 }
 
 pub(crate) fn prepare_publication(
-    wasm: &Path,
+    bytes: Vec<u8>,
     selection: &SelectedFleet,
     controller: &str,
     input: PublicationInput,
@@ -169,7 +170,6 @@ pub(crate) fn prepare_publication(
             version: input.version,
         },
     };
-    let bytes = store::read(wasm, artifact::MAX_ARTIFACT_BYTES)?;
     if expected
         .is_some_and(|approved| release_manifest(binding.release.clone(), &bytes) != *approved)
     {
@@ -566,7 +566,7 @@ pub(crate) fn status(
     bytes: &[u8],
 ) -> Result<crate::CanisterStatus> {
     let expected = manifest(plan, bytes)?;
-    let mut effects = std::collections::BTreeMap::<String, String>::new();
+    let mut effects = std::collections::BTreeMap::new();
     for step in steps(&expected)
         .into_iter()
         .chain((0..OBSERVATIONS).map(|i| format!("observe/{i}")))
@@ -575,7 +575,7 @@ pub(crate) fn status(
         if step.starts_with("observe/") && !path.try_exists().map_err(supplier)? {
             continue;
         }
-        effects.insert(step, operation::attempt_state(&path)?.into());
+        effects.insert(step, operation::attempt_state(&path)?);
     }
     let publication = receipt(dir, plan, digest, &expected)?;
     Ok(crate::CanisterStatus {

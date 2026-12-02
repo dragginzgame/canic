@@ -7,45 +7,49 @@ use super::{
 use crate::{Error, Plan, PlanAction, Result, UpgradeTarget, plan, store::Store};
 use serde::Serialize;
 
+/// Exact offline pool approvals for one selected fleet.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
+pub struct PlacementPlan {
+    /// Direct hub configuration indexed by the creation grant’s pool.
+    pub routes: std::collections::BTreeMap<String, crate::PoolGrant<(String, u32)>>,
+    /// Shared ceiling to approve before pool growth.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,
+    /// Count-only changes for existing approvals, bound to their original terms.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub increases: Vec<crate::PoolGrant<canic_management_protocol::stored::IncreasePoolLimit>>,
+    /// Application name.
+    pub app: String,
+    /// Fleet name.
+    pub fleet: String,
+    /// Selected network and trust anchor.
+    pub network: crate::Network,
+    /// Proposed controller.
+    pub controller: String,
+    /// Shared-shard grant when configured.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shards: Vec<crate::PoolGrant<canic_management_protocol::stored::ShardPool>>,
+    /// Singleton policy for all projects allocated by the registry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub singleton: Option<Box<crate::PoolGrant<canic_management_protocol::stored::SingletonGrant>>>,
+    /// Dedicated-instance grant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instances: Option<Box<crate::PoolGrant<canic_management_protocol::stored::InstancePool>>>,
+    /// Subnet reserve approval and exact external principals.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standby: Option<crate::PoolGrant<canic_management_protocol::stored::StandbyPolicy>>,
+    /// Independently approved worker allowance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workers: Vec<crate::PoolGrant<canic_management_protocol::stored::InstancePool>>,
+}
+
 /// Result of comparing declared artifacts with this fleet's retained operations.
 /// No-change is historical completion evidence, not a fresh network observation.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum FleetPlanning {
     /// Independent pool approvals for a fleet with dedicated instances.
-    PlacementPools {
-        /// Direct hub configuration indexed by the creation grant’s pool.
-        routes: std::collections::BTreeMap<String, crate::PoolGrant<(String, u32)>>,
-        /// Shared ceiling to approve before pool growth.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,
-        /// Count-only changes for existing approvals, bound to their original terms.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        increases: Vec<crate::PoolGrant<canic_management_protocol::stored::IncreasePoolLimit>>,
-        /// Application name.
-        app: String,
-        /// Fleet name.
-        fleet: String,
-        /// Selected network and trust anchor.
-        network: crate::Network,
-        /// Proposed controller.
-        controller: String,
-        /// Shared-shard grant when configured.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        shards: Vec<crate::PoolGrant<canic_management_protocol::stored::ShardPool>>,
-        /// Singleton policy for all projects allocated by the registry.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        singleton: Option<Box<crate::PoolGrant<canic_management_protocol::stored::SingletonGrant>>>,
-        /// Dedicated-instance grant.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        instances: Option<Box<crate::PoolGrant<canic_management_protocol::stored::InstancePool>>>,
-        /// Subnet reserve approval and exact external principals.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        standby: Option<crate::PoolGrant<canic_management_protocol::stored::StandbyPolicy>>,
-        /// Independently approved worker allowance.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        workers: Vec<crate::PoolGrant<canic_management_protocol::stored::InstancePool>>,
-    },
+    PlacementPools(PlacementPlan),
     /// Create or resume the original Root-plus-child approval.
     Create {
         /// Original approval digest.

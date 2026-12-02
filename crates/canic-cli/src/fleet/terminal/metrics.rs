@@ -3,10 +3,11 @@ use canic_host::Fleet;
 use ic_host_text::{Alignment, escape, plain_table};
 use std::fmt::Write as _;
 
-pub(super) fn render(snapshot: &Fleet) -> String {
+pub(super) fn render(snapshot: &Fleet, index: &super::super::ReportIndex) -> String {
     let mut output = String::new();
     for report in &snapshot.metrics {
-        let name = super::labels::name(snapshot, &report.network_id, &report.canister)
+        let name = index
+            .name(&report.network_id, &report.canister)
             .unwrap_or_else(|| report.canister.clone());
         writeln!(output, "\nTimer metrics (uncertified): {}", escape(&name)).expect("String write");
         writeln!(output, "  Network identity: {}", escape(&report.network_id))

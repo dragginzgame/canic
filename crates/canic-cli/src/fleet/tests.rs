@@ -65,7 +65,7 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
         wallet: None,
     };
     assert_eq!(
-        slot_status(&snapshot, "worker"),
+        ReportIndex::new(&snapshot).slot_status("worker"),
         "original-principal (retained deployment identity)"
     );
     // Same endpoint, app, fleet and principal: only the trust anchor changed.
@@ -86,7 +86,11 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
             .unwrap()
             .id = configured_id;
         let before = serde_json::to_value(&snapshot).unwrap();
-        assert!(slot_status(&snapshot, "worker").starts_with("Network conflict"));
+        assert!(
+            ReportIndex::new(&snapshot)
+                .slot_status("worker")
+                .starts_with("Network conflict")
+        );
         for output in [
             render(&snapshot, ""),
             terminal(&snapshot, &[], false, false),
@@ -99,7 +103,7 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
     }
     snapshot.configuration.as_mut().unwrap().config.network = network;
     assert_eq!(
-        slot_status(&snapshot, "worker"),
+        ReportIndex::new(&snapshot).slot_status("worker"),
         "original-principal (configured identity; metadata below)"
     );
     snapshot
@@ -119,7 +123,11 @@ fn slot_summaries_expose_network_and_identity_conflicts_without_erasing_evidence
         assert!(output.contains("original-principal"));
     }
     snapshot.operations[0].canister = None;
-    assert!(slot_status(&snapshot, "worker").starts_with("Identity conflict"));
+    assert!(
+        ReportIndex::new(&snapshot)
+            .slot_status("worker")
+            .starts_with("Identity conflict")
+    );
 }
 
 #[test]

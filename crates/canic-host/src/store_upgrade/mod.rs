@@ -368,10 +368,10 @@ pub(crate) async fn apply(
 
 pub(crate) fn status(dir: &Path, plan: &Plan) -> Result<crate::CanisterStatus> {
     let end = next(dir)?;
-    let mut effects = std::collections::BTreeMap::<String, String>::new();
+    let mut effects = std::collections::BTreeMap::new();
     effects.insert(
         "stage".into(),
-        operation::attempt_state(&dir.join("stage"))?.into(),
+        operation::attempt_state(&dir.join("stage"))?,
     );
     for index in 0..=end.min(OBSERVATIONS - 1) {
         let path = path(dir, index);
@@ -380,11 +380,11 @@ pub(crate) fn status(dir: &Path, plan: &Plan) -> Result<crate::CanisterStatus> {
         }
         effects.insert(
             format!("store/{index}/observe"),
-            operation::attempt_state(&path)?.into(),
+            operation::attempt_state(&path)?,
         );
         effects.insert(
             format!("store/{index}/continue"),
-            operation::attempt_state(&path.join("continue"))?.into(),
+            operation::attempt_state(&path.join("continue"))?,
         );
     }
     let current = if end > 0 {

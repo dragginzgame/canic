@@ -237,7 +237,7 @@ fn terminal_preserves_unknowns_network_identity_and_uncertain_effects() {
         approved_controller: "controller".into(),
         effects: BTreeMap::from([(
             "create".into(),
-            "signed_attempt_retained_outcome_unknown".into(),
+            canic_host::AttemptState::SignedAttemptRetainedOutcomeUnknown,
         )]),
         receipt_retained: false,
         approval_expired: true,
@@ -430,11 +430,21 @@ fn roles_follow_observed_authority_without_inventing_root_or_crossing_networks()
     assert!(output.contains("Network #1: same URL"));
     assert!(output.contains("Network #2: same URL"));
     assert_eq!(
-        labels::canister_type(&snapshot, &snapshot.canisters[2], &links),
+        labels::canister_type(
+            &snapshot,
+            &crate::fleet::ReportIndex::new(&snapshot),
+            &snapshot.canisters[2],
+            &links
+        ),
         "—"
     );
     assert_eq!(
-        labels::canister_type(&snapshot, &snapshot.canisters[4], &links),
+        labels::canister_type(
+            &snapshot,
+            &crate::fleet::ReportIndex::new(&snapshot),
+            &snapshot.canisters[4],
+            &links
+        ),
         "—"
     );
     let plain = render(&snapshot, &links, true, false);
@@ -443,7 +453,12 @@ fn roles_follow_observed_authority_without_inventing_root_or_crossing_networks()
     snapshot.canisters[1].observation_error = Some("observation failed".into());
     assert!(!labels::is_controller(&snapshot, &snapshot.canisters[0]));
     assert_eq!(
-        labels::canister_type(&snapshot, &snapshot.canisters[0], &links),
+        labels::canister_type(
+            &snapshot,
+            &crate::fleet::ReportIndex::new(&snapshot),
+            &snapshot.canisters[0],
+            &links
+        ),
         "manager"
     );
 }
@@ -561,7 +576,12 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
         .unwrap();
     assert!(worker.contains("manager"));
     assert_eq!(
-        labels::canister_type(&snapshot, &snapshot.canisters[2], &[]),
+        labels::canister_type(
+            &snapshot,
+            &crate::fleet::ReportIndex::new(&snapshot),
+            &snapshot.canisters[2],
+            &[]
+        ),
         "manager"
     );
     for noisy in [
@@ -598,7 +618,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
     assert_eq!(serde_json::to_value(&snapshot).unwrap(), before);
     // Equal principals on another trust binding must never borrow these names.
     assert_eq!(
-        labels::name(&snapshot, "another-binding", declarations[2].1),
+        crate::fleet::ReportIndex::new(&snapshot).name("another-binding", declarations[2].1),
         None
     );
     let html = super::super::render(&snapshot, "");
@@ -629,7 +649,12 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
             .any(|line| line.starts_with("managed-worker"))
     );
     assert_eq!(
-        labels::canister_type(&snapshot, &snapshot.canisters[2], &[]),
+        labels::canister_type(
+            &snapshot,
+            &crate::fleet::ReportIndex::new(&snapshot),
+            &snapshot.canisters[2],
+            &[]
+        ),
         "manager"
     );
     let config = &mut snapshot.configuration.as_mut().unwrap().config;
@@ -642,11 +667,8 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
             .any(|line| line.starts_with('—') && line.contains(declarations[1].1))
     );
     assert_eq!(
-        labels::name(
-            &snapshot,
-            &snapshot.canisters[1].network_id,
-            declarations[1].1
-        ),
+        crate::fleet::ReportIndex::new(&snapshot)
+            .name(&snapshot.canisters[1].network_id, declarations[1].1),
         None,
         "an ambiguous snapshot must not select one declaration arbitrarily"
     );

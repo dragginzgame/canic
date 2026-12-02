@@ -41,17 +41,17 @@ pub(super) fn is_stored(slot: ChildId) -> bool {
 fn mutate(slot: ChildId, upgrade: bool, f: impl FnOnce(&mut stored::Delivery)) {
     STATE.with_borrow_mut(|state| {
         let state = state.as_mut().expect("open engine");
-        let mut artifact = state.artifact.rows()[&slot].clone();
-        let sources = match &mut artifact {
-            Artifact::Stored(sources) | Artifact::Application(sources, _) => sources,
-            Artifact::Empty => panic!("Store source required"),
-        };
-        f(if upgrade {
-            sources.upgrades.last_mut().expect("upgrade source")
-        } else {
-            &mut sources.creation
+        state.artifact.update_latest(slot, |artifact| {
+            let sources = match artifact {
+                Artifact::Stored(sources) | Artifact::Application(sources, _) => sources,
+                Artifact::Empty => panic!("Store source required"),
+            };
+            f(if upgrade {
+                sources.upgrades.last_mut().expect("upgrade source")
+            } else {
+                &mut sources.creation
+            });
         });
-        state.artifact.set(slot, artifact).expect("child artifact");
     });
 }
 

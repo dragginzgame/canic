@@ -2,6 +2,17 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.298.0] - 2026-12-02
+
+Placement planning reads each dynamic canister Wasm once and uses the inspected bytes for publication. Local startup and staged deployment resolve installed services from the same retained receipts. Fleet status indexes slots and principals once per report and keeps ambiguous principals unlabelled.
+
+With a fleet selected, inspect its status or its machine-readable report.
+
+```sh
+canic fleet status
+canic --json fleet status
+```
+
 ## [0.297.0] - 2026-12-02
 
 Host shares registry and worker grant construction, hash decoding and the Root digest used by permanent slots. The CLI resolves each slot plan before dispatch. Fleet status represents a child’s creation or upgrade approval as one choice and preserves the existing JSON fields.
