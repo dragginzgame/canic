@@ -79,7 +79,6 @@ fn missing_cargo_package_reports_its_name_and_preserves_build_output() {
         "{error}"
     );
     assert_eq!(std::fs::read(output).unwrap(), b"existing output");
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

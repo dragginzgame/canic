@@ -28,7 +28,6 @@ fn exact_wasm_identity_follows_file_and_parent_aliases() {
         Path::new("real/module.wasm")
     );
     assert_eq!(fs::read(&file).unwrap(), b"\0asm\x01\0\0\0");
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -74,7 +73,6 @@ fn inspection_refuses_non_wasm_oversize_and_nonregular_inputs() {
         fs::metadata(&file).unwrap().len(),
         MAX_ARTIFACT_BYTES as u64 + 1
     );
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

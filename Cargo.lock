@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.302.1"
+version = "0.302.2"
 dependencies = [
  "canic",
  "canic-host",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.302.1"
+version = "0.302.2"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -1499,9 +1499,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.52.8"
+version = "0.52.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e17d8745934ae8a2635a4c6d3bf8711059a68fa8a2446fa69bb47c76e5b8b15"
+checksum = "12ee084308b8971ab96623f91ba75baf858aa8ed6561571d278629d57be92bb8"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1520,9 +1520,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.52.8"
+version = "0.52.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "877aacaecce018a790353291e254c5be82419e273674b7013998aa1621060c23"
+checksum = "3140fd8c0891aa417c01e5cc21818a302f7c193baf108d4e1db76cb6b7f1d863"
 dependencies = [
  "proc-macro2",
  "quote",

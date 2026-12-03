@@ -274,8 +274,7 @@ fn edit_config<T>(
     let source = store::read(path, MAX_CONFIG_BYTES)?;
     let source = std::str::from_utf8(&source).map_err(supplier)?;
     let mut declarations: SourceConfig = toml::from_str(source).map_err(supplier)?;
-    let current = Config::try_from(declarations.clone())?;
-    current.validate()?;
+    let current = Config::from_source(declarations.clone())?;
     update(&mut declarations, &current)?;
     let mut document = source.parse::<toml_edit::DocumentMut>().map_err(supplier)?;
     let additions = toml::to_string(&declarations)
@@ -293,8 +292,7 @@ fn edit_config<T>(
             "config edit exceeds bounds or changes existing declarations".into(),
         ));
     }
-    let resolved = Config::try_from(declarations)?;
-    resolved.validate()?;
+    let resolved = Config::from_source(declarations)?;
     let result = project(resolved)?;
     let bytes = text.as_bytes();
     crate::output_publication::publish(

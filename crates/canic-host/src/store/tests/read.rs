@@ -27,7 +27,6 @@ fn exact_bytes_limits_and_original_missing_cause() {
     };
     assert_eq!(original.kind(), std::io::ErrorKind::NotFound);
     assert!(read(&root, 100).is_err());
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -43,7 +42,6 @@ fn final_links_refuse_and_ancestor_links_remain_supported() {
     assert!(error.source().is_some());
     assert_eq!(std::fs::read(actual.join("record")).unwrap(), b"exact");
     assert!(read(&actual.join("record/"), 100).is_err());
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

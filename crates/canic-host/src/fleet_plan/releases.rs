@@ -31,7 +31,12 @@ impl FleetPlan {
         })
     }
 
-    fn publication(&self, root: &Receipt, store: &Receipt, slot: ChildId) -> Result<Plan> {
+    pub(super) fn publication(
+        &self,
+        root: &Receipt,
+        store: &Receipt,
+        slot: ChildId,
+    ) -> Result<Plan> {
         let child = self.child_plan(root, store, slot)?;
         let source = child.management().map(|o| &o.source).ok_or_else(invalid)?;
         publication_plan(&child, source)
@@ -59,25 +64,16 @@ pub(super) fn publication_plan(child: &Plan, source: &StoredArtifact) -> Result<
 }
 
 pub(super) fn validate(
-    dir: &Path,
-    fleet: &FleetPlan,
-    slot: ChildId,
+    path: &Path,
+    value: &Plan,
+    manifest: &ic_wasm_store_protocol::Manifest,
     child_planned: bool,
 ) -> Result<()> {
-    let Some((path, value)) = retained_publication(dir, fleet, slot)? else {
-        return if child_planned {
-            Err(invalid())
-        } else {
-            Ok(())
-        };
-    };
     let id = value.digest()?;
-    if plan::load(&path, &id)?.0 != value {
+    if plan::load(path, &id)?.0 != *value {
         return Err(invalid());
     }
-    if child_planned
-        && publication::receipt(&path, &value, &id, &fleet.child(slot)?.release)?.is_none()
-    {
+    if child_planned && publication::receipt(path, value, &id, manifest)?.is_none() {
         return Err(invalid());
     }
     Ok(())
@@ -110,9 +106,9 @@ pub(super) async fn apply(
             store::put_json_in(&directory, std::ffi::OsStr::new("plan.json"), &value)?;
         }
         validate(
-            dir,
-            fleet,
-            slot,
+            &path,
+            &value,
+            &child.release,
             child_dir.join("plan.json").try_exists().map_err(supplier)?,
         )?;
         let id = value.digest()?;
@@ -203,8 +199,8 @@ pub(super) fn quiesce(dir: &Path, fleet: &FleetPlan, selected: &Plan) -> Result<
         let Some((path, expected)) = retained_publication(dir, fleet, slot)? else {
             continue;
         };
-        let (value, bytes) = plan::load(&path, &expected.digest()?)?;
-        publication::removal::quiesce_matching(&path, &value, &bytes, selected)?;
+        let value = plan::load_header(&path, &expected.digest()?)?;
+        publication::removal::quiesce_matching(&path, &value, selected)?;
     }
     Ok(())
 }

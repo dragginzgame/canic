@@ -1,5 +1,5 @@
 use crate::{Error, Network, PlanInput, create_plan, plan, store};
-use std::path::PathBuf;
+use std::path::Path;
 
 // macOS exposes its temporary directory via /var. Use its physical path for
 // workspaces that exercise the Host's symlink-refusing filesystem operations.
@@ -7,21 +7,26 @@ pub(crate) fn temp_workspace() -> tempfile::TempDir {
     tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
 }
 
-pub(crate) fn directory() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/host-tests");
+pub(crate) struct TestDirectory(tempfile::TempDir);
+
+impl std::ops::Deref for TestDirectory {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl AsRef<Path> for TestDirectory {
+    fn as_ref(&self) -> &Path {
+        self
+    }
+}
+
+pub(crate) fn directory() -> TestDirectory {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/host-tests");
     std::fs::create_dir_all(&root).unwrap();
-    root.join(
-        crate::staging_directory::allocate(
-            &crate::output_publication::prepare(&root, 0o700).unwrap(),
-            "case",
-        )
-        .unwrap()
-        .0,
-    )
+    TestDirectory(tempfile::tempdir_in(root.canonicalize().unwrap()).unwrap())
 }
 
 pub(crate) fn selected_fleet(
@@ -269,4 +274,29 @@ pub(crate) fn stored_source(name: &str, bytes: &[u8]) -> crate::StoredArtifact {
             bytes,
         ),
     }
+}
+
+pub(crate) fn managed_fleet(app: &str) -> crate::SelectedFleet {
+    selected_fleet(
+        app,
+        "mainnet",
+        Network::Mainnet,
+        std::collections::BTreeMap::from([
+            (
+                "root".into(),
+                crate::CanisterConfig {
+                    id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
+                    canister_type: Some("root".into()),
+                    ..Default::default()
+                },
+            ),
+            (
+                "app".into(),
+                crate::CanisterConfig {
+                    parent: Some("root".into()),
+                    ..Default::default()
+                },
+            ),
+        ]),
+    )
 }

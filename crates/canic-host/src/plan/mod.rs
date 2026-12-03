@@ -171,7 +171,7 @@ impl Plan {
         if self.version != APPROVAL_VERSION
             || !self.has_deployment_scope()
             || self.artifact.bytes > self.artifact_limit()
-            || self.artifact.sha256.len() != 64
+            || !crate::is_lower_hex_32(&self.artifact.sha256)
             || self.expires_at_ns <= self.created_at_ns
             || self.expires_at_ns - self.created_at_ns > 3_600_000_000_000
         {

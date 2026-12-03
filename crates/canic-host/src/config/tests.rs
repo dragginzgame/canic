@@ -148,7 +148,6 @@ fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
         b"existing application"
     );
     assert!(!root.join(".canic").exists());
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -212,7 +211,6 @@ fn catalog_and_selection_share_declared_identity_and_reject_duplicates() {
         resolve_config_path(&dir, None, Some("other")).unwrap(),
         nested
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 pub(super) fn config() -> SelectedFleet {
@@ -252,7 +250,6 @@ fn discovery_is_bounded_and_does_not_recurse_into_generated_trees() {
     );
     assert!(discover_configs(&dir, Some(Path::new("app-0/canic.toml"))).is_err());
     assert_eq!(discover_configs(&dir.join("app-0"), None).unwrap().len(), 1);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -286,8 +283,6 @@ fn discovery_does_not_follow_child_symlinks() {
             .len(),
         1
     );
-    std::fs::remove_dir_all(dir).unwrap();
-    std::fs::remove_dir_all(source).unwrap();
 }
 
 fn bootstrap_config() -> SelectedFleet {
@@ -677,7 +672,8 @@ fn existing_declarations_validate_identity_and_journal_selection() {
 
 #[tokio::test]
 async fn initialized_fleet_observes_undeployed_slots_without_creating_state() {
-    let root = directory().join("missing-state");
+    let workspace = directory();
+    let root = workspace.join("missing-state");
     let fleet = crate::fleet_with_config(&root, Some(&config()))
         .await
         .unwrap();
@@ -848,12 +844,12 @@ fn json_configuration_is_not_a_second_input_format() {
     assert!(load_config(&path).is_err());
     assert!(init_app(&path, "another").is_err());
     assert_eq!(std::fs::read(&path).unwrap(), json);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn declared_upgrade_selection_does_not_create_a_missing_journal() {
-    let root = directory().join("missing");
+    let workspace = directory();
+    let root = workspace.join("missing");
     let mut selected = config();
     selected.config.canisters.get_mut("backend").unwrap().id = Some("aaaaa-aa".into());
     selected.check_target(&root, "aaaaa-aa").unwrap();
@@ -1480,7 +1476,6 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
             .to_string()
             .contains("hub \"pool\" requires worker pool \"auxiliary\"")
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -1545,7 +1540,6 @@ creation_budget = 2000000000000
     assert_eq!(child.approval.registry, project.approval.hub);
     assert_eq!(child.approval.canister_type, "project_ledger");
     assert!(child.approval.receiver.is_none());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -1561,7 +1555,8 @@ parent = "project_registry"
 network = { kind = "Mainnet" }
 top_up_children = ["project_registry"]
 "#;
-    let path = directory().join("canic.toml");
+    let workspace = directory();
+    let path = workspace.join("canic.toml");
     std::fs::write(&path, text).unwrap();
     let error = load_config(&path).unwrap_err().to_string();
     assert!(

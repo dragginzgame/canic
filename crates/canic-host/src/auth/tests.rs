@@ -18,7 +18,7 @@ fn root_module(methods: &[&str]) -> Vec<u8> {
     wasm
 }
 
-fn fixture() -> (std::path::PathBuf, SelectedFleet) {
+fn fixture() -> (crate::tests::TestDirectory, SelectedFleet) {
     let dir = directory();
     std::fs::write(dir.join("root.wasm"), root_module(&["change_auth_access"])).unwrap();
     let now = crate::now().unwrap();

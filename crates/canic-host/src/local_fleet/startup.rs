@@ -179,7 +179,12 @@ async fn start_inner(
             .values()
             .any(|slot| slot.build.is_some())
     {
-        crate::app_build::build_definition(path, &app, definition, None)?;
+        crate::app_build::build_definition(
+            path,
+            &app,
+            definition,
+            crate::app_build::BuildSelection::All,
+        )?;
     }
     stage(StartupProgress::Working("Start local simulator"));
     set_running(path, Some(&app), Some(&fleet), true)?;

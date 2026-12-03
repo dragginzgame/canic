@@ -1,34 +1,8 @@
 use super::*;
-use crate::{
-    CanisterConfig, Network,
-    tests::{directory, input},
-};
-
-use std::collections::BTreeMap;
+use crate::tests::{directory, input};
 
 fn selection() -> SelectedFleet {
-    crate::tests::selected_fleet(
-        "starter",
-        "mainnet",
-        Network::Mainnet,
-        BTreeMap::from([
-            (
-                "root".into(),
-                CanisterConfig {
-                    id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    canister_type: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-            (
-                "app".into(),
-                CanisterConfig {
-                    parent: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-        ]),
-    )
+    crate::tests::managed_fleet("starter")
 }
 
 // Retain a Store-backed approval independently of network setup.
@@ -82,7 +56,6 @@ async fn recovery_requires_retained_admission_and_never_bootstraps_work() {
         cycles: unmanaged.creation_cycles(),
     };
     assert!(recovery::call(&unmanaged).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -146,7 +119,6 @@ fn recovery_evidence_survives_before_observation_and_rejects_later_regression() 
         evidence(&operation, &plan),
         Err(Error::Invalid(_))
     ));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -208,7 +180,6 @@ fn managed_plan_reuses_authority_and_refuses_direct_child_or_root_drift() {
         serde_json::json!({"stage":"not_submitted"})
     );
     assert!(status["management"].is_null());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -250,7 +221,6 @@ fn managed_reply_preserves_binding_child_and_attempt_evidence() {
     let mut changed = ready;
     changed.observed_module = Some(vec![0; 32]);
     assert!(validate(&plan, None, &changed).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -399,7 +369,6 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
     .unwrap_err();
     assert!(refusal.to_string().contains("--release"));
     assert_eq!(plan::load(&created_dir, &created_id).unwrap().0, created);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -482,7 +451,6 @@ fn upgrade_observations_require_version_proof_and_monotonic_custody() {
     }
     upgrade::validate(&plan, Some(&installed), &ready).unwrap();
     assert!(upgrade::validate(&plan, Some(&ready), &installed).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -882,7 +850,6 @@ fn stored_child_binds_release_slot_and_retained_recovery_without_inline_bytes() 
     assert!(stored::upgraded(&plan, &encode(&custody)).is_err());
     std::fs::write(&reply, encode(&custody)).unwrap();
     assert!(matches!(projected(&plan), Err(Error::Invalid(_))));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 fn assert_application_arguments(
@@ -1161,7 +1128,6 @@ fn assert_delivery_history(plan: &Plan, mut custody: canic_management_protocol::
     custody.sources[0] = None;
     write(5, &custody);
     assert!(matches!(read(), Err(Error::Invalid(_))));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

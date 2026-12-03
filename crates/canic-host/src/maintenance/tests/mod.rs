@@ -137,7 +137,7 @@ fn paged_preflight_requires_every_reply_at_one_revision_in_order() {
     assert!(!retained_at(&dir, &plan, false).unwrap());
 }
 
-fn fixture() -> (std::path::PathBuf, Plan) {
+fn fixture() -> (crate::tests::TestDirectory, Plan) {
     let dir = directory();
     let wasm = dir.join("root.wasm");
     std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();

@@ -364,10 +364,8 @@ fn empty_report(report: &canic_management_protocol::Status) -> bool {
 }
 
 fn check_report(
-    operations: &[FleetOperation],
-    network_id: &str,
+    operations: &[&FleetOperation],
     manager: &str,
-    slot: ChildId,
     upgrades: &SlotUpgrades<'_>,
     report: &canic_management_protocol::Status,
 ) -> Result<()> {
@@ -384,9 +382,7 @@ fn check_report(
     if !empty
         && operations
             .iter()
-            .filter(|operation| operation.network_id == network_id && operation.slot == Some(slot))
-            .filter_map(FleetOperation::creation)
-            .filter(|approval| approval.manager == manager)
+            .filter_map(|operation| operation.creation())
             .any(|approval| report.approval.as_ref() != Some(approval))
     {
         return Err(Error::Invalid("Root report differs from retained child approval; reported child not admitted to inventory".into()));
@@ -442,17 +438,32 @@ struct SlotUpgrades<'a> {
     tip: Option<RetainedUpgrade<'a>>,
 }
 
-fn slot_upgrades<'a>(
-    operations: &'a [FleetOperation],
-    network_id: &str,
-    manager: &str,
-    slot: ChildId,
-) -> SlotUpgrades<'a> {
+type SlotHistory<'a> = BTreeMap<ChildId, Vec<&'a FleetOperation>>;
+
+fn operation_index(
+    operations: &[FleetOperation],
+) -> BTreeMap<&str, BTreeMap<&str, SlotHistory<'_>>> {
+    let mut owners = BTreeMap::<_, BTreeMap<_, SlotHistory>>::new();
+    for op in operations {
+        if let (Some(manager), Some(slot)) = (op.management_owner(), op.slot) {
+            owners
+                .entry(op.network_id.as_str())
+                .or_default()
+                .entry(manager)
+                .or_default()
+                .entry(slot)
+                .or_default()
+                .push(op);
+        }
+    }
+    owners
+}
+
+fn slot_upgrades<'a>(operations: &[&'a FleetOperation]) -> SlotUpgrades<'a> {
     let mut matching: Vec<_> = operations
         .iter()
-        .filter(|op| op.network_id == network_id && op.slot == Some(slot))
+        .copied()
         .filter_map(|op| Some((op, op.upgrade()?)))
-        .filter(|(_, approval)| approval.manager == manager)
         .collect();
     matching.sort_by_key(|(_, approval)| approval.execute_at_ns);
     SlotUpgrades {
@@ -608,7 +619,7 @@ pub(crate) fn operation_ids(
         let entry = entry.map_err(supplier)?;
         let name = entry.file_name();
         let Some(id) = name.to_str() else { continue };
-        if !store::is_operation_id(id) {
+        if !crate::is_lower_hex_32(id) {
             continue;
         }
         if !entry.file_type().map_err(supplier)?.is_dir() {
@@ -819,7 +830,15 @@ pub async fn fleet_with_identity(
         }
     }
     let spare_counts = if let Some(config) = configuration {
-        match spares::observe(config, &operations).await {
+        match budgeted_observation(
+            deadline,
+            Duration::from_secs(2),
+            "snapshot budget exhausted; standby pool not observed",
+            "standby pool observation timed out",
+            spares::observe(config, &operations),
+        )
+        .await
+        {
             Ok(value) => value,
             Err(error) => {
                 issues.push(format!("Fleet spares: {error}"));
@@ -829,30 +848,30 @@ pub async fn fleet_with_identity(
     } else {
         None
     };
+    let mut histories = operation_index(&operations);
     let mut managers = Vec::new();
     for ((network_id, manager), network) in selected {
         let client = session.network_client(&network)?;
         // Creation and upgrade share this owner's existing five-second budget.
         let owner_deadline = deadline.min(tokio::time::Instant::now() + Duration::from_secs(5));
-        let mut retained: std::collections::BTreeSet<_> = operations
-            .iter()
-            .filter(|op| {
-                op.network_id == network_id && op.management_owner() == Some(manager.as_str())
-            })
-            .filter_map(|op| op.slot)
-            .collect();
+        let mut retained = histories
+            .get_mut(network_id.as_str())
+            .and_then(|owners| owners.remove(manager.as_str()))
+            .unwrap_or_default();
         let complete = completed_inventories.contains(&(network_id.clone(), manager.clone()));
         let mut discovery = (!complete).then_some(0usize);
         while let Some(id) = discovery
             .and_then(ChildId::service)
-            .or_else(|| retained.first().copied())
+            .or_else(|| retained.first_key_value().map(|(slot, _)| *slot))
         {
-            let requested = retained.remove(&id);
+            let records = retained.remove(&id);
+            let requested = records.is_some();
+            let records = records.as_deref().unwrap_or_default();
             let ordinal = discovery;
             if let Some(index) = &mut discovery {
                 *index += 1;
             }
-            let upgrades = slot_upgrades(&operations, &network_id, &manager, id);
+            let upgrades = slot_upgrades(records);
             let report = budgeted_observation(
                 owner_deadline,
                 Duration::from_secs(5),
@@ -870,7 +889,7 @@ pub async fn fleet_with_identity(
                     else {
                         return Err(Error::Invalid("expected child creation status".into()));
                     };
-                    check_report(&operations, &network_id, &manager, id, &upgrades, &report)?;
+                    check_report(records, &manager, &upgrades, &report)?;
                     Ok::<_, Error>(report)
                 },
             )

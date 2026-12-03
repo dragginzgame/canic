@@ -37,7 +37,7 @@ pub struct RemovalReceipt {
 
 pub(crate) fn validate(plan: &Plan, value: &PublicationRemoval) -> Result<()> {
     super::validate(plan, &value.publication)?;
-    if !store::is_operation_id(&value.publication_operation) {
+    if !crate::is_lower_hex_32(&value.publication_operation) {
         return Err(Error::Invalid(
             "removal requires an exact publication operation".into(),
         ));
@@ -223,8 +223,8 @@ pub fn create_removal_plan(
         if crate::fleet_plan::exists(&dir)? {
             crate::fleet_plan::quiesce_publications(&dir, &id, &publication)?;
         } else {
-            let (other, bytes) = plan::load(&dir, &id)?;
-            quiesce_matching(&dir, &other, &bytes, &publication)?;
+            let other = plan::load_header(&dir, &id)?;
+            quiesce_matching(&dir, &other, &publication)?;
         }
     }
     let now = crate::now()?;
@@ -238,12 +238,7 @@ pub fn create_removal_plan(
     plan::publish_locked(&held, removal, &bytes)
 }
 
-pub(crate) fn quiesce_matching(
-    dir: &Path,
-    plan: &Plan,
-    bytes: &[u8],
-    selected: &Plan,
-) -> Result<()> {
+pub(crate) fn quiesce_matching(dir: &Path, plan: &Plan, selected: &Plan) -> Result<()> {
     let Some(publication) = plan.publication() else {
         return Ok(());
     };
@@ -254,7 +249,8 @@ pub(crate) fn quiesce_matching(
     {
         return Ok(());
     }
-    let expected = manifest(plan, bytes)?;
+    let bytes = plan::load_payload(dir, plan)?;
+    let expected = manifest(plan, &bytes)?;
     for (index, step) in super::steps(&expected).iter().enumerate() {
         let path = dir.join("publication").join(step);
         if !path.try_exists().map_err(supplier)? {
@@ -272,7 +268,7 @@ pub(crate) fn quiesce_matching(
         signed::validate_retained(
             &path,
             plan,
-            &super::call(plan, super::command(&expected, bytes, index), deadline)?,
+            &super::call(plan, super::command(&expected, &bytes, index), deadline)?,
         )?;
         let reply = store::read(&path.join("reply.bin"), 2 * 1024 * 1024)?;
         if super::decode(&reply, &expected)?.is_none() {

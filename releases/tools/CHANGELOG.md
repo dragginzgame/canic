@@ -2,6 +2,19 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.302.2] - 2026-12-03
+
+### 🛠️ Operator tools
+
+- Host rejects malformed hexadecimal hashes in deployment evidence. Bootstrap verification reuses Root and Store receipts across children, and upgrade recovery reuses the retained upgrade observation.
+- The product and qualification workspaces select IC DB 0.52.9.
+- Fleet status groups retained approvals by Root and child slot once per report. The standby query shares the report deadline. Artifact listing checks publication payloads for the selected fleet. Wire inspection checks the build recipes once for the whole app. From a configured workspace, inspect a deployed fleet or check an app’s reviewed contracts with the following commands.
+
+```sh
+canic fleet status --app counter --fleet local
+canic app check-wire --app counter
+```
+
 ## [0.302.1] - 2026-12-03
 
 ### 🛠️ Operator tools

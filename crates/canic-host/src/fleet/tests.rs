@@ -112,11 +112,9 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
         crate::now().unwrap(),
     )
     .unwrap();
-    let operation = local_operation(&directory, &id, crate::now().unwrap())
+    local_operation(&directory, &id, crate::now().unwrap())
         .unwrap()
-        .0;
-    std::fs::remove_dir_all(directory).unwrap();
-    operation
+        .0
 }
 
 #[test]
@@ -148,6 +146,27 @@ fn automatic_root_observations_keep_exact_networks_and_deduplicate_configured_ro
     );
 }
 
+fn slot_operations<'a>(
+    operations: &'a [FleetOperation],
+    network: &str,
+    manager: &str,
+    slot: ChildId,
+) -> Vec<&'a FleetOperation> {
+    operation_index(operations)
+        .get_mut(network)
+        .and_then(|owners| owners.remove(manager))
+        .and_then(|mut slots| slots.remove(&slot))
+        .unwrap_or_default()
+}
+
+fn matching_upgrades<'a>(
+    operations: &'a [FleetOperation],
+    network: &str,
+    manager: &str,
+    slot: ChildId,
+) -> SlotUpgrades<'a> {
+    slot_upgrades(&slot_operations(operations, network, manager, slot))
+}
 fn check_slot_report(
     operations: &[FleetOperation],
     network: &str,
@@ -155,8 +174,8 @@ fn check_slot_report(
     slot: ChildId,
     report: &canic_management_protocol::Status,
 ) -> Result<()> {
-    let chain = slot_upgrades(operations, network, manager, slot);
-    check_report(operations, network, manager, slot, &chain, report)
+    let operations = slot_operations(operations, network, manager, slot);
+    check_report(&operations, manager, &slot_upgrades(&operations), report)
 }
 
 #[test]
@@ -383,7 +402,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     let future = tokio::time::Instant::now() + Duration::from_secs(5);
     assert!(
         observe_upgrade(
-            &slot_upgrades(&[], &id, &root, ChildId::FIRST),
+            &matching_upgrades(&[], &id, &root, ChildId::FIRST),
             &root,
             ChildId::FIRST,
             &client,
@@ -395,7 +414,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     let operations = [operation];
     assert!(
         observe_upgrade(
-            &slot_upgrades(&operations, "another-network", &root, ChildId::FIRST),
+            &matching_upgrades(&operations, "another-network", &root, ChildId::FIRST),
             &root,
             ChildId::FIRST,
             &client,
@@ -406,7 +425,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     );
     assert!(
         observe_upgrade(
-            &slot_upgrades(&operations, &id, "another-root", ChildId::FIRST),
+            &matching_upgrades(&operations, &id, "another-root", ChildId::FIRST),
             "another-root",
             ChildId::FIRST,
             &client,
@@ -417,7 +436,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     );
     let before = serde_json::to_value(&operations).unwrap();
     let expired = observe_upgrade(
-        &slot_upgrades(&operations, &id, &root, ChildId::FIRST),
+        &matching_upgrades(&operations, &id, &root, ChildId::FIRST),
         &root,
         ChildId::FIRST,
         &client,
@@ -436,7 +455,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     let [operation] = operations;
     let ambiguous = [operation, upgrade_operation(network.clone())];
     let unknown = observe_upgrade(
-        &slot_upgrades(&ambiguous, &id, &root, ChildId::FIRST),
+        &matching_upgrades(&ambiguous, &id, &root, ChildId::FIRST),
         &root,
         ChildId::FIRST,
         &client,

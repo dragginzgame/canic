@@ -63,7 +63,7 @@ pub struct PublicationProgress {
 
 pub(crate) fn validate(plan: &Plan, publication: &Publication) -> Result<()> {
     if let Some(id) = &publication.after_removal
-        && !store::is_operation_id(id)
+        && !crate::is_lower_hex_32(id)
     {
         return Err(Error::Invalid(
             "restoration requires an exact removal operation".into(),

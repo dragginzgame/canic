@@ -48,19 +48,19 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
     let (app, declaration) = config.select_app(selected)?;
     let baseline = base.join("wire-baseline").join(app).join("contracts.json");
     let mut inventories = BTreeMap::new();
-    for (name, actor) in &declaration.canisters {
+    for built in crate::app_build::build_definition(
+        &path,
+        app,
+        declaration,
+        crate::app_build::BuildSelection::Wire,
+    )? {
+        let name = &built.canister;
+        let actor = &declaration.canisters[name];
         let recipe = actor
             .build
             .as_ref()
             .ok_or_else(|| Error::Invalid(format!("{name} has no build recipe")))?;
-        if matches!(
-            recipe.package.as_str(),
-            "canic-root" | "ic-wasm-store" | "canic-retired"
-        ) {
-            continue;
-        }
-        let built = crate::app_build::build_definition(&path, app, declaration, Some(name))?;
-        let exports = crate::endpoints(&built[0].wasm)?;
+        let exports = crate::endpoints(&built.wasm)?;
         let manifest = base
             .join(&recipe.manifest)
             .canonicalize()
@@ -72,7 +72,7 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
             &manifest,
             &exports,
         )?;
-        inventories.insert(name, methods);
+        inventories.insert(built.canister, methods);
     }
     if inventories.is_empty() {
         return Err(Error::Invalid(format!(

@@ -80,13 +80,26 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
             ],
         )
     };
-    let dispatch = scheduled(owner.client()).await;
-    let initial = plan(&dispatch);
+    let initial = cli(&dir, &["fleet", "plan", "--controller", &controller]);
     let id = initial["operation"].as_str().unwrap();
     let path = dir.join("journal").join(id);
-    apply(id);
-    advance(owner.client()).await;
-    let original = apply(id);
+    let until = std::time::Instant::now() + Duration::from_secs(45);
+    let original = loop {
+        let progress = apply(id);
+        if progress["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|child| child["outcome"]["canister"].is_string())
+        {
+            break progress;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "bootstrap did not settle: {progress}"
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
     let root = CanisterId::from_text(original["root"]["canister"].as_str().unwrap()).unwrap();
     let first = original["children"][0]["outcome"]["canister"]
         .as_str()
@@ -94,7 +107,10 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
         .to_owned();
     let envelope = std::fs::read(path.join("fleet.json")).unwrap();
     let first_signed = std::fs::read(path.join("child-1/stage/signed.json")).unwrap();
-    assert_eq!(plan(&dispatch)["action"], "unchanged");
+    assert_eq!(
+        cli(&dir, &["fleet", "plan", "--controller", &controller])["action"],
+        "unchanged"
+    );
 
     // Growth must follow retained maintenance bindings, not the original creation code.
     config["apps"]["demo"]["canisters"]["root"]["wasm"] =
@@ -193,7 +209,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
         std::fs::read(added.join("stage/signed.json")).unwrap(),
         signed
     );
-    advance(owner.client()).await;
+    advance_to_dispatch(owner.client(), &dispatch).await;
     let created = apply(added_id);
     let second = created["canister"].as_str().unwrap().to_owned();
     assert_ne!(first, second);
@@ -363,7 +379,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
         save(&config);
         apply(upgrade_id);
         assert_eq!(std::fs::read(stage.join("signed.json")).unwrap(), signed);
-        advance(owner.client()).await;
+        advance_to_dispatch(owner.client(), &dispatch).await;
         let completed = apply(upgrade_id);
         assert_eq!(completed["canister"], second);
         save(&named_config);
@@ -434,12 +450,15 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
 }
 
 async fn scheduled(pic: &ic_testkit::pocket_ic::nonblocking::PocketIc) -> String {
-    (pic.get_time().await.as_nanos_since_unix_epoch() / 1_000_000_000 + 15).to_string()
+    (pic.get_time().await.as_nanos_since_unix_epoch() / 1_000_000_000 + 60).to_string()
 }
 
-async fn advance(pic: &ic_testkit::pocket_ic::nonblocking::PocketIc) {
+async fn advance_to_dispatch(pic: &ic_testkit::pocket_ic::nonblocking::PocketIc, dispatch: &str) {
     pic.stop_progress().await;
-    pic.advance_time(Duration::from_secs(20)).await;
+    let dispatch = Duration::from_secs(dispatch.parse().unwrap());
+    let current = Duration::from_nanos(pic.get_time().await.as_nanos_since_unix_epoch());
+    pic.advance_time(dispatch.saturating_sub(current) + Duration::from_secs(1))
+        .await;
     for _ in 0..70 {
         pic.tick().await;
     }

@@ -40,7 +40,6 @@ fn collisions_preserve_foreign_entries_and_stop_at_budget() {
         std::path::Path::new("missing")
     );
     assert_eq!(fs::read_dir(&root).unwrap().count(), 32);
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -68,5 +67,4 @@ fn held_allocation_survives_parent_rename_and_rejects_substitution() {
         fs::read(moved.join(&name).join("foreign")).unwrap(),
         b"untouched"
     );
-    fs::remove_dir_all(root).unwrap();
 }

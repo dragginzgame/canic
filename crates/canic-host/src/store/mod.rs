@@ -53,17 +53,13 @@ impl Store {
     }
 
     pub fn operation(&self, id: &str) -> Result<PathBuf> {
-        if !is_operation_id(id) {
+        if !crate::is_lower_hex_32(id) {
             return Err(Error::Invalid(
                 "operation must be a lowercase SHA-256 digest".into(),
             ));
         }
         Ok(self.path.join(id))
     }
-}
-
-pub(crate) fn is_operation_id(id: &str) -> bool {
-    id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 pub(crate) fn put_in(parent: &ic_host_fs::Directory, name: &OsStr, bytes: &[u8]) -> Result<()> {

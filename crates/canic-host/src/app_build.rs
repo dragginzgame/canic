@@ -49,14 +49,26 @@ pub fn build_app(
 ) -> Result<Vec<BuiltCanister>> {
     let config = crate::config::load_build_config(path, app)?;
     let (app_name, app) = config.select_app(app)?;
-    build_definition(path, app_name, app, canister)
+    build_definition(
+        path,
+        app_name,
+        app,
+        canister.map_or(BuildSelection::All, BuildSelection::Canister),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum BuildSelection<'a> {
+    All,
+    Canister(&'a str),
+    Wire,
 }
 
 pub(crate) fn build_definition(
     path: &Path,
     app_name: &str,
     app: &crate::AppConfig,
-    canister: Option<&str>,
+    selection: BuildSelection,
 ) -> Result<Vec<BuiltCanister>> {
     let mut app = app.clone();
     if app.fleets.values().any(|f| f.policy.coordinator.is_some()) {
@@ -79,7 +91,7 @@ pub(crate) fn build_definition(
     if app.canisters.is_empty() {
         return Err(Error::Invalid("app has no canister build recipes".into()));
     }
-    if let Some(name) = canister
+    if let BuildSelection::Canister(name) = selection
         && !app.canisters.contains_key(name)
     {
         return Err(Error::Invalid(format!("app has no canister named {name}")));
@@ -87,6 +99,7 @@ pub(crate) fn build_definition(
     let base = path.parent().unwrap_or(Path::new("."));
     let working_directory = std::env::current_dir().map_err(supplier)?;
     let mut recipes = Vec::new();
+    let mut manifests = std::collections::BTreeSet::new();
     let mut outputs = std::collections::BTreeSet::new();
     let mut inputs =
         std::collections::BTreeSet::from([
@@ -108,19 +121,24 @@ pub(crate) fn build_definition(
             .join(&recipe.manifest)
             .canonicalize()
             .map_err(supplier)?;
-        let bytes = crate::store::read(&manifest, 65_536)?;
-        let value: toml::Value =
-            toml::from_str(std::str::from_utf8(&bytes).map_err(supplier)?).map_err(supplier)?;
-        if value.get("workspace").is_none() {
-            return Err(Error::Invalid(
-                "build.manifest must name the workspace manifest".into(),
-            ));
-        }
-        inputs.insert(manifest.clone());
-        inputs.insert(
-            crate::output_path::resolve(&manifest.with_file_name("Cargo.lock"), &working_directory)
+        if manifests.insert(manifest.clone()) {
+            let bytes = crate::store::read(&manifest, 65_536)?;
+            let value: toml::Value =
+                toml::from_str(std::str::from_utf8(&bytes).map_err(supplier)?).map_err(supplier)?;
+            if value.get("workspace").is_none() {
+                return Err(Error::Invalid(
+                    "build.manifest must name the workspace manifest".into(),
+                ));
+            }
+            inputs.insert(manifest.clone());
+            inputs.insert(
+                crate::output_path::resolve(
+                    &manifest.with_file_name("Cargo.lock"),
+                    &working_directory,
+                )
                 .map_err(supplier)?,
-        );
+            );
+        }
         let output = base.join(
             canister
                 .wasm
@@ -156,8 +174,17 @@ pub(crate) fn build_definition(
     }
     let mut built = Vec::new();
     for (name, definition, recipe, manifest, output) in recipes {
-        if canister.is_some_and(|selected| selected != name) {
-            continue;
+        match selection {
+            BuildSelection::Canister(selected) if selected != name => continue,
+            BuildSelection::Wire
+                if matches!(
+                    recipe.package.as_str(),
+                    "canic-root" | "canic-coordinator" | "ic-wasm-store" | "canic-retired"
+                ) =>
+            {
+                continue;
+            }
+            _ => {}
         }
         let started = Instant::now();
         let workspace = manifest

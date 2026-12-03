@@ -221,7 +221,6 @@ async fn recovery_retains_exact_attempt_and_deadline_after_effect_expiry() {
         super::reconcile(&dir, &plan, "unused", signer, &client).await,
         Err(Error::Invalid(_))
     ));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -718,5 +717,4 @@ async fn store_readiness_authority_cannot_change_target_or_renew_handover() {
             .is_err()
     );
     assert!(!absent.exists());
-    std::fs::remove_dir_all(path).unwrap();
 }

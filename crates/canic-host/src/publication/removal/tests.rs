@@ -1,7 +1,13 @@
 use super::*;
 use crate::{Network, tests::directory};
 
-fn source() -> (std::path::PathBuf, SelectedFleet, String, Plan, Vec<u8>) {
+fn source() -> (
+    crate::tests::TestDirectory,
+    SelectedFleet,
+    String,
+    Plan,
+    Vec<u8>,
+) {
     let dir = directory();
     let bytes = b"\0asm\x01\0\0\0".to_vec();
     let wasm = dir.join("app.wasm");

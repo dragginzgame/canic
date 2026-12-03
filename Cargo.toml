@@ -33,7 +33,7 @@ publish = ["crates-io"]
 # Production
 base64 = "0.23.1"
 canic-coordinator = { path = "crates/canic-coordinator", version = "0.302.1" }
-canic-host = { path = "crates/canic-host", version = "0.302.1" }
+canic-host = { path = "crates/canic-host", version = "0.302.2" }
 canic-macros = { path = "crates/canic-macros", version = "0.302.1" }
 canic-management = { path = "crates/canic-management", version = "0.302.1" }
 canic-management-protocol = { path = "crates/canic-management-protocol", version = "0.302.1" }

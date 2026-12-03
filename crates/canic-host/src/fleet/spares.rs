@@ -14,17 +14,13 @@ pub(super) async fn observe(
     };
     let network = &selected.config.network;
     let request = ReadStandbyStatus::encode_request(&()).map_err(supplier)?;
-    let reply = tokio::time::timeout(
-        Duration::from_secs(2),
-        network::query(
-            &network.client()?,
-            network::principal(&id)?,
-            ReadStandbyStatus::NAME,
-            &request,
-        ),
+    let reply = network::query(
+        &network.client()?,
+        network::principal(&id)?,
+        ReadStandbyStatus::NAME,
+        &request,
     )
-    .await
-    .map_err(|_| Error::Blocked("standby pool observation timed out".into()))??;
+    .await?;
     ReadStandbyStatus::decode_reply(&reply).map_err(supplier)
 }
 

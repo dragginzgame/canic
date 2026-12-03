@@ -627,6 +627,7 @@ pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Resul
     if root != value.root {
         return Err(invalid());
     }
+    let mut parents = None;
     for (index, child) in value.children() {
         let path = dir.join(record::child_leaf(index));
         let bytes = store::read(&path.join("module.wasm"), artifact::MAX_ARTIFACT_BYTES)?;
@@ -637,13 +638,37 @@ pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Resul
         {
             return Err(invalid());
         }
-        let expected = retained_child_plan(dir, value, index)?;
-        if let Some(plan) = &expected
-            && plan::load_header(&path, &plan.digest()?)? != *plan
+        let planned = path.join("plan.json").try_exists().map_err(supplier)?;
+        let publication = path.join("publication");
+        if !publication
+            .join("plan.json")
+            .try_exists()
+            .map_err(supplier)?
         {
-            return Err(invalid());
+            if planned {
+                return Err(invalid());
+            }
+            continue;
         }
-        releases::validate(dir, value, index, expected.is_some())?;
+        let (root, store) = match &parents {
+            Some(receipts) => receipts,
+            None => parents.insert((
+                root_receipt(dir, value)?.ok_or_else(invalid)?,
+                store_receipt(dir, value)?.ok_or_else(invalid)?,
+            )),
+        };
+        if planned {
+            let expected = value.resolved_child(dir, root, store, index)?;
+            if plan::load_header(&path, &expected.digest()?)? != expected {
+                return Err(invalid());
+            }
+        }
+        releases::validate(
+            &publication,
+            &value.publication(root, store, index)?,
+            &child.release,
+            planned,
+        )?;
     }
     {
         let definition = &value.store;
@@ -1236,7 +1261,12 @@ pub(crate) async fn execute(
     }
     let mut outcomes = Vec::new();
     for (index, definition) in value.children() {
-        releases::validate(dir, value, index, true)?;
+        releases::validate(
+            &dir.join(record::child_leaf(index)).join("publication"),
+            &value.publication(&root, &store, index)?,
+            &definition.release,
+            true,
+        )?;
         let child = value.resolved_child(dir, &root, &store, index)?;
         let outcome = run(&dir.join(record::child_leaf(index)), &child, MISSING_CHILD).await?;
         outcomes.push(crate::operation::ChildOutcome {
@@ -1387,15 +1417,25 @@ pub(crate) fn artifact_inventory(
     id: &str,
     selection: &SelectedFleet,
 ) -> Result<Vec<crate::FleetArtifact>> {
-    let value = load(dir, id)?;
+    let value = load_header(dir, id)?;
     if !crate::publication::list::selected(&value.root, selection) || cancelled(dir, id)? {
         return Ok(Vec::new());
     }
+    verify_artifacts(dir, id, &value)?;
     releases::inventory(dir, id, &value)
 }
 
 pub(crate) fn quiesce_publications(dir: &Path, id: &str, selected: &Plan) -> Result<()> {
-    let fleet = load(dir, id)?;
+    let fleet = load_header(dir, id)?;
+    let binding = selected.publication().ok_or_else(invalid)?;
+    if fleet.root.network != selected.network
+        || !fleet
+            .children()
+            .any(|(_, child)| child.release.release == binding.release)
+    {
+        return Ok(());
+    }
+    verify_artifacts(dir, id, &fleet)?;
     releases::quiesce(dir, &fleet, selected)
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::{CanisterBinding, Network};
 
-fn setup() -> (std::path::PathBuf, SelectedFleet) {
+fn setup() -> (crate::tests::TestDirectory, SelectedFleet) {
     let dir = crate::tests::directory();
     let config = dir.join("canic.toml");
     crate::init_app(&config, "demo").unwrap();
@@ -89,7 +89,6 @@ fn request_authority_roundtrips_and_uncertainty_blocks_replacement() {
     assert!(serde_json::from_value::<Plan>(conflicting).is_err());
     std::fs::write(journal.join(&id).join("request.bin"), [9]).unwrap();
     assert!(plan::load(&journal.join(&id), &id).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -120,7 +119,6 @@ fn target_and_bounds_fail_before_retaining_authority() {
         );
     }
     assert!(!journal.exists());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[tokio::test]
@@ -183,7 +181,6 @@ async fn expired_call_never_signs_again_and_retained_reply_never_reexecutes() {
         next, id,
         "a new explicit invocation follows a retained terminal reply"
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -221,7 +218,6 @@ fn codec_refuses_claimed_callers_and_bad_output_and_publishes_executable_mode() 
         codec::decode(&executable, br#"{"value":7}"#).unwrap(),
         serde_json::json!({"value":7})
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[tokio::test]
@@ -281,7 +277,6 @@ async fn resumed_call_issues_read_state_only() {
     assert!(request.contains("/read_state "), "{request}");
     assert_eq!(std::fs::read(path.join("signed.json")).unwrap(), signed);
     assert!(!path.join("reply.bin").exists());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -334,7 +329,6 @@ fn resolved_issuer_requires_the_completed_call_for_this_root_and_fleet() {
     assert!(issuer_pin(&journal, &fleet, "app", &root, "2vxsx-fae").is_err());
     assert!(issuer_pin(&journal, &fleet, "app", "aaaaa-aa", &caller).is_err());
     assert!(issuer_pin(&journal, &fleet, "other", &root, &caller).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

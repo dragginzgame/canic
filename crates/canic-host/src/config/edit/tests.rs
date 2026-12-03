@@ -109,7 +109,6 @@ fn toml_edits_preserve_comments_and_existing_values_in_supported_table_forms() {
         assert!(init_app(&path, "demo").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), updated);
         assert!(!dir.join(".canic").exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 

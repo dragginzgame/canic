@@ -1,41 +1,21 @@
 use super::*;
 use crate::{
-    CanisterConfig, Network,
+    CanisterConfig,
     tests::{directory, input},
 };
-use std::collections::BTreeMap;
 
 fn selection() -> SelectedFleet {
-    crate::tests::selected_fleet(
-        "assets",
-        "mainnet",
-        Network::Mainnet,
-        BTreeMap::from([
-            (
-                "root".into(),
-                CanisterConfig {
-                    id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    canister_type: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-            (
-                "store".into(),
-                CanisterConfig {
-                    canister_type: Some("wasm-store".into()),
-                    parent: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-            (
-                "app".into(),
-                CanisterConfig {
-                    parent: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-        ]),
-    )
+    let mut selected = crate::tests::managed_fleet("assets");
+    selected.config.canisters.insert(
+        "store".into(),
+        CanisterConfig {
+            canister_type: Some("wasm-store".into()),
+            parent: Some("root".into()),
+
+            ..Default::default()
+        },
+    );
+    selected
 }
 
 #[test]
@@ -100,7 +80,6 @@ fn store_bootstrap_retains_distinct_authority_and_original_approval() {
         None,
     )
     .unwrap_err();
-    std::fs::remove_dir_all(dir).unwrap();
     assert!(error.to_string().contains("--release"));
 }
 
@@ -146,5 +125,4 @@ fn store_bootstrap_refuses_incomplete_topology_and_effect_authority() {
             assert_eq!(std::fs::read_dir(journal).unwrap().count(), 1);
         }
     }
-    std::fs::remove_dir_all(dir).unwrap();
 }

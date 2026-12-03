@@ -22,7 +22,6 @@ fn private_parent_creation_preserves_existing_modes() {
     }
     assert!(nested.join("lock").is_file());
     drop(held);
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -37,5 +36,4 @@ fn private_parent_refusals_precede_creation() {
     assert!(Store::open(&root.join("alias/new")).is_err());
     assert!(!foreign.join("new").exists());
     assert_eq!(fs::read_link(root.join("alias")).unwrap(), foreign);
-    fs::remove_dir_all(root).unwrap();
 }

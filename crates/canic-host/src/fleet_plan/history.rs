@@ -190,26 +190,35 @@ pub(super) struct History {
 
 /// A receipt alone cannot substitute for retained authenticated Ready evidence.
 pub(crate) fn completed(dir: &Path, value: &Plan) -> Result<Option<Receipt>> {
+    checked_receipt(dir, value, |receipt| {
+        Ok(match &value.action {
+            PlanAction::MaintainRoot { target, .. } => {
+                crate::maintenance::retained(dir, value)? && target.canister == receipt.canister
+            }
+            PlanAction::UpgradeChild { target, .. } => {
+                managed::upgrade::evidence(dir, value)?
+                    .is_some_and(|s| s.phase == canic_management_protocol::upgrade::Phase::Ready)
+                    && target.canister == receipt.canister
+            }
+            PlanAction::CreateChild(_) => managed::evidence(dir, value)?.is_some_and(|s| {
+                s.phase == canic_management_protocol::Phase::Ready
+                    && s.worker.as_ref() == Some(&receipt.canister)
+            }),
+            _ => return Err(invalid()),
+        })
+    })
+}
+
+fn checked_receipt(
+    dir: &Path,
+    value: &Plan,
+    ready: impl FnOnce(&Receipt) -> Result<bool>,
+) -> Result<Option<Receipt>> {
     if !dir.join("receipt.json").try_exists().map_err(supplier)? {
         return Ok(None);
     }
     let receipt: Receipt = store::json(&dir.join("receipt.json"))?;
-    let ready = match &value.action {
-        PlanAction::MaintainRoot { target, .. } => {
-            crate::maintenance::retained(dir, value)? && target.canister == receipt.canister
-        }
-        PlanAction::UpgradeChild { target, .. } => {
-            managed::upgrade::evidence(dir, value)?
-                .is_some_and(|s| s.phase == canic_management_protocol::upgrade::Phase::Ready)
-                && target.canister == receipt.canister
-        }
-        PlanAction::CreateChild(_) => managed::evidence(dir, value)?.is_some_and(|s| {
-            s.phase == canic_management_protocol::Phase::Ready
-                && s.worker.as_ref() == Some(&receipt.canister)
-        }),
-        _ => return Err(invalid()),
-    };
-    if !ready
+    if !ready(&receipt)?
         || receipt.operation != value.digest()?
         || receipt.module_hash != value.artifact.sha256
         || receipt.controller != value.application_controller()
@@ -431,14 +440,21 @@ pub(super) fn load(
                 "upgrade history is not an ordered child/slot/code chain".into(),
             ));
         }
-        let retained = managed::upgrade::evidence_with_source(&store.operation(operation)?, value)?;
+        let path = store.operation(operation)?;
+        let retained = managed::upgrade::evidence_with_source(&path, value)?;
         let evidence = retained.as_ref().map(|(status, _)| status);
         if let (Some(old), Some(new)) = (child.version, evidence.and_then(|s| s.previous_version))
             && new < old
         {
             return Err(invalid());
         }
-        if completed(&store.operation(operation)?, value)?.is_none() {
+        if checked_receipt(&path, value, |receipt| {
+            Ok(evidence
+                .is_some_and(|s| s.phase == canic_management_protocol::upgrade::Phase::Ready)
+                && value.target() == Some(&receipt.canister))
+        })?
+        .is_none()
+        {
             pending = Some((operation.clone(), value.clone()));
             break;
         }

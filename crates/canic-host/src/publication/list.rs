@@ -74,7 +74,7 @@ pub(crate) fn project(
 ///
 /// Includes nested bootstrap publications once materialized, plus independent
 /// publication plans. No network calls, signer invocation or journal mutation.
-/// The existing journal lock is held while reading each operation. Missing
+/// The existing journal lock is held across the inventory. Missing
 /// journals remain absent. Unconfirmed publication may have executed remotely.
 /// # Errors
 /// Refuses invalid selection, unreadable inventory or its existing operation bound.
@@ -82,22 +82,17 @@ pub fn fleet_artifacts(root: &Path, selection: &SelectedFleet) -> Result<FleetAr
     selection.validate()?;
     let (ids, mut issues) = fleet::operation_ids(root, true)?;
     let mut publications = Vec::new();
-    for id in ids {
-        let result = (|| {
-            let journal = store::Store::open(root)?;
-            let dir = journal.operation(&id)?;
-            if fleet_plan::exists(&dir)? {
-                return fleet_plan::artifact_inventory(&dir, &id, selection);
+    if !ids.is_empty() {
+        match store::Store::open(root) {
+            Ok(journal) => {
+                for id in ids {
+                    match operation_publications(&journal, &id, selection) {
+                        Ok(mut entries) => publications.append(&mut entries),
+                        Err(error) => issues.push(format!("{id}: {error}")),
+                    }
+                }
             }
-            let (plan, bytes) = plan::load(&dir, &id)?;
-            if !selected(&plan, selection) || plan.publication().is_none() {
-                return Ok(Vec::new());
-            }
-            Ok(vec![project(&dir, &id, &id, &plan, &bytes)?])
-        })();
-        match result {
-            Ok(mut entries) => publications.append(&mut entries),
-            Err(error) => issues.push(format!("{id}: {error}")),
+            Err(error) => issues.push(error.to_string()),
         }
     }
     publications.sort_by(|a, b| {
@@ -122,4 +117,21 @@ pub fn fleet_artifacts(root: &Path, selection: &SelectedFleet) -> Result<FleetAr
         publications,
         issues,
     })
+}
+
+fn operation_publications(
+    journal: &store::Store,
+    id: &str,
+    selection: &SelectedFleet,
+) -> Result<Vec<FleetArtifact>> {
+    let dir = journal.operation(id)?;
+    if fleet_plan::exists(&dir)? {
+        return fleet_plan::artifact_inventory(&dir, id, selection);
+    }
+    let plan = plan::load_header(&dir, id)?;
+    if !selected(&plan, selection) || plan.publication().is_none() {
+        return Ok(Vec::new());
+    }
+    let bytes = plan::load_payload(&dir, &plan)?;
+    Ok(vec![project(&dir, id, id, &plan, &bytes)?])
 }

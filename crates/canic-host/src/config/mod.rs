@@ -425,12 +425,34 @@ impl DeploymentName {
     }
 }
 
+impl AppConfig {
+    fn validate_coordination(&self, name: &str) -> Result<()> {
+        for (fleet, declaration) in &self.fleets {
+            declaration.validate_coordination(name, fleet)?;
+        }
+        Ok(())
+    }
+}
+
 impl Config {
     /// Validate bounded application/fleet declarations before use.
     ///
     /// # Errors
     /// Refuses unsupported formats, invalid names, networks or oversized declarations.
     pub fn validate(&self) -> Result<()> {
+        for (name, app) in &self.apps {
+            app.validate_coordination(name)?;
+        }
+        self.validate_definitions()
+    }
+
+    fn from_source(source: SourceConfig) -> Result<Self> {
+        let config = Self::try_from(source)?;
+        config.validate_definitions()?;
+        Ok(config)
+    }
+
+    fn validate_definitions(&self) -> Result<()> {
         positive_count("number of apps", self.apps.len(), 16)?;
         let mut membership = BTreeMap::new();
         for (app, definition) in &self.apps {
@@ -485,7 +507,6 @@ impl Config {
             }
             for (fleet, config) in &definition.fleets {
                 name(fleet)?;
-                config.validate_coordination(app, fleet)?;
                 let context = |error| match error {
                     Error::Invalid(message) => {
                         Error::Invalid(format!("apps.{app}.fleets.{fleet}: {message}"))
@@ -1374,9 +1395,7 @@ pub fn load_config(path: &Path) -> Result<Config> {
 /// # Errors
 /// Returns an error for unreadable or invalid declarations.
 pub fn load_declarations(path: &Path) -> Result<Config> {
-    let config = Config::try_from(read_source(path)?)?;
-    config.validate()?;
-    Ok(config)
+    Config::from_source(read_source(path)?)
 }
 
 /// Load and validate the selected fleet and its shared app definitions.
@@ -1447,9 +1466,7 @@ pub fn load_fleet_declarations(
             },
         )]),
     };
-    let config = Config::try_from(source)?;
-    config.validate()?;
-    Ok(config)
+    Config::from_source(source)
 }
 
 /// Resolve local bindings for one selected fleet.

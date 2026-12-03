@@ -5,7 +5,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-fn fixture() -> (std::path::PathBuf, SelectedFleet) {
+fn fixture() -> (crate::tests::TestDirectory, SelectedFleet) {
     let dir = directory();
     for file in ["root.wasm", "app.wasm"] {
         std::fs::write(dir.join(file), b"\0asm\x01\0\0\0").unwrap();
@@ -99,7 +99,6 @@ fn installed_history_only_needs_the_header_of_an_unrelated_call() {
     std::fs::write(path.join("plan.json"), "{}").unwrap();
     assert!(history::successors(&held, &bootstrap).is_err());
     drop(held);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -314,7 +313,6 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
     std::fs::remove_dir(prepared).unwrap();
     cancel_fleet_plan(&dir.join("journal"), &id).unwrap();
     assert!(cancelled(&path, &id).unwrap());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -1074,5 +1072,4 @@ expires_at_ns = 9000000000000000000
     assert_eq!(project.approval.expires_at_ns, 9_000_000_000_000_000_000);
     assert_eq!(shards[0].approval.creation_budget, 2_000_000_000_000);
     assert_eq!(ledger.approval.registry, project.approval.hub);
-    std::fs::remove_dir_all(dir).unwrap();
 }

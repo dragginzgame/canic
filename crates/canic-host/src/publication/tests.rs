@@ -3,40 +3,19 @@ use crate::{
     CanisterConfig, Network,
     tests::{directory, input},
 };
-use std::collections::BTreeMap;
 
 pub(super) fn selection() -> SelectedFleet {
-    crate::tests::selected_fleet(
-        "starter",
-        "mainnet",
-        Network::Mainnet,
-        BTreeMap::from([
-            (
-                "root".into(),
-                CanisterConfig {
-                    id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
-                    canister_type: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-            (
-                "store".into(),
-                CanisterConfig {
-                    id: Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into()),
-                    canister_type: Some("wasm-store".into()),
-                    parent: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-            (
-                "app".into(),
-                CanisterConfig {
-                    parent: Some("root".into()),
-                    ..Default::default()
-                },
-            ),
-        ]),
-    )
+    let mut selected = crate::tests::managed_fleet("starter");
+    selected.config.canisters.insert(
+        "store".into(),
+        CanisterConfig {
+            canister_type: Some("wasm-store".into()),
+            parent: Some("root".into()),
+            id: Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into()),
+            ..Default::default()
+        },
+    );
+    selected
 }
 
 pub(super) fn publication(version: &str) -> PublicationInput {
@@ -180,6 +159,10 @@ fn artifact_listing_preserves_unknown_outcomes_scope_and_corrupt_evidence() {
     let report = crate::fleet_artifacts(&dir, &selected).unwrap();
     assert!(report.publications.is_empty());
     assert_eq!(report.issues.len(), 2);
+    let mut other = selected;
+    other.fleet = "other".into();
+    let unrelated = crate::fleet_artifacts(&dir, &other).unwrap();
+    assert!(unrelated.publications.is_empty() && unrelated.issues.is_empty());
 }
 
 #[test]
@@ -232,6 +215,11 @@ fn publication_rejects_conflicting_authority_and_retains_an_exact_read_contract(
     let dir = directory();
     let wasm = dir.join("app.wasm");
     std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();
+    let mut malformed = publication("v1");
+    malformed.root_module.replace_range(..2, "+a");
+    assert!(
+        create_publication_plan(&dir, &wasm, &selection(), &input().signer, malformed).is_err()
+    );
     let (id, plan) = create_publication_plan(
         &dir,
         &wasm,
@@ -249,6 +237,9 @@ fn publication_rejects_conflicting_authority_and_retains_an_exact_read_contract(
         record[field] = value;
         assert!(serde_json::from_value::<Plan>(record).is_err());
     }
+    let mut malformed = plan.clone();
+    malformed.artifact.sha256.replace_range(..2, "+a");
+    assert!(malformed.digest().is_err());
     let mut old = plan.clone();
     old.version = 2;
     assert!(old.digest().is_err());
@@ -386,7 +377,6 @@ fn deployment_refuses_an_unpublished_release_before_reserving_the_child() {
         None,
     )
     .unwrap_err();
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

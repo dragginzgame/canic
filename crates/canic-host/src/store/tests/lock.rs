@@ -34,7 +34,6 @@ fn sidecar_preserves_inode_bytes_modes_and_legacy_contention() {
     assert_eq!((before.dev(), before.ino()), (after.dev(), after.ino()));
     assert_eq!(after.permissions().mode() & 0o777, 0o644);
     assert_eq!(fs::read(&path).unwrap(), b"existing sidecar");
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -51,5 +50,4 @@ fn unsafe_sidecars_refuse_without_replacing_foreign_entries() {
     fs::create_dir(&path).unwrap();
     assert!(Store::open(&root).is_err());
     assert!(path.is_dir());
-    fs::remove_dir_all(root).unwrap();
 }

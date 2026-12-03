@@ -7,7 +7,6 @@ fn oversize_refuses_before_parent_creation() {
     let path = root.join("missing/record");
     assert!(store::put(&path, &vec![0; store::MAX_RECORD + 1]).is_err());
     assert!(!root.join("missing").exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -32,5 +31,4 @@ fn record_creation_preserves_parent_mode_and_never_replaces_evidence() {
         b"signed evidence"
     );
     assert_eq!(fs::read_dir(root.join("new/deep")).unwrap().count(), 1);
-    fs::remove_dir_all(root).unwrap();
 }

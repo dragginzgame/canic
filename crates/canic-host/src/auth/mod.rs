@@ -189,11 +189,7 @@ fn invalid(message: &str) -> Error {
 }
 
 fn hex32(field: &str, value: &str) -> Result<[u8; 32]> {
-    if value.len() != 64
-        || !value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if !crate::is_lower_hex_32(value) {
         return Err(Error::Invalid(format!(
             "Auth {field} requires 64 lowercase hexadecimal digits, got {value:?}"
         )));

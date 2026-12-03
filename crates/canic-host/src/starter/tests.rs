@@ -103,7 +103,6 @@ fn starter_config_resolves_supplied_root_store_and_generated_app_without_effects
     ));
     assert_eq!(std::fs::read(config).unwrap(), before);
     assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 1);
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]
@@ -121,7 +120,6 @@ fn invalid_names_or_source_are_refused_before_any_staging() {
             .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
     ));
     assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 0);
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 fn app_build_fixture(path: &Path) -> crate::config::SourceConfig {
@@ -161,7 +159,6 @@ fn app_build_refuses_explicit_infrastructure_before_running_recipes() {
             "{error}"
         );
     }
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -201,7 +198,6 @@ fn app_build_admits_all_recipes_before_creating_a_lock_or_output() {
     ));
     assert!(!destination.join("Cargo.lock").exists());
     assert!(!destination.join("artifacts").exists());
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]
@@ -240,7 +236,6 @@ fn app_build_refuses_output_aliases_before_creating_a_lock_or_output() {
         std::fs::read_link(destination.join("app-link.wasm")).unwrap(),
         PathBuf::from("artifacts/app.wasm")
     );
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]
@@ -298,7 +293,6 @@ fn app_build_preserves_config_and_cargo_inputs_including_unselected_recipes() {
             assert!(!destination.join(".canic").exists());
         }
     }
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]
@@ -320,7 +314,6 @@ fn source_alias_resolves_physically_and_destination_symlinks_are_not_replaced() 
         assert_eq!(std::fs::read_link(&link).unwrap(), target);
         std::fs::remove_file(link).unwrap();
     }
-    std::fs::remove_dir_all(parent).unwrap();
 }
 
 #[test]
@@ -349,5 +342,4 @@ fn concurrent_initializers_publish_one_complete_project() {
     assert!(destination.join("starter-app/src/lib.rs").is_file());
     assert!(!destination.join("starter-app/src/endpoints").exists());
     assert!(destination.join("README.md").is_file());
-    std::fs::remove_dir_all(parent).unwrap();
 }

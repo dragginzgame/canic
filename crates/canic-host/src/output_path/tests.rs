@@ -8,7 +8,8 @@ use super::resolve;
 
 #[test]
 fn missing_outputs_and_dangling_aliases_share_physical_identity() {
-    let root = crate::tests::directory().canonicalize().unwrap();
+    let workspace = crate::tests::directory();
+    let root = workspace.canonicalize().unwrap();
     fs::create_dir(root.join("real")).unwrap();
     symlink("real/missing", root.join("relative")).unwrap();
     symlink(root.join("real/missing"), root.join("absolute")).unwrap();
@@ -34,12 +35,12 @@ fn missing_outputs_and_dangling_aliases_share_physical_identity() {
     );
     assert_eq!(fs::read_dir(&root).unwrap().count(), 5);
     assert!(!root.join("real/missing").exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn invalid_ancestors_and_cycles_refuse_without_effects() {
-    let root = crate::tests::directory().canonicalize().unwrap();
+    let workspace = crate::tests::directory();
+    let root = workspace.canonicalize().unwrap();
     fs::write(root.join("file"), b"keep").unwrap();
     for (index, name) in [
         "file/child",
@@ -74,12 +75,12 @@ fn invalid_ancestors_and_cycles_refuse_without_effects() {
     assert!(resolve(Path::new("x"), Path::new("relative")).is_err());
     assert!(!root.join("missing").exists());
     assert_eq!(fs::read(root.join("file")).unwrap(), b"keep");
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn dangling_depth_budget_counts_only_active_expansions() {
-    let root = crate::tests::directory().canonicalize().unwrap();
+    let workspace = crate::tests::directory();
+    let root = workspace.canonicalize().unwrap();
     for index in 0..41 {
         let target = if index == 40 {
             "missing/output".to_owned()
@@ -99,5 +100,4 @@ fn dangling_depth_budget_counts_only_active_expansions() {
         .join("output");
     assert_eq!(resolve(&independent, &root).unwrap(), root.join("output"));
     assert!(!root.join("missing").exists());
-    fs::remove_dir_all(root).unwrap();
 }
