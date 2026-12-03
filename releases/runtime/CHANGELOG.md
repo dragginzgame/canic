@@ -2,7 +2,9 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
-## Unreleased
+## [0.300.0] - 2026-12-03
+
+Both workspaces select IC DB 0.52.5.
 
 Root retries a child creation the runtime could not queue under its original approval and deadline. An unqueued cycle deposit restores the previous charge and receipt. An unknown outcome keeps its original exposure.
 
