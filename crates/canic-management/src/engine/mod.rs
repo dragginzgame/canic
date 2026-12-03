@@ -426,6 +426,14 @@ fn mutate(slot: ChildId, f: impl FnOnce(&mut Status)) {
 }
 
 fn next(s: &Status) -> Option<u64> {
+    if s.phase == Phase::Scheduled && s.failure == Some(Failure::NotSubmitted) {
+        let expiry = s.approval.as_ref().expect("approval").expires_at_ns;
+        return Some(
+            api::time()
+                .saturating_add(1_000_000_000)
+                .min(expiry.saturating_add(1)),
+        );
+    }
     if s.failure.is_some() {
         return None;
     }
@@ -586,7 +594,7 @@ pub(crate) fn reply_fault(method: u64) -> bool {
 }
 
 pub(crate) fn failure(_error: SubmitError) -> Failure {
-    Failure::Uncertain
+    Failure::NotSubmitted
 }
 
 pub(crate) fn response(completion: Completion) -> Result<Vec<u8>, Failure> {
@@ -616,23 +624,17 @@ async fn management_completion(
 pub(crate) async fn deposit_cycles(
     child: ic_platform_types::Principal,
     amount: u64,
-) -> (bool, Option<u128>) {
+) -> Result<(bool, Option<u128>), SubmitError> {
     use ic_platform_protocol::management as mgmt;
     let args = mgmt::CanisterArgs { canister_id: child }
         .encode(1024)
         .expect("bounded deposit request");
-    let result = management_completion("deposit_cycles", args, amount.into()).await;
-    let (success, refund) = match result {
-        Ok(completion) => {
-            let (outcome, refund) = completion.into_parts();
-            let success = matches!(outcome, Outcome::Reply(ref bytes) if
-                mgmt::decode_empty_response(bytes, MANAGEMENT_LIMITS).is_ok())
-                && refund == Some(0);
-            (success, refund)
-        }
-        Err(_) => (false, None),
-    };
-    (success, refund)
+    let completion = management_completion("deposit_cycles", args, amount.into()).await?;
+    let (outcome, refund) = completion.into_parts();
+    let success = matches!(outcome, Outcome::Reply(ref bytes) if
+        mgmt::decode_empty_response(bytes, MANAGEMENT_LIMITS).is_ok())
+        && refund == Some(0);
+    Ok((success, refund))
 }
 
 async fn management(method: &str, bytes: Vec<u8>, cycles: u128) -> Result<Vec<u8>, Failure> {
@@ -718,6 +720,30 @@ fn create_args() -> Vec<u8> {
     .expect("create args")
 }
 
+fn settle_creation(status: &mut Status, completion: Result<Completion, SubmitError>) {
+    let completion = match completion {
+        Ok(value) => value,
+        Err(error) => {
+            // No remote effect exists. The scheduler can use the same approval until expiry.
+            status.phase = Phase::Scheduled;
+            status.attempts[0] = 0;
+            status.requests[0] = None;
+            status.failure = Some(failure(error));
+            return;
+        }
+    };
+    status.creation_refund = completion.refunded_cycles();
+    match response(completion).and_then(|bytes| {
+        mgmt::decode_created(&bytes, MANAGEMENT_LIMITS).map_err(|_| Failure::InvalidReply)
+    }) {
+        Ok(value) => {
+            status.worker = Some(value.canister_id.to_text());
+            status.phase = Phase::Created;
+        }
+        Err(error) => status.failure = Some(error),
+    }
+}
+
 async fn step(slot: ChildId) {
     let s = snapshot(slot);
     if matches!(s.phase, Phase::Scheduled | Phase::Created | Phase::Uploaded) {
@@ -756,24 +782,7 @@ async fn step(slot: ChildId) {
             fault(slot, 1); // Trap rolls back intent and prevents dispatch; original demand survives.
             let completion =
                 management_completion("create_canister", bytes, u128::from(CREATION_CYCLES)).await;
-            let refunded = completion
-                .as_ref()
-                .ok()
-                .and_then(Completion::refunded_cycles);
-            let reply = completion.map_err(failure).and_then(response);
-            match reply.and_then(|bytes| {
-                mgmt::decode_created(&bytes, MANAGEMENT_LIMITS).map_err(|_| Failure::InvalidReply)
-            }) {
-                Ok(value) => mutate(slot, |s| {
-                    s.worker = Some(value.canister_id.to_text());
-                    s.creation_refund = refunded;
-                    s.phase = Phase::Created;
-                }),
-                Err(error) => mutate(slot, |s| {
-                    s.failure = Some(error);
-                    s.creation_refund = refunded;
-                }),
-            }
+            mutate(slot, |s| settle_creation(s, completion));
             fault(slot, 2); // Creation-result loss must remain blocked, including across upgrade.
         }
         Phase::Created => {
@@ -974,4 +983,37 @@ fn observing(slot: ChildId) -> Option<impl Drop> {
             active.remove(&slot);
         });
     }))
+}
+
+#[cfg(test)]
+mod submission_tests {
+    use super::*;
+
+    #[test]
+    fn unqueued_create_reopens_the_original_schedule_without_an_issued_attempt() {
+        let approval = Approval {
+            manager: "root".into(),
+            module_hash: [1; 32],
+            creation_cycles: CREATION_CYCLES,
+            execute_at_ns: 10,
+            expires_at_ns: 20,
+        };
+        let mut status = Status {
+            approval: Some(approval.clone()),
+            phase: Phase::CreateIssued,
+            requests: [Some([9; 32]), None, None],
+            attempts: [1, 0, 0],
+            ..Status::default()
+        };
+        settle_creation(&mut status, Err(SubmitError::CallbackCapacity));
+        assert_eq!(
+            status,
+            Status {
+                approval: Some(approval),
+                phase: Phase::Scheduled,
+                failure: Some(Failure::NotSubmitted),
+                ..Status::default()
+            }
+        );
+    }
 }

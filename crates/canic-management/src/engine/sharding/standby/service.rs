@@ -28,7 +28,8 @@ pub(in crate::engine::sharding) fn validate_reservations(pools: &Pools) {
         let raw = slot.index() as u32;
         assert!(
             match asset {
-                Asset::Issued | Asset::CreationRejected(_) => source == &Source::Service(raw),
+                Asset::Issued | Asset::CreationNotSubmitted | Asset::CreationRejected(_) =>
+                    source == &Source::Service(raw),
                 Asset::ReservedChild(_, id) => *id == raw,
                 Asset::Claimed(_, claim) => claim.slot == raw,
                 _ => false,
@@ -141,6 +142,7 @@ pub async fn reserve_service(
 pub(super) fn reservation_result(asset: &Asset) -> Result<Option<String>, Refusal> {
     match asset {
         Asset::Issued => Ok(None),
+        Asset::CreationNotSubmitted => Err(Refusal::CreationNotSubmitted),
         Asset::CreationRejected(code) => Err(Refusal::CreationRejected(*code)),
         Asset::ReservedChild(id, _) | Asset::Claimed(id, _) => Ok(Some(id.to_text())),
         _ => panic!("service reservation custody"),

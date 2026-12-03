@@ -224,9 +224,11 @@ pub(super) async fn pin(slot: ChildId, upgrade: bool) -> Result<(), Failure> {
     if issue {
         mutate(slot, upgrade, |s| s.state = stored::PinState::Issued);
     }
-    let receipt = pin_receipt(&source, issue)
-        .await?
-        .map_err(|_| Failure::Mismatch)?;
+    let reply = pin_receipt(&source, issue).await;
+    if issue && matches!(reply, Err(Failure::NotSubmitted)) {
+        mutate(slot, upgrade, |s| s.state = stored::PinState::Pending);
+    }
+    let receipt = reply?.map_err(|_| Failure::Mismatch)?;
     if receipt.pin != source.pin() || receipt.owner != api::canister_self().as_slice() {
         return Err(Failure::Mismatch);
     }

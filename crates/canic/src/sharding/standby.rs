@@ -43,11 +43,14 @@ pub enum StandbyPoolError {
     BalanceBelowMinimum(String),
     /// Management definitively rejected the one authorized creation.
     CreationRejected(u32),
+    /// The runtime refused creation before it was submitted.
+    CreationNotSubmitted,
 }
 
 impl std::fmt::Display for StandbyPoolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::CreationNotSubmitted => f.write_str("standby creation was not submitted"),
             Self::CreationRejected(code) => write!(f, "standby creation rejected (code {code})"),
             Self::Unauthorized(message)
             | Self::InvalidApproval(message)
@@ -129,6 +132,8 @@ pub enum Asset {
     ReservedChild(Principal, u32),
     /// Management rejected this debit. Its original approval stays consumed.
     CreationRejected(u32),
+    /// The runtime refused creation before it was submitted.
+    CreationNotSubmitted,
 }
 
 impl Asset {
@@ -136,7 +141,7 @@ impl Asset {
     #[must_use]
     pub const fn principal(&self) -> Option<Principal> {
         match self {
-            Self::Issued | Self::CreationRejected(_) => None,
+            Self::Issued | Self::CreationRejected(_) | Self::CreationNotSubmitted => None,
             Self::ReservedChild(id, _)
             | Self::Transfer(id, ..)
             | Self::AwaitingRelease(id)

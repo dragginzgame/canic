@@ -27,7 +27,10 @@ decodes its request and stages the child in the engine. Scheduled creation
 reaches `management_completion("create_canister", …)` and awaits Platform’s
 `Call::execute`. Outside a canister, polling that call yields
 `SubmitError::OutsideCanister`; reading the message caller requires IC execution.
-The installed child suite exercises these paths with real simulator principals.
+If Platform refuses submission before queuing a child creation, Root retains the
+original approval and schedules another attempt within its deadline. If a queued
+creation has an unknown outcome, Root keeps its issued attempt and fences replacement.
+The installed child suite exercises the scheduler with real simulator principals.
 
 Every fresh Root exposes the controller-only `execute_snapshot_step` and
 `lookup_snapshot_step` updates. It uses one surviving original-result ledger alongside the existing

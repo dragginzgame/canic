@@ -50,6 +50,12 @@ fn open(install: Option<([u8; 16], ic_db::Principal)>) {
 fn seed() {
     db!().insert(&Route { id: 1, value: 7 }).unwrap();
     let db = db!();
+    #[cfg(feature = "browse")]
+    db.insert(&model::Event {
+        kind: model::EventKind::Opened,
+        time: ic_db::Timestamp::from_millis(-42),
+    })
+    .unwrap();
     let mut batch = db.batch();
     let first = batch
         .insert_input(Project::insert().id(1).value(19))
@@ -169,7 +175,7 @@ mod tests {
 mod browse {
     use crate::{
         database,
-        model::{Project, Route},
+        model::{Event, Project, Route},
     };
     use ic_db::{BrowseEntity, BrowseStore, Entity};
     fn authorize(caller: ic_db::Principal) -> Result<(), String> {
@@ -187,10 +193,16 @@ mod browse {
     const EXPOSED: &[BrowseStore<'_>] = &[
         BrowseStore {
             key: "witness.catalog.v1",
-            entities: &[BrowseEntity {
-                entity: Project::SCHEMA.name,
-                fields: &["id"],
-            }],
+            entities: &[
+                BrowseEntity {
+                    entity: Project::SCHEMA.name,
+                    fields: &["id"],
+                },
+                BrowseEntity {
+                    entity: Event::SCHEMA.name,
+                    fields: &["kind", "time"],
+                },
+            ],
         },
         BrowseStore {
             key: "witness.routes.v1",

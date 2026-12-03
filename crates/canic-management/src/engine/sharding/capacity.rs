@@ -37,7 +37,8 @@ impl Pools {
                 | Asset::AwaitingHandoff(_)
                 | Asset::Quarantined(..)
                 | Asset::Issued => true,
-                Asset::CreationRejected(_)
+                Asset::CreationNotSubmitted
+                | Asset::CreationRejected(_)
                 | Asset::Transfer(_, _, _, TransferPhase::Confirmed)
                 | Asset::Claimed(..)
                 | Asset::Released(..)

@@ -204,35 +204,35 @@ async fn deposit(slot: ChildId, rule: &ChildFunding) -> Result<bool, ()> {
         return Ok(false);
     }
 
-    STATE.with_borrow_mut(|s| {
+    let previous_refund = STATE.with_borrow_mut(|s| {
         let s = s.as_mut().unwrap();
         let status = &mut s.pools.funding.get_mut(&slot).unwrap().status;
         status.attempts += 1;
         status.charged_cycles += rule.amount_cycles;
         status.issued = true;
-        status.refund_cycles = None;
+        let previous_refund = status.refund_cycles.take();
         s.pool
             .put(&super::Key::Funding(slot), &s.pools.funding[&slot]);
+        previous_refund
     });
-    let (success, refund) = super::super::deposit_cycles(rule.child, rule.amount_cycles).await;
+    let result = super::super::deposit_cycles(rule.child, rule.amount_cycles).await;
     STATE.with_borrow_mut(|s| {
         let s = s.as_mut().unwrap();
         let status = &mut s.pools.funding.get_mut(&slot).unwrap().status;
-        status.issued = !success && refund != Some(u128::from(rule.amount_cycles));
-        if success {
+        let settled =
+            crate::funding::settle_deposit(status, rule.amount_cycles, previous_refund, result);
+        if settled.is_ok() {
             s.pools
                 .receipts
                 .record(rule.child, status.attempts, api::time());
         }
-        status.closed |= !success;
-        status.refund_cycles = refund;
         s.pool
             .put(&super::Key::Funding(slot), &s.pools.funding[&slot]);
-        if success {
+        if settled.is_ok() {
             s.pool.put(&super::Key::FundingReceipts, &s.pools.receipts);
         }
-    });
-    if success { Ok(true) } else { Err(()) }
+        settled.map(|()| true).map_err(|_| ())
+    })
 }
 
 /// Report only the calling child's operating grant receipts.

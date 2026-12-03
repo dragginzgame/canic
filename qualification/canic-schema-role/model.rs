@@ -60,3 +60,18 @@ pub struct Project {}
 #[cfg(feature = "incompatible-routes")]
 #[entity(store = Routes, pk(field = "id"), fields(field(name = "id", value(item(prim = "Nat64")))))]
 pub struct AdditionalRoute {}
+
+/// Unit labels in the compound-key browse witness.
+#[enum_(variant(name = "Opened"), variant(name = "Closed"))]
+pub struct EventKind {}
+
+/// A browse row addressed by its displayed label and signed milliseconds.
+#[entity(
+    store = Catalog,
+    pk(fields = ["kind", "time"]),
+    fields(
+        field(name = "kind", value(item(is = "EventKind"))),
+        field(name = "time", value(item(prim = "Timestamp")))
+    )
+)]
+pub struct Event {}

@@ -125,7 +125,7 @@ When a new command requires a newer Root contract, identify the required runtime
 
 ### Browse database rows with Explorer
 
-For a canister using `canic/db-store` and IC DB 0.52.0, mount browse alongside
+For a canister using `canic/db-store` and IC DB 0.52.4, mount browse alongside
 the application's existing `mount_db!`. Supply the attached session, a function
 `authorize(caller: ic_db::Principal) -> Result<(), String>` that checks the
 application's browse permission, and the fields Explorer may read. Include every
@@ -152,7 +152,10 @@ admits up to 32 rows and 4096 projected DB bytes. To lower those bounds, add
 `limits = canic::db::browse::PageLimits { rows: 8, bytes: 1024 }`.
 IC DB returns a truncation marker for a field that does not fit. A client
 receiving a page-limit refusal can retry with a smaller page. A refused cursor
-requires a fresh traversal.
+requires a fresh traversal. For a primary-key lookup, pass the components in schema
+order. A compound key containing a unit enum and a timestamp takes the displayed
+variant name and signed milliseconds, for example `key: ["Opened", "-42"]`.
+IC DB determines which field types can be primary keys.
 
 Run `canic app export-wire --app APP --out CLIENT_DIRECTORY` to generate the
 client. In the page hosting IC DB Explorer, assign its `readPage` function

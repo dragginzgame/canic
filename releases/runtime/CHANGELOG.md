@@ -4,6 +4,14 @@ Root, the Canic runtime libraries, Dormant and the examples have shared this rel
 
 ## Unreleased
 
+Root retries a child creation the runtime could not queue under its original approval and deadline. An unqueued cycle deposit restores the previous charge and receipt. An unknown outcome keeps its original exposure.
+
+DB browse accepts the displayed enum label and signed timestamp in a compound primary key. With the local simulator prepared, run the installed lookup and upgrade witness.
+
+```sh
+bash scripts/dev/test-store.sh db-roles
+```
+
 Root records a definitive standby creation rejection, returns its code on replay and releases the held subnet slot. Uncertain creation keeps its reservation. Endpoint mounts and Store callers share their frame handling.
 
 From a configured fleet, inspect the standby rows using its Root controller PEM.

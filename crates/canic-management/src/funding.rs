@@ -277,6 +277,33 @@ pub fn watch((threshold, deadline): (u64, u64)) -> Result<(), FundingError> {
     Ok(())
 }
 
+// Both funding owners journal the debit before awaiting management. A synchronous
+// submit failure leaves the previous receipt and spending authority intact.
+pub(crate) fn settle_deposit(
+    status: &mut ChildFundingStatus,
+    amount: u64,
+    previous_refund: Option<u128>,
+    result: Result<(bool, Option<u128>), ic_platform_runtime::call::SubmitError>,
+) -> Result<(), FundingError> {
+    let Ok((success, refund)) = result else {
+        status.attempts -= 1;
+        status.charged_cycles -= amount;
+        status.issued = false;
+        status.refund_cycles = previous_refund;
+        return Err(FundingError::CallNotSubmitted);
+    };
+    status.issued = !success && refund != Some(u128::from(amount));
+    status.closed |= !success;
+    status.refund_cycles = refund;
+    if success {
+        Ok(())
+    } else if status.issued {
+        Err(FundingError::PaymentPending)
+    } else {
+        Err(FundingError::DepositRefunded)
+    }
+}
+
 /// Authenticate the child and dispatch each approved sequence once.
 /// # Errors
 /// A refused or uncertain deposit retains its original exposure.
@@ -323,31 +350,23 @@ pub async fn request((sequence, balance): (u64, u128)) -> Result<u64, FundingErr
         s.attempts += 1;
         s.charged_cycles += g.rule.amount_cycles;
         s.issued = true;
-        s.refund_cycles = None;
+        let previous_refund = s.refund_cycles.take();
         put(rows, Key::Child(child), g);
-        Ok(Some(g.rule.amount_cycles))
+        Ok(Some((g.rule.amount_cycles, previous_refund)))
     })?;
-    if let Some(amount) = amount {
-        let (success, refund) = crate::engine::deposit_cycles(child, amount).await;
+    if let Some((amount, previous_refund)) = amount {
+        let result = crate::engine::deposit_cycles(child, amount).await;
         change(|b, rows| {
             let g = b.children.get_mut(&child).expect("issued child funding");
-            g.status.issued = !success && refund != Some(u128::from(amount));
-            g.status.closed |= !success;
-            g.status.refund_cycles = refund;
-            if success {
+            let settled = settle_deposit(&mut g.status, amount, previous_refund, result);
+            if settled.is_ok() {
                 g.paid = sequence;
                 b.history.record(child, sequence, system::time());
                 put(rows, Key::History, &b.history);
             }
             put(rows, Key::Child(child), g);
-        });
-        if !success {
-            return Err(if refund == Some(u128::from(amount)) {
-                FundingError::DepositRefunded
-            } else {
-                FundingError::PaymentPending
-            });
-        }
+            settled
+        })?;
     }
     Ok(sequence)
 }
@@ -426,4 +445,45 @@ pub fn receipts(child: Principal) -> Option<canic::funding::FundingReceipts> {
         let grant = book.children.get(&child)?;
         Some(book.history.report(&grant.rule, &grant.status, grant.paid))
     })
+}
+
+#[cfg(test)]
+mod deposit_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unqueued_deposit_restores_previous_spending_authority() {
+        let previous = ChildFundingStatus {
+            charged_cycles: 10,
+            attempts: 1,
+            issued: false,
+            refund_cycles: Some(0),
+            closed: false,
+        };
+        let pending = ChildFundingStatus {
+            charged_cycles: 20,
+            attempts: 2,
+            issued: true,
+            refund_cycles: None,
+            closed: false,
+        };
+        let mut status = pending.clone();
+        assert_eq!(
+            settle_deposit(
+                &mut status,
+                10,
+                previous.refund_cycles,
+                Err(ic_platform_runtime::call::SubmitError::CallbackCapacity)
+            ),
+            Err(FundingError::CallNotSubmitted)
+        );
+        assert_eq!(status, previous);
+        let mut status = pending;
+        assert_eq!(
+            settle_deposit(&mut status, 10, previous.refund_cycles, Ok((false, None))),
+            Err(FundingError::PaymentPending)
+        );
+        assert!(status.issued && status.closed);
+        assert_eq!(status.charged_cycles, 20);
+    }
 }

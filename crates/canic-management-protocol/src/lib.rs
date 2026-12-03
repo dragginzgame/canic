@@ -99,6 +99,8 @@ pub enum Failure {
     InvalidReply,
     /// Observation disagrees with the approved hash/controller or readiness.
     Mismatch,
+    /// The runtime refused submission before queuing the call.
+    NotSubmitted,
 }
 
 /// Public operation evidence; never exports artifact bytes or private profiles.
@@ -139,6 +141,8 @@ pub enum Refusal {
     Reserve,
     /// Management definitively rejected the reserved service creation.
     CreationRejected(u32),
+    /// The runtime refused creation before it was submitted.
+    CreationNotSubmitted,
 }
 
 /// Hash exact artifact or management argument bytes.

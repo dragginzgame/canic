@@ -132,6 +132,16 @@ macro_rules! mount_db_browse {
                     FieldType::Nat32 => parse(text, IndexValue::Nat32),
                     FieldType::Nat64 => parse(text, IndexValue::Nat64),
                     FieldType::Nat128 => parse(text, IndexValue::Nat128),
+                    FieldType::Timestamp => parse(text, |millis| IndexValue::Timestamp(::ic_db::Timestamp::from_millis(millis))),
+                    FieldType::Named(link) => {
+                        let definition = (link.definition)();
+                        let TypeBody::Enum(variants) = &definition.body else {
+                            return Err(Refusal::Unavailable);
+                        };
+                        let ordinal = variants.iter().position(|v| v.name == text)
+                            .and_then(|index| u8::try_from(index).ok()).ok_or(Refusal::InvalidPosition)?;
+                        Ok(IndexValue::UnitEnum { definition, ordinal })
+                    }
                     FieldType::U256 => parse(text, IndexValue::U256),
                     FieldType::Principal => parse(text, IndexValue::Principal),
                     FieldType::Account => parse(text, IndexValue::Account),
@@ -147,7 +157,7 @@ macro_rules! mount_db_browse {
                         }
                         Ok(IndexValue::Subaccount(value))
                     }
-                    _ => Err(Refusal::InvalidPosition),
+                    _ => Err(Refusal::Unavailable),
                 }
             }
             fn cell(v: BrowseValue<'_>, mut ty: FieldType) -> Result<Cell, Refusal> {

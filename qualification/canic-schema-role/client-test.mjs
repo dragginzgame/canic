@@ -47,11 +47,21 @@ if (process.argv[2] === 'browse') {
     assert.equal(last.next, null);
   }
   assert.deepEqual((await read('catalog', {...request, key:['2']}, signal)).rows, second.rows);
+  const events = {...request, entity:'Event'};
+  const page = await read('catalog', events, signal);
+  const [kind, time] = page.rows[0];
+  assert.deepEqual(kind, {Variant:['Opened', null]});
+  assert.deepEqual(time, {Scalar:'-42'});
+  const key = [kind.Variant[0], time.Scalar];
+  assert.deepEqual((await read('catalog', {...events, key}, signal)).rows, page.rows);
+  for (const invalid of [['Missing', '-42'], ['Opened', 'bad']])
+    assert.equal((await browse({entity:'Event', key:{some:invalid}})).err.tag, 'InvalidPosition');
   const route = {store:'witness.routes.v1', entity:'Route'};
   assert.deepEqual((await browse(route)).ok.columns, ['id','value']);
   assert.deepEqual((await read('catalog', {...request, bytes:4}, signal)).rows, [['Truncated']]);
   for (const [change, reason] of [
-    [{entity:'Route'}, 'UnknownEntity'], [{store:'private'}, 'UnknownEntity'],
+    [{entity:'Route', key:{some:['2']}}, 'UnknownEntity'], [{store:'private'}, 'UnknownEntity'],
+    [{key:{some:['2']}, after:{some:Uint8Array.from(first.next)}}, 'InvalidPosition'],
     [{rows:9}, 'Limit'], [{bytes:1025}, 'Limit'], [{...route, after:{some:Uint8Array.from(first.next)}}, 'InvalidCursor'],
   ]) assert.equal((await browse(change)).err.tag, reason);
 } else {

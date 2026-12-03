@@ -159,7 +159,7 @@ fn validate_inventory(pools: &Pools) {
     for (index, (origin, asset)) in standby.iter().enumerate() {
         use canic::sharding::standby::Asset;
         let principal = match asset {
-            Asset::Issued | Asset::CreationRejected(_) => None,
+            Asset::Issued | Asset::CreationNotSubmitted | Asset::CreationRejected(_) => None,
             Asset::ReservedChild(id, raw) => {
                 let slot = ChildId::from_raw(*raw);
                 assert!(slot.service_index().is_some() && slots.insert(slot));

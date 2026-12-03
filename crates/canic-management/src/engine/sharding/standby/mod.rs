@@ -88,6 +88,7 @@ pub fn list(
             let state = match asset {
                 Asset::Issued => "creation issued",
                 Asset::CreationRejected(_) => "creation rejected",
+                Asset::CreationNotSubmitted => "creation not submitted",
                 Asset::Empty(_) | Asset::Available(_, _) => {
                     if pools.reserved_for_payment(index) {
                         "reserved for payment"
@@ -229,6 +230,7 @@ async fn create_issued(index: usize, source: Source) -> Result<Asset, StandbyPoo
 
 fn refill_result(asset: Asset) -> Result<Asset, StandbyPoolError> {
     match asset {
+        Asset::CreationNotSubmitted => Err(StandbyPoolError::CreationNotSubmitted),
         Asset::CreationRejected(code) => Err(StandbyPoolError::CreationRejected(code)),
         other => Ok(other),
     }
@@ -242,6 +244,7 @@ fn creation_outcome(
         Ok(bytes) => mgmt::decode_created(&bytes, MANAGEMENT_LIMITS)
             .map(|created| asset(created.canister_id))
             .map_err(|_| Failure::InvalidReply),
+        Err(Failure::NotSubmitted) => Ok(Asset::CreationNotSubmitted),
         Err(Failure::Rejected(code)) => Ok(Asset::CreationRejected(code)),
         Err(unknown) => Err(unknown),
     }

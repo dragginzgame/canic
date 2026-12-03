@@ -190,6 +190,7 @@ fn failure(output: &mut String, failure: Option<&Failure>) {
         Failure::Rejected(code) => format!("provider rejected the call (code {code})"),
         Failure::Uncertain => "call outcome is uncertain".into(),
         Failure::InvalidReply => "reply could not be decoded or admitted".into(),
+        Failure::NotSubmitted => "the runtime did not queue the call".into(),
         Failure::Mismatch => "observed code, controllers or readiness did not match".into(),
     };
     writeln!(
