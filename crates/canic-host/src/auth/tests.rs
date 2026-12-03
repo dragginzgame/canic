@@ -68,6 +68,32 @@ fn fixture() -> (std::path::PathBuf, SelectedFleet) {
 }
 
 #[test]
+fn fleet_admits_many_distinct_receiver_grants_and_refuses_duplicates() {
+    let (_, mut fleet) = fixture();
+    let receiver = fleet.config.canisters["receiver"].clone();
+    let grant = fleet.config.auth[0].clone();
+    for i in 1_u8..=64 {
+        let name = format!("receiver_{i}");
+        let mut slot = receiver.clone();
+        slot.id = Some(ic_platform_types::Principal::from_slice(&[i, 1]).to_text());
+        fleet.config.canisters.insert(name.clone(), slot);
+        fleet.config.auth.push(AuthConfig {
+            receiver: name,
+            ..grant.clone()
+        });
+    }
+    fleet.validate().unwrap();
+    fleet.config.auth.push(grant);
+    assert!(
+        fleet
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate Auth receiver")
+    );
+}
+
+#[test]
 fn fleet_toml_requires_an_array_of_receiver_grants() {
     let (_, fleet) = fixture();
     let mut value = toml::Value::try_from(&fleet.config).unwrap();

@@ -83,7 +83,7 @@ cd apps/examples/counter
 canic app canister list
 canic fleet list
 canic app build
-canic artifact inspect artifacts/app.wasm
+canic artifact inspect artifacts/counter.wasm
 ```
 
 These commands require no identity, funding or network deployment. Build uses
@@ -158,7 +158,7 @@ Canic retains the network and operator before invoking the reservation, checks t
 
 The fleet’s `service_install_args` table maps direct permanent application slots to installation input files relative to `canic.toml`. An Auth receiver that also appears in `attestation_receivers` takes its nonzero 16-byte DB installation nonce from this file. Startup retains those bytes and the issuer policy with the initial approval, then binds the Root principal and role key from that deployment.
 
-For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Fresh persistent local fleets use a seven-day placement window for shards and registries unless the declaration supplies absolute deadlines. Worker pools require an absolute deadline unless a persistent local worker pool declares `local_no_expiry = true`. Both forms retain the worker count and lifetime creation budget. Restart reuses the retained approvals. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
+For a local fleet with pools, startup installs the direct services and publishes the declared dynamic releases to the fleet Store. It sends route setup to each owning hub and creation approvals to Root. The registry singleton shares its registry’s expiry. Fresh persistent local fleets use a seven-day placement window for shards and registries unless the declaration supplies absolute deadlines. Worker pools require an absolute deadline unless a persistent local worker pool declares `local_no_expiry = true`. Both forms retain the worker count and lifetime creation budget. Relative windows begin at placement review and must exceed five minutes. Restart reuses the retained approvals. After expiry, the fleet can start and `canic fleet status` lists affected pools. The connection file lists the installed canisters. Its `placement_approvals` entries identify each component, target slot, method and retained operation ID. Shards, projects and other dynamic children acquire a principal when their parent requests one.
 
 ## Counter in the shared fleet console
 

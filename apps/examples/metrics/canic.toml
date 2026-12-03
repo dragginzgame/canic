@@ -1,9 +1,9 @@
 [apps.metrics]
 
 [apps.metrics.canisters.metrics]
-type = "app"
+type = "metrics"
 parent = "root"
-wasm = "artifacts/app.wasm"
+wasm = "artifacts/metrics.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-metrics", client = "example-metrics-client" }
 
 [apps.metrics.fleets.local]

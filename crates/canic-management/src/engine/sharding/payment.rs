@@ -165,9 +165,10 @@ fn place(d: &Demand, paid: Option<Settlement>) -> Placement {
 
 fn generation(p: &Placement) -> Option<[u8; 32]> {
     match p {
-        Placement::Pending(a) | Placement::Assigned(a, _) | Placement::Unavailable(a, _) => {
-            Some(a.generation)
-        }
+        Placement::Pending(a)
+        | Placement::Assigned(a, _)
+        | Placement::EnrollmentPending(a, _)
+        | Placement::Unavailable(a, _) => Some(a.generation),
         _ => None,
     }
 }

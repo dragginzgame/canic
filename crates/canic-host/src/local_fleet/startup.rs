@@ -82,17 +82,39 @@ async fn start_inner(
         "Local fleet",
         &format!("{app} / {fleet}"),
     ));
-    let prepared_identity = crate::config::preparation::run(path, &app, icp, |detail| {
-        stage(StartupProgress::Context(
-            "Prepare local application",
-            detail,
-        ))
-    })?;
+    let (operations, issues) = crate::fleet::operation_ids(&journal, true)?;
+    if !issues.is_empty() {
+        return Err(Error::Blocked(issues.join(", ")));
+    }
+    let mut fresh = true;
+    for id in operations {
+        let dir = journal.join(&id);
+        if crate::fleet_plan::exists(&dir)? && !crate::fleet_plan::cancelled(&dir, &id)? {
+            fresh = false;
+            break;
+        }
+    }
+    let prepared_identity = if fresh {
+        crate::config::preparation::run(path, &app, icp, |detail| {
+            stage(StartupProgress::Context(
+                "Prepare local application",
+                detail,
+            ))
+        })?
+    } else {
+        None
+    };
     stage(StartupProgress::Stage("Check local ICP identity"));
     let (identity, controller) = match prepared_identity {
-        Some(operator) => operator,
+        Some(identity) => identity,
         None => crate::signed::local_operator(icp)?,
     };
+    if fresh && exists(&dir.join("connection.json"))? {
+        return Err(Error::Blocked(
+            "restore the installation journal for the existing local fleet".into(),
+        ));
+    }
+    let _startup = store::Store::open(&dir.join("startup"))?;
     // Fixture programs run beside canic.toml. Keep relative signer overrides
     // anchored to the CLI caller; bare executable names still resolve on PATH.
     let signer_path = if icp.components().count() > 1 {
@@ -100,16 +122,17 @@ async fn start_inner(
     } else {
         icp.to_owned()
     };
-    let declarations = crate::config::load_declarations(path)?;
+    let declarations = crate::config::load_fleet_declarations(path, Some(&app), Some(&fleet))?;
     let (_, definition) = declarations.select_app(Some(&app))?;
     let mut declaration = definition.fleet_declaration(Some(&fleet))?.1.clone();
     stage(StartupProgress::Stage("Check local fleet configuration"));
-    let _startup = store::Store::open(&dir.join("startup"))?;
-    let placement_deadline = super::operator::bind(&dir, &journal, &controller, &mut declaration)
-        .map_err(|error| match error {
-        Error::Invalid(msg) => Error::Invalid(format!("{app}/{fleet}: {msg}")),
-        other => other,
-    })?;
+    let mut placement_deadline =
+        super::operator::bind(&dir, &journal, &controller, &mut declaration).map_err(|error| {
+            match error {
+                Error::Invalid(msg) => Error::Invalid(format!("{app}/{fleet}: {msg}")),
+                other => other,
+            }
+        })?;
     if let Some(deadline) = placement_deadline {
         stage(StartupProgress::Context(
             "Placement approval expires (Unix ns)",
@@ -118,12 +141,13 @@ async fn start_inner(
     }
     stage(StartupProgress::Working("Resolve fleet artifacts"));
     // Resolve prebuilt inputs directly. Recipes use the same builder as canic app build.
-    if definition
-        .canisters
-        .values()
-        .any(|slot| slot.build.is_some())
+    if fresh
+        && definition
+            .canisters
+            .values()
+            .any(|slot| slot.build.is_some())
     {
-        crate::build_app(path, Some(&app), None)?;
+        crate::app_build::build_definition(path, &app, definition, None)?;
     }
     stage(StartupProgress::Working("Start local simulator"));
     set_running(path, Some(&app), Some(&fleet), true)?;
@@ -157,24 +181,27 @@ async fn start_inner(
             "cannot remove the retained local issuer binding from this fleet".into(),
         ));
     }
-    let selected = crate::load_config(path)?.select(Some(&app), Some(&fleet))?;
+    let selected = crate::load_fleet_config(path, Some(&app), Some(&fleet))?
+        .select(Some(&app), Some(&fleet))?;
     stage(StartupProgress::Working("Plan initial installation"));
-    let operation = match crate::fleet_plan::plan_bootstrap(&journal, path, &selected, &controller)?
-    {
-        FleetPlanning::Create { operation, .. } => Some(operation),
-        FleetPlanning::Unchanged { .. } => None,
-        _ => {
-            return Err(Error::Blocked(
-                "fleet deployment changed; review the explicit operation with canic fleet plan"
-                    .into(),
-            ));
-        }
-    };
-    if let Some(operation) = operation {
+    let (operation, pending) =
+        match crate::deployment::bootstrap(&journal, path, &selected, &controller)? {
+            FleetPlanning::Create { operation, .. } => (operation, true),
+            FleetPlanning::Unchanged { operation } => (operation, false),
+            _ => {
+                return Err(Error::Blocked(
+                    "fleet deployment changed; review the explicit operation with canic fleet plan"
+                        .into(),
+                ));
+            }
+        };
+    if pending {
         stage(StartupProgress::Stage("Install fleet canisters"));
         let deadline = Instant::now() + Duration::from_secs(90);
         loop {
-            let outcome = crate::apply(&journal, &operation, &identity, icp).await?;
+            let outcome =
+                crate::deployment::apply_bootstrap(&journal, &selected, &operation, &identity, icp)
+                    .await?;
             if let ApplyOutcome::Fleet {
                 store: Some(_),
                 children,
@@ -197,7 +224,7 @@ async fn start_inner(
         stage(StartupProgress::Stage("Reuse retained fleet installation"));
     }
     stage(StartupProgress::Working("Verify installed canisters"));
-    let ids = installed_services(path, &selected, &journal, &controller, &mut stage).await?;
+    let ids = installed_services(&operation, &selected, &journal, &controller, &mut stage).await?;
     let pools = selected
         .config
         .policy
@@ -213,16 +240,33 @@ async fn start_inner(
             &pools,
         ));
     }
-    let placement_approvals = super::pools::Setup {
-        config: path,
-        journal: &journal,
-        state: &dir,
-        identity: &identity,
-        controller: &controller,
-        icp,
+    let mut placement_approvals = Vec::new();
+    if let Some(review) = crate::deployment::placement(&journal, path, &selected, &controller)? {
+        if selected.config.policy.review_window_secs.is_some()
+            && let FleetPlanning::PlacementPools(terms) = &review.terms
+        {
+            placement_deadline = terms.local_window_deadline();
+        }
+        if !review.complete {
+            crate::deployment::apply_placement(
+                &journal,
+                &selected,
+                &review.operation,
+                &identity,
+                icp,
+            )
+            .await?;
+        }
+        for step in &review.steps {
+            if let Some(call) = step.application_call() {
+                placement_approvals.push(serde_json::json!({
+                    "component":call.command[2], "method":call.method,
+                    "target":step.deployment.as_ref().expect("named placement call").canister,
+                    "operation":step.digest()?,
+                }));
+            }
+        }
     }
-    .apply(&selected, &ids)
-    .await?;
     let Network::Local { url, root_key, .. } = &selected.config.network else {
         return Err(Error::Invalid("expected a local network".into()));
     };
@@ -263,7 +307,11 @@ async fn start_inner(
         .iter()
         .filter(|(name, _)| {
             !matches!(
-                selected.config.canisters[*name].canister_type.as_deref(),
+                selected
+                    .config
+                    .canisters
+                    .get(*name)
+                    .and_then(|s| s.canister_type.as_deref()),
                 Some("root" | "wasm-store")
             )
         })
@@ -302,40 +350,17 @@ async fn start_inner(
 }
 
 async fn installed_services(
-    path: &Path,
+    operation: &str,
     selected: &SelectedFleet,
     journal: &Path,
     controller: &str,
     stage: &mut impl FnMut(StartupProgress<'_>),
 ) -> Result<BTreeMap<String, String>> {
-    let (operations, issues) = crate::fleet::operation_ids(journal, false)?;
-    if !issues.is_empty() {
-        return Err(Error::Blocked(issues.join(", ")));
-    }
-    let mut ids = BTreeMap::new();
-    for operation in operations {
-        let dir = journal.join(&operation);
-        if !crate::fleet_plan::exists(&dir)? {
-            crate::status(journal, &operation)?;
-            continue;
-        }
-        let plan = crate::fleet_plan::load(&dir, &operation)?;
-        if crate::fleet_plan::cancelled(&dir, &operation)? {
-            continue;
-        }
-        if !plan.belongs(selected) || plan.root.signer != controller {
-            return Err(Error::Blocked(
-                "fleet installation has another fleet, network or controller".into(),
-            ));
-        }
-        for (slot, principal) in crate::fleet_plan::installed_ids(&dir, &operation, &plan)? {
-            if ids.insert(slot, principal).is_some() {
-                return Err(Error::Blocked(
-                    "conflicting fleet installation evidence".into(),
-                ));
-            }
-        }
-    }
+    let installed = crate::fleet_plan::installed_services(journal, operation)?;
+    let ids: BTreeMap<_, _> = installed
+        .iter()
+        .map(|(slot, target)| (slot.clone(), target.canister.clone()))
+        .collect();
     let root_slot = selected.config.infrastructure_slot("root")?;
     let root_id = ids
         .get(root_slot)
@@ -360,16 +385,16 @@ async fn installed_services(
         let target = ids
             .get(name)
             .ok_or_else(|| Error::Blocked(format!("missing installed service {name}")))?;
-        let wasm = crate::artifact::inspect(&selected.wasm_path(path, name, None)?)?;
+
         let expected = if name == root_slot {
             controller
         } else {
             root_id
         };
         let (hash, controllers) = crate::fleet::observe(&client, target).await?;
-        if hash != wasm.sha256 || controllers != [expected] {
+        if hash != installed[name].module || controllers != [expected] {
             return Err(Error::Blocked(format!(
-                "{name} differs from its declared Wasm or controller; inspect fleet status"
+                "{name} differs from its approved Wasm or controller; inspect fleet status"
             )));
         }
     }

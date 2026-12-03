@@ -82,6 +82,11 @@ fn render(report: &FleetPlacements) -> String {
         configured.saturating_sub(read),
         report.slots.len() - configured,
         subnets.len(),
-        bordered_table(&["SLOT", "TYPE", "CANISTER", "SUBNET", "OUTCOME"], &rows)
+        crate::topology::color_rows(
+            bordered_table(&["SLOT", "TYPE", "CANISTER", "SUBNET", "OUTCOME"], &rows),
+            3,
+            rows.iter().map(|r| crate::topology::badge_color(&r[1])),
+            crate::args::ColorMode::Auto.stdout()
+        )
     )
 }

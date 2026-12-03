@@ -21,6 +21,7 @@ pub(super) fn prepare(
     controller: &str,
     cycles: Option<u64>,
     execute_at_ns: Option<u64>,
+    fleet_origin: Option<&str>,
 ) -> Result<Installation> {
     let slots = &selected.config.canisters;
     let store_name = selected.config.infrastructure_slot("wasm-store")?;
@@ -40,7 +41,7 @@ pub(super) fn prepare(
         .policy
         .subnet_child_limit
         .unwrap_or(canic_management_protocol::stored::DEFAULT_SUBNET_CHILD_LIMIT);
-    if children.is_empty() || children.len() > limit as usize {
+    if (children.is_empty() && fleet_origin.is_none()) || children.len() > limit as usize {
         return Err(Error::Invalid(format!(
             "fleet declares {} direct application children under {root_name}; supported range is 1..={limit} (Wasm Store is separate)",
             children.len()
@@ -133,7 +134,8 @@ pub(super) fn prepare(
         signer: controller.into(),
         artifact: artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?,
         action: crate::PlanAction::Create {
-            bootstrap: (issuer_service.is_some()
+            bootstrap: (fleet_origin.is_some()
+                || issuer_service.is_some()
                 || selected.config.policy.subnet_child_limit.is_some()
                 || children.len() > 3)
                 .then_some(canic_management_protocol::stored::RootBootstrap {
@@ -252,6 +254,7 @@ pub(super) fn prepare(
         .config
         .policy
         .coordinator_cycles()
+        .filter(|_| fleet_origin.is_none())
         .map(|_| {
             store::read(
                 &config_path
@@ -281,6 +284,7 @@ pub(super) fn prepare(
         })
         .transpose()?;
     let plan = FleetPlan {
+        fleet_origin: fleet_origin.map(str::to_owned),
         coordinator: coordinator.map(Box::new),
         shard_verifier: selected.config.policy.has_attested_shards(),
         issuer_service,

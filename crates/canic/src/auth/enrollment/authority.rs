@@ -120,6 +120,25 @@ impl Authority {
         Ok(authority)
     }
 
+    /// Current grant and generation, for synchronizing a pool-bound receiver.
+    #[must_use]
+    pub fn current_grant(&self) -> (&Grant, u64, bool) {
+        (&self.row.grant, self.generation, self.row.revoked)
+    }
+
+    /// Whether this exact snapshot can still acknowledge the receiver's first installation.
+    #[must_use]
+    pub fn accepts_confirmation(&self, request: Request, now: u64) -> bool {
+        !self.row.revoked
+            && now < request.receipt_deadline_ns
+            && self.row.last.as_ref().is_some_and(|s| {
+                s.request == request
+                    && !s.revoked
+                    && now < s.expires_at_ns
+                    && s.generation == self.generation
+            })
+    }
+
     /// Exact configuration retry never replaces a grant or revives its key.
     pub fn matches(&self, grant: &Grant) -> Result<(), Error> {
         if self.row.grant == *grant {

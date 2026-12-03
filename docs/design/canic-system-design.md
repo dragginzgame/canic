@@ -438,9 +438,14 @@ slot may select its subnet with `subnet`. Host binds that target into its
 ledger request and verifies placement before installing Root. Placement review
 uses the installed principals and certified Root subnet. Its approval covers
 preparation at the Coordinator and acknowledgement through Root. The guided
-`canic fleet deploy` command presents both approvals. The Host bootstrap creates
-one Root per fleet operation. Additional subnet Roots currently have a runtime
-enrollment contract and a two-subnet simulator witness.
+`canic fleet deploy` command presents both approvals. The initial Host bootstrap creates one Root. Subsequent subnet additions use the same two deployment stages.
+
+**Additional subnet bootstrap.** The operator selects the target subnet within
+the existing coordinated fleet. Install one operator-controlled Root and one
+Wasm Store on that subnet under the new Root’s control. The initial application
+service count is zero. Placement of services is a separate approval. Enrollment
+uses the existing fleet Coordinator and the verified principal of the new Root.
+The original deployment journal and its operator own every addition. One reservation per target subnet retains the original creation and spending exposure through interruption.
 
 ### Repository and workspace boundary
 
@@ -608,7 +613,7 @@ Toko’s fixture uses the selected ICP identity to supply simulator-only cycles 
 
 The six runnable examples use their checked-in app declarations. From the repository root, the operator selects an example with `--app`, starts its persistent local fleet with `canic fleet start`, and serves the shared console with `canic fleet status --serve`. Restart reuses its simulator identities, install inputs and original finite pool approvals. Each named application service may supply bounded install bytes through `service_install_args`. The fleet plan retains those exact bytes before Root exists, applies the selected receiver or service envelope at installation and refuses a changed input on replan. The legacy local startup and trust review below applies to these same persistence boundaries.
 
-For Canic #147 the maintainer selected one seven-day default placement window for a persistent local fleet that declares shards or a registry and supplies no absolute placement deadlines. A fleet can shorten the window with `local_placement_window_secs` (1–604800 seconds). Supplying any absolute shard or registry deadline selects explicit deadlines for all of them. On its first start the selected operator binds an absolute deadline to that fleet's shard and registry terms, including registry singleton creation. Startup retains the binding before issuing effects, reuses it across retry and restart, and refuses changed terms or expiry. A separate fleet gets its own binding. Worker pools normally require an absolute deadline. A persistent local worker pool can explicitly set `local_no_expiry = true` to give its hub the lifetime worker and cycle allowances with the maximum representable IC timestamp. Restart preserves those approved limits. Standby approvals retain their existing deadlines. The operator can inspect the bound deadline in local startup output and the connection record. The legacy placement review at `377fbceb` below covers durable allocation identity. Installation-relative authority belongs to the current local Host, which owns the operator binding and journal.
+Persistent local shard and registry fleets default to a seven-day growth window. A fleet can set `local_placement_window_secs` to 301–604800 seconds. Absolute declarations require deadlines for every shard and registry. First startup binds the operator, duration and covered terms. The placement review fixes the absolute deadline for those grants and the registry singleton. Earlier first-start bindings retain their original deadlines. A completed fleet can restart after expiry and report its expired grants. Growth requires separate authorization. An operator can discard an unused placement review under the original journal lock, preserving its digest and bytes. A retained or prepared step fences replacement. A separate fleet gets its own binding. Worker pools normally require an absolute deadline. A persistent local worker pool can explicitly set `local_no_expiry = true` to give its hub the lifetime worker and cycle allowances with the maximum representable IC timestamp. Restart preserves those approved limits. Standby approvals retain their existing deadlines. The operator can inspect the bound deadline in local startup output and the connection record. The legacy placement review at `377fbceb` below covers durable allocation identity. Installation-relative authority belongs to the current local Host, which owns the operator binding and journal.
 
 During local startup, Canic submits the signed calls and reports deployment progress. It forwards interactive signer prompts and failures. Pass `-v` or `--verbose` to `canic fleet start` to see ICP’s full sign-only transcript. Canic owns the ICP transcript rules and signed-request validation. Interactive child execution belongs in `ic-host-process`. Canic uses the foreground runner in `ic-host-process` 0.81.7. The runner inherits stdin and preserves the signer’s stdout redirect to stderr, so `--json` stdout contains only the CLI result. Canic observes signer stderr separately and forwards prompts as they arrive. [IC Tooling #21](https://github.com/dragginzgame/ic-tooling/issues/21)
 
@@ -832,6 +837,18 @@ Qualification must cover unauthorized ingress and canister callers; malicious pa
 Revocation prevents new authority. It does not erase a possibly issued paid effect. Minimal reconciliation authority must remain available to settle the original effect without permitting new discretionary spending. Recovery access is explicit and narrowly scoped.
 
 ## 7 Durable operations and uncertainty
+
+A repeated deployment uses the original bootstrap and placement approvals. The
+journal owns their Wasms, principals, signed requests and deadlines. A fresh
+placement review reads installed service modules from that bootstrap and reads
+new dynamic releases from the application. Local startup uses the same stages.
+A subnet addition uses the installed Coordinator receipt and the original
+operator. Its approval covers the additional Root and Store.
+
+Deployment commands validate the selected fleet, its shared app definitions
+and conflicting principal bindings. A fleet journal can grow past 128 operations.
+These boundaries keep ordinary restarts independent of replaceable build
+outputs and unrelated fleet policy.
 
 Distributed effects require durable domain records; they do not require a general workflow engine. Use a small shared vocabulary while retaining each domain's actual state machine:
 
@@ -1550,8 +1567,8 @@ or automatic enrollment, storage, timer or activation hooks are selected.
 
 The installed qualification application uses the lease-backed `StableReceiver`
 and pulls a protected grant from an actual Root. Root
-admits up to 32 receiver principals under its existing controller boundary, matching
-the fleet slot limit. Each receiver owns one immutable audience/issuer/Ed25519-key/role/scope
+admits individually approved receivers under its controller boundary. There is no
+fixed enrollment count. New grants update one receiver row and the retained count. Each receiver owns one immutable audience/issuer/Ed25519-key/role/scope
 grant and its own snapshot history. Revocation retains that slot. Configuration
 retries cannot clear it. A controller may ask Root to trigger a registered receiver's
 fixed refresh endpoint. The receiver checks its actual controller and pulls its
@@ -1866,6 +1883,8 @@ the experimental peer-enabled installation layout; use a fresh installation.
 
 #### Role admission for dynamic children
 
+For browser credentials, each opted-in placement branch has a separate operator-approved Auth grant. Root enrolls the verified installation when it reaches readiness and returns its principal even while the receiver’s first snapshot is pending. The receiver pulls from its installed Root during sign-in. The parent never selects an enrollment principal. See the [placement enrollment contract](../demos/auth.md#enroll-future-children-during-placement).
+
 A named directory guard covers fixed services. The next consumer is a receiver
 whose method admits any installed `user_shard` of its fleet. Keep individual
 shards out of the shared directory. Issuance must derive membership from Root's
@@ -1999,12 +2018,12 @@ partition key and decreasing its count. The rewrite retains the creation generat
 and validates counts against actual claims on reopen. A closed issuer by itself
 cannot release a single application key.
 
-After drain, use dormancy only while outstanding role proofs require a wait.
+After drain, use the retirement module only while outstanding role proofs require a wait.
 Root retains the original generation, closure deadline and retirement evidence
 outside the child. Its issuer records closure time plus the full two-hour proof
 lifetime for that principal and generation. This bounds every previous proof
 without a stable write on each renewal. Replaying closure returns the original
-deadline. The dormant child has no renewal timer or outgoing work.
+deadline. The retiring child has no renewal timer or outgoing work.
 When Root can establish that no old proof remains usable and the release
 conditions below hold, it uninstalls the code and verifies the result before
 admitting the principal to the [standby pool](#release-to-reusable-capacity).
@@ -2013,10 +2032,10 @@ and verification. A missing proof record leaves eligibility unresolved.
 
 For a managed shared shard, the controller submits one `retire-shard`
 approval binding Root, principal, slot, original generation, minimum remaining
-cycles, absolute deadline and an immutable dormant release in the pool’s Store.
+cycles, absolute deadline and an immutable retirement release in the pool’s Store.
 Installing that release erases the application state. Root requires an empty
 draining allocation with issuance already closed. It pins the release, checks
-the installed module and sole controller, then verifies the dormant receipt.
+the installed module and sole controller, then verifies the retirement receipt.
 At or after proof expiry it can stop and uninstall the canister, verify empty
 code and snapshot state, and restart it. Only the final running, funded observation
 admits the principal to standby. The approval must outlast proof expiry and may
@@ -2025,14 +2044,14 @@ Retry with the same approval. An expired dispatch window leaves unresolved work
 in Root custody. Reassignment keeps the original physical slot and issues a
 fresh allocation generation.
 
-The supplied `canic-dormant` Wasm is built independently like Root. It accepts
+The `canic-retired` package builds `retired.wasm` independently like Root. It accepts
 one installation binding with the original generation and deadline, checks its own
 principal and installing controller, and retains that receipt across upgrades.
 Its only replicated endpoint reads that receipt. Legacy reset selection at
 `377fbce` (`canic-host/.../operation_selection/retirement/reset`, history
 `e2e35cec`) bound the replacement artifact before retiring old custody and
 blocked reset on an unresolved paid effect. Keep those requirements on the
-effect owner when driving the dormant installation.
+effect owner when driving the retirement installation.
 
 Provide a separately approved early re-adoption decision binding the original
 fleet, principal and assignment, the intended destination and the outstanding
@@ -2875,7 +2894,7 @@ A surviving same-subnet executor may receive ready capacity. Otherwise assets re
 The standby pool is a retained inventory of **uninstalled canisters** on the
 managed subnet. It can contain freshly created empty canisters as well as
 verified returns. Parked application workers keep their code and allocation.
-Dormant canisters awaiting proof expiry remain in retirement custody. Neither
+Retiring canisters awaiting proof expiry remain in retirement custody. Neither
 is available for a pool claim.
 
 Before marking a return available, the surviving owner retains the release

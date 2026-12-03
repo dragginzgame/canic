@@ -1,6 +1,41 @@
 # Canic runtime changelog
 
-Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
+Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
+
+## [0.301.0] - 2026-12-03
+
+Root enrolls future verified shards, registry instances and their singletons under an explicitly approved placement grant. The parent receives the installed principal immediately. Browser sign-in fetches the first snapshot and retries after an interrupted pull. With the local simulator prepared, exercise shard and repeated-parent enrollment.
+
+```sh
+bash scripts/dev/test-store.sh user-directory
+bash scripts/dev/test-store.sh db-roles
+```
+
+The `canic-retired` package builds `retired.wasm`. Root controllers can list retiring canisters from the first recorded phase until they return to standby. Each row shows the current phase and proof deadline. Run these commands from a configured fleet with an updated Root and its controller PEM.
+
+```sh
+canic fleet retiring --identity /path/to/controller.pem
+canic fleet retiring --identity /path/to/controller.pem --json
+```
+
+A previously enrolled receiver refreshes stale Root authority during browser sign-in while its grant is live. Sign-in can also retry a controller-started initial refresh once the original 30-second window expires. With the local simulator prepared, exercise idle sign-in, interrupted refresh, revocation and upgrade recovery.
+
+```sh
+bash scripts/dev/test-store.sh user-directory
+```
+
+Root can retain more than 32 Auth receivers. Existing grants, revocations and replay history reopen on upgrade. With the local simulator prepared, exercise 257 grants and a Root upgrade.
+
+```sh
+bash scripts/dev/test-auth.sh root_reopens_more_than_255_receivers_with_their_original_grants
+```
+
+A subnet Root can start with zero application services and an explicit child ceiling.
+With PocketIC prepared, exercise installation, enrollment and upgrade on two subnets.
+
+```sh
+bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets
+```
 
 ## [0.300.0] - 2026-12-03
 

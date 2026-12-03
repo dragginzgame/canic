@@ -12,6 +12,28 @@ fn preview(
 }
 
 #[test]
+fn selected_fleet_ignores_sibling_policy_but_preserves_network_membership() {
+    let dir = crate::tests::temp_workspace();
+    let path = dir.path().join("canic.toml");
+    let selected = "[apps.demo.fleets.live]\nnetwork={kind='Mainnet'}\ncanisters.root.id='rrkah-fqaaa-aaaaa-aaaaq-cai'\n";
+    let sibling = "[apps.demo.fleets.other]\nnetwork={kind='Mainnet'}\nsubnet_child_limit='typo'\n";
+    std::fs::write(&path, format!("{selected}{sibling}")).unwrap();
+    assert!(load_fleet_config(&path, Some("demo"), Some("live")).is_ok());
+    assert!(load_fleet_config(&path, Some("demo"), Some("other")).is_err());
+    std::fs::write(
+        &path,
+        format!("{selected}{sibling}canisters.root.id='rrkah-fqaaa-aaaaa-aaaaq-cai'\n"),
+    )
+    .unwrap();
+    assert!(
+        load_fleet_config(&path, Some("demo"), Some("live"))
+            .unwrap_err()
+            .to_string()
+            .contains("two fleets")
+    );
+}
+
+#[test]
 fn fleets_reuse_named_definitions_above_the_former_count_limits() {
     use std::fmt::Write;
 

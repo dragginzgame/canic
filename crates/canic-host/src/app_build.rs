@@ -49,6 +49,15 @@ pub fn build_app(
 ) -> Result<Vec<BuiltCanister>> {
     let config = crate::config::load_build_config(path, app)?;
     let (app_name, app) = config.select_app(app)?;
+    build_definition(path, app_name, app, canister)
+}
+
+pub(crate) fn build_definition(
+    path: &Path,
+    app_name: &str,
+    app: &crate::AppConfig,
+    canister: Option<&str>,
+) -> Result<Vec<BuiltCanister>> {
     let mut app = app.clone();
     if app.fleets.values().any(|f| f.policy.coordinator.is_some()) {
         let mut coordinator = app

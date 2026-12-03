@@ -65,6 +65,7 @@ async fn threshold_credentials_reopen_rotate_and_obey_the_approved_fee() {
         audience: approved.audience.application_id,
         network: approved.audience.canonical_network_id,
         role: "user".into(),
+        pool_enrollment: false,
         limits: LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 300,

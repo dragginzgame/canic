@@ -56,7 +56,7 @@ pub fn wire_manifest(path: &Path, selected: Option<&str>) -> Result<(PathBuf, Ve
             .ok_or_else(|| Error::Invalid(format!("{name} has no build recipe")))?;
         if matches!(
             recipe.package.as_str(),
-            "canic-root" | "ic-wasm-store" | "canic-dormant"
+            "canic-root" | "ic-wasm-store" | "canic-retired"
         ) {
             continue;
         }

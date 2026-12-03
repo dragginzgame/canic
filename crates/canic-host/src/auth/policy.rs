@@ -391,7 +391,12 @@ impl FleetConfig {
         {
             return Err(invalid("receiver install differs from the configured Root"));
         }
-        policy.encode_install(root, policy.issuer.resolved(&self.canisters)?, application)
+        policy.install(
+            root,
+            policy.issuer.resolved(&self.canisters)?,
+            application,
+            self.policy.pool_auth.contains_key(name),
+        )
     }
 }
 
@@ -402,11 +407,22 @@ impl ReceiverPolicy {
         issuer: &str,
         application: Vec<u8>,
     ) -> Result<Vec<u8>> {
+        self.install(root, issuer, application, false)
+    }
+
+    fn install(
+        &self,
+        root: &str,
+        issuer: &str,
+        application: Vec<u8>,
+        pool_enrollment: bool,
+    ) -> Result<Vec<u8>> {
         let root = principal(root)?;
         if root.as_slice().last() != Some(&1) {
             return Err(invalid("receiver needs a Root canister"));
         }
         Install {
+            pool_enrollment,
             root,
             issuer: principal(issuer)?,
             network: hex32("network_id", &self.network_id)?,

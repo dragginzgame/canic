@@ -9,7 +9,7 @@
       "members": [
         "canic-macros",
         "canic",
-        "canic-dormant",
+        "canic-retired",
         "canic-management-protocol",
         "canic-coordinator",
         "canic-management",

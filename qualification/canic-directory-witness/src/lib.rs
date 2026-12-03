@@ -107,7 +107,7 @@ fn install_args(bytes: &[u8]) -> Result<Installation, &'static str> {
             application: vec![],
         }));
     }
-    if let Ok(child) = Install::decode(bytes) {
+    if let Some(child) = Install::approved(bytes)? {
         if !child.application.is_empty() {
             let binding = ServiceInstall::decode(&child.application)?;
             if binding.canister_type != child.canister_type || !binding.application.is_empty() {

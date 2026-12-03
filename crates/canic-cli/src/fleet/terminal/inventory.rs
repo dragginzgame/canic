@@ -45,6 +45,7 @@ pub(super) fn render(
     canisters.sort_by_cached_key(|target| {
         let name = index.name(&target.network_id, &target.canister);
         (
+            name.as_deref() != Some("coordinator"),
             tree.iter()
                 .position(|(slot, _)| Some(*slot) == name.as_deref())
                 .unwrap_or(usize::MAX),
@@ -82,8 +83,9 @@ pub(super) fn render(
             let mut label = name.clone().unwrap_or_else(|| "—".into());
             if let Some(config) = configuration
                 && let Some(name) = &name
+                && let Some(slot) = config.config.canisters.get(name)
             {
-                let mut parent = config.config.canisters[name].parent.as_deref();
+                let mut parent = slot.parent.as_deref();
                 let mut complete = true;
                 let mut visited = std::collections::BTreeSet::new();
                 while let Some(slot) = parent {
@@ -154,30 +156,23 @@ pub(super) fn render(
             Alignment::Right,
         ],
     );
-    // IC Host owns escaping and alignment. Apply colour only after it has rendered rows.
-    for (index, line) in table.lines().enumerate() {
-        let style = index
-            .checked_sub(2)
-            .and_then(|index| rows.get(index).map(|row| (row, canisters[index])))
-            .and_then(|(row, target)| {
-                if row[4] == "UNKNOWN" {
-                    Some("33")
-                } else {
-                    if labels::is_controller(snapshot, target) {
-                        return Some("35");
-                    }
-                    match row[2].as_str() {
-                        "manager" => Some("36"),
-                        _ => None,
-                    }
-                }
-            });
-        if let Some(style) = style.filter(|_| color) {
-            writeln!(output, "\x1b[{style}m{line}\x1b[0m").expect("writing to String");
+    let styles = rows.iter().zip(&canisters).map(|(row, target)| {
+        if row[4] == "UNKNOWN" {
+            Some("33")
         } else {
-            writeln!(output, "{line}").expect("writing to String");
+            crate::topology::badge_color(&row[2]).or_else(|| {
+                if labels::is_controller(snapshot, target) {
+                    Some("35")
+                } else if row[2] == "manager" {
+                    Some("36")
+                } else {
+                    None
+                }
+            })
         }
-    }
+    });
+    output.push_str(&crate::topology::color_rows(table, 2, styles, color));
+    output.push('\n');
     for target in &canisters {
         if let Some(availability) = &target.availability {
             writeln!(

@@ -96,7 +96,7 @@ pub(crate) fn run(
     icp: &Path,
     mut report: impl FnMut(&str),
 ) -> Result<Option<(String, String)>> {
-    let source = read_source_file(path)?;
+    let source = read_source_file::<toml::Value>(path)?;
     let Some(setup) = source
         .apps
         .get(app)

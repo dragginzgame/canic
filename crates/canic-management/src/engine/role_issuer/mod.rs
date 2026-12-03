@@ -217,8 +217,11 @@ pub fn close(subject: Principal, generation: &Bytes<32>) -> Result<u64, RoleErro
         entries.push((subject, generation, deadline));
         issuer.closed = List::new(entries).map_err(|_| RoleError::Capacity)?;
         cell.set(issuer.bytes());
-        Ok(deadline)
-    })
+        Ok(())
+    })?;
+    #[cfg(feature = "auth")]
+    super::auth_grants::pool::seal(subject, generation, api::time());
+    Ok(deadline)
 }
 
 #[cfg(test)]

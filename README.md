@@ -95,7 +95,7 @@ This reads public ICP and cycles-ledger balances for the Canic operator's defaul
 
 ### Release groups
 
-Choose `tools` for Host, the CLI and its embedded console, or `runtime` for the SDK, macros, management crates, Dormant and Root. Examples follow the runtime version and stay private. The qualification workspace keeps its own package versions. A tools release leaves deployed fleets on their installed Wasm.
+Choose `tools` for Host, the CLI and its embedded console, or `runtime` for the SDK, macros, management crates, the retirement module and Root. Examples follow the runtime version and stay private. The qualification workspace keeps its own package versions. A tools release leaves deployed fleets on their installed Wasm.
 
 ```sh
 make deps-list

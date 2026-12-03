@@ -13,6 +13,39 @@ use canic_management_protocol::{
 use ic_platform_protocol::management as mgmt;
 use ic_platform_types::Principal;
 
+/// Read active retirements. The cursor bounds work even across empty pages.
+/// # Panics
+/// Requires an open Root and its controller as caller.
+#[must_use]
+pub fn list_retiring(
+    start: u32,
+) -> (
+    Vec<canic_management_protocol::stored::RetiringRow>,
+    Option<u32>,
+) {
+    use canic_management_protocol::stored::{RetirementPhase, RetiringRow};
+    assert!(api::is_controller(&api::caller()));
+    STATE.with_borrow(|state| {
+        let state = state.as_ref().expect("open Root");
+        let mut page = state.pools.retirements.range(ChildId::from_raw(start)..);
+        let rows = page
+            .by_ref()
+            .take(32)
+            .filter_map(|(_, retirement)| {
+                let child = &retirement.input.approval;
+                (retirement.phase != RetirementPhase::Returned).then(|| RetiringRow {
+                    phase: retirement.phase.label().into(),
+                    principal: child.child.clone(),
+                    slot: child.slot,
+                    proof_deadline_ns: retirement.proof_deadline,
+                })
+            })
+            .collect();
+        let next = page.next().map(|(_, r)| r.input.approval.slot);
+        (rows, next)
+    })
+}
+
 mod service;
 pub use service::reserve_service;
 pub(super) use service::validate_reservations;

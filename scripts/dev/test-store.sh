@@ -114,7 +114,7 @@ if [[ "$scope" == all || "$scope" == directory ]]; then
     cargo build --locked -p example-user-directory-hub --features operator-client --bin example-user-directory-hub-client --message-format=json-render-diagnostics > "$records"
     cp -- "$(bash scripts/dev/cargo-artifact.sh executable example-user-directory-hub-client "$records")" target/store/hub.client
     build recycled-miner example-miner-pool-miner
-    build dormant canic-dormant
+    build retired canic-retired
     "$cli" --json artifact endpoints "target/store/root.wasm" |
         jq -e '[.endpoints[].name] as $names |
             ($names | contains(["acquire_placement", "approve_child_creation", "configure_subnet_capacity", "increase_pool_limit", "change_child_funding", "change_auth_access"])) and

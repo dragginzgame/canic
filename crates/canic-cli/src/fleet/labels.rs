@@ -13,14 +13,18 @@ pub(super) fn canister_type<'a>(
     {
         return canister_type;
     }
-    if let Some(name) = index.name(&target.network_id, &target.canister)
-        && let Some(canister_type) = snapshot
+    if let Some(name) = index.name(&target.network_id, &target.canister) {
+        if name == "coordinator" {
+            return "coordinator";
+        }
+        if let Some(canister_type) = snapshot
             .configuration
             .as_ref()
             .and_then(|config| config.config.canisters.get(&name))
             .and_then(|slot| slot.canister_type.as_deref())
-    {
-        return canister_type;
+        {
+            return canister_type;
+        }
     }
     if let Some(manager) = snapshot.managers.iter().find(|manager| {
         manager.network_id == target.network_id && manager.manager == target.canister

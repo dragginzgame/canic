@@ -16,11 +16,11 @@ pub use runtime::serve;
 mod fixture;
 pub(crate) const FIXTURE_ISSUER: &str = "local_fixture";
 mod operator;
-mod pools;
+
 mod startup;
 pub use startup::{StartupProgress, start, start_with_progress};
 
-fn directory(config: &Path, app: &str, fleet: &str) -> PathBuf {
+pub(crate) fn directory(config: &Path, app: &str, fleet: &str) -> PathBuf {
     config
         .parent()
         .unwrap_or(Path::new("."))
@@ -58,17 +58,10 @@ pub fn select_for_status(
     app: Option<&str>,
     fleet: Option<&str>,
 ) -> Result<(crate::SelectedFleet, Option<String>)> {
-    let mut config = config::load_declarations(path)?;
-    let (app, definition) = config.select_app(app)?;
-    let app = app.to_owned();
-    let fleet = definition.fleet_declaration(fleet)?.0.to_owned();
-    config.apps.retain(|name, definition| {
-        definition.fleets.retain(|name, _| name == &fleet);
-        name == &app
-    });
+    let mut config = config::load_fleet_declarations(path, app, fleet)?;
     let mut discrepancy = None;
     bind_local(path, &mut config, Some(&mut discrepancy))?;
-    Ok((config.select(Some(&app), Some(&fleet))?, discrepancy))
+    Ok((config.select(app, fleet)?, discrepancy))
 }
 
 fn bind_local(
@@ -100,6 +93,16 @@ fn bind_local(
                         // The relative window applies only to an unbound declaration. Inspection
                         // never supplies replacement deadlines or updates the retained approval.
                         decl.local_placement_window_secs = None;
+                    }
+                    if decl.policy.review_window_secs.is_some()
+                        && let Some(deadline) = crate::deployment::retained_local_window(
+                            &config::journal_path(path, app, fleet, decl.journal.as_deref()),
+                            app,
+                            fleet,
+                            &binding,
+                        )?
+                    {
+                        decl.policy.set_local_deadline(deadline);
                     }
                 } else if decl.placement_window_secs().is_some() {
                     return Err(Error::Blocked(format!(
@@ -178,7 +181,7 @@ fn selection(
     app: Option<&str>,
     fleet: Option<&str>,
 ) -> Result<(String, String, PathBuf, PathBuf)> {
-    let config = config::load_declarations(path)?;
+    let config = config::load_fleet_declarations(path, app, fleet)?;
     let (app, def) = config.select_app(app)?;
     let (fleet, decl) = def.fleet_declaration(fleet)?;
     if !matches!(decl.network, FleetNetwork::Unbound(_)) || decl.lifetime.is_some() {

@@ -1,5 +1,44 @@
 # Root and its children
 
+The `canic-retired` package builds `retired.wasm`. Root controllers can list retiring canisters from the first recorded phase until they return to standby. Each row shows the current phase and proof deadline. Run these commands from a configured fleet with an updated Root and its controller PEM.
+
+```sh
+canic fleet retiring --identity /path/to/controller.pem
+canic fleet retiring --identity /path/to/controller.pem --json
+```
+
+## Add a subnet Root
+
+Start with an enrolled fleet, its original deployment journal, the original
+operator identity, and built Root and Wasm Store artifacts. Substitute the
+actual app, fleet, subnet and identity. On mainnet the guided command reviews
+a creation debit ceiling of 2T cycles for Root and 1T for its colocated Store.
+After installation it presents a separate approval to enroll the exact Root
+with the fleet’s existing Coordinator.
+
+```sh
+canic fleet deploy --app APP --fleet FLEET --identity OPERATOR --subnet SUBNET
+canic fleet status --app APP --fleet FLEET
+```
+
+If interrupted, run the same command in the original workspace. The subnet
+reservation retains its original operation. Status reports the additional Root,
+Store and enrollment from receipts. Application services have their own placement.
+
+For automation, each review prints the digest for its matching apply:
+
+```sh
+canic fleet bootstrap review --app APP --fleet FLEET --identity OPERATOR --subnet SUBNET
+canic fleet bootstrap apply DIGEST --app APP --fleet FLEET --identity OPERATOR --subnet SUBNET
+canic fleet placement review --app APP --fleet FLEET --identity OPERATOR --subnet SUBNET
+canic fleet placement apply DIGEST --app APP --fleet FLEET --identity OPERATOR --subnet SUBNET
+```
+
+On a local replica with two application subnets, also pass
+`--local-routing-canister PRINCIPAL` on each deployment command. Use an existing
+canister on the target subnet. Host checks its placement before sending the local
+creation request. The default managed local simulator has one application subnet.
+
 ## Build the published Root and its operator client
 
 Every Canic app gets a Root and a separate Wasm Store automatically. Build it with `canic app build --canister root`.

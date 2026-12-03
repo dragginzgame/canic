@@ -141,6 +141,8 @@ pub enum Placement {
     Busy,
     /// New creation lacks current funding or approval.
     GrowthRefused,
+    /// Installed and assigned. Root still awaits the receiver's first snapshot acknowledgement.
+    EnrollmentPending(Allocation, String),
 }
 
 /// Client interpretation of a Root placement reply.
@@ -178,7 +180,7 @@ impl Placement {
     /// Refuses an assigned target that is not canonical canister text.
     pub fn into_outcome(self) -> Result<PlacementOutcome, &'static str> {
         Ok(match self {
-            Self::Assigned(allocation, text) => {
+            Self::Assigned(allocation, text) | Self::EnrollmentPending(allocation, text) => {
                 PlacementOutcome::Assigned(allocation, assigned_principal(&text)?)
             }
             Self::Pending(allocation) => PlacementOutcome::Pending(allocation),
@@ -199,7 +201,8 @@ impl Placement {
     pub fn assigned_target(
         &self,
     ) -> Result<Option<(&Allocation, ic_platform_types::Principal)>, &'static str> {
-        let Self::Assigned(allocation, text) = self else {
+        let (Self::Assigned(allocation, text) | Self::EnrollmentPending(allocation, text)) = self
+        else {
             return Ok(None);
         };
         Ok(Some((allocation, assigned_principal(text)?)))

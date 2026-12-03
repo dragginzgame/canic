@@ -51,6 +51,15 @@ pub(super) enum ColorMode {
 }
 
 impl ColorMode {
+    pub(crate) fn stdout(self) -> bool {
+        use std::io::IsTerminal as _;
+        self.enabled(
+            std::io::stdout().is_terminal(),
+            std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()),
+            std::env::var_os("TERM").is_some_and(|value| value == "dumb"),
+        )
+    }
+
     pub(super) fn enabled(self, terminal: bool, no_color: bool, dumb: bool) -> bool {
         match self {
             Self::Auto => terminal && !no_color && !dumb,
@@ -312,7 +321,7 @@ pub(super) enum FleetCommand {
     Deploy(DeploymentArgs),
     /// Review and apply exact Store publications and placement grants.
     #[command(subcommand)]
-    Placement(DeploymentStage),
+    Placement(PlacementStage),
     /// Adopt existing empty canisters into this fleet's standby pool.
     #[command(group(clap::ArgGroup::new("candidates").args(["principals", "file"]).required(true)))]
     Adopt {
@@ -445,6 +454,14 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },
+    /// List retiring canisters and their progress toward standby.
+    Retiring {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+        /// Sign the query with this Root controller's PEM.
+        #[arg(long, value_name = "PEM")]
+        identity: PathBuf,
+    },
     /// List Root's standby inventory with each principal, source and current state.
     StandbyPool {
         #[command(flatten)]
@@ -563,7 +580,8 @@ impl CanisterConfigArgs {
         state_dir: Option<&std::path::Path>,
     ) -> canic_host::Result<ResolvedFleet> {
         let path = self.config.path(self.app.as_deref())?;
-        let config = canic_host::load_config(&path)?;
+        let config =
+            canic_host::load_fleet_config(&path, self.app.as_deref(), self.fleet.as_deref())?;
         let fleet = config.select(self.app.as_deref(), self.fleet.as_deref())?;
         let journal = journal_path(&path, &fleet, state_dir);
         Ok(ResolvedFleet {
@@ -617,6 +635,12 @@ pub(super) enum CanisterCommand {
 
 #[derive(Args)]
 pub(super) struct DeploymentArgs {
+    /// Add or resume Root and Wasm Store on this subnet of an existing coordinated fleet.
+    #[arg(long, value_name = "SUBNET")]
+    pub subnet: Option<String>,
+    /// Local simulator routing principal on the additional subnet.
+    #[arg(long, requires = "subnet", value_name = "PRINCIPAL")]
+    pub local_routing_canister: Option<String>,
     #[command(flatten)]
     pub scope: FleetScope,
     /// Operator ICP identity that owns the deployment.
@@ -639,6 +663,27 @@ pub(super) enum DeploymentStage {
     Review(DeploymentArgs),
 }
 
+#[derive(Subcommand)]
+pub(super) enum PlacementStage {
+    #[command(flatten)]
+    Stage(DeploymentStage),
+    /// Retire an unused placement review so the operator can review fresh terms.
+    Discard {
+        #[arg(value_name = "DIGEST")]
+        digest: String,
+        #[command(flatten)]
+        operator: DeploymentArgs,
+    },
+}
+impl PlacementStage {
+    pub fn operator(&self) -> &DeploymentArgs {
+        match self {
+            Self::Stage(s) => s.operator(),
+            Self::Discard { operator, .. } => operator,
+        }
+    }
+}
+
 impl DeploymentStage {
     pub fn operator(&self) -> &DeploymentArgs {
         match self {
@@ -650,7 +695,8 @@ impl DeploymentStage {
 impl FleetCommand {
     pub(super) fn scope(&self) -> Option<&FleetScope> {
         match self {
-            Self::Bootstrap(stage) | Self::Placement(stage) => Some(&stage.operator().scope),
+            Self::Bootstrap(stage) => Some(&stage.operator().scope),
+            Self::Placement(stage) => Some(&stage.operator().scope),
             Self::Deploy(operator) => Some(&operator.scope),
             Self::Plan(PlanArgs { scope, .. })
             | Self::Cancel { scope, .. }

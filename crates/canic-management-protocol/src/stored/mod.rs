@@ -235,6 +235,30 @@ pub struct StandbyRow {
     pub state: String,
 }
 
+/// An active entry in Root's retirement journal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RetiringRow {
+    /// Current progress toward return to standby.
+    pub phase: String,
+    /// Installed principal.
+    pub principal: String,
+    /// Original child slot.
+    pub slot: u32,
+    /// Earliest time at which Root may begin returning the canister to standby.
+    pub proof_deadline_ns: u64,
+}
+
+/// Controller query over active retirements, starting at a raw slot.
+#[cfg(feature = "standby-pool")]
+pub struct ListRetiring;
+#[cfg(feature = "standby-pool")]
+impl canic::method::Contract for ListRetiring {
+    const NAME: &'static str = "list_retiring";
+    const ID: u64 = ic_wire::method_id("canic.root.list_retiring.v1");
+    type Input = u32;
+    type Output = (Vec<RetiringRow>, Option<u32>);
+}
+
 /// Controller query over consecutive retained inventory rows.
 #[cfg(feature = "standby-pool")]
 pub struct ListStandby;
@@ -435,10 +459,11 @@ pub enum RetirementPhase {
     CacheIssued,
     /// Root observed every approved chunk.
     Cached,
-    /// Destructive dormant installation dispatched, never repeated.
+    /// Destructive retirement module installation dispatched, never repeated.
     InstallIssued,
     /// Approved code and receipt observed; original proof deadline still applies.
-    Dormant,
+    #[serde(rename = "Dormant")] // Existing Root journals retain this tag.
+    WaitingForProofExpiry,
     /// Stop dispatched.
     StopIssued,
     /// Uninstall dispatched.
@@ -449,6 +474,26 @@ pub enum RetirementPhase {
     StartIssued,
     /// Returned once to the shared physical inventory.
     Returned,
+}
+
+impl RetirementPhase {
+    /// Describe the last recorded step for the operator.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PinIssued => "pinning release",
+            Self::Pinned => "release pinned",
+            Self::CacheIssued => "preparing Wasm cache",
+            Self::Cached => "Wasm cached",
+            Self::InstallIssued => "installing retirement module",
+            Self::WaitingForProofExpiry => "waiting for proof expiry",
+            Self::StopIssued => "stopping canister",
+            Self::UninstallIssued => "uninstalling module",
+            Self::Uninstalled => "module uninstalled",
+            Self::StartIssued => "starting empty canister",
+            Self::Returned => "returned to standby",
+        }
+    }
 }
 
 /// Advance the exact controller-approved shard retirement.
@@ -639,8 +684,7 @@ impl RootBootstrap {
     /// Check the bootstrap count and the exceptional subnet declaration.
     #[must_use]
     pub fn valid(self) -> bool {
-        self.services > 0
-            && self.services <= self.max_children
+        self.services <= self.max_children
             && SubnetCapacity::permits_limit(self.max_children, self.allow_large_subnet)
     }
 }

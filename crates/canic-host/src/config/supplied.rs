@@ -6,19 +6,21 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SourceConfig {
-    pub apps: BTreeMap<String, SourceApp>,
+#[serde(bound(deserialize = "F: Deserialize<'de>"))]
+pub(crate) struct SourceConfig<F = FleetDeclaration> {
+    pub apps: BTreeMap<String, SourceApp<F>>,
 }
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SourceApp {
+#[serde(bound(deserialize = "F: Deserialize<'de>"))]
+pub(crate) struct SourceApp<F = FleetDeclaration> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_prepare: Option<super::preparation::Preparation>,
     #[serde(default)]
     pub canisters: BTreeMap<String, CanisterDefinition>,
     #[serde(default)]
-    pub fleets: BTreeMap<String, FleetDeclaration>,
+    pub fleets: BTreeMap<String, F>,
 }
 
 /// Resolve the mandatory Root in the application build workspace.

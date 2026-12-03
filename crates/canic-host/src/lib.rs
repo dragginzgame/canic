@@ -48,8 +48,9 @@ pub use artifact::{
     installed_endpoints,
 };
 pub use auth::{
-    AuthApproval, AuthConfig, AuthReceipt, IssuerSelection, ReceiverController, ReceiverPolicy,
-    create_auth_plan, create_auth_revocation, create_receiver_auth_plan,
+    AuthApproval, AuthConfig, AuthReceipt, IssuerSelection, PoolAuthApproval, PoolAuthConfig,
+    ReceiverController, ReceiverPolicy, create_auth_plan, create_auth_revocation,
+    create_receiver_auth_plan,
 };
 pub use canic_management_protocol::Phase as ManagementPhase;
 pub use config::{
@@ -59,12 +60,13 @@ pub use config::{
     SelectedFleet, ShardPoolConfig, SingletonConfig, SnapshotConfig, StandbyPoolConfig,
     UnboundLocal, WorkerPoolConfig, add_app_canister, bind_canister, create_configured_plan,
     discover_configs, init_app, init_config, init_fleet, init_local_fleet, init_workspace_app,
-    load_config, load_declarations, parse_creation_budget, resolve_config_path,
+    load_config, load_declarations, load_fleet_config, load_fleet_declarations,
+    parse_creation_budget, resolve_config_path,
 };
 pub use fleet::{
     Availability, ChildApproval, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
-    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_standby_pool, fleet_with_config,
-    fleet_with_identity, fleet_with_managers, save_fleet_report,
+    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_retiring, fleet_standby_pool,
+    fleet_with_config, fleet_with_identity, fleet_with_managers, save_fleet_report,
 };
 pub use fleet_plan::{
     Cancellation, CreatedCanister, FleetChild, FleetPlan, FleetPlanning, FleetReceiver, FleetStore,

@@ -61,10 +61,10 @@ fn increase_pool_limit(input: stored::IncreasePoolLimit) -> Result<(), Refusal> 
 #[canic::update(contract = canic::sharding::LookupPlacement)]
 fn lookup_placement(request: canic::sharding::Lookup) -> Placement {
     use canic::sharding::Lookup;
-    match request {
+    canic_management::auth_grants::pool::placement(match request {
         Lookup::Instance(key) => sharding::lookup_instance(&key),
         Lookup::Worker(pool, ordinal) => sharding::lookup_worker(&pool, ordinal),
-    }
+    })
 }
 
 fn frame(method: u64, direction: ic_wire::Direction) -> canic::method::Frame {
@@ -196,7 +196,7 @@ async fn reset_worker(
 }
 
 // retire_released_child
-// Advance the approved dormant installation or verify return after proof expiry.
+// Advance the approved retirement module installation or verify return after proof expiry.
 // guard  : Root controller
 // limits : stored request limits, default reply
 
@@ -204,7 +204,14 @@ async fn reset_worker(
 async fn retire_released_child(
     input: stored::Stage<stored::ChildRetirement>,
 ) -> Result<stored::RetirementPhase, canic::sharding::standby::StandbyPoolError> {
-    let grant = crate::auth::require_no_worker_grant;
+    let generation = input.approval.generation;
+    let grant = |subject| {
+        if canic_management::auth_grants::pool::sealed(subject, generation) {
+            Ok(())
+        } else {
+            crate::auth::require_no_worker_grant(subject)
+        }
+    };
     sharding::standby::retire(input, grant).await
 }
 
@@ -267,6 +274,11 @@ fn observe_standby_handoff(
     sharding::standby::policy::handoff_status(id)
 }
 
+#[canic::query(contract = stored::ListRetiring, guard = require_controller)]
+fn list_retiring(start: u32) -> (Vec<stored::RetiringRow>, Option<u32>) {
+    sharding::standby::list_retiring(start)
+}
+
 #[canic::query(contract = stored::ListStandby, guard = require_controller)]
 fn list_standby(start: u32) -> (Vec<stored::StandbyRow>, Option<u32>) {
     sharding::standby::list(start)
@@ -300,7 +312,16 @@ fn change_child_funding(
 async fn acquire_placement(
     input: (canic::sharding::payment::Demand, u128),
 ) -> Result<canic::sharding::payment::Payment, canic::sharding::payment::Refusal> {
-    sharding::payment::acquire_placement(input.0, input.1).await
+    use canic::sharding::payment::Payment;
+    Ok(
+        match sharding::payment::acquire_placement(input.0, input.1).await? {
+            Payment::Placed(value, receipt) => Payment::Placed(
+                canic_management::auth_grants::pool::placement(value),
+                receipt,
+            ),
+            quote => quote,
+        },
+    )
 }
 
 // observe_child_funding

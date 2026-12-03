@@ -128,7 +128,11 @@ pub(crate) async fn run(
     let result = async {
         let config = selection.config.path(selection.app.as_deref())?;
         let frontend = if open {
-            let declarations = canic_host::load_config(&config)?;
+            let declarations = canic_host::load_fleet_declarations(
+                &config,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+            )?;
             let (_, app) = declarations.select_app(selection.app.as_deref())?;
             let (name, fleet) = app.fleet_declaration(selection.fleet.as_deref())?;
             let frontend = fleet.local_frontend.as_ref().ok_or_else(|| Error::Invalid(format!(

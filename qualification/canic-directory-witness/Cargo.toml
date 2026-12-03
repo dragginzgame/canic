@@ -22,7 +22,7 @@ funding = [
     "dep:ic-timers",
 ]
 placement = ["canic/sharding", "ic-platform-types/principal-self-authenticating"]
-role-probe = ["canic/role-attestation", "dep:canic-directory-protocol"]
+role-probe = ["canic/auth", "canic/role-attestation", "dep:canic-directory-protocol"]
 
 [dependencies]
 canic = { workspace = true, features = ["endpoints", "storage"] }

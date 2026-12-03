@@ -446,37 +446,23 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
     let mut fleet_predecessors = None;
     if let Some(name) = plan.deployment.clone() {
         // The journal lock spans lookup and publication, including an interrupted earlier plan.
-        let mut entries = Vec::new();
-        for entry in std::fs::read_dir(root).map_err(supplier)? {
-            let entry = entry.map_err(supplier)?;
-            let existing_id = entry.file_name().to_string_lossy().into_owned();
-            if existing_id.len() != 64
-                || !existing_id
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            {
-                continue;
-            }
-            entries.push(entry);
-            if entries.len() > 128 {
-                return Err(Error::Invalid(
-                    "named planning inventory exceeds 128 operations".into(),
-                ));
-            }
+        let (entries, issues) = crate::fleet::operation_ids(root, false)?;
+        if !issues.is_empty() {
+            return Err(Error::Invalid(issues.join(", ")));
         }
         // Resolve inherited maintenance custody before comparing a retained named approval.
-        for entry in &entries {
-            let existing_id = entry.file_name().to_string_lossy().into_owned();
-            if crate::fleet_plan::exists(&entry.path())? {
+        for existing_id in &entries {
+            let dir = root.join(existing_id);
+            if crate::fleet_plan::exists(&dir)? {
                 if plan.publication().is_some() {
                     continue;
                 }
-                let fleet = crate::fleet_plan::load(&entry.path(), &existing_id)?;
-                if crate::fleet_plan::cancelled(&entry.path(), &existing_id)? {
+                let fleet = crate::fleet_plan::load(&dir, existing_id)?;
+                if crate::fleet_plan::cancelled(&dir, existing_id)? {
                     continue;
                 }
                 if fleet.reserves(&name) {
-                    let predecessors = crate::fleet_plan::permits_upgrade(store, &existing_id, &fleet, &mut plan)?
+                    let predecessors = crate::fleet_plan::permits_upgrade(store, existing_id, &fleet, &mut plan)?
                         .ok_or_else(|| Error::Blocked(format!("fleet already belongs to operation {existing_id}; resume that whole-fleet approval")))?;
                     if fleet_predecessors.replace(predecessors).is_some() {
                         return Err(Error::Blocked(
@@ -488,12 +474,12 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 continue;
             }
         }
-        for entry in entries {
-            let existing_id = entry.file_name().to_string_lossy().into_owned();
-            if crate::fleet_plan::exists(&entry.path())? {
+        for existing_id in entries {
+            let dir = root.join(&existing_id);
+            if crate::fleet_plan::exists(&dir)? {
                 continue;
             }
-            let existing: Plan = store::json(&entry.path().join("plan.json"))?;
+            let existing: Plan = store::json(&dir.join("plan.json"))?;
             if existing.digest()? != existing_id {
                 return Err(Error::Invalid("retained plan digest mismatch".into()));
             }
@@ -517,7 +503,7 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                     && old.store.canister == new.store.canister
                     && old.release == new.release
                 {
-                    let (existing, _) = load(&entry.path(), &existing_id)?;
+                    let (existing, _) = load(&dir, &existing_id)?;
                     if existing.publication() == plan.publication()
                         && existing.signer == plan.signer
                         && existing.artifact == plan.artifact
@@ -548,7 +534,7 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 )));
             }
             if existing.deployment.as_ref() == Some(&name) {
-                let (existing, _) = load(&entry.path(), &existing_id)?;
+                let (existing, _) = load(&dir, &existing_id)?;
                 // Creation remains immutable alongside upgrades. Fleet history above
                 // owns successor admission; standalone named children keep the first-upgrade bound.
                 if existing.network == plan.network
@@ -624,8 +610,23 @@ pub(crate) fn publish_locked(store: &Store, plan: Plan, bytes: &[u8]) -> Result<
     Ok((id, plan))
 }
 
-pub(crate) fn load(dir: &Path, digest: &str) -> Result<(Plan, Vec<u8>)> {
+pub(crate) fn load_header(dir: &Path, digest: &str) -> Result<Plan> {
     let plan: Plan = store::json(&dir.join("plan.json"))?;
+    if plan.digest()? != digest {
+        return Err(Error::Invalid(
+            "retained plan differs from the approved digest".into(),
+        ));
+    }
+    Ok(plan)
+}
+
+pub(crate) fn load(dir: &Path, digest: &str) -> Result<(Plan, Vec<u8>)> {
+    let plan = load_header(dir, digest)?;
+    let bytes = load_payload(dir, &plan)?;
+    Ok((plan, bytes))
+}
+
+pub(crate) fn load_payload(dir: &Path, plan: &Plan) -> Result<Vec<u8>> {
     let bytes = if plan.application_call().is_some() {
         store::read(
             &dir.join("request.bin"),
@@ -642,10 +643,10 @@ pub(crate) fn load(dir: &Path, digest: &str) -> Result<(Plan, Vec<u8>)> {
     } else {
         artifact::admit_bounded(&bytes, plan.artifact_limit())?
     };
-    if plan.digest()? != digest || actual != plan.artifact {
+    if actual != plan.artifact {
         return Err(Error::Invalid(
             "retained plan or artifact differs from the approved digest".into(),
         ));
     }
-    Ok((plan, bytes))
+    Ok(bytes)
 }

@@ -6,6 +6,7 @@ mod tests;
 mod cancellation;
 mod convergence;
 mod history;
+pub(crate) use history::installed_services;
 mod installation;
 mod issuer_service;
 mod record;
@@ -150,6 +151,8 @@ pub struct FleetStore {
 /// One fleet Root, its Wasm Store and permanent application children under the approved subnet limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FleetPlan {
+    /// Original fleet bootstrap digest for a subnet infrastructure addition.
+    pub fleet_origin: Option<String>,
     /// One operator-controlled Coordinator installation for this coordinated fleet.
     pub coordinator: Option<Box<Plan>>,
     /// Prepare the role key for subsequent shard placement.
@@ -216,6 +219,9 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
+        if self.fleet_origin.is_some() {
+            return "canic:managed-install/add-subnet.v1";
+        }
         if self.coordinator.is_some() {
             return "canic:managed-install/coordinated-fleet.v1";
         }
@@ -280,7 +286,19 @@ impl FleetPlan {
                 "fleet creation debit {total} cycles exceeds 100T across Root, Store and Coordinator"
             )));
         }
-        if self.children.is_empty()
+        if self.fleet_origin.is_some() != self.children.is_empty()
+            || self.fleet_origin.as_ref().is_some_and(|id| {
+                crate::decode_hash(id).is_err()
+                    || self.coordinator.is_some()
+                    || self.shard_verifier
+                    || !matches!(
+                        self.root.action,
+                        crate::PlanAction::CreateRootOnSubnet {
+                            bootstrap: Some(_),
+                            ..
+                        }
+                    )
+            })
             || self.version != plan::APPROVAL_VERSION
             || !self
                 .children
@@ -385,6 +403,31 @@ impl FleetPlan {
             {
                 return Err(invalid());
             }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn bind_retained_modules(
+        &self,
+        dir: &Path,
+        fleet: &mut SelectedFleet,
+    ) -> Result<()> {
+        let dir = dir.canonicalize().map_err(supplier)?;
+        let mut bind = |slot: &DeploymentName, leaf: &str| -> Result<()> {
+            let target = fleet
+                .config
+                .canisters
+                .get_mut(&slot.canister)
+                .ok_or_else(|| {
+                    Error::Blocked(format!("missing installed slot {}", slot.canister))
+                })?;
+            target.wasm = Some(dir.join(leaf).join("module.wasm"));
+            Ok(())
+        };
+        bind(self.root.deployment.as_ref().ok_or_else(invalid)?, "root")?;
+        bind(&self.store.deployment, "store")?;
+        for (index, child) in self.children() {
+            bind(&child.deployment, &record::child_leaf(index))?;
         }
         Ok(())
     }
@@ -559,12 +602,22 @@ pub(crate) fn exists(dir: &Path) -> Result<bool> {
     dir.join("fleet.json").try_exists().map_err(supplier)
 }
 
-/// Load and admit the whole envelope and every artifact before any effect.
-pub(crate) fn load(dir: &Path, id: &str) -> Result<FleetPlan> {
-    let value: FleetPlan = store::json(&dir.join("fleet.json"))?;
-    if value.digest()? != id {
+pub(crate) fn load_header(dir: &Path, id: &str) -> Result<FleetPlan> {
+    let plan: FleetPlan = store::json(&dir.join("fleet.json"))?;
+    if plan.digest()? != id {
         return Err(invalid());
     }
+    Ok(plan)
+}
+
+/// Load and admit the whole envelope and every artifact before any effect.
+pub(crate) fn load(dir: &Path, id: &str) -> Result<FleetPlan> {
+    let plan = load_header(dir, id)?;
+    verify_artifacts(dir, id, &plan)?;
+    Ok(plan)
+}
+
+pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Result<()> {
     if let Some(c) = &value.coordinator
         && plan::load(&dir.join("coordinator"), &c.digest()?)?.0 != **c
     {
@@ -584,18 +637,18 @@ pub(crate) fn load(dir: &Path, id: &str) -> Result<FleetPlan> {
             return Err(invalid());
         }
         if path.join("plan.json").try_exists().map_err(supplier)? {
-            let receipt = root_receipt(dir, &value)?.ok_or_else(invalid)?;
+            let receipt = root_receipt(dir, value)?.ok_or_else(invalid)?;
             let expected = value.resolved_child(
                 dir,
                 &receipt,
-                &store_receipt(dir, &value)?.ok_or_else(invalid)?,
+                &store_receipt(dir, value)?.ok_or_else(invalid)?,
                 index,
             )?;
             if plan::load(&path, &expected.digest()?)?.0 != expected {
                 return Err(invalid());
             }
         }
-        releases::validate(dir, &value, index, &bytes)?;
+        releases::validate(dir, value, index, &bytes)?;
     }
     {
         let definition = &value.store;
@@ -606,14 +659,14 @@ pub(crate) fn load(dir: &Path, id: &str) -> Result<FleetPlan> {
             return Err(invalid());
         }
         if path.join("plan.json").try_exists().map_err(supplier)? {
-            let expected = value.store_plan(&root_receipt(dir, &value)?.ok_or_else(invalid)?)?;
+            let expected = value.store_plan(&root_receipt(dir, value)?.ok_or_else(invalid)?)?;
             if plan::load(&path, &expected.digest()?)?.0 != expected {
                 return Err(invalid());
             }
         }
     }
     cancellation::read(dir, id)?;
-    Ok(value)
+    Ok(())
 }
 
 pub(crate) fn coordinator_receipt(dir: &Path, plan: &Plan) -> Result<Option<Receipt>> {
@@ -726,8 +779,25 @@ pub(crate) fn plan_bootstrap(
     )
 }
 
+pub(crate) fn plan_subnet(
+    journal: &Path,
+    config: &Path,
+    fleet: &SelectedFleet,
+    controller: &str,
+    origin: &str,
+) -> Result<FleetPlanning> {
+    plan_permanent(
+        journal,
+        config,
+        fleet,
+        controller,
+        PermanentRequest::AddSubnet(origin),
+    )
+}
+
 #[derive(Clone, Copy)]
-enum PermanentRequest {
+enum PermanentRequest<'a> {
+    AddSubnet(&'a str),
     Bootstrap,
     Converge {
         cycles: Option<u64>,
@@ -740,10 +810,10 @@ fn plan_permanent(
     config_path: &Path,
     selected: &SelectedFleet,
     controller: &str,
-    request: PermanentRequest,
+    request: PermanentRequest<'_>,
 ) -> Result<FleetPlanning> {
     let (cycles, execute_at_ns) = match request {
-        PermanentRequest::Bootstrap => (None, None),
+        PermanentRequest::Bootstrap | PermanentRequest::AddSubnet(_) => (None, None),
         PermanentRequest::Converge {
             cycles,
             execute_at_ns,
@@ -755,7 +825,17 @@ fn plan_permanent(
         root_bytes,
         mut child_bytes,
         store_bytes,
-    } = installation::prepare(config_path, selected, controller, cycles, execute_at_ns)?;
+    } = installation::prepare(
+        config_path,
+        selected,
+        controller,
+        cycles,
+        execute_at_ns,
+        match request {
+            PermanentRequest::AddSubnet(origin) => Some(origin),
+            _ => None,
+        },
+    )?;
     let now = value.root.created_at_ns;
     let root_slot = value.root.deployment.as_ref().ok_or_else(invalid)?;
     let store = Store::open(journal)?;
@@ -778,6 +858,7 @@ fn plan_permanent(
             }
             if old.reserves(root_slot) {
                 if old.belongs(selected)
+                    && old.fleet_origin == value.fleet_origin
                     && old
                         .coordinator
                         .as_ref()
@@ -922,10 +1003,10 @@ fn plan_permanent(
             }
             return Ok(FleetPlanning::Create {
                 operation: id,
-                fleet_plan: old,
+                fleet_plan: Box::new(old),
             });
         };
-        if matches!(request, PermanentRequest::Bootstrap) {
+        if !matches!(request, PermanentRequest::Converge { .. }) {
             if let Some((pending, _)) = history.pending {
                 return Err(Error::Blocked(format!(
                     "deployment {pending} is pending; inspect fleet status"
@@ -971,15 +1052,16 @@ fn plan_permanent(
     if !individual.is_empty() {
         return Err(Error::Blocked("fleet contains single-canister operations; whole-fleet planning requires its retained creation approval".into()));
     }
-    if matches!(request, PermanentRequest::Bootstrap) {
-        crate::config::sharding::placement_deadlines(&selected.config.policy)?;
-        if let Some(policy) = &selected.config.standby_pool
-            && policy.expires_at_ns <= now
-        {
-            return Err(Error::Invalid(format!(
-                "standby_pool.expires_at_ns = {} has expired; expected a deadline later than {now} (Unix nanoseconds)",
-                policy.expires_at_ns
-            )));
+    if !matches!(request, PermanentRequest::Converge { .. }) {
+        let mut policy = selected.config.policy.clone();
+        policy.begin_review_window(crate::now()?)?;
+        crate::config::sharding::placement_deadlines(&policy)?;
+        if let Some(policy) = &selected.config.standby_pool {
+            crate::config::sharding::check_deadline(
+                "standby_pool",
+                Some(policy.expires_at_ns),
+                now,
+            )?;
         }
     }
     let root_operation = value.root.digest()?;
@@ -1052,7 +1134,7 @@ fn plan_permanent(
         .map_err(supplier)?;
     Ok(FleetPlanning::Create {
         operation: id,
-        fleet_plan: value,
+        fleet_plan: Box::new(value),
     })
 }
 
@@ -1068,6 +1150,9 @@ pub(crate) async fn execute(
         return Err(Error::Blocked(
             "this fleet approval was cancelled; plan and review a new operation".into(),
         ));
+    }
+    if let Some(origin) = &value.fleet_origin {
+        crate::deployment::subnet::before_create(dir, id, &value, origin).await?;
     }
     let journal = dir.parent().ok_or_else(invalid)?;
     let root = if reconcile {
@@ -1352,7 +1437,7 @@ fn store_state(dir: &Path, value: &FleetPlan) -> Result<Option<crate::CanisterSt
     operation::status_at(&dir.join("store"), &value.store_plan(&root)?.digest()?).map(Some)
 }
 
-fn store_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Receipt>> {
+pub(crate) fn store_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Receipt>> {
     let path = dir.join("store");
     if !path.join("plan.json").try_exists().map_err(supplier)? {
         return Ok(None);

@@ -276,7 +276,36 @@ pub(crate) fn placement_plan(
     } else {
         None
     };
+    let mut pool_auth = BTreeMap::new();
+    for (name, config) in &fleet.policy.pool_auth {
+        let input = shards
+            .iter()
+            .find(|g| &g.approval.pool == name)
+            .map(|g| (&g.approval.arguments, &g.request))
+            .or_else(|| {
+                instances
+                    .iter()
+                    .chain(workers.iter())
+                    .find(|g| &g.approval.component == name)
+                    .map(|g| (&g.approval.arguments, &g.request))
+            })
+            .or_else(|| {
+                let rule = fleet.policy.registry.as_ref()?.singleton.as_ref()?;
+                let g = singleton.as_ref()?;
+                (&rule.component == name).then_some((g.approval.receiver.as_ref()?, &g.request))
+            })
+            .ok_or_else(|| {
+                Error::Invalid(format!(
+                    "pool_auth.{name} requires a declared placement pool with an Auth receiver"
+                ))
+            })?;
+        pool_auth.insert(
+            name.clone(),
+            config.resolve(name, input.0.as_slice(), input.1)?,
+        );
+    }
     Ok(PlacementPlan {
+        pool_auth,
         enrollment: None,
         routes,
         singleton,
@@ -315,6 +344,14 @@ pub(crate) fn placement_deadlines(
     policy: &crate::config::FleetPolicy,
 ) -> Result<BTreeMap<&str, u64>> {
     let now = crate::now()?;
+    for (name, grant) in &policy.pool_auth {
+        if now < grant.not_before_ns || now >= grant.expires_at_ns {
+            return Err(Error::Invalid(format!(
+                "pool_auth.{name} window {}..{} must include review time {now}",
+                grant.not_before_ns, grant.expires_at_ns
+            )));
+        }
+    }
     let mut deadlines = BTreeMap::new();
     let shards = policy
         .shard_pools
@@ -469,7 +506,7 @@ fn grant<T: Serialize>(approval: T, method: u64) -> Result<PoolGrant<T>> {
     Ok(PoolGrant { approval, request })
 }
 
-fn check_deadline(pool: &str, deadline: Option<u64>, now: u64) -> Result<u64> {
+pub(crate) fn check_deadline(pool: &str, deadline: Option<u64>, now: u64) -> Result<u64> {
     let deadline = deadline.ok_or_else(|| {
         Error::Invalid(format!(
             "{pool}.expires_at_ns is missing; a growth approval requires an explicit deadline"
@@ -478,6 +515,11 @@ fn check_deadline(pool: &str, deadline: Option<u64>, now: u64) -> Result<u64> {
     if deadline <= now {
         return Err(Error::Invalid(format!(
             "{pool}.expires_at_ns = {deadline} has expired; expected a deadline later than {now} (Unix nanoseconds)"
+        )));
+    }
+    if deadline - now <= crate::signed::SIGNING_WINDOW_NS {
+        return Err(Error::Invalid(format!(
+            "{pool}.expires_at_ns = {deadline}; allow more than five minutes for signing"
         )));
     }
     Ok(deadline)

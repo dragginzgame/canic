@@ -31,8 +31,9 @@ type = "wasm-store"
 wasm = "artifacts/wasm_store.wasm"
 [apps.counter.canisters.counter]
 parent = "root"
-type = "app"
-wasm = "artifacts/app.wasm"
+type = "counter"
+wasm = "artifacts/counter.wasm"
+[apps.counter.fleets.local.coordinator]
 [apps.counter.fleets.local.network]
 kind = "Local"
 TOML
@@ -44,6 +45,7 @@ signed_attempts > first.sha256
 test -s first.sha256
 cp .canic/local/counter/local/connection.json first.json
 "$cli" fleet stop
+mv artifacts artifacts-before-restart
 "$cli" fleet start
 signed_attempts > resumed.sha256
 cmp first.sha256 resumed.sha256

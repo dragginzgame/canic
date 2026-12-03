@@ -62,12 +62,25 @@ impl<'a> ReportIndex<'a> {
         let mut declared_roots = BTreeSet::new();
         let network = snapshot.configuration.as_ref().and_then(|config| {
             let network = config.config.network.binding_id();
-            for (name, slot) in &config.config.canisters {
+            let declared = config.config.canisters.iter().map(|(name, slot)| {
+                (
+                    name.as_str(),
+                    slot.id.as_ref(),
+                    slot.canister_type.as_deref(),
+                )
+            });
+            let coordinator = config
+                .config
+                .policy
+                .coordinator
+                .as_ref()
+                .map(|_| ("coordinator", None, Some("coordinator")));
+            for (name, configured_id, canister_type) in declared.chain(coordinator) {
                 let state = match &network {
                     Ok(id) => resolve_slot(
-                        slot.id.as_ref(),
+                        configured_id,
                         id,
-                        named.get(name.as_str()).map_or(&[], Vec::as_slice),
+                        named.get(name).map_or(&[], Vec::as_slice),
                     ),
                     Err(error) => SlotState::Issue(format!("Invalid configured network: {error}")),
                 };
@@ -75,12 +88,12 @@ impl<'a> ReportIndex<'a> {
                     by_principal
                         .entry(id)
                         .and_modify(|alias| *alias = None)
-                        .or_insert(Some(name.as_str()));
-                    if slot.canister_type.as_deref() == Some("root") {
+                        .or_insert(Some(name));
+                    if canister_type == Some("root") {
                         declared_roots.insert(id);
                     }
                 }
-                slots.insert(name.as_str(), state);
+                slots.insert(name, state);
             }
             network.ok()
         });

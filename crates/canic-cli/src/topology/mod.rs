@@ -5,6 +5,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) const COORDINATOR_BADGE: &str = "[COORDINATOR]";
 pub(crate) const ROOT_BADGE: &str = "[ROOT]";
 pub(crate) const STORE_BADGE: &str = "[WASM_STORE]";
 
@@ -12,9 +13,39 @@ pub(crate) fn infrastructure_badge(canister_type: &str) -> Option<&'static str> 
     match canister_type {
         "root" => Some(ROOT_BADGE),
         "wasm-store" => Some(STORE_BADGE),
-        "coordinator" => Some("[COORDINATOR]"),
+        "coordinator" => Some(COORDINATOR_BADGE),
         _ => None,
     }
+}
+
+pub(crate) fn badge_color(badge: &str) -> Option<&'static str> {
+    match badge {
+        COORDINATOR_BADGE => Some("38;5;110"),
+        ROOT_BADGE => Some("38;5;109"),
+        STORE_BADGE => Some("38;5;145"),
+        _ => None,
+    }
+}
+
+/// Apply trusted ANSI styles after Host has escaped and aligned each data row.
+pub(crate) fn color_rows(
+    table: String,
+    headers: usize,
+    styles: impl Iterator<Item = Option<&'static str>>,
+    color: bool,
+) -> String {
+    if !color {
+        return table;
+    }
+    let mut styles = std::iter::repeat_n(None, headers).chain(styles);
+    table
+        .split('\n')
+        .map(|line| match styles.next().flatten() {
+            Some(style) => format!("\x1b[{style}m{line}\x1b[0m"),
+            None => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(crate) fn type_label(canister_type: &str) -> &str {

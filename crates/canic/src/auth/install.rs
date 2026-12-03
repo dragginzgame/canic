@@ -4,10 +4,13 @@ use ic_wire::{Direction, Encoding, Limits};
 use serde::{Deserialize, Serialize};
 
 const METHOD: u64 = ic_wire::method_id("canic.auth.stable_receiver_install.v1");
-const FRAME: Encoding = Encoding::Frame {
-    method: METHOD,
-    direction: Direction::Request,
-};
+const POOL_METHOD: u64 = ic_wire::method_id("canic.auth.pool_receiver_install.v1");
+fn frame(pool: bool) -> Encoding {
+    Encoding::Frame {
+        method: if pool { POOL_METHOD } else { METHOD },
+        direction: Direction::Request,
+    }
+}
 const LIMITS: Limits = Limits {
     bytes: 4096,
     allocation: 65536,
@@ -34,6 +37,10 @@ pub struct LimitsPolicy {
 /// Fleet-approved receiver configuration and unchanged inner app payload.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Install {
+    /// The protected installation permits browser sign-in to pull a pool-bound grant.
+    /// The frame identity carries this flag independently of the existing install body.
+    #[serde(skip)]
+    pub pool_enrollment: bool,
     /// Actual Root selected by the deployment plan.
     pub root: Principal,
     /// Accepted credential issuer.
@@ -61,7 +68,7 @@ impl Install {
     #[must_use]
     pub(crate) fn is_frame(bytes: &[u8]) -> bool {
         // Recognize retired frames so topology readers reject them through decode.
-        [METHOD, 0x4341_5554_4807, 0x4341_5554_4808]
+        [METHOD, POOL_METHOD, 0x4341_5554_4807, 0x4341_5554_4808]
             .into_iter()
             .any(|method| matches(bytes, method))
     }
@@ -70,13 +77,16 @@ impl Install {
     /// # Errors
     /// Refuses an envelope exceeding the install budget.
     pub fn encode(&self) -> Result<Vec<u8>, ic_wire::Error> {
-        crate::wire::encode(self, FRAME, LIMITS)
+        crate::wire::encode(self, frame(self.pool_enrollment), LIMITS)
     }
 
     /// Decode only this versioned install frame.
     /// # Errors
     /// Refuses wrong directions, identities, malformed or oversized payloads.
     pub fn decode(bytes: &[u8]) -> Result<Self, ic_wire::Error> {
-        crate::wire::decode(bytes, FRAME, LIMITS)
+        let pool = matches(bytes, POOL_METHOD);
+        let mut install: Self = crate::wire::decode(bytes, frame(pool), LIMITS)?;
+        install.pool_enrollment = pool;
+        Ok(install)
     }
 }

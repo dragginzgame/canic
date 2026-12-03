@@ -113,3 +113,27 @@ fn complete_store_custody_fits_and_operation_identity_binds_source_slot_and_acti
         custody
     );
 }
+
+#[test]
+fn subnet_root_can_start_with_only_its_store() {
+    let policy = super::RootBootstrap {
+        services: 0,
+        max_children: 1,
+        allow_large_subnet: false,
+    };
+    assert!(policy.valid());
+    assert!(
+        !super::RootBootstrap {
+            max_children: 0,
+            ..policy
+        }
+        .valid()
+    );
+    assert!(
+        !super::RootBootstrap {
+            services: 2,
+            ..policy
+        }
+        .valid()
+    );
+}

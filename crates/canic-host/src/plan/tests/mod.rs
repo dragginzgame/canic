@@ -136,7 +136,7 @@ fn replanning_refuses_conflicting_and_duplicate_reservations_in_either_directory
 }
 
 #[test]
-fn replanning_checks_later_corruption_and_inventory_bound_before_reusing_a_match() {
+fn replanning_checks_corruption_and_reuses_approvals_in_long_journals() {
     let dir = crate::tests::directory();
     let journal = Store::open(&dir).unwrap();
     let first = named_creation();
@@ -164,18 +164,13 @@ fn replanning_checks_later_corruption_and_inventory_bound_before_reusing_a_match
         plan.deployment.as_mut().unwrap().canister = format!("extra-{index}");
         publish_locked(&journal, plan, WASM).unwrap();
     }
-    // Select the first matching record so an early-return implementation cannot hide the bound.
-    let first = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap())
-        .find(|entry| entry.file_name().len() == 64)
-        .unwrap();
-    let request: Plan = store::json(&first.path().join("plan.json")).unwrap();
-    assert!(
-        retain_locked(&journal, request, WASM)
-            .unwrap_err()
-            .to_string()
-            .contains("exceeds 128")
+    assert_eq!(
+        crate::fleet::operation_ids(&dir, false).unwrap().0.len(),
+        129
+    );
+    assert_eq!(
+        retain_locked(&journal, named_creation(), WASM).unwrap().0,
+        ids[0]
     );
 }
 

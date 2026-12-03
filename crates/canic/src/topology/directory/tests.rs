@@ -196,6 +196,7 @@ fn approved_shard_topology_checks_both_install_envelopes() {
         network: [1; 32],
         audience: [2; 32],
         role: "user".into(),
+        pool_enrollment: false,
         limits: install::LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 60,

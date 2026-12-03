@@ -70,7 +70,14 @@ pub fn init_app(path: &Path, app: &str) -> Result<Config> {
                         "app already exists; use fleet init to add a fleet".into(),
                     ));
                 }
-                config.apps.insert(app.into(), SourceApp::default());
+                config.apps.insert(
+                    app.into(),
+                    SourceApp {
+                        canisters: Default::default(),
+                        local_prepare: None,
+                        fleets: Default::default(),
+                    },
+                );
                 Ok(())
             },
             Ok,

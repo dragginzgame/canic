@@ -1,6 +1,6 @@
 //! A parked canister retains only its installation receipt while Root holds custody.
 
-use canic::topology::dormancy::{DormancyReceipt, Receipt};
+use canic::topology::retirement::{Receipt, RetirementReceipt};
 use ic_platform_runtime::system;
 use ic_storage::DefaultMemoryImpl;
 use std::cell::OnceCell;
@@ -17,9 +17,9 @@ canic::mount_lifecycle!(
 // dormancy_receipt
 // Return the retired allocation and its original proof deadline to any caller.
 // limits : default
-#[canic::update(contract = DormancyReceipt)]
+#[canic::update(contract = RetirementReceipt)]
 fn dormancy_receipt() -> Receipt {
-    RECEIPT.with(|state| state.get().expect("dormant receipt open").clone())
+    RECEIPT.with(|state| state.get().expect("retirement receipt open").clone())
 }
 
 const KEY: &str = "dormant.receipt.v1";

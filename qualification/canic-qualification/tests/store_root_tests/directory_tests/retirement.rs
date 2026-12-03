@@ -13,7 +13,7 @@ pub(super) async fn exercise(
     user: CanisterId,
     pool: CanisterId,
     source: &stored::Stage<management::Approval>,
-    dormant: store::Manifest,
+    retired: store::Manifest,
     miner: store::Manifest,
     from_spare: bool,
 ) {
@@ -68,8 +68,33 @@ pub(super) async fn exercise(
     crate::store_root_tests::configure_routes(root, user, "users", if from_spare { 2 } else { 1 })
         .await
         .unwrap();
+    let mut arguments = args(user, "user_shard", vec![]);
+    if from_spare {
+        use canic::auth::install::{Install, LimitsPolicy};
+        arguments = management::application::Arguments::new(
+            Install {
+                pool_enrollment: true,
+                root: ic_auth_protocol_types::Principal::from_slice(root.id.as_slice()),
+                issuer: ic_auth_protocol_types::Principal::from_slice(user.as_slice()),
+                network: [0x11; 32],
+                audience: [0x22; 32],
+                role: "user".into(),
+                limits: LimitsPolicy {
+                    default_session_secs: 60,
+                    max_session_secs: 1800,
+                    max_proof_ttl_ns: 60_000_000_000,
+                    max_admitted_logins: None,
+                    max_sessions: None,
+                },
+                application: arguments.as_slice().to_vec(),
+            }
+            .encode()
+            .unwrap(),
+        )
+        .unwrap();
+    }
     let shard_pool = stored::ShardPool {
-        arguments: args(user, "user_shard", vec![]),
+        arguments,
         root: root.id.to_text(),
         hub: user.to_text(),
         pool: "users".into(),
@@ -86,6 +111,42 @@ pub(super) async fn exercise(
     )
     .await
     .unwrap();
+    use canic::auth::{
+        enrollment,
+        protocol::{model, wire},
+    };
+    if from_spare {
+        let branch = stored::ApproveChildCreation::encode_request(
+            &stored::ChildCreationGrant::Shared(shard_pool.clone()),
+        )
+        .unwrap();
+        let grant = enrollment::Grant {
+            receiver: enrollment::Pool {
+                root: ic_auth_protocol_types::Principal::from_slice(root.id.as_slice()),
+                placement: management::digest(&branch),
+            },
+            issuer: ic_auth_protocol_types::Principal::from_slice(user.as_slice()),
+            key: canic_auth_witness::KEY,
+            audience: model::AudienceId {
+                canonical_network_id: [0x11; 32],
+                application_id: [0x22; 32],
+            },
+            grant: model::DelegatedRoleGrant {
+                target: wire::Text::new("user".into()).unwrap(),
+                scopes: wire::List::new(vec![wire::Text::new("read".into()).unwrap()]).unwrap(),
+            },
+            not_before_ns: 1,
+            expires_at_ns: u64::MAX - 1,
+        };
+        root.update::<_, Result<(), enrollment::Error>>(
+            "change_auth_access",
+            enrollment::CHANGE_ACCESS,
+            &enrollment::AccessChange::GrantPool(grant),
+            enrollment::LIMITS,
+        )
+        .await
+        .unwrap();
+    }
     let local_place = async |owner| {
         Client {
             pic,
@@ -119,6 +180,18 @@ pub(super) async fn exercise(
     let Placement::Assigned(allocation, id) = place().await else {
         panic!("installed shard")
     };
+    if from_spare {
+        let raw = crate::store_root_tests::acquire_fixture(
+            root,
+            user,
+            canic::sharding::payment::Demand::ShardCapacity("users".into(), 0),
+        )
+        .await;
+        assert_eq!(
+            raw,
+            Placement::EnrollmentPending(allocation.clone(), id.clone())
+        );
+    }
     let target = ShardTarget {
         allocation: allocation.clone(),
         shard: id.parse().unwrap(),
@@ -128,6 +201,32 @@ pub(super) async fn exercise(
         id: CanisterId::from_text(&id).unwrap(),
         operator: root.id,
     };
+    // The directory fixture deliberately omits the receiver refresh endpoint.
+    // Root still returns the installed child and retains only that generation's grant.
+    let pull = async |challenge| {
+        let reply = Client {
+            operator: child.id,
+            ..*root
+        }
+        .update::<_, Result<enrollment::PoolReply, enrollment::Error>>(
+            enrollment::PoolEnrollment::NAME,
+            enrollment::PoolEnrollment::ID,
+            &enrollment::PoolRequest::Pull(enrollment::Request {
+                challenge: [challenge; 32],
+                receipt_deadline_ns: pic.get_time().await.as_nanos_since_unix_epoch()
+                    + enrollment::RECEIPT_NS,
+            }),
+            enrollment::LIMITS,
+        )
+        .await?;
+        let enrollment::PoolReply::Snapshot { snapshot, .. } = reply else {
+            panic!("expected snapshot")
+        };
+        Ok::<_, enrollment::Error>(*snapshot)
+    };
+    if from_spare {
+        assert!(!pull(1).await.unwrap().revoked);
+    }
     let members =
         async || -> Vec<CanisterId> { query_service(pic, user, "pool_children", "users").await };
     assert_eq!(members().await, [child.id]);
@@ -372,9 +471,12 @@ pub(super) async fn exercise(
         .await
         .unwrap();
     assert!(deadline >= expiry);
+    if from_spare {
+        assert!(pull(2).await.unwrap().revoked);
+    }
     let expires = deadline + 300_000_000_000;
     let input = stored::Stage {
-        reference: reference(dormant),
+        reference: reference(retired),
         approval: stored::ChildRetirement {
             root: root.id.to_text(),
             child: id,
@@ -413,6 +515,22 @@ pub(super) async fn exercise(
         )
         .await
     };
+    let list_retiring = async |caller| {
+        pic.query_call(
+            root.id,
+            caller,
+            stored::ListRetiring::NAME,
+            stored::ListRetiring::encode_request(&0).unwrap(),
+        )
+        .await
+    };
+    let retiring_rows = async || {
+        let reply = list_retiring(root.operator).await.unwrap();
+        let (rows, next) = stored::ListRetiring::decode_reply(&reply).unwrap();
+        assert_eq!(next, None);
+        rows
+    };
+    assert!(retiring_rows().await.is_empty());
     let codec = artifacts().join("root.client");
     let command = [
         "retire-released-child".into(),
@@ -432,6 +550,18 @@ pub(super) async fn exercise(
         canic_host::application::codec::decode(&codec, &reply).unwrap()["retirement"],
         "Pinned"
     );
+    let check_retiring = async |phase: P| {
+        assert_eq!(
+            retiring_rows().await,
+            [stored::RetiringRow {
+                phase: phase.label().into(),
+                principal: target.shard.to_text(),
+                slot: target.allocation.slot,
+                proof_deadline_ns: deadline,
+            }]
+        );
+    };
+    check_retiring(P::Pinned).await;
     let mut changed = input.clone();
     changed.approval.minimum_reuse_cycles = 1u64.try_into().unwrap();
     assert!(matches!(
@@ -440,6 +570,7 @@ pub(super) async fn exercise(
     ));
     for phase in [P::CacheIssued, P::Cached] {
         assert_eq!(advance(&input).await, Ok(phase));
+        check_retiring(phase).await;
     }
     pic.stop_canister(user, Some(root.id)).await.unwrap();
     assert!(matches!(
@@ -448,10 +579,12 @@ pub(super) async fn exercise(
     ));
     pic.start_canister(user, Some(root.id)).await.unwrap();
     assert!(members().await.contains(&child.id));
-    for phase in [P::InstallIssued, P::Dormant] {
-        assert_eq!(advance(&input).await, Ok(phase));
-    }
-    reopen("dormant").await;
+    assert_eq!(advance(&input).await, Ok(P::InstallIssued));
+    check_retiring(P::InstallIssued).await;
+    assert_eq!(advance(&input).await, Ok(P::WaitingForProofExpiry));
+    assert!(list_retiring(CanisterId::anonymous()).await.is_err());
+    reopen("waiting for proof expiry").await;
+    check_retiring(P::WaitingForProofExpiry).await;
     assert_eq!(use_proof().await, Ok(()));
     let origin = if from_spare {
         assert!(
@@ -550,10 +683,14 @@ pub(super) async fn exercise(
         P::Returned,
     ] {
         assert_eq!(advance(&input).await, Ok(phase));
+        if phase != P::Returned {
+            check_retiring(phase).await;
+        }
     }
     assert!(
         matches!(inventory().await.as_slice(), [(original,Asset::Available(id,_))] if original==&origin && *id==target.shard)
     );
+    assert!(retiring_rows().await.is_empty());
     reopen("available").await;
     assert!(
         !members().await.contains(&child.id),
@@ -618,4 +755,7 @@ pub(super) async fn exercise(
     assert!(
         matches!(inventory().await.as_slice(),[(original,Asset::Claimed(_,new))] if original==&origin && new.generation==generation)
     );
+    if from_spare {
+        assert_eq!(pull(3).await, Err(enrollment::Error::Binding));
+    }
 }

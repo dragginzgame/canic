@@ -45,7 +45,30 @@ pub(super) fn configuration(
     )
 }
 
-/// Refresh the Root grant for the installed receiver after controller admission.
+/// Establish a session, retrying an interrupted initial refresh or refreshing an aged snapshot.
+#[doc(hidden)]
+pub async fn admit_with_refresh(
+    caller: Principal,
+    input: super::SessionInput,
+    now: u64,
+) -> Result<super::SessionView, super::AdmissionRefusal> {
+    if STATE.with_borrow(|s| {
+        s.as_ref().is_some_and(|s| {
+            if s.pool_enrollment {
+                s.enrollment.needs_pool_refresh(now)
+            } else {
+                s.enrollment.needs_session_refresh(now)
+            }
+        })
+    }) {
+        refresh()
+            .await
+            .map_err(|_| super::AdmissionRefusal::Unavailable)?;
+    }
+    super::admit(caller, input, api::time())
+}
+
+/// Refresh the Root grant for the installed receiver.
 pub async fn refresh() -> Result<(), enrollment::Error> {
     let start = STATE.with_borrow_mut(|s| {
         s.as_mut()
@@ -59,12 +82,27 @@ pub async fn refresh() -> Result<(), enrollment::Error> {
         s.enrollment
             .prepare(s.receiver.state(), challenge, api::time())
     })?;
-    let response = pull.fetch().await?;
+    let pool = STATE.with_borrow(|s| s.as_ref().is_some_and(|s| s.pool_enrollment));
+    let (response, confirm) = if pool {
+        pull.fetch_pool().await?
+    } else {
+        (pull.fetch().await?, None)
+    };
     STATE.with_borrow_mut(|s| {
         let s = s.as_mut().ok_or(enrollment::Error::Closed)?;
         s.enrollment
             .finish(s.receiver.state(), response, api::time())
-    })
+    })?;
+    if let Some((root, request)) = confirm {
+        // A lost confirmation delays the report only. Root requests it again on the next pull.
+        let _ = crate::method::call::<enrollment::PoolEnrollment>(
+            root,
+            5,
+            &enrollment::PoolRequest::Accepted(request),
+        )
+        .await;
+    }
+    Ok(())
 }
 
 /// Identity and required scope captured for one handler invocation.

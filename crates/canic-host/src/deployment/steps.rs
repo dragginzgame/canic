@@ -96,7 +96,7 @@ pub(crate) fn prepare(
     fleet: &SelectedFleet,
     controller: &str,
     terms: &PlacementPlan,
-    mut artifacts: std::collections::BTreeMap<String, Vec<u8>>,
+    mut artifact: impl FnMut(&str, &ic_wasm_store_protocol::Manifest) -> Result<Vec<u8>>,
 ) -> Result<Vec<(Plan, Vec<u8>)>> {
     let PlacementPlan {
         routes,
@@ -194,9 +194,7 @@ pub(crate) fn prepare(
             )));
         }
         steps.push(publication::prepare_publication(
-            artifacts
-                .remove(name)
-                .ok_or_else(|| Error::Invalid(format!("missing inspected Wasm for {name}")))?,
+            artifact(name, manifest)?,
             fleet,
             controller,
             crate::PublicationInput {
@@ -251,6 +249,12 @@ pub(crate) fn prepare(
     }
     for (name, _, request) in grants {
         call(stored::ApproveChildCreation::NAME, root, name, request)?;
+        if let Some(g) = terms.pool_auth.get(name) {
+            use canic::auth::enrollment::{AccessChange, ChangeAuthAccess};
+            let args = ChangeAuthAccess::encode_request(&AccessChange::GrantPool(g.grant()?))
+                .map_err(supplier)?;
+            call(ChangeAuthAccess::NAME, root, name, &args)?;
+        }
     }
     if let Some(g) = standby {
         call(stored::ConfigureStandby::NAME, root, root, &g.request)?;
@@ -268,6 +272,9 @@ pub(crate) fn check_reply(method: &str, bytes: &[u8]) -> Result<()> {
     }
     use canic_management_protocol::coordinator::{EnrollFleetRoot, PrepareRootEnrollment};
     match method {
+        canic::auth::enrollment::ChangeAuthAccess::NAME => {
+            check::<canic::auth::enrollment::ChangeAuthAccess, _>(bytes)
+        }
         PrepareRootEnrollment::NAME => check::<PrepareRootEnrollment, _>(bytes),
         EnrollFleetRoot::NAME => check::<EnrollFleetRoot, _>(bytes),
         stored::ConfigureSubnetCapacity::NAME => check::<stored::ConfigureSubnetCapacity, _>(bytes),

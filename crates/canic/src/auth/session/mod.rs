@@ -26,7 +26,7 @@ use super::{
         model::{AdmissionRefusal, LogoutResult, LogoutUnavailable, SessionReadRefusal},
     },
 };
-pub use actor::{Authorization, authorize, refresh, require_authorization};
+pub use actor::{Authorization, admit_with_refresh, authorize, refresh, require_authorization};
 use ic_auth::{
     receiver_memory::{
         AdmissionHost, LogoutError, LogoutReceipt, MemoryConfig, MemoryError, SessionAuthority,
@@ -38,6 +38,7 @@ use ic_auth::{
 use std::cell::RefCell;
 
 struct State {
+    pool_enrollment: bool,
     enrollment: enrollment::Receiver,
     receiver: ic_auth::receiver_memory::StableReceiver,
     policy: Policy,
@@ -87,6 +88,7 @@ fn initialize_with(
     STATE.with_borrow_mut(|slot| {
         assert!(slot.is_none(), "receiver already initialized");
         *slot = Some(State {
+            pool_enrollment: false,
             enrollment,
             receiver,
             policy,
@@ -332,9 +334,8 @@ macro_rules! mount_auth_session {
             }
 
             $crate::mount_auth_endpoints! {
-                admit = $crate::auth::session::admit,
-                read = __canic_session_read,
-                logout = $crate::auth::session::logout,
+                @handlers [async] [.await] $crate::auth::session::admit_with_refresh,
+                __canic_session_read, $crate::auth::session::logout
             }
 
             $crate::mount_auth_refresh_endpoint!($crate::auth::session::refresh);

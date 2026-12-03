@@ -93,21 +93,22 @@ fn workspace_root(directory: &Path) -> Result<PathBuf> {
 // Read only the app keys here. A semantic error in an unrelated app's
 // deployment settings need not prevent selection. Invalid TOML cannot
 // establish ownership, so identify the file and fail closed.
-fn app_owner(root: &Path, app: &str) -> Result<Option<PathBuf>> {
+fn app_keys(path: &Path) -> Result<BTreeMap<String, serde::de::IgnoredAny>> {
     #[derive(serde::Deserialize)]
     struct Owners {
         apps: BTreeMap<String, serde::de::IgnoredAny>,
     }
+    let bytes = crate::store::read(path, super::MAX_CONFIG_BYTES)?;
+    toml::from_str::<Owners>(std::str::from_utf8(&bytes).map_err(supplier)?)
+        .map(|o| o.apps)
+        .map_err(|e| Error::Invalid(format!("{}: {e}", path.display())))
+}
+
+fn app_owner(root: &Path, app: &str) -> Result<Option<PathBuf>> {
     name(app)?;
     let mut owner = None;
     for path in workspace_paths(root)? {
-        let keys = (|| {
-            let bytes = crate::store::read(&path, super::MAX_CONFIG_BYTES)?;
-            let text = std::str::from_utf8(&bytes).map_err(supplier)?;
-            toml::from_str::<Owners>(text).map_err(supplier)
-        })()
-        .map_err(|error| Error::Invalid(format!("{}: {error}", path.display())))?;
-        if keys.apps.contains_key(app)
+        if app_keys(&path)?.contains_key(app)
             && let Some(first) = owner.replace(path.clone())
         {
             return Err(Error::Invalid(format!(
@@ -255,23 +256,29 @@ pub fn resolve_config_path(
     explicit: Option<&Path>,
     app: Option<&str>,
 ) -> Result<PathBuf> {
+    let root = workspace_root(directory)?;
     if let Some(path) = explicit {
         let selected = directory.join(path);
-        if selected.try_exists().map_err(supplier)? {
-            discover_configs(directory, Some(path))?;
+        if let Ok(absolute) = selected.canonicalize()
+            && workspace_paths(&root)?
+                .iter()
+                .any(|p| p.canonicalize().ok().as_ref() == Some(&absolute))
+        {
+            for key in app_keys(&selected)?.keys() {
+                app_owner(&root, key)?;
+            }
         }
         return Ok(selected);
     }
-    let root = workspace_root(directory)?;
     if let Some(app) = app {
         return app_owner(&root, app)?.ok_or_else(|| Error::Invalid(format!(
             "app {app:?} was not found in this workspace. Run `canic app list` in the workspace that owns the app."
         )));
     }
-    let configs = discover_configs(directory, None)?;
-    match configs.as_slice() {
+    let paths = workspace_paths(&root)?;
+    match paths.as_slice() {
         [] => Ok(root.join("canic.toml")),
-        [item] => Ok(item.path.clone()),
+        [path] => Ok(path.clone()),
         _ => Err(Error::Invalid(
             "multiple app configs found; select --app".into(),
         )),

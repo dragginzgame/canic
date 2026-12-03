@@ -47,6 +47,9 @@ pub use ic_auth_wire as protocol;
 #[macro_export]
 macro_rules! mount_auth_endpoints {
     (admit = $admit:path, read = $read:path, logout = $logout:path $(,)?) => {
+        $crate::mount_auth_endpoints!(@handlers [] [] $admit, $read, $logout);
+    };
+    (@handlers [$($async:ident)?] [$($wait:tt)*] $admit:path, $read:path, $logout:path) => {
         $crate::__canic_report_mount!("canic:module:auth");
 
         const _: () = {
@@ -71,10 +74,10 @@ macro_rules! mount_auth_endpoints {
                     on_error = endpoint::fail,
                     encode = encode_reply,
                 ),
-                [] fn __canic_establish_portable_session(
+                [$($async)?] fn __canic_establish_portable_session(
                     input: SessionInput,
                 ) -> Result<SessionView, AdmissionRefusal> {
-                    $admit(api::caller(), input, api::time())
+                    $admit(api::caller(), input, api::time()) $($wait)*
                 }
             }
         };

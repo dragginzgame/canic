@@ -13,7 +13,7 @@ From this directory with the Canic CLI installed:
 canic app canister list
 canic fleet canister list --fleet local
 canic app build
-canic artifact inspect artifacts/app.wasm
+canic artifact inspect artifacts/counter.wasm
 ```
 
 From the repository root, start the persistent local fleet and serve its console.
@@ -43,6 +43,29 @@ Use `--fleet practice` for calls to that fleet.
 Both calls return the same stored value. A compatible upgrade preserves it.
 [Local session and upgrade instructions](../../../docs/demos/demo.md)
 
+## Compare fleets with and without a Coordinator
+
+The `local` and `coordinated` fleets use the same counter Wasm on independent
+local simulators. Each has its own Root, Wasm Store and counter. The empty
+`[apps.counter.fleets.coordinated.coordinator]` table adds one operator-controlled
+Coordinator with a default creation budget of 1T cycles. It records which Root
+is enrolled for each subnet. Root still installs the counter. A single-subnet
+fleet can opt in, and declaring multiple placement subnets requires a Coordinator.
+
+From the repository root with a selected local ICP identity, build the artifacts,
+start both fleets and inspect their inventories:
+
+```sh
+canic app build --app counter
+canic fleet start --app counter --fleet local
+canic fleet start --app counter --fleet coordinated
+canic fleet status --app counter --fleet local
+canic fleet status --app counter --fleet coordinated
+```
+
+Stop either simulator independently with `canic fleet stop --app counter --fleet FLEET`.
+Starting it again reuses its installation.
+
 ## Snapshot readers
 
 By default, only Root can read the managed counter’s native snapshots. To grant
@@ -51,7 +74,7 @@ additional readers access to all of its retained snapshots, add this table to
 
 ```toml
 [apps.counter.fleets.local.snapshots]
-types = ["app"]
+types = ["counter"]
 download_principals = []
 ```
 

@@ -314,7 +314,7 @@ async fn installed_publication(scenario: Scenario) {
                 )
                 .await
         };
-        Some((publish("dormant").await, publish("recycled-miner").await))
+        Some((publish("retired").await, publish("recycled-miner").await))
     } else {
         None
     };
@@ -709,13 +709,13 @@ async fn installed_publication(scenario: Scenario) {
         assert!(server.stop().unwrap().process.cleanup.is_empty());
         return;
     }
-    if let Some((dormant, miner)) = retirement_releases {
+    if let Some((retired, miner)) = retirement_releases {
         retirement::exercise(
             &root,
             user,
             project,
             &source,
-            dormant,
+            retired,
             miner,
             matches!(scenario, Scenario::Retirement { from_spare: true }),
         )

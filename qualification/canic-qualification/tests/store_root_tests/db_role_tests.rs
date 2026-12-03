@@ -913,6 +913,7 @@ async fn shard_reopens_db_and_blob_and_refuses_changes_to_its_supplier_group() {
         role: "shard".into(),
         network: [1; 32],
         audience: [2; 32],
+        pool_enrollment: false,
         limits: LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 300,

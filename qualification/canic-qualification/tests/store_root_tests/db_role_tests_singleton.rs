@@ -1,10 +1,7 @@
 //! A project pays for its DB-backed Auth receiver using the fleet's TOML approval.
 use super::*;
 use canic::{
-    auth::{
-        enrollment, install,
-        protocol::{EstablishSession, model, wire},
-    },
+    auth::{enrollment, install, protocol::EstablishSession},
     method::Contract,
     sharding::{
         Placement,
@@ -64,6 +61,10 @@ async fn paid_singleton_reopens_its_parent_bound_receiver() {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     let root_subnet = pic.topology().await.get_nns().unwrap();
+    let key = canic_auth_witness::KEY
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
     let source = format!(
         r#"
 [apps.projects]
@@ -77,6 +78,9 @@ ledger = {{ type = "project_ledger", parent = "project", wasm = "db-role-shard.w
 network = {{ kind = "Local", url = "{url}", root_key = "{root_key}", routing_canister = "{registry}", root_subnet = "{root_subnet}" }}
 subnet_child_limit = 4
 top_up_children = [{{ child = "ledger", below_cycles = "1T", amount_cycles = "0.5T" }}]
+[apps.projects.fleets.local.pool_auth]
+project = {{ key = "{key}", scopes = ["read"], not_before_ns = 1, expires_at_ns = {deadline} }}
+ledger = {{ key = "{key}", scopes = ["read"], not_before_ns = 1, expires_at_ns = {deadline} }}
 [apps.projects.fleets.local.canisters]
 root = {{ id = "{}" }}
 store = {{ id = "{}" }}
@@ -114,6 +118,7 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     let config: canic_host::Config = toml::from_str(&source).unwrap();
     let fleet = config.select(None, None).unwrap();
     let canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
+        pool_auth,
         capacity: Some(capacity),
         instances: Some(project),
         singleton: Some(ledger),
@@ -179,6 +184,16 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
         Some(management::application::Arguments::new(policy.encode().unwrap()).unwrap());
     assert_eq!(approve(&wrong).await, Err(management::Refusal::Binding));
     approve(&ledger.approval).await.unwrap();
+    for grant in pool_auth.values() {
+        root.update::<_, Result<(), enrollment::Error>>(
+            "change_auth_access",
+            enrollment::CHANGE_ACCESS,
+            &enrollment::AccessChange::GrantPool(grant.grant().unwrap()),
+            enrollment::LIMITS,
+        )
+        .await
+        .unwrap();
+    }
     let place = async || {
         acquire_fixture(
             &root,
@@ -189,10 +204,30 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     };
     assert!(matches!(place().await, Placement::Pending(_)));
     settle(pic).await;
-    let Placement::Assigned(_, project) = place().await else {
+    let Placement::EnrollmentPending(_, project) = place().await else {
         panic!("expected ready project")
     };
     let project = CanisterId::from_text(project).unwrap();
+    let (browser, proof) = crate::credential::signed(
+        pic.get_time().await.as_nanos_since_unix_epoch(),
+        13,
+        0,
+        Principal::from_slice(registry.as_slice()),
+        Principal::from_slice(&[13, 2]),
+        &["read"],
+    );
+    let reply = pic
+        .update_call(
+            project,
+            browser,
+            "canic_establish_portable_session",
+            EstablishSession::encode_request(&proof).unwrap(),
+        )
+        .await
+        .unwrap();
+    EstablishSession::decode_response(&reply)
+        .unwrap()
+        .expect("keyed project receives its pool grant");
     pic.add_cycles(project, 4_000_000_000_000).await;
     let payer = Client {
         id: project,
@@ -264,7 +299,7 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     let recovered = fund(0).await;
     assert_eq!(fund(charge).await, recovered);
     assert!(before.saturating_sub(pic.cycle_balance(project).await) < charge);
-    let Payment::Placed(Placement::Assigned(_, ledger), Some(receipt)) = recovered else {
+    let Payment::Placed(Placement::EnrollmentPending(_, ledger), Some(receipt)) = recovered else {
         panic!("expected installed ledger: {recovered:?}")
     };
     assert_eq!(receipt, quote);
@@ -397,22 +432,6 @@ expires_at_ns = {deadline}
         .await
         .unwrap();
     assert_eq!(Bootstrap::decode_reply(&reply).unwrap().unwrap(), binding);
-    let grant = enrollment::Grant {
-        receiver: binding.shard,
-        issuer: receiver.issuer,
-        audience: model::AudienceId {
-            canonical_network_id: [0x11; 32],
-            application_id: [0x22; 32],
-        },
-        key: canic_auth_witness::KEY,
-        grant: canic::auth::protocol::model::DelegatedRoleGrant {
-            target: wire::Text::new("user".into()).unwrap(),
-            scopes: wire::List::new(vec![wire::Text::new("read".into()).unwrap()]).unwrap(),
-        },
-        not_before_ns: pic.get_time().await.as_nanos_since_unix_epoch(),
-        expires_at_ns: deadline,
-    };
-    user_directory_tests::enroll(&root, ledger, &grant, true).await;
     let (browser, proof) = crate::credential::signed(
         pic.get_time().await.as_nanos_since_unix_epoch(),
         12,
@@ -442,7 +461,14 @@ expires_at_ns = {deadline}
         .await
         .unwrap();
     assert!(query().await.is_err());
-    user_directory_tests::enroll(&root, ledger, &grant, true).await;
+    root.update::<_, Result<(), enrollment::Error>>(
+        "refresh_auth_receiver",
+        enrollment::TRIGGER_REFRESH,
+        &Principal::from_slice(ledger.as_slice()),
+        enrollment::LIMITS,
+    )
+    .await
+    .unwrap();
     assert_eq!(query().await.unwrap(), Some(binding.id));
     assert_eq!(
         instance.close(Duration::from_secs(10)).await,

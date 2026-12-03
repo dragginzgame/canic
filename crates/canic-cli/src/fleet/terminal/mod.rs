@@ -43,6 +43,29 @@ pub(crate) fn render(
                 stages.bootstrap, stages.placement
             )
             .expect("String write");
+            if !stages.expired_growth.is_empty() {
+                writeln!(
+                    output,
+                    "Expired growth grants: {}",
+                    escape(&stages.expired_growth.join(", "))
+                )
+                .expect("String write");
+            }
+            for subnet in &stages.subnets {
+                writeln!(
+                    output,
+                    "Subnet {} · Root {} · Store {} · enrollment {}",
+                    escape(&subnet.subnet),
+                    escape(subnet.root.as_deref().unwrap_or("pending")),
+                    escape(subnet.store.as_deref().unwrap_or("pending")),
+                    if subnet.enrolled {
+                        "complete"
+                    } else {
+                        "pending"
+                    }
+                )
+                .expect("String write");
+            }
         }
         if let Some(port) = config.frontend_port {
             writeln!(

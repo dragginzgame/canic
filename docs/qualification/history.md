@@ -7,6 +7,27 @@ for current test ownership and commands, the [Root guide](../demos/root.md) for
 the current hands-on workflow, and the [architecture](../design/canic-system-design.md)
 for scope and milestone gates. Old local output paths remain evidence references.
 
+## Auth enrollment during placement — 2026-12-03
+
+On PocketIC, placement review and apply approved a registry branch, reopened its journal and replayed the same digest. Installed receiver tests covered a new shard while Root was unavailable, successful first sign-in on that same principal, issuer-key rotation across Root upgrade and terminal pool revocation. The project and ledger fixture accepted a session on both receivers using separate branch approvals. The retirement fixture sealed a standby-backed shard and refused its old enrollment after reuse as a worker. The independent Chromium profile suite passed its 11 existing identity, recovery and logout cases.
+
+## Additional subnet Root through the CLI — 2026-12-03
+
+The staged deployment test installed two Roots on separate application subnets
+of one local replica. The second bootstrap installed only Root and its colocated
+Store. Placement made two enrollment calls against the original Coordinator
+and new Root. The public lookup returned the second Root, status identified
+both new principals, and repeated reviews reused both digests. Removing the
+retained subnet installation blocked a replacement. This used synthetic cycles.
+
+```sh
+bash scripts/dev/test-publication.sh staged_deployment::bootstrap_then_publish_and_apply_placement
+```
+
+## IC Relay 0.2.6 — 2026-12-03
+
+The native reopen test and the installed Root-managed upgrade test both passed with crates.io `ic-relay` 0.2.6. Retrying a pending delivery after upgrading both services left the receiving counter at one.
+
 ## Root upgrade phase writes — 2026-12-02
 
 A native debug benchmark compared 200 writes per case with 1, 100 and 1,000

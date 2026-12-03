@@ -15,7 +15,7 @@ with the same recipe features plus inspection. It compares the mounted names
 and query/update modes with the compiled Wasm exports. It then compares method
 IDs and the complete request and reply schema graphs with
 `wire-baseline/<app>/contracts.json` beside the config. Supplied Root, Store and
-Dormant packages have their own owners. No fleet, signer or simulator is needed.
+retirement module packages have their own owners. No fleet, signer or simulator is needed.
 
 After installing the CLI and toolchain, a consumer's PR workflow needs one step:
 

@@ -94,24 +94,56 @@ pub(super) async fn query<T: serde::de::DeserializeOwned>(
 
 #[tokio::test]
 async fn accounts_register_on_distinct_shards_with_independent_auth() {
-    directory(false, false).await;
+    directory(Journey::Register).await;
 }
 
 #[tokio::test]
 async fn enrollment_revocation_during_delivery_fences_registration() {
-    directory(true, false).await;
+    directory(Journey::Revoke).await;
 }
 
 #[tokio::test]
 async fn stable_sessions_reopen_database_roles_after_root_refresh() {
-    directory(false, true).await;
+    directory(Journey::Upgrade).await;
 }
 
-async fn directory(revoke: bool, upgrade_after_first: bool) {
+#[tokio::test]
+async fn idle_root_created_shard_accepts_fresh_browser_session() {
+    directory(Journey::IdleSignIn).await;
+}
+
+#[tokio::test]
+async fn browser_retries_an_interrupted_first_pull_on_the_installed_shard() {
+    directory(Journey::InterruptedEnrollment).await;
+}
+
+#[tokio::test]
+async fn approved_pool_enrolls_verified_shard_without_an_individual_grant() {
+    directory(Journey::PoolEnrollment).await;
+}
+
+enum Journey {
+    PoolEnrollment,
+    InterruptedEnrollment,
+    Register,
+    Revoke,
+    Upgrade,
+    IdleSignIn,
+}
+
+async fn directory(journey: Journey) {
+    let upgrade_after_first = matches!(journey, Journey::Upgrade);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/examples/user-directory");
     let wasm = |name: &str| std::fs::read(dir.join(format!("artifacts/{name}.wasm"))).unwrap();
-    let predecessor =
-        std::env::var_os("CANIC_PREDECESSOR_DIRECTORY_ROLES").filter(|_| !upgrade_after_first);
+    let predecessor = std::env::var_os("CANIC_PREDECESSOR_DIRECTORY_ROLES").filter(|_| {
+        !matches!(
+            journey,
+            Journey::Upgrade
+                | Journey::IdleSignIn
+                | Journey::InterruptedEnrollment
+                | Journey::PoolEnrollment
+        )
+    });
     let initial_roles = predecessor
         .as_ref()
         .map_or_else(|| dir.join("artifacts"), std::path::PathBuf::from);
@@ -162,6 +194,20 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             canic_host::CanisterBinding {
                 id: Some(id.to_text()),
                 subnet: None,
+            },
+        );
+    }
+    if matches!(journey, Journey::PoolEnrollment) {
+        local.policy.pool_auth.insert(
+            "shard".into(),
+            canic_host::PoolAuthConfig {
+                key: canic_auth_witness::KEY
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect(),
+                scopes: vec!["read".into(), "write".into()],
+                not_before_ns: now,
+                expires_at_ns: now + 600_000_000_000,
             },
         );
     }
@@ -252,6 +298,55 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
         not_before_ns: now,
         expires_at_ns: now + 600_000_000_000,
     };
+    let placement = stored::ApproveChildCreation::encode_request(
+        &stored::ChildCreationGrant::Shared(pool.clone()),
+    )
+    .unwrap();
+    let pool_grant = grant.for_receiver(enrollment::Pool {
+        root: Principal::from_slice(root.id.as_slice()),
+        placement: management::digest(&placement),
+    });
+    if matches!(journey, Journey::PoolEnrollment) {
+        for (bad, expected) in [
+            (
+                enrollment::Grant {
+                    not_before_ns: 1,
+                    expires_at_ns: now,
+                    ..pool_grant.clone()
+                },
+                enrollment::Error::Expired,
+            ),
+            (
+                enrollment::Grant {
+                    receiver: enrollment::Pool {
+                        placement: [0; 32],
+                        ..pool_grant.receiver.clone()
+                    },
+                    ..pool_grant.clone()
+                },
+                enrollment::Error::Binding,
+            ),
+        ] {
+            assert_eq!(
+                root.update::<_, Result<(), enrollment::Error>>(
+                    "change_auth_access",
+                    enrollment::CHANGE_ACCESS,
+                    &enrollment::AccessChange::GrantPool(bad),
+                    enrollment::LIMITS
+                )
+                .await,
+                Err(expected)
+            );
+        }
+        root.update::<_, Result<(), enrollment::Error>>(
+            "change_auth_access",
+            enrollment::CHANGE_ACCESS,
+            &enrollment::AccessChange::GrantPool(pool_grant.clone()),
+            enrollment::LIMITS,
+        )
+        .await
+        .unwrap();
+    }
     enroll(&root, hub, &grant, false).await;
     let mut replay_snapshot = None;
     let mut assigned = Vec::new();
@@ -305,7 +400,13 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
         }
         assert_eq!(register().await, Ok(Progress::PlacementPending));
         super::settle(pic).await;
-        if upgrade_after_first {
+        if matches!(
+            journey,
+            Journey::Upgrade
+                | Journey::IdleSignIn
+                | Journey::InterruptedEnrollment
+                | Journey::PoolEnrollment
+        ) {
             assert_eq!(register().await, Ok(Progress::Ready));
         } else if device == 9 {
             use canic::method::Contract;
@@ -449,6 +550,145 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
             id: shard,
             ..client
         };
+        if matches!(journey, Journey::PoolEnrollment) {
+            let placement = async || {
+                let demand = canic::sharding::payment::Demand::ShardCapacity("shard".into(), 0);
+                let bytes = pic
+                    .update_call(
+                        root.id,
+                        hub,
+                        "acquire_placement",
+                        super::placement_request(demand),
+                    )
+                    .await
+                    .unwrap();
+                super::placed(&bytes)
+            };
+            assert!(
+                matches!(placement().await,canic::sharding::Placement::EnrollmentPending(_,pid) if pid==shard.to_text())
+            );
+            pic.stop_canister(root.id, Some(root.operator))
+                .await
+                .unwrap();
+            assert_eq!(
+                login(shard).await,
+                Err(model::AdmissionRefusal::Unavailable)
+            );
+            pic.start_canister(root.id, Some(root.operator))
+                .await
+                .unwrap();
+            assert_eq!(
+                login(shard).await,
+                Err(model::AdmissionRefusal::Unavailable)
+            );
+            pic.advance_time(Duration::from_secs(31)).await;
+            pic.tick().await;
+            login(shard)
+                .await
+                .expect("first sign-in on the original verified installation");
+            assert!(
+                matches!(placement().await,canic::sharding::Placement::Assigned(_,pid) if pid==shard.to_text())
+            );
+            assert!(
+                query::<Option<[u8; 16]>>(&child, "my_id")
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+            let rotated = ic_platform_crypto::ed25519::SigningKey::from_bytes(&[23; 32]);
+            let replacement = enrollment::Replacement {
+                previous: pool_grant.clone(),
+                generation: 1,
+                key: rotated.verifying_key().to_bytes(),
+                expires_at_ns: pool_grant.expires_at_ns,
+            };
+            let change = async |input: enrollment::AccessChange| {
+                root.update::<_, Result<(), enrollment::Error>>(
+                    "change_auth_access",
+                    enrollment::CHANGE_ACCESS,
+                    &input,
+                    enrollment::LIMITS,
+                )
+                .await
+            };
+            change(enrollment::AccessChange::ReplacePool(replacement.clone()))
+                .await
+                .unwrap();
+            canic_qualification::upgrade_stopped(
+                pic,
+                root.id,
+                wasm("root"),
+                vec![],
+                Some(root.operator),
+            )
+            .await
+            .unwrap();
+            change(enrollment::AccessChange::ReplacePool(replacement.clone()))
+                .await
+                .unwrap();
+            let rotated_grant = enrollment::Grant {
+                key: replacement.key,
+                ..pool_grant.clone()
+            };
+            let revert = enrollment::Replacement {
+                previous: rotated_grant.clone(),
+                generation: 2,
+                key: pool_grant.key,
+                expires_at_ns: pool_grant.expires_at_ns,
+            };
+            assert_eq!(
+                change(enrollment::AccessChange::ReplacePool(revert)).await,
+                Err(enrollment::Error::Conflict)
+            );
+            pic.advance_time(Duration::from_secs(61)).await;
+            pic.tick().await;
+            let sign = async |key: &ic_platform_crypto::ed25519::SigningKey| {
+                let (caller, input) = crate::credential::signed_by(
+                    key,
+                    pic.get_time().await.as_nanos_since_unix_epoch(),
+                    [device + 1; 32],
+                    1,
+                    install.issuer,
+                    Principal::from_slice(&[device, 2]),
+                    &["read"],
+                    Some(b"qualification-binding"),
+                );
+                let reply = pic
+                    .update_call(
+                        shard,
+                        caller,
+                        "canic_establish_portable_session",
+                        EstablishSession::encode_request(&input).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                EstablishSession::decode_response(&reply).unwrap()
+            };
+            assert!(
+                sign(&ic_platform_crypto::ed25519::SigningKey::from_bytes(
+                    &[7; 32]
+                ))
+                .await
+                .is_err()
+            );
+            pic.advance_time(Duration::from_secs(3)).await;
+            pic.tick().await;
+            sign(&rotated)
+                .await
+                .expect("fresh credential under rotated key");
+            change(enrollment::AccessChange::RevokePool(rotated_grant))
+                .await
+                .unwrap();
+            pic.advance_time(Duration::from_secs(61)).await;
+            pic.tick().await;
+            assert_eq!(login(shard).await, Err(model::AdmissionRefusal::Revoked));
+            assert_eq!(
+                instance.close(Duration::from_secs(10)).await,
+                ic_testkit::server::Deletion::Attempted
+            );
+            assert!(server.stop().unwrap().process.cleanup.is_empty());
+            return;
+        }
         let refusal = query::<Option<[u8; 16]>>(&child, "my_id")
             .await
             .unwrap_err();
@@ -466,6 +706,111 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
                 .unwrap(),
             Some(Principal::from_slice(shard.as_slice()))
         );
+        if matches!(
+            journey,
+            Journey::IdleSignIn | Journey::InterruptedEnrollment
+        ) {
+            if matches!(journey, Journey::InterruptedEnrollment) {
+                let change = enrollment::AccessChange::Grant(enrollment::Grant {
+                    receiver: Principal::from_slice(shard.as_slice()),
+                    ..grant.clone()
+                });
+                root.update::<_, Result<(), enrollment::Error>>(
+                    "change_auth_access",
+                    enrollment::CHANGE_ACCESS,
+                    &change,
+                    enrollment::LIMITS,
+                )
+                .await
+                .unwrap();
+                // Exercise the real receiver callback with the grant already retained.
+                // PocketIC delivers the controller trigger while its Root is unavailable.
+                pic.stop_canister(root.id, Some(root.operator))
+                    .await
+                    .unwrap();
+                let controller = Client {
+                    operator: root.id,
+                    ..child
+                };
+                assert_eq!(
+                    controller
+                        .update::<_, Result<(), enrollment::Error>>(
+                            enrollment::REFRESH_METHOD,
+                            enrollment::REFRESH,
+                            &(),
+                            enrollment::LIMITS,
+                        )
+                        .await,
+                    Err(enrollment::Error::Unavailable)
+                );
+                pic.start_canister(root.id, Some(root.operator))
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    login(shard).await,
+                    Err(model::AdmissionRefusal::Unavailable)
+                );
+            } else {
+                enroll(&root, shard, &grant, true).await;
+            }
+            // Isolate refresh from initial pool-grant provisioning and credential expiry.
+            let idle_sign_in = async |sequence| {
+                pic.advance_time(Duration::from_secs(61)).await;
+                pic.tick().await;
+                let now = pic.get_time().await.as_nanos_since_unix_epoch();
+                assert!(now < grant.expires_at_ns);
+                let (caller, fresh) = crate::credential::signed(
+                    now,
+                    18,
+                    sequence,
+                    install.issuer,
+                    Principal::from_slice(&[device, 2]),
+                    &["read"],
+                );
+                let reply = pic
+                    .update_call(
+                        shard,
+                        caller,
+                        "canic_establish_portable_session",
+                        EstablishSession::encode_request(&fresh).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                (caller, EstablishSession::decode_response(&reply).unwrap())
+            };
+            let (caller, admission) = idle_sign_in(1).await;
+            admission.expect("idle shard must establish the session without operator refresh");
+            let account = query::<Option<[u8; 16]>>(
+                &Client {
+                    operator: caller,
+                    ..child
+                },
+                "my_id",
+            )
+            .await
+            .unwrap();
+            assert!(account.is_some());
+            let revoke = enrollment::AccessChange::Revoke(enrollment::Grant {
+                receiver: Principal::from_slice(shard.as_slice()),
+                ..grant.clone()
+            });
+            root.update::<_, Result<(), enrollment::Error>>(
+                "change_auth_access",
+                enrollment::CHANGE_ACCESS,
+                &revoke,
+                enrollment::LIMITS,
+            )
+            .await
+            .unwrap();
+            let (_, refused) = idle_sign_in(2).await;
+            assert_eq!(refused.unwrap_err(), model::AdmissionRefusal::Revoked);
+            assert_eq!(
+                instance.close(Duration::from_secs(10)).await,
+                ic_testkit::server::Deletion::Attempted
+            );
+            assert!(server.stop().unwrap().process.cleanup.is_empty());
+            return;
+        }
         enroll(&root, shard, &grant, true).await;
         login(shard).await.unwrap();
         let id = query::<Option<[u8; 16]>>(&child, "my_id")
@@ -616,7 +961,14 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
         },
         shard: Principal::from_slice(shard.as_slice()),
     };
-    check_receipts(&client, &root, shard, expected, revoke.then_some(&grant)).await;
+    check_receipts(
+        &client,
+        &root,
+        shard,
+        expected,
+        matches!(journey, Journey::Revoke).then_some(&grant),
+    )
+    .await;
     assert_eq!(
         instance.close(Duration::from_secs(10)).await,
         ic_testkit::server::Deletion::Attempted

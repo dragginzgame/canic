@@ -37,6 +37,7 @@ pub(crate) fn plan_preview<'a>(
             standby,
             increases,
             routes,
+            pool_auth,
             shards,
             instances,
             singleton,
@@ -57,6 +58,30 @@ pub(crate) fn plan_preview<'a>(
                 standby.as_ref().map(|g| &g.approval),
                 increases,
             );
+            for (component, g) in pool_auth {
+                let scopes = g
+                    .terms
+                    .scopes
+                    .iter()
+                    .map(|s| escape(s))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    text,
+                    "\nReceiver pool · {}\nPlacement approval: {}\nRoot: {}\nIssuer: {}\nKey: {}\nNetwork: {}\nAudience: {}\nRole: {}\nScopes: {}\nGrant window: {}–{} Unix ns",
+                    escape(component),
+                    hex(&g.receiver.placement),
+                    g.receiver.root,
+                    g.issuer,
+                    g.terms.key,
+                    hex(&g.audience.canonical_network_id),
+                    hex(&g.audience.application_id),
+                    escape(&g.role),
+                    scopes,
+                    g.terms.not_before_ns,
+                    g.terms.expires_at_ns
+                ).unwrap();
+            }
             for shard in shards {
                 write_shard(
                     &mut text,
@@ -581,7 +606,7 @@ pub(crate) fn fleet_preview(
         rows.insert(
             0,
             [
-                "[COORDINATOR]".into(),
+                crate::topology::COORDINATOR_BADGE.into(),
                 "operator".into(),
                 format!("{} debit ceiling", cycles(c.creation_cycles())),
             ],
@@ -680,10 +705,19 @@ pub(crate) fn fleet_preview(
         }),
         escape(&plan.root.signer),
         escape(&journal.to_string_lossy()),
-        plain_table(
-            &["CANISTER", "CONTROLLER", "BUDGET"],
-            &rows,
-            &[Alignment::Left; 3]
+        crate::topology::color_rows(
+            plain_table(
+                &["CANISTER", "CONTROLLER", "BUDGET"],
+                &rows,
+                &[Alignment::Left; 3]
+            ),
+            2,
+            plan.coordinator
+                .iter()
+                .map(|_| crate::topology::COORDINATOR_BADGE)
+                .chain([crate::topology::ROOT_BADGE, crate::topology::STORE_BADGE])
+                .map(crate::topology::badge_color),
+            crate::args::ColorMode::Auto.stdout(),
         ),
         modules,
         dispatch(plan.root.created_at_ns, plan.dispatch_at_ns()),

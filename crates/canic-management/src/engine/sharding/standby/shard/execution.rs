@@ -9,7 +9,7 @@ use crate::engine::{
 use canic::sharding::standby::StandbyPoolError;
 use canic::{
     sharding::standby::{Asset, ResetPhase, Source},
-    topology::dormancy::{DormancyReceipt, Receipt},
+    topology::retirement::{Receipt, RetirementReceipt},
 };
 use canic_management_protocol::children::ChildId;
 use ic_platform_protocol::{management as mgmt, management_chunks::ChunkHash};
@@ -128,7 +128,7 @@ pub async fn retire(
     };
     let reference = &input.reference;
     delivery::admit(reference, &reference.manifest.hash)
-        .map_err(|_| StandbyPoolError::InvalidApproval("invalid dormant release".into()))?;
+        .map_err(|_| StandbyPoolError::InvalidApproval("invalid retirement release".into()))?;
     let source = delivery::retained(
         slot,
         ic_wire::method_id("canic.root.retire_released_child.v1"),
@@ -167,7 +167,7 @@ pub async fn retire(
                 }
                 if reference.manifest.hash.as_slice() == old_hash {
                     return Err(StandbyPoolError::InvalidApproval(
-                        "dormant release matches original code".into(),
+                        "retirement release matches original code".into(),
                     ));
                 }
                 phase(P::PinIssued);
@@ -178,7 +178,7 @@ pub async fn retire(
                 .map_err(|e| StandbyPoolError::AwaitingConfirmation(format!("pin: {e:?}")))?;
             if pin.pin != source.pin() || pin.owner != api::canister_self().as_slice() {
                 return Err(StandbyPoolError::InvalidObservation(
-                    "dormant pin differs".into(),
+                    "retirement pin differs".into(),
                 ));
             }
             P::Pinned
@@ -202,7 +202,7 @@ pub async fn retire(
                 != request.pin
             {
                 return Err(StandbyPoolError::InvalidObservation(
-                    "dormant cache differs".into(),
+                    "retirement cache differs".into(),
                 ));
             }
             return Ok(P::CacheIssued);
@@ -250,27 +250,27 @@ pub async fn retire(
                 management("install_chunked_code", bytes, 0)
                     .await
                     .map_err(|e| {
-                        StandbyPoolError::EffectIssued(format!("dormant install issued: {e:?}"))
+                        StandbyPoolError::EffectIssued(format!("retirement install issued: {e:?}"))
                     })?;
                 return Ok(P::InstallIssued);
             }
             if status.module_hash.as_deref() != Some(&reference.manifest.hash) {
                 return Err(StandbyPoolError::AwaitingConfirmation(
-                    "dormant installation unconfirmed".into(),
+                    "retirement installation unconfirmed".into(),
                 ));
             }
-            if canic::method::call::<DormancyReceipt>(subject, 10, &())
+            if canic::method::call::<RetirementReceipt>(subject, 10, &())
                 .await
                 .map_err(|e| {
-                    StandbyPoolError::AwaitingConfirmation(format!("dormancy receipt: {e:?}"))
+                    StandbyPoolError::AwaitingConfirmation(format!("retirement receipt: {e:?}"))
                 })?
                 != receipt
             {
                 return Err(StandbyPoolError::InvalidObservation(
-                    "dormancy receipt differs".into(),
+                    "retirement receipt differs".into(),
                 ));
             }
-            P::Dormant
+            P::WaitingForProofExpiry
         }
         Some(current) => {
             if api::time() < deadline {
@@ -279,7 +279,7 @@ pub async fn retire(
                 ));
             }
             let prior = match current {
-                P::Dormant => None,
+                P::WaitingForProofExpiry => None,
                 P::StopIssued => Some(ResetPhase::StopIssued),
                 P::UninstallIssued => Some(ResetPhase::UninstallIssued),
                 P::Uninstalled => Some(ResetPhase::Uninstalled),
@@ -313,6 +313,8 @@ pub async fn retire(
                 sharding::admit_pool_change(false).map_err(|e| {
                     StandbyPoolError::CustodyOccupied(format!("outstanding custody: {e:?}"))
                 })?;
+                #[cfg(feature = "auth")]
+                engine::auth_grants::pool::archive(subject, approval.generation);
                 STATE.with_borrow_mut(|s| {
                     let s = s.as_mut().unwrap();
                     let r = s.pools.retirements.get_mut(&slot).unwrap();

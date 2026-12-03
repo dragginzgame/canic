@@ -1,9 +1,9 @@
 [apps.counter]
 
 [apps.counter.canisters.counter]
-type = "app"
+type = "counter"
 parent = "root"
-wasm = "artifacts/app.wasm"
+wasm = "artifacts/counter.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-counter", client = "example-counter-client" }
 
 [apps.counter.fleets.mainnet]
@@ -12,3 +12,8 @@ canisters = {}
 
 [apps.counter.fleets.local]
 network = { kind = "Local" }
+
+[apps.counter.fleets.coordinated]
+network = { kind = "Local" }
+
+[apps.counter.fleets.coordinated.coordinator]

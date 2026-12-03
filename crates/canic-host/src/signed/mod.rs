@@ -160,6 +160,8 @@ fn admit(bytes: &[u8], plan: &Authority<'_>, call: &Call<'_>) -> Result<Attempt>
     })
 }
 
+pub(crate) const SIGNING_WINDOW_NS: u64 = 300_000_000_000;
+
 fn sign(
     path: &Path,
     plan: &Authority<'_>,
@@ -167,7 +169,7 @@ fn sign(
     identity: &str,
     icp: &Path,
 ) -> Result<Vec<u8>> {
-    if now()? + 300_000_000_000 > plan.expires_at_ns {
+    if now()? + SIGNING_WINDOW_NS > plan.expires_at_ns {
         return Err(Error::Blocked(
             "plan has less than five minutes left; no new effect was signed".into(),
         ));

@@ -2,6 +2,76 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.301.0] - 2026-12-03
+
+Placement review includes the issuer key, scopes and validity window for each selected `pool_auth` branch. After bootstrap, review the grants before approving creation.
+
+```sh
+canic fleet placement review --app toko --fleet staging --identity toko-staging-deploy
+```
+
+Root controllers can list retiring canisters from the first recorded phase until they return to standby. Each row shows the current phase and proof deadline. Run these commands from a configured fleet with an updated Root and its controller PEM.
+
+```sh
+canic fleet retiring --identity /path/to/controller.pem
+canic fleet retiring --identity /path/to/controller.pem --json
+```
+
+Fleet configuration accepts any number of distinct Auth receiver grants. With the receiver and Root principals bound, review the selected receiver’s grant before applying it.
+
+```sh
+canic fleet auth plan --receiver RECEIVER_SLOT --controller OPERATOR_PRINCIPAL
+```
+
+An operator can discard an unused placement review from the original journal and
+review fresh terms. A prepared step keeps its original approval. Persistent local
+fleets can restart after a growth grant expires. Fleet status lists affected pools.
+New relative shard and registry windows begin at placement review and require
+more than five minutes for signing.
+
+```sh
+canic fleet placement discard DIGEST --identity OPERATOR
+canic fleet placement review --identity OPERATOR
+canic fleet status
+```
+
+Demo application Wasms use their declared canister type as the filename.
+From the repository root, build and inspect the counter locally.
+
+```sh
+canic app build --app counter
+canic artifact inspect apps/examples/counter/artifacts/counter.wasm
+```
+
+With the original journal and operator, repeat a deployment after an interruption.
+Bootstrap uses the approved Wasms even if the build directory has been cleaned.
+Local startup and guided deployment share placement approvals. Fleet commands
+accept journals larger than 128 operations and validate the selected fleet.
+
+```sh
+canic fleet deploy --app APP --fleet FLEET --identity OPERATOR
+canic fleet status --app APP --fleet FLEET
+```
+
+The counter example includes a coordinated local fleet alongside its plain local fleet.
+Fleet status shows the Coordinator above Root as a separate top-level canister.
+The CLI uses muted blue for Coordinator, muted teal for Root and neutral grey for Wasm Store in terminal tables. The build table counts all Coordinator endpoints as infrastructure-owned.
+With a selected local ICP identity, build and start the coordinated example:
+
+```sh
+canic app build --app counter
+canic fleet start --app counter --fleet coordinated
+canic fleet status --app counter --fleet coordinated
+```
+
+From the original operator workspace, add a Root and colocated Store to an enrolled fleet.
+The guided command reviews creation and then enrollment. Substitute the target subnet principal and operator identity.
+
+```sh
+canic fleet deploy --subnet SUBNET --identity OPERATOR
+canic fleet status
+```
+
 ## [0.300.0] - 2026-12-03
 
 Fleet adoption checks snapshot memory before transferring control. Placement and installation planning reuse the inspected Wasm and its digest. Fleet status checks the upgrade chain once per slot and identifies an exhausted observation budget.

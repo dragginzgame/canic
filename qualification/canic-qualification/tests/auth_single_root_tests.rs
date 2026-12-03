@@ -258,7 +258,7 @@ async fn journey(revoke_shard: bool) {
 }
 
 #[tokio::test]
-async fn full_root_retains_revoked_slots_and_exact_approvals() {
+async fn root_reopens_more_than_255_receivers_with_their_original_grants() {
     let f = fixture(false).await;
     let pic = f.owner.client();
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
@@ -274,7 +274,7 @@ async fn full_root_retains_revoked_slots_and_exact_approvals() {
             .unwrap();
         enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &bytes)
     };
-    for n in 0..enrollment::MAX_RECEIVERS {
+    for n in 0_usize..257 {
         let target = CanisterId::self_authenticating(n.to_be_bytes());
         submit(enrollment::AccessChange::Grant(grant(target, now)))
             .await
@@ -293,9 +293,26 @@ async fn full_root_retains_revoked_slots_and_exact_approvals() {
         submit(enrollment::AccessChange::Grant(conflict)).await,
         Err(enrollment::Error::Conflict)
     );
+    canic_qualification::upgrade_stopped(
+        pic,
+        f.root,
+        f.root_wasm.clone(),
+        vec![],
+        Some(f.installer),
+    )
+    .await
+    .unwrap();
+    submit(enrollment::AccessChange::Grant(grant(f.target, now)))
+        .await
+        .unwrap();
+    let mut changed = grant(
+        CanisterId::self_authenticating(256_usize.to_be_bytes()),
+        now,
+    );
+    changed.expires_at_ns += 1;
     assert_eq!(
-        submit(enrollment::AccessChange::Grant(grant(f.target, now))).await,
-        Err(enrollment::Error::Capacity)
+        submit(enrollment::AccessChange::Grant(changed)).await,
+        Err(enrollment::Error::Conflict)
     );
     f.close().await;
 }

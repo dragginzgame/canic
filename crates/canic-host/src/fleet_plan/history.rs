@@ -7,6 +7,71 @@ use crate::{
 };
 use std::path::Path;
 
+pub(super) fn successors(store: &Store, fleet: &FleetPlan) -> Result<Vec<(String, Plan)>> {
+    let (ids, issues) = crate::fleet::operation_ids(&store.path, true)?;
+    if !issues.is_empty() {
+        return Err(invalid());
+    }
+    let mut individual = Vec::new();
+    for operation in ids {
+        let path = store.operation(&operation)?;
+        if super::exists(&path)? {
+            continue;
+        }
+        let plan = crate::plan::load_header(&path, &operation)?;
+        if plan.application_call().is_none()
+            && plan.auth().is_none()
+            && plan.removal().is_none()
+            && plan.publication().is_none()
+            && plan
+                .deployment
+                .as_ref()
+                .is_some_and(|name| fleet.reserves(name))
+        {
+            crate::plan::load_payload(&path, &plan)?;
+            individual.push((operation, plan));
+        }
+    }
+    Ok(individual)
+}
+
+pub(crate) fn installed_services(
+    journal: &Path,
+    id: &str,
+) -> Result<std::collections::BTreeMap<String, UpgradeTarget>> {
+    let held = Store::open(journal)?;
+    let plan = super::load(&held.operation(id)?, id)?;
+    let history = load(&held, id, &plan, &successors(&held, &plan)?)?
+        .ok_or_else(|| Error::Blocked(format!("bootstrap {id} is incomplete")))?;
+    if let Some((op, _)) = history.pending {
+        return Err(Error::Blocked(format!(
+            "deployment {op} is pending; inspect fleet status"
+        )));
+    }
+    let root = plan.root.deployment.as_ref().ok_or_else(invalid)?;
+    let mut services = std::collections::BTreeMap::from([
+        (
+            root.canister.clone(),
+            UpgradeTarget {
+                canister: history.root,
+                module: history.root_module,
+            },
+        ),
+        (plan.store.deployment.canister, history.store_binding),
+    ]);
+    for child in history.children {
+        let slot = child.plan.deployment.ok_or_else(invalid)?.canister;
+        services.insert(
+            slot,
+            UpgradeTarget {
+                canister: child.receipt.canister,
+                module: child.module,
+            },
+        );
+    }
+    Ok(services)
+}
+
 /// Named upgrades use the same ordered custody as whole-fleet convergence.
 /// The caller holds the journal lock through validation and retention.
 pub(crate) fn permits_upgrade(
@@ -18,29 +83,7 @@ pub(crate) fn permits_upgrade(
     if !matches!(proposed.action, PlanAction::UpgradeChild { .. }) {
         return Ok(None);
     }
-    let (ids, issues) = crate::fleet::operation_ids(&store.path, true)?;
-    if !issues.is_empty() {
-        return Err(invalid());
-    }
-    let mut individual = Vec::new();
-    for operation in ids {
-        let path = store.operation(&operation)?;
-        if super::exists(&path)? {
-            continue;
-        }
-        let (plan, _) = crate::plan::load(&path, &operation)?;
-        if plan.application_call().is_none()
-            && plan.auth().is_none()
-            && plan.removal().is_none()
-            && plan.publication().is_none()
-            && plan
-                .deployment
-                .as_ref()
-                .is_some_and(|name| fleet.reserves(name))
-        {
-            individual.push((operation, plan));
-        }
-    }
+    let individual = successors(store, fleet)?;
     let Some(history) = load(store, id, fleet, &individual)? else {
         return Ok(None);
     };

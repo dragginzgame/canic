@@ -53,13 +53,13 @@ impl Receipt {
 }
 
 ///
-/// DormancyReceipt
+/// RetirementReceipt
 /// Wire contract for reading the installation receipt through a replicated call.
 ///
 
-pub struct DormancyReceipt;
+pub struct RetirementReceipt;
 
-impl Contract for DormancyReceipt {
+impl Contract for RetirementReceipt {
     const NAME: &'static str = "dormancy_receipt";
     const ID: u64 = ic_wire::method_id(Self::NAME);
     type Input = ();

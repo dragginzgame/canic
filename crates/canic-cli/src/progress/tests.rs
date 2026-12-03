@@ -198,10 +198,13 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     for (canister_type, badge) in [("root", "[ROOT]"), ("coordinator", "[COORDINATOR]")] {
         store.canister_type = Some(canister_type.into());
         assert_eq!(build_row(String::new(), &store, 2)[5], "n/a");
-        if canister_type == "root" {
-            store.endpoint_count = 52;
-            assert_eq!(build_row(String::new(), &store, 2)[4], "52 (52)");
-        }
+        store.endpoint_count = if canister_type == "root" { 52 } else { 6 };
+        let expected = if canister_type == "root" {
+            "52 (52)"
+        } else {
+            "6 ( 6)"
+        };
+        assert_eq!(build_row(String::new(), &store, 2)[4], expected);
         assert!(
             built(std::slice::from_ref(&store))
                 .lines()

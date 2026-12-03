@@ -56,9 +56,7 @@ fn root_binding<'a>(
         }
     }
     if ids.len() > 1 {
-        return Err(Error::Invalid(
-            "conflicting standby pool Root bindings".into(),
-        ));
+        return Err(Error::Invalid("conflicting fleet Root bindings".into()));
     }
     Ok(ids.first().map(|id| (*id).to_owned()))
 }
@@ -71,7 +69,41 @@ pub async fn fleet_standby_pool(
     journal: &std::path::Path,
     pem: &std::path::Path,
 ) -> Result<Vec<canic_management_protocol::stored::StandbyRow>> {
-    use canic_management_protocol::stored::ListStandby;
+    inventory_pages::<canic_management_protocol::stored::ListStandby, _>(
+        selected,
+        journal,
+        pem,
+        |next, count| next as usize == count,
+    )
+    .await
+}
+
+/// List active retirements on the selected Root.
+/// # Errors
+/// Requires a resolved Root and a controller-signed query on every page.
+pub async fn fleet_retiring(
+    selected: &SelectedFleet,
+    journal: &std::path::Path,
+    pem: &std::path::Path,
+) -> Result<Vec<canic_management_protocol::stored::RetiringRow>> {
+    inventory_pages::<canic_management_protocol::stored::ListRetiring, _>(
+        selected,
+        journal,
+        pem,
+        |_, _| true,
+    )
+    .await
+}
+
+async fn inventory_pages<C, Row>(
+    selected: &SelectedFleet,
+    journal: &std::path::Path,
+    pem: &std::path::Path,
+    valid_cursor: impl Fn(u32, usize) -> bool,
+) -> Result<Vec<Row>>
+where
+    C: Contract<Input = u32, Output = (Vec<Row>, Option<u32>)>,
+{
     let inventory = super::inventory(journal, true, crate::now()?)?;
     if !inventory.issues.is_empty() {
         return Err(Error::Blocked(inventory.issues.join(", ")));
@@ -83,16 +115,16 @@ pub async fn fleet_standby_pool(
     let mut rows = Vec::new();
     let mut start = 0;
     loop {
-        let request = ListStandby::encode_request(&start).map_err(supplier)?;
+        let request = C::encode_request(&start).map_err(supplier)?;
         let reply = client
-            .query(ListStandby::NAME, &request, Duration::from_secs(5))
+            .query(C::NAME, &request, Duration::from_secs(5))
             .await?;
-        let (page, next) = ListStandby::decode_reply(&reply).map_err(supplier)?;
+        let (page, next) = C::decode_reply(&reply).map_err(supplier)?;
         rows.extend(page);
         match next {
             None => return Ok(rows),
-            Some(n) if n > start && n as usize == rows.len() => start = n,
-            _ => return Err(Error::Invalid("invalid standby inventory cursor".into())),
+            Some(n) if n > start && valid_cursor(n, rows.len()) => start = n,
+            _ => return Err(Error::Invalid(format!("invalid {} cursor", C::NAME))),
         }
     }
 }

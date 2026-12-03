@@ -5,9 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Deserialize, Serialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub(super) enum Operator {
     Plain(String),
+    // Historical first-start binding. Never renew its absolute deadline.
     Window {
         controller: String,
         seconds: u64,
@@ -15,12 +16,20 @@ pub(super) enum Operator {
         expires_at_ns: u64,
         terms: String,
     },
+    ReviewWindow {
+        controller: String,
+        #[serde(rename = "review_window_secs")]
+        seconds: u64,
+        terms: String,
+    },
 }
 
 impl Operator {
     pub(super) fn principal(&self) -> &str {
         match self {
-            Self::Plain(controller) | Self::Window { controller, .. } => controller,
+            Self::Plain(controller)
+            | Self::Window { controller, .. }
+            | Self::ReviewWindow { controller, .. } => controller,
         }
     }
 
@@ -38,6 +47,14 @@ impl Operator {
         let mismatch = || {
             Error::Blocked("local placement window or covered terms differ from the first-start binding; restore the original declaration".into())
         };
+        if let Self::ReviewWindow { seconds, terms, .. } = self {
+            if requested != Some(*seconds) || *terms != Self::terms(decl)? {
+                return Err(mismatch());
+            }
+            decl.local_placement_window_secs = None;
+            decl.policy.review_window_secs = Some(*seconds);
+            return Ok(None);
+        }
         let Self::Window {
             seconds,
             first_start_ns,
@@ -62,12 +79,7 @@ impl Operator {
             return Err(mismatch());
         }
         decl.local_placement_window_secs = None;
-        for pool in &mut decl.policy.shard_pools {
-            pool.expires_at_ns = Some(*expires_at_ns);
-        }
-        if let Some(registry) = &mut decl.policy.registry {
-            registry.expires_at_ns = Some(*expires_at_ns);
-        }
+        decl.policy.set_local_deadline(*expires_at_ns);
         Ok(Some(*expires_at_ns))
     }
 }
@@ -103,15 +115,14 @@ pub(super) fn bind(
             return Err(Error::Blocked("local fleet controller binding is missing; restore the original controller.json before restarting".into()));
         }
         if let Some(seconds) = decl.placement_window_secs() {
-            let first_start_ns = crate::now()?;
-            let expires_at_ns = first_start_ns
-                .checked_add(seconds * 1_000_000_000)
-                .ok_or_else(|| Error::Invalid("local placement deadline overflow".into()))?;
-            Operator::Window {
+            if seconds <= crate::signed::SIGNING_WINDOW_NS / 1_000_000_000 {
+                return Err(Error::Invalid(format!(
+                    "local_placement_window_secs = {seconds}; fresh placement requires 301–604800 seconds to allow more than five minutes for signing"
+                )));
+            }
+            Operator::ReviewWindow {
                 controller: controller.into(),
                 seconds,
-                first_start_ns,
-                expires_at_ns,
                 terms: Operator::terms(decl)?,
             }
         } else {
@@ -119,8 +130,10 @@ pub(super) fn bind(
         }
     };
     let deadline = operator.resolve(decl)?;
-    crate::config::sharding::placement_deadlines(&decl.policy)?;
     if !existing {
+        let mut policy = decl.policy.clone();
+        policy.begin_review_window(crate::now()?)?;
+        crate::config::sharding::placement_deadlines(&policy)?;
         store::put_json(&binding, &operator)?;
     }
     Ok(deadline)
@@ -153,15 +166,16 @@ creation_budget=1000
         let journal = dir.path().join("journal");
         let start = |who, config: &mut FleetDeclaration| bind(dir.path(), &journal, who, config);
         let mut first = declaration.clone();
-        let deadline = start("operator", &mut first).unwrap().unwrap();
+        assert_eq!(start("operator", &mut first).unwrap(), None);
+        assert!(first.policy.shard_pools[0].expires_at_ns.is_none());
+        let review_time = crate::now().unwrap() + 10_000_000_000;
+        first.policy.begin_review_window(review_time).unwrap();
+        let deadline = review_time + 604_800_000_000_000;
         assert_eq!(first.policy.shard_pools[0].expires_at_ns, Some(deadline));
         assert_eq!(first.policy.registry.unwrap().expires_at_ns, Some(deadline));
         let binding = dir.path().join("controller.json");
         let initial = std::fs::read(&binding).unwrap();
-        assert_eq!(
-            start("operator", &mut declaration.clone()).unwrap(),
-            Some(deadline)
-        );
+        assert_eq!(start("operator", &mut declaration.clone()).unwrap(), None);
         assert!(start("other", &mut declaration.clone()).is_err());
         let mut changed = declaration.clone();
         changed.policy.shard_pools[0].creation_budget += 1;
@@ -170,18 +184,21 @@ creation_budget=1000
         changed.local_placement_window_secs = Some(60);
         assert!(start("operator", &mut changed).is_err());
         assert_eq!(std::fs::read(&binding).unwrap(), initial);
-        let record: serde_json::Value = serde_json::from_slice(&initial).unwrap();
+        let expired = Operator::Window {
+            controller: "operator".into(),
+            seconds: 604800,
+            first_start_ns: 1,
+            expires_at_ns: 604_800_000_000_001,
+            terms: Operator::terms(&declaration).unwrap(),
+        };
+        std::fs::write(&binding, serde_json::to_vec(&expired).unwrap()).unwrap();
+        let mut restored = declaration.clone();
         assert_eq!(
-            deadline - record["first_start_ns"].as_u64().unwrap(),
-            604_800_000_000_000
+            start("operator", &mut restored).unwrap(),
+            Some(604_800_000_000_001)
         );
-
-        let mut expired: serde_json::Value = serde_json::from_slice(&initial).unwrap();
-        expired["first_start_ns"] = 1.into();
-        expired["expires_at_ns"] = (604800_u64 * 1_000_000_000 + 1).into();
-        std::fs::write(&binding, expired.to_string()).unwrap();
         assert!(
-            start("operator", &mut declaration.clone())
+            crate::config::sharding::placement_deadlines(&restored.policy)
                 .unwrap_err()
                 .to_string()
                 .contains("expired")
@@ -202,7 +219,7 @@ creation_budget=1000
         let mut declaration = config.apps["user-directory"].fleets["local"].clone();
         let dir = crate::tests::temp_workspace();
         let journal = dir.path().join("journal");
-        let absolute = crate::now().unwrap() + 60_000_000_000;
+        let absolute = crate::now().unwrap() + 600_000_000_000;
         declaration.policy.shard_pools[0].expires_at_ns = Some(absolute);
         let mut incomplete = declaration.clone();
         let mut extra_pool = incomplete.policy.shard_pools[0].clone();
@@ -227,19 +244,18 @@ creation_budget=1000
         let dir = crate::tests::temp_workspace();
         declaration.policy.shard_pools[0].expires_at_ns = None;
         declaration.local_placement_window_secs = Some(60);
-        let deadline = bind(
-            dir.path(),
-            &dir.path().join("journal"),
-            "operator",
-            &mut declaration,
-        )
-        .unwrap()
-        .unwrap();
-        let record: serde_json::Value = store::json(&dir.path().join("controller.json")).unwrap();
-        assert_eq!(
-            deadline - record["first_start_ns"].as_u64().unwrap(),
-            60_000_000_000
+        assert!(
+            bind(
+                dir.path(),
+                &dir.path().join("journal"),
+                "operator",
+                &mut declaration
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("five minutes")
         );
+        assert!(!dir.path().join("controller.json").exists());
     }
 
     #[test]

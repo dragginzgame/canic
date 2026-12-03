@@ -59,7 +59,7 @@ ic-platform-crypto = { package = "ic-platform", version = "0.35.1", default-feat
 ic-platform-protocol = { version = "0.3.12", default-features = false }
 ic-platform-runtime = { version = "0.23.31", default-features = false, features = ["entrypoint-macros", "system-raw"] }
 ic-platform-types = { version = "0.21.6", default-features = false }
-ic-relay = "=0.2.5"
+ic-relay = "=0.2.6"
 ic-storage = "0.80.0"
 ic-testkit = { version = "0.111.0", default-features = false, features = ["managed-server"] }
 ic-timers = "0.46.13"

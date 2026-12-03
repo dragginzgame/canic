@@ -128,6 +128,28 @@ pub enum FleetLifetime {
 }
 
 impl FleetPolicy {
+    pub(crate) fn set_local_deadline(&mut self, deadline: u64) {
+        for pool in &mut self.shard_pools {
+            pool.expires_at_ns = Some(deadline);
+        }
+        if let Some(registry) = &mut self.registry {
+            registry.expires_at_ns = Some(deadline);
+        }
+    }
+    pub(crate) fn begin_review_window(&mut self, now: u64) -> Result<()> {
+        if let Some(seconds) = self.review_window_secs {
+            let deadline = now
+                .checked_add(
+                    seconds
+                        .checked_mul(1_000_000_000)
+                        .ok_or_else(|| Error::Invalid("local placement window overflow".into()))?,
+                )
+                .ok_or_else(|| Error::Invalid("local placement deadline overflow".into()))?;
+            self.set_local_deadline(deadline);
+        }
+        Ok(())
+    }
+
     pub(crate) fn coordinator_cycles(&self) -> Option<u64> {
         self.coordinator.as_ref().map(|c| c.cycles)
     }
@@ -179,6 +201,12 @@ const fn default_coordinator_cycles() -> u64 {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetPolicy {
+    /// Reviewed Auth terms keyed by the exact placement component.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pool_auth: BTreeMap<String, crate::PoolAuthConfig>,
+    /// Relative growth window validated against the managed local operator binding.
+    #[serde(skip)]
+    pub review_window_secs: Option<u64>,
     /// Operator-funded creation budget for the optional fleet Coordinator, including fees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinator: Option<CoordinatorConfig>,
@@ -840,6 +868,14 @@ impl FleetConfig {
     }
 
     fn validate(&self) -> Result<()> {
+        if let Some(seconds) = self.policy.review_window_secs
+            && (!matches!(self.network, Network::Local { .. })
+                || !(301..=DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS).contains(&seconds))
+        {
+            return Err(Error::Invalid(format!(
+                "local_placement_window_secs = {seconds}; a new review needs 301–604800 seconds on a persistent local fleet"
+            )));
+        }
         if let Some(policy) = &self.policy.snapshots {
             policy.validate()?;
             policy.validate_types(&self.canisters)?;
@@ -858,12 +894,20 @@ impl FleetConfig {
             &self.policy.worker_pools,
             self.standby_pool.as_ref(),
         )?;
-        if self.auth.len() > canic::auth::enrollment::MAX_RECEIVERS {
-            return Err(Error::Invalid(format!(
-                "auth has {} receiver declarations; maximum is {}",
-                self.auth.len(),
-                canic::auth::enrollment::MAX_RECEIVERS
-            )));
+        let dynamic = self.policy.dynamic_components();
+        for name in self.policy.pool_auth.keys() {
+            if !dynamic.contains(name.as_str())
+                || !self.receiver_selected(name)
+                || self
+                    .policy
+                    .worker_pools
+                    .iter()
+                    .any(|p| &p.component == name)
+            {
+                return Err(Error::Invalid(format!(
+                    "pool_auth.{name} requires a shard, registry instance or registry singleton selected by receiver_policy.types"
+                )));
+            }
         }
         let mut receivers = std::collections::BTreeSet::new();
         for auth in &self.auth {
@@ -1283,8 +1327,91 @@ pub fn load_declarations(path: &Path) -> Result<Config> {
     Ok(config)
 }
 
+/// Load and validate the selected fleet and its shared app definitions.
+/// Sibling fleets participate only in checks for conflicting bound identities.
+/// # Errors
+/// Refuses ambiguous selection, invalid selected configuration or shared principals.
+pub fn load_fleet_declarations(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+) -> Result<Config> {
+    let source: SourceConfig<toml::Value> = read_source_file(path)?;
+    let (app, definition) = select(&source.apps, app, "app")?;
+    if let Some(setup) = &definition.local_prepare {
+        setup.validate(app)?;
+    }
+    let (fleet, value) = select(&definition.fleets, fleet, "fleet")?;
+    let declaration: FleetDeclaration = value
+        .clone()
+        .try_into()
+        .map_err(|e| Error::Invalid(format!("apps.{app}.fleets.{fleet}: {e}")))?;
+    if let FleetNetwork::Bound(network) = &declaration.network {
+        let ids: std::collections::BTreeSet<_> = declaration
+            .canisters
+            .values()
+            .filter_map(|s| s.id.as_deref())
+            .map(crate::network::principal)
+            .collect::<Result<_>>()?;
+        if !ids.is_empty() {
+            for (other_app, definition) in &source.apps {
+                for (other_fleet, other) in &definition.fleets {
+                    if (other_app, other_fleet) == (app, fleet) {
+                        continue;
+                    }
+                    let Some(slots) = other.get("canisters").and_then(toml::Value::as_table) else {
+                        continue;
+                    };
+                    if slots
+                        .values()
+                        .filter_map(|s| s.get("id")?.as_str())
+                        .filter_map(|id| crate::network::principal(id).ok())
+                        .any(|id| ids.contains(&id))
+                        && other
+                            .get("network")
+                            .cloned()
+                            .map(toml::Value::try_into::<FleetNetwork>)
+                            .transpose()
+                            .map_err(supplier)?
+                            .as_ref()
+                            == Some(&FleetNetwork::Bound(network.clone()))
+                    {
+                        return Err(Error::Invalid(format!(
+                            "canister is already declared in {other_app}/{other_fleet} on this network; one canister cannot be a member of two fleets"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+
+    let source = SourceConfig {
+        apps: BTreeMap::from([(
+            app.clone(),
+            supplied::SourceApp {
+                canisters: definition.canisters.clone(),
+                local_prepare: None,
+                fleets: BTreeMap::from([(fleet.clone(), declaration)]),
+            },
+        )]),
+    };
+    let config = Config::try_from(source)?;
+    config.validate()?;
+    Ok(config)
+}
+
+/// Resolve local bindings for one selected fleet.
+/// # Errors
+/// Refuses invalid selected declarations or retained network bindings.
+pub fn load_fleet_config(path: &Path, app: Option<&str>, fleet: Option<&str>) -> Result<Config> {
+    let mut config = load_fleet_declarations(path, app, fleet)?;
+    crate::local_fleet::bind(path, &mut config)?;
+    config.validate()?;
+    Ok(config)
+}
+
 fn read_source(path: &Path) -> Result<SourceConfig> {
-    let source = read_source_file(path)?;
+    let source: SourceConfig = read_source_file(path)?;
     for (app, definition) in &source.apps {
         if let Some(setup) = &definition.local_prepare {
             setup.validate(app)?;
@@ -1293,7 +1420,7 @@ fn read_source(path: &Path) -> Result<SourceConfig> {
     Ok(source)
 }
 
-fn read_source_file(path: &Path) -> Result<SourceConfig> {
+fn read_source_file<F: serde::de::DeserializeOwned>(path: &Path) -> Result<SourceConfig<F>> {
     let bytes = store::read(path, MAX_CONFIG_BYTES)?;
     toml::from_str(std::str::from_utf8(&bytes).map_err(supplier)?).map_err(supplier)
 }

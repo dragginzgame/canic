@@ -68,9 +68,38 @@ fn create(dir: &Path, selected: &SelectedFleet) -> Result<(String, FleetPlan)> {
         FleetPlanning::Create {
             operation,
             fleet_plan,
-        } => Ok((operation, fleet_plan)),
+        } => Ok((operation, *fleet_plan)),
         _ => panic!("expected creation"),
     }
+}
+
+#[test]
+fn installed_history_only_needs_the_header_of_an_unrelated_call() {
+    let (dir, fleet) = fixture();
+    let (_, bootstrap) = create(&dir, &fleet).unwrap();
+    let journal = dir.join("journal");
+    let held = Store::open(&journal).unwrap();
+    let (plan, bytes) = crate::application::call_plan(
+        &fleet,
+        "app",
+        "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+        input().signer,
+        vec!["read".into()],
+        crate::application::Request {
+            method: "read".into(),
+            arguments: vec![1],
+        },
+    )
+    .unwrap();
+    let (id, _) = crate::plan::publish_locked(&held, plan, &bytes).unwrap();
+    let path = journal.join(&id);
+    std::fs::remove_file(path.join("request.bin")).unwrap();
+    assert!(history::successors(&held, &bootstrap).unwrap().is_empty());
+    assert!(crate::plan::load(&path, &id).is_err());
+    std::fs::write(path.join("plan.json"), "{}").unwrap();
+    assert!(history::successors(&held, &bootstrap).is_err());
+    drop(held);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -110,7 +139,7 @@ fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
     };
     assert_eq!(
         load(&dir.join("journal").join(&operation), &operation).unwrap(),
-        fleet_plan
+        *fleet_plan
     );
     assert!(
         fleet_plan
@@ -258,7 +287,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
     assert!(value.child_plan(&receipt, &wrong, ChildId::FIRST).is_err());
     assert!(path.join("store/module.wasm").exists());
     assert!(!path.join("store/plan.json").exists());
-    let mut invalid = value.clone();
+    let mut invalid = value;
     invalid.store.parent.operation = "00".repeat(32);
     assert!(invalid.digest().is_err());
     // Altering/removing infrastructure cannot be treated as an application upgrade.
@@ -386,7 +415,7 @@ fn fleet_authority_is_retained_before_outputs_and_replanning_never_renews_it() {
         .unwrap(),
         FleetPlanning::Create {
             operation: id.clone(),
-            fleet_plan: value.clone()
+            fleet_plan: Box::new(value.clone())
         }
     );
     assert_eq!(
@@ -717,7 +746,7 @@ fn whole_fleet_keeps_nine_service_approvals_and_journal_paths() {
         panic!("fresh fleet")
     };
     let retained = journal.join(&operation);
-    assert_eq!(load(&retained, &operation).unwrap(), fleet_plan);
+    assert_eq!(load(&retained, &operation).unwrap(), *fleet_plan);
     assert_eq!(fleet_plan.children.len(), 9);
     let mut record = serde_json::to_value(&fleet_plan).unwrap();
     assert!(record.get("child").is_none());

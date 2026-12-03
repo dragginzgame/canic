@@ -203,6 +203,10 @@ async fn maintain_root(
 }
 
 async fn fleet_server() -> (Server, ic_testkit::server::Instance) {
+    server_with_app_subnets(1).await
+}
+
+async fn server_with_app_subnets(count: usize) -> (Server, ic_testkit::server::Instance) {
     let server = Server::start(
         PreparedServer::check(&canic_qualification::server_directory()).unwrap(),
         Limits {
@@ -213,13 +217,11 @@ async fn fleet_server() -> (Server, ic_testkit::server::Instance) {
         },
     )
     .unwrap();
+    let builder = (0..count).fold(PocketIcBuilder::new().with_nns_subnet(), |builder, _| {
+        builder.with_application_subnet()
+    });
     let owner = server
-        .instance(
-            PocketIcBuilder::new()
-                .with_nns_subnet()
-                .with_application_subnet(),
-            Duration::from_secs(30),
-        )
+        .instance(builder, Duration::from_secs(30))
         .await
         .unwrap();
     (server, owner)

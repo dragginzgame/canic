@@ -91,8 +91,7 @@ Restoration uses the publication owner and links the exact removal in its digest
 It cannot change label, bytes, network, controller or reviewed Root/Store code.
 Every known removal of that label must be a settled, expired ancestor. Old
 publication receipts remain historical evidence; resuming their approvals cannot
-restore content. The normal 128-operation journal bound applies; no new catalog,
-generation allocator, Root persistence or automatic retry engine is added.
+restore content. Restoration reads its predecessors from the fleet journal.
 This cannot coordinate a second journal or privileged calls made outside Canic.
 
 `bash scripts/dev/test-publication.sh cli_removal_restoration` runs the actual

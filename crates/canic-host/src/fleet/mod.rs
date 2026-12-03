@@ -5,7 +5,7 @@ mod report;
 
 mod metrics;
 mod spares;
-pub use spares::fleet_standby_pool;
+pub use spares::{fleet_retiring, fleet_standby_pool};
 mod stores;
 
 use crate::{Error, Network, Result, network, operation, store, supplier};
@@ -15,8 +15,6 @@ pub use report::save_fleet_report;
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path, time::Duration};
 pub use stores::FleetStoreMaintenance;
-
-const MAX_OPERATIONS: usize = 128;
 
 /// Read-only observations selected by a local journal and optional configuration.
 #[derive(Debug, Serialize)]
@@ -638,11 +636,6 @@ pub(crate) fn operation_ids(
         } else {
             ids.push(id.to_owned());
         }
-        if ids.len() + issues.len() > MAX_OPERATIONS {
-            return Err(Error::Invalid(
-                "fleet inventory exceeds 128 operations; select a smaller state directory".into(),
-            ));
-        }
     }
     ids.sort();
     Ok((ids, issues))
@@ -656,7 +649,7 @@ pub(crate) fn operation_ids(
 /// complete Fleet discovery. Application readiness and cycles are not observed.
 ///
 /// # Errors
-/// Refuses unreadable inventory or more than 128 operation directories. Individual
+/// Refuses unreadable inventory. Individual
 /// corrupt records and unavailable targets are retained as explicit partial results.
 pub async fn fleet(root: &Path) -> Result<Fleet> {
     fleet_with_managers(root, &[]).await
@@ -669,7 +662,7 @@ pub async fn fleet(root: &Path) -> Result<Fleet> {
 /// No update, paid action, reconciliation or further child discovery occurs.
 ///
 /// # Errors
-/// Refuses invalid/ambiguous manager selection or unreadable/oversized inventory.
+/// Refuses invalid/ambiguous manager selection or unreadable inventory.
 pub async fn fleet_with_managers(root: &Path, selected: &[String]) -> Result<Fleet> {
     fleet_with_config(root, selected, None).await
 }

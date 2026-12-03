@@ -10,6 +10,9 @@ use serde::Serialize;
 /// Exact offline pool approvals for one selected fleet.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
 pub struct PlacementPlan {
+    /// Receiver authority for future verified children, keyed by placement component.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pool_auth: std::collections::BTreeMap<String, crate::PoolAuthApproval>,
     /// Exact operator-controlled Coordinator and installed subnet Root for enrollment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrollment: Option<crate::deployment::Enrollment>,
@@ -59,7 +62,7 @@ pub enum FleetPlanning {
         /// Original approval digest.
         operation: String,
         /// Exact immutable creation envelope.
-        fleet_plan: FleetPlan,
+        fleet_plan: Box<FleetPlan>,
     },
     /// Add one child under a separate approval without changing the original fleet envelope.
     AddChild {

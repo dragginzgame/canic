@@ -196,6 +196,26 @@ pub(in crate::auth) fn response(
     Authenticated { pull, snapshot }
 }
 
+#[test]
+fn sign_in_refreshes_a_live_stale_snapshot_or_retries_an_interrupted_first_pull() {
+    let (mut receiver, mut engine, mut authority) = receiver_engine();
+    assert!(!receiver.needs_session_refresh(1));
+    let (mut interrupted, _, _) = receiver_engine();
+    interrupted.begin(1).unwrap();
+    assert!(!interrupted.needs_session_refresh(RECEIPT_NS));
+    assert!(interrupted.needs_session_refresh(1 + RECEIPT_NS));
+    let first = response(&mut receiver, engine.state(), &mut authority, 2, 1);
+    let stale = first.snapshot.expires_at_ns;
+    let expires = first.snapshot.grant.expires_at_ns;
+    receiver.finish(engine.state(), first, 2).unwrap();
+    assert!(!receiver.needs_session_refresh(stale - 1));
+    assert!(receiver.needs_session_refresh(stale));
+    assert!(!receiver.needs_session_refresh(expires));
+    let (mut reopened, _, _) = receiver_engine();
+    reopened.reopen(receiver, stale);
+    assert!(!reopened.needs_session_refresh(stale));
+}
+
 fn duplicate(response: &Authenticated) -> Authenticated {
     Authenticated {
         pull: Pull {
@@ -271,6 +291,7 @@ fn complete_reply_validation_precedes_atomic_metadata_and_entry_installation() {
     );
     assert_eq!(engine.enrollment(), Some(retired));
     assert!(receiver.current(7).unwrap().revoked);
+    assert!(!receiver.needs_session_refresh(7 + FRESHNESS_NS));
 }
 
 pub(in crate::auth) fn memory_config() -> supplier::receiver_memory::MemoryConfig {

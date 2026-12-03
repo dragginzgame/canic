@@ -7,7 +7,7 @@ use canic::{
     topology::{
         attestation::Proof,
         directory::ServiceInstall,
-        dormancy::{DormancyReceipt, Receipt},
+        retirement::{Receipt, RetirementReceipt},
     },
 };
 use std::time::Duration;
@@ -656,8 +656,8 @@ pub(super) async fn exercise(
     assert_eq!(retirement_status().await, Ok((deadline, 0)));
     assert_eq!(place(1u8).await, Placement::Full);
     assert_eq!(place(3u8).await, Placement::Full);
-    // Exercise the shipped dormant actor independently of Root's effect orchestration.
-    let wasm = std::fs::read(artifacts().join("dormant.wasm")).unwrap();
+    // Exercise the shipped retirement module independently of Root's effect orchestration.
+    let wasm = std::fs::read(artifacts().join("retired.wasm")).unwrap();
     let binding = Receipt {
         root: issuer.id.to_text().parse().unwrap(),
         subject: copy.0.subject,
@@ -695,11 +695,11 @@ pub(super) async fn exercise(
     .unwrap();
     let observe = async || {
         child
-            .update::<_, Receipt>(DormancyReceipt::NAME, DormancyReceipt::ID, &(), limits)
+            .update::<_, Receipt>(RetirementReceipt::NAME, RetirementReceipt::ID, &(), limits)
             .await
     };
     assert_eq!(observe().await, binding);
-    // Neither a dormant receipt nor restarting its Root releases this principal.
+    // Neither a retirement receipt nor restarting its Root releases this principal.
     let standby = async || {
         use canic::sharding::standby::ObserveStandby;
         issuer

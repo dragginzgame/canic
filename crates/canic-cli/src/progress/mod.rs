@@ -34,6 +34,7 @@ pub(crate) fn next(
     let mut parts = vec!["canic".into(), "fleet".into()];
     match command {
         FleetCommand::Bootstrap(_) => parts.push("bootstrap".into()),
+        FleetCommand::Deploy(_) if action == "discard" => parts.push("placement".into()),
         FleetCommand::Placement(_) => parts.push("placement".into()),
         _ => {}
     }
@@ -56,16 +57,29 @@ pub(crate) fn next(
             }
         }
     }
-    if matches!(action, "apply" | "reconcile") {
+    let operator = match command {
+        FleetCommand::Deploy(op) => Some(op),
+        FleetCommand::Bootstrap(s) => Some(s.operator()),
+        FleetCommand::Placement(s) => Some(s.operator()),
+        _ => None,
+    };
+    if let Some(operator) = operator {
+        for (flag, value) in [
+            ("--subnet", &operator.subnet),
+            ("--local-routing-canister", &operator.local_routing_canister),
+        ] {
+            if let Some(value) = value {
+                parts.extend([flag.into(), quote(value)]);
+            }
+        }
+    }
+    if matches!(action, "apply" | "reconcile" | "discard") {
         parts.extend(["--identity".into(), quote(identity.unwrap_or("IDENTITY"))]);
         let signer = match command {
             FleetCommand::Plan(crate::args::PlanArgs { signer, .. })
             | FleetCommand::Apply { signer, .. }
             | FleetCommand::Reconcile { signer, .. } => Some(signer),
-            FleetCommand::Bootstrap(stage) | FleetCommand::Placement(stage) => {
-                Some(&stage.operator().signer)
-            }
-            _ => None,
+            _ => operator.map(|op| &op.signer),
         };
         if let Some(signer) = signer
             && signer.icp_bin != crate::args::default_signer()
@@ -77,10 +91,15 @@ pub(crate) fn next(
 }
 
 fn parenthesized_count(item: &BuiltCanister) -> Option<usize> {
-    match item.canister_type.as_deref() {
-        Some("root" | "wasm-store") => Some(item.endpoint_count),
-        Some("coordinator") => None,
-        _ => (item.canic_endpoint_count > 0).then_some(item.canic_endpoint_count),
+    if item
+        .canister_type
+        .as_deref()
+        .and_then(crate::topology::infrastructure_badge)
+        .is_some()
+    {
+        Some(item.endpoint_count)
+    } else {
+        (item.canic_endpoint_count > 0).then_some(item.canic_endpoint_count)
     }
 }
 
@@ -136,8 +155,8 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
         .max()
         .map_or(0, |n| n.to_string().len());
     let rows: Vec<_> = ordered
-        .into_iter()
-        .map(|(label, item)| build_row(label, item, mount_width))
+        .iter()
+        .map(|(label, item)| build_row(label.clone(), item, mount_width))
         .collect();
     let table = plain_table(
         &[
@@ -145,6 +164,17 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
         ],
         &rows,
         &[Left, Left, Left, Right, Right, Left, Right],
+    );
+    let table = crate::topology::color_rows(
+        table,
+        2,
+        ordered.iter().map(|(_, item)| {
+            item.canister_type
+                .as_deref()
+                .and_then(crate::topology::infrastructure_badge)
+                .and_then(crate::topology::badge_color)
+        }),
+        crate::args::ColorMode::Auto.stdout(),
     );
     format!("Built app canisters\n\n{table}\n\nNothing deployed.\n")
 }

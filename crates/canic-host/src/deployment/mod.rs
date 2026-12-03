@@ -1,5 +1,7 @@
 //! Operator-reviewed stages for one managed fleet installation.
 pub(crate) mod steps;
+pub(crate) mod subnet;
+pub use subnet::{SubnetDeployment, SubnetStatus};
 
 use crate::{
     ApplyOutcome, Error, FleetPlan, FleetPlanning, Plan, Result, SelectedFleet, application,
@@ -11,6 +13,18 @@ use serde::{Deserialize, Serialize};
 use std::{ffi::OsStr, path::Path};
 
 fn original(journal: &Path, fleet: &SelectedFleet) -> Result<Option<(String, FleetPlan)>> {
+    let selected = original_for(journal, &fleet.app, &fleet.fleet, &fleet.config.network)?;
+    if let Some((id, plan)) = &selected {
+        fleet_plan::verify_artifacts(&journal.join(id), id, plan)?;
+    }
+    Ok(selected)
+}
+fn original_for(
+    journal: &Path,
+    app: &str,
+    fleet: &str,
+    network: &crate::Network,
+) -> Result<Option<(String, FleetPlan)>> {
     let (ids, issues) = crate::fleet::operation_ids(journal, true)?;
     if !issues.is_empty() {
         return Err(Error::Blocked(issues.join(", ")));
@@ -19,8 +33,13 @@ fn original(journal: &Path, fleet: &SelectedFleet) -> Result<Option<(String, Fle
     for id in ids {
         let dir = journal.join(&id);
         if fleet_plan::exists(&dir)? {
-            let value = fleet_plan::load(&dir, &id)?;
-            if value.belongs(fleet)
+            let value = fleet_plan::load_header(&dir, &id)?;
+            if value.root.network == *network
+                && value
+                    .root
+                    .deployment
+                    .as_ref()
+                    .is_some_and(|n| n.app == app && n.fleet == fleet)
                 && !fleet_plan::cancelled(&dir, &id)?
                 && retained.replace((id, value)).is_some()
             {
@@ -48,25 +67,22 @@ pub struct Enrollment {
     pub subnet: String,
 }
 
-pub(crate) fn enrollment(journal: &Path, selected: &SelectedFleet) -> Result<Option<Enrollment>> {
-    if selected.config.policy.coordinator.is_none() {
+fn enrollment(dir: &Path, bootstrap: &FleetPlan) -> Result<Option<Enrollment>> {
+    let Some(plan) = &bootstrap.coordinator else {
         return Ok(None);
-    }
-    let (id, bootstrap) = original(journal, selected)?
-        .ok_or_else(|| Error::Blocked("enrollment requires the original bootstrap".into()))?;
-    let plan = bootstrap
-        .coordinator
-        .as_ref()
-        .ok_or_else(|| Error::Blocked("bootstrap has no Coordinator approval".into()))?;
-    if Some(plan.creation_cycles()) != selected.config.policy.coordinator_cycles() {
-        return Err(Error::Blocked(
-            "Coordinator budget differs from bootstrap".into(),
-        ));
-    }
-    let dir = journal.join(id);
-    let receipt = fleet_plan::coordinator_receipt(&dir, plan)?
+    };
+    let receipt = fleet_plan::coordinator_receipt(dir, plan)?
         .ok_or_else(|| Error::Blocked("Coordinator installation is pending".into()))?;
-    let root = fleet_plan::root_receipt(&dir, &bootstrap)?
+    root_enrollment(dir, bootstrap, receipt.canister, receipt.module_hash).map(Some)
+}
+
+fn root_enrollment(
+    dir: &Path,
+    bootstrap: &FleetPlan,
+    coordinator: String,
+    coordinator_module: String,
+) -> Result<Enrollment> {
+    let root = fleet_plan::root_receipt(dir, bootstrap)?
         .ok_or_else(|| Error::Blocked("Root installation is pending".into()))?;
     let subnet =
         crate::store_bootstrap::placement(&dir.join("store"), &bootstrap.store_plan(&root)?)?
@@ -81,13 +97,13 @@ pub(crate) fn enrollment(journal: &Path, selected: &SelectedFleet) -> Result<Opt
             "retained Root subnet differs from approval".into(),
         ));
     }
-    Ok(Some(Enrollment {
-        coordinator: receipt.canister,
-        coordinator_module: receipt.module_hash,
+    Ok(Enrollment {
+        coordinator,
+        coordinator_module,
         root: root.canister,
         root_module: root.module_hash,
         subnet: subnet.to_text(),
-    }))
+    })
 }
 
 pub(crate) fn shard_pin(
@@ -117,17 +133,14 @@ pub(crate) fn shard_pin(
     fleet_plan::role_key::retained(&dir, &plan, &receipt).map(Some)
 }
 
-fn installed(dir: &Path, id: &str, fleet: &SelectedFleet) -> Result<SelectedFleet> {
-    let plan = fleet_plan::load(dir, id)?;
-    if plan.coordinator.as_deref().map(Plan::creation_cycles)
-        != fleet.config.policy.coordinator_cycles()
-    {
-        return Err(Error::Blocked(
-            "Coordinator selection differs from the original bootstrap approval".into(),
-        ));
-    }
+fn installed(
+    dir: &Path,
+    id: &str,
+    plan: &FleetPlan,
+    fleet: &SelectedFleet,
+) -> Result<SelectedFleet> {
     let mut bound = fleet.clone();
-    let receipts = fleet_plan::installed_ids(dir, id, &plan)?;
+    let receipts = fleet_plan::installed_ids(dir, id, plan)?;
     if let Some(name) = receipts
         .keys()
         .find(|name| !bound.config.canisters.contains_key(*name))
@@ -157,20 +170,64 @@ pub fn bootstrap(
     fleet: &SelectedFleet,
     controller: &str,
 ) -> Result<FleetPlanning> {
-    let mut unbound = fleet.clone();
-    if fleet.config.canisters.values().any(|s| s.id.is_some()) {
+    {
         let held = Store::open(journal)?;
-        let (id, _) = original(journal, fleet)?.ok_or_else(|| {
-            Error::Blocked(
-                "bootstrap requires a fresh fleet or its original installation journal".into(),
-            )
-        })?;
-        installed(&held.operation(&id)?, &id, fleet)?;
-        for slot in unbound.config.canisters.values_mut() {
-            slot.id = None;
+        if let Some((id, plan)) = original(journal, fleet)? {
+            if plan.root.signer != controller || plan.fleet_origin.is_some() {
+                return Err(Error::Blocked(
+                    "resume requires the original fleet and operator".into(),
+                ));
+            }
+            let root_slot = fleet.config.infrastructure_slot("root")?;
+            if plan.coordinator.is_some() != fleet.config.policy.coordinator.is_some()
+                || plan.root.action.root_subnet()
+                    != fleet.config.canisters[root_slot].subnet.as_deref()
+            {
+                return Err(Error::Blocked(format!(
+                    "Coordinator selection or Root subnet differs from bootstrap {id}"
+                )));
+            }
+            let dir = held.operation(&id)?;
+            let receipts = fleet_plan::bootstrap_receipts(&dir, &plan)?;
+            for (slot, declaration) in &fleet.config.canisters {
+                if let Some(target) = &declaration.id
+                    && receipts
+                        .get(slot)
+                        .and_then(Option::as_ref)
+                        .map(|r| &r.canister)
+                        != Some(target)
+                {
+                    return Err(Error::Blocked(format!(
+                        "declared {slot} principal differs from bootstrap {id}"
+                    )));
+                }
+            }
+            let complete = receipts.values().all(Option::is_some)
+                && match &plan.coordinator {
+                    Some(c) => fleet_plan::coordinator_receipt(&dir, c)?.is_some(),
+                    None => true,
+                };
+            return Ok(if complete {
+                FleetPlanning::Unchanged { operation: id }
+            } else {
+                FleetPlanning::Create {
+                    operation: id,
+                    fleet_plan: Box::new(plan),
+                }
+            });
         }
     }
-    match fleet_plan::plan_bootstrap(journal, config, &unbound, controller)? {
+    if fleet
+        .config
+        .canisters
+        .values()
+        .any(|slot| slot.id.is_some())
+    {
+        return Err(Error::Blocked(
+            "bootstrap requires a fresh fleet or its original installation journal".into(),
+        ));
+    }
+    match fleet_plan::plan_bootstrap(journal, config, fleet, controller)? {
         review @ (FleetPlanning::Create { .. } | FleetPlanning::Unchanged { .. }) => Ok(review),
         _ => Err(Error::Blocked(
             "bootstrap already exists with different installation inputs; inspect fleet status"
@@ -243,6 +300,8 @@ pub struct PlacementReview {
     pub expires_at_ns: u64,
     /// All ordered publication and direct-call approvals.
     pub steps: Vec<Plan>,
+    /// The unused review lacks enough time to sign and can be explicitly discarded.
+    pub needs_new_review: bool,
     /// Every step has a successful retained result.
     pub complete: bool,
     /// The operator has initiated this exact approval.
@@ -274,30 +333,37 @@ fn read_placement(dir: &Path, parent: &str) -> Result<(Placement, String)> {
     Ok((record, digest))
 }
 
+fn verify_completed_steps(journal: &Path, steps: &[Plan]) -> Result<()> {
+    for step in steps {
+        let op = step.digest()?;
+        let location = journal.join(&op);
+        let (_, bytes) = plan::load(&location, &op)?;
+        if let Some(call) = step.application_call() {
+            let reply = application::receipt(&location, step, &bytes)?
+                .ok_or_else(|| Error::Blocked(format!("missing placement reply for {op}")))?;
+            steps::check_reply(&call.method, &reply.bytes)?;
+        } else {
+            let manifest = crate::publication::manifest(step, &bytes)?;
+            if crate::publication::receipt(&location, step, &op, &manifest)?.is_none() {
+                return Err(Error::Blocked(format!(
+                    "missing publication receipt for {op}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn report(journal: &Path, dir: &Path, parent: &str) -> Result<PlacementReview> {
     let (record, id) = read_placement(dir, parent)?;
     let complete = marker(&dir.join("complete"), &id)?;
     if complete {
-        for step in &record.steps {
-            let op = step.digest()?;
-            let location = journal.join(&op);
-            let (_, bytes) = plan::load(&location, &op)?;
-            if let Some(call) = step.application_call() {
-                let reply = application::receipt(&location, step, &bytes)?
-                    .ok_or_else(|| Error::Blocked(format!("missing placement reply for {op}")))?;
-                steps::check_reply(&call.method, &reply.bytes)?;
-            } else {
-                let manifest = crate::publication::manifest(step, &bytes)?;
-                if crate::publication::receipt(&location, step, &op, &manifest)?.is_none() {
-                    return Err(Error::Blocked(format!(
-                        "missing publication receipt for {op}"
-                    )));
-                }
-            }
-        }
+        verify_completed_steps(journal, &record.steps)?;
     }
+    let needs_new_review = !complete && unused_signing_window_elapsed(journal, dir, &record)?;
     let PlacementTerms::PlacementPools(terms) = record.terms;
     Ok(PlacementReview {
+        needs_new_review,
         complete,
         started: marker(&dir.join("approved"), &id)?,
         expires_at_ns: record
@@ -311,6 +377,61 @@ fn report(journal: &Path, dir: &Path, parent: &str) -> Result<PlacementReview> {
     })
 }
 
+impl crate::PlacementPlan {
+    pub(crate) fn local_window_deadline(&self) -> Option<u64> {
+        self.shards
+            .first()
+            .map(|g| g.approval.expires_at_ns)
+            .or_else(|| self.instances.as_ref().map(|g| g.approval.expires_at_ns))
+    }
+    fn expired_growth(&self, now: u64) -> Vec<String> {
+        self.shards
+            .iter()
+            .map(|g| (g.approval.pool.as_str(), g.approval.expires_at_ns))
+            .chain(
+                self.instances
+                    .iter()
+                    .map(|g| (g.approval.component.as_str(), g.approval.expires_at_ns)),
+            )
+            .chain(
+                self.workers
+                    .iter()
+                    .map(|g| (g.approval.component.as_str(), g.approval.expires_at_ns)),
+            )
+            .chain(
+                self.standby
+                    .iter()
+                    .map(|g| ("standby", g.approval.expires_at_ns)),
+            )
+            .chain(
+                self.pool_auth
+                    .iter()
+                    .map(|(name, grant)| (name.as_str(), grant.terms.expires_at_ns)),
+            )
+            .filter(|(_, deadline)| *deadline <= now)
+            .map(|(name, _)| name.to_owned())
+            .collect()
+    }
+}
+
+pub(crate) fn retained_local_window(
+    journal: &Path,
+    app: &str,
+    fleet: &str,
+    network: &crate::Network,
+) -> Result<Option<u64>> {
+    let Some((id, _)) = original_for(journal, app, fleet, network)? else {
+        return Ok(None);
+    };
+    let dir = journal.join(&id).join("placement");
+    if !dir.try_exists().map_err(supplier)? {
+        return Ok(None);
+    }
+    let (record, _) = read_placement(&dir, &id)?;
+    let PlacementTerms::PlacementPools(terms) = record.terms;
+    Ok(terms.local_window_deadline())
+}
+
 /// Review exact publications, routes and grants after permanent installation.
 /// Subsequent reviews return the original immutable inputs.
 /// # Errors
@@ -320,6 +441,102 @@ pub fn placement(
     config: &Path,
     fleet: &SelectedFleet,
     controller: &str,
+) -> Result<Option<PlacementReview>> {
+    placement_review(journal, config, fleet, controller, None)
+}
+
+// The old JSON record wrote Wire byte strings as arrays. Restore their byte-string
+// representation at the three grant fields that own bounded install arguments.
+fn read_legacy_terms(path: &Path) -> Result<PlacementTerms<crate::PlacementPlan>> {
+    use serde_cbor::Value;
+
+    fn restore_bytes(value: &mut Value) -> Result<()> {
+        match value {
+            Value::Map(fields) => {
+                for (key, field) in fields {
+                    if matches!(key, Value::Text(name) if matches!(name.as_str(), "arguments" | "application" | "receiver"))
+                        && matches!(field, Value::Array(_))
+                    {
+                        let bytes =
+                            serde_cbor::value::from_value(std::mem::replace(field, Value::Null))
+                                .map_err(supplier)?;
+                        *field = Value::Bytes(bytes);
+                    } else {
+                        restore_bytes(field)?;
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for item in values {
+                    restore_bytes(item)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    let original: serde_json::Value = store::json(path)?;
+    let mut value = serde_cbor::value::to_value(&original).map_err(supplier)?;
+    restore_bytes(&mut value)?;
+    let terms = serde_cbor::value::from_value(value).map_err(supplier)?;
+    if serde_json::to_value(&terms).map_err(supplier)? != original {
+        return Err(Error::Blocked(
+            "historical local placement terms differ after decoding".into(),
+        ));
+    }
+    Ok(terms)
+}
+
+// Older local starts retained the terms and individual operations before the shared stage existed.
+fn legacy_placement(
+    local: &Path,
+    journal: &Path,
+) -> Result<Option<(PlacementTerms<crate::PlacementPlan>, Vec<Plan>)>> {
+    let path = local.join("pool-approvals.json");
+    let bound = path.try_exists().map_err(supplier)?;
+    let (ids, issues) = crate::fleet::operation_ids(journal, false)?;
+    if !issues.is_empty() {
+        return Err(Error::Blocked(issues.join(", ")));
+    }
+    let mut prior = Vec::new();
+    for id in ids {
+        let path = journal.join(&id);
+        if fleet_plan::exists(&path)? {
+            continue;
+        }
+        let plan = plan::load_header(&path, &id)?;
+        if plan
+            .application_call()
+            .is_some_and(|c| c.command.first().is_some_and(|s| s == "fleet-start"))
+            || bound && plan.publication().is_some()
+        {
+            prior.push(plan);
+        }
+    }
+    if bound {
+        return Ok(Some((read_legacy_terms(&path)?, prior)));
+    }
+    let connection = local.join("connection.json");
+    if !prior.is_empty()
+        || connection.try_exists().map_err(supplier)?
+            && store::json::<serde_json::Value>(&connection)?
+                .get("placement_approvals")
+                .and_then(|v| v.as_array())
+                .is_some_and(|v| !v.is_empty())
+    {
+        return Err(Error::Blocked(
+            "restore the original local pool-approvals.json".into(),
+        ));
+    }
+    Ok(None)
+}
+
+fn placement_review(
+    journal: &Path,
+    config: &Path,
+    fleet: &SelectedFleet,
+    controller: &str,
+    coordinator: Option<&Enrollment>,
 ) -> Result<Option<PlacementReview>> {
     let held = Store::open(journal)?;
     let (parent, bootstrap) = original(journal, fleet)?.ok_or_else(|| {
@@ -333,7 +550,7 @@ pub fn placement(
         ));
     }
     let base = held.operation(&parent)?;
-    let bound = installed(&base, &parent, fleet)?;
+    let bound = installed(&base, &parent, &bootstrap, fleet)?;
     let dir = base.join("placement");
     let approval = base.join("placement-approved");
     if dir.try_exists().map_err(supplier)? {
@@ -346,52 +563,126 @@ pub fn placement(
             "approved placement review is missing; restore its original journal".into(),
         ));
     }
-    if bound.config.policy.coordinator.is_none()
+    let local = crate::local_fleet::directory(config, &fleet.app, &fleet.fleet);
+    let legacy = if bootstrap.fleet_origin.is_none()
+        && matches!(fleet.config.network, crate::Network::Local { .. })
+        && local.try_exists().map_err(supplier)?
+    {
+        legacy_placement(&local, journal)?
+    } else {
+        None
+    };
+    if coordinator.is_none()
+        && bootstrap.coordinator.is_none()
         && bound.config.policy.dynamic_components().is_empty()
         && bound.config.standby_pool.is_none()
     {
+        if legacy.is_some() {
+            return Err(Error::Blocked(
+                "restore the original local placement declaration".into(),
+            ));
+        }
         return Ok(None);
     }
-    let root = bootstrap
-        .root
-        .deployment
+    let mut bound = bound;
+    bound.config.policy.begin_review_window(crate::now()?)?;
+    bootstrap.bind_retained_modules(&base, &mut bound)?;
+    let mut artifacts = std::collections::BTreeMap::new();
+    let now = crate::now()?;
+    // An expired legacy grant can only be imported from a fully completed set of original steps.
+    let historical = legacy
         .as_ref()
-        .ok_or_else(|| Error::Invalid("missing bootstrap Root slot".into()))?;
-    for (slot, artifact) in [
-        (root, &bootstrap.root.artifact),
-        (&bootstrap.store.deployment, &bootstrap.store.artifact),
-    ] {
-        if crate::inspect(&bound.wasm_path(config, &slot.canister, None)?)? != *artifact {
-            return Err(Error::Blocked(format!(
-                "{} Wasm differs from bootstrap {parent}",
-                slot.canister
-            )));
+        .filter(|(PlacementTerms::PlacementPools(terms), _)| !terms.expired_growth(now).is_empty());
+    let mut preview = if let Some((PlacementTerms::PlacementPools(terms), _)) = historical {
+        if terms.app != fleet.app
+            || terms.fleet != fleet.fleet
+            || terms.network != fleet.config.network
+            || terms.controller != controller
+        {
+            return Err(Error::Blocked(
+                "historical local placement belongs to a different fleet or operator".into(),
+            ));
+        }
+        terms.clone()
+    } else {
+        crate::config::sharding::placement_plan(
+            config,
+            &bound,
+            controller,
+            shard_pin(journal, &bound, controller)?,
+            |name, bytes| {
+                artifacts.insert(name.to_owned(), bytes);
+            },
+        )?
+    };
+    preview.enrollment = if let Some(owner) = coordinator {
+        Some(root_enrollment(
+            &base,
+            &bootstrap,
+            owner.coordinator.clone(),
+            owner.coordinator_module.clone(),
+        )?)
+    } else {
+        enrollment(&base, &bootstrap)?
+    };
+    if let Some((PlacementTerms::PlacementPools(terms), _)) = &legacy
+        && terms != &preview
+    {
+        return Err(Error::Blocked(
+            "placement differs from the retained local approvals".into(),
+        ));
+    }
+    let mut expires = now + 3_600_000_000_000;
+    if historical.is_none() {
+        for grant in bound.config.policy.pool_auth.values() {
+            expires = expires.min(grant.expires_at_ns);
+        }
+        for deadline in crate::config::sharding::placement_deadlines(&bound.config.policy)?.values()
+        {
+            expires = expires.min(*deadline);
+        }
+        if let Some(policy) = &bound.config.standby_pool {
+            expires = expires.min(crate::config::sharding::check_deadline(
+                "standby_pool",
+                Some(policy.expires_at_ns),
+                now,
+            )?);
         }
     }
-    let mut artifacts = std::collections::BTreeMap::new();
-    let mut preview = crate::config::sharding::placement_plan(
-        config,
-        &bound,
-        controller,
-        shard_pin(journal, &bound, controller)?,
-        |name, bytes| {
-            artifacts.insert(name.to_owned(), bytes);
-        },
-    )?;
-    preview.enrollment = enrollment(journal, &bound)?;
-    let deadlines = crate::config::sharding::placement_deadlines(&bound.config.policy)?;
-    let now = crate::now()?;
-    let expires = deadlines
-        .values()
-        .copied()
-        .chain(bound.config.standby_pool.iter().map(|p| p.expires_at_ns))
-        .fold(now + 3_600_000_000_000, u64::min);
     let parent_dir = crate::output_publication::prepare(&base, 0o700)?;
     let (name, staged) = crate::staging_directory::allocate(&parent_dir, ".placement")?;
     let mut plans = Vec::new();
-    for (mut plan, bytes) in steps::prepare(config, &bound, controller, &preview, artifacts)? {
+    let steps = steps::prepare(config, &bound, controller, &preview, |name, manifest| {
+        if let Some((_, prior)) = historical {
+            let hash = crate::hex(&manifest.hash);
+            let old = prior
+                .iter()
+                .find(|p| {
+                    p.signer == controller
+                        && p.network == bound.config.network
+                        && p.artifact.sha256 == hash
+                        && p.publication()
+                            .is_some_and(|v| v.release == manifest.release)
+                })
+                .ok_or_else(|| Error::Blocked(format!("missing original publication of {name}")))?;
+            return plan::load_payload(&held.operation(&old.digest()?)?, old);
+        }
+        artifacts
+            .remove(name)
+            .ok_or_else(|| Error::Invalid(format!("missing inspected Wasm for {name}")))
+    })?;
+    for (mut plan, bytes) in steps {
         plan.created_at_ns = now;
         plan.expires_at_ns = expires;
+        if let Some((_, prior)) = &legacy
+            && let Some(original) = prior.iter().find(|old| plan::same_authority(old, &plan))
+        {
+            plan = original.clone();
+        } else if historical.is_some() {
+            return Err(Error::Blocked(
+                "expired local placement lacks an original step".into(),
+            ));
+        }
         let digest = plan.digest()?;
         store::put_in(&staged, OsStr::new(&digest), &bytes)?;
         plans.push(plan);
@@ -401,6 +692,22 @@ pub fn placement(
         terms: PlacementTerms::PlacementPools(preview),
         steps: plans,
     };
+    if base
+        .join(format!("discarded-placement-{}", record.digest()?))
+        .try_exists()
+        .map_err(supplier)?
+    {
+        return Err(Error::Blocked(
+            "placement digest was discarded; review again".into(),
+        ));
+    }
+    if historical.is_some() {
+        verify_completed_steps(journal, &record.steps)?;
+        let digest = record.digest()?;
+        for marker in ["approved", "complete"] {
+            store::put_in(&staged, OsStr::new(marker), digest.as_bytes())?;
+        }
+    }
     store::put_in(
         &staged,
         OsStr::new("review.cbor"),
@@ -411,6 +718,77 @@ pub fn placement(
         .publish_directory(&name, &staged, OsStr::new("placement"))
         .map_err(supplier)?;
     report(journal, &dir, &parent).map(Some)
+}
+
+fn placement_prepared(journal: &Path, dir: &Path, record: &Placement) -> Result<bool> {
+    for step in &record.steps {
+        let op = step.digest()?;
+        if journal.join(&op).try_exists().map_err(supplier)?
+            || marker(&dir.join(format!("prepared-{op}")), &op)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn unused_signing_window_elapsed(journal: &Path, dir: &Path, record: &Placement) -> Result<bool> {
+    let floor = crate::now()? + crate::signed::SIGNING_WINDOW_NS;
+    Ok(record.steps.iter().any(|s| s.expires_at_ns <= floor)
+        && !placement_prepared(journal, dir, record)?)
+}
+
+/// Retire an unused review under the same journal lock used for approval and dispatch.
+/// # Errors
+/// Refuses a different fleet, operator, digest or any evidence of effect preparation.
+pub fn discard_placement(
+    journal: &Path,
+    fleet: &SelectedFleet,
+    id: &str,
+    controller: &str,
+) -> Result<()> {
+    crate::decode_hash(id)?;
+    let held = Store::open(journal)?;
+    let (parent, bootstrap) = original(journal, fleet)?
+        .ok_or_else(|| Error::Blocked("missing bootstrap journal".into()))?;
+    if bootstrap.root.signer != controller {
+        return Err(Error::Blocked(
+            "placement requires the bootstrap controller".into(),
+        ));
+    }
+    let base = held.operation(&parent)?;
+    let retired = format!("discarded-placement-{id}");
+    if base.join(&retired).try_exists().map_err(supplier)? {
+        let (_, prior) = read_placement(&base.join(&retired), &parent)?;
+        if prior == id {
+            return Ok(());
+        }
+        return Err(Error::Blocked("discarded placement digest mismatch".into()));
+    }
+    let dir = base.join("placement");
+    let (record, digest) = read_placement(&dir, &parent)?;
+    if digest != id {
+        return Err(Error::Invalid(
+            "digest does not identify the current placement review".into(),
+        ));
+    }
+    marker(&dir.join("approved"), id)?;
+    if marker(&dir.join("complete"), id)? || placement_prepared(journal, &dir, &record)? {
+        return Err(Error::Blocked(
+            "placement effects are already prepared; resume the original approval".into(),
+        ));
+    }
+    let approval = base.join("placement-approved");
+    if marker(&approval, id)? {
+        // No step was prepared. A crash before the rename leaves the same review in place.
+        std::fs::remove_file(approval).map_err(supplier)?;
+    }
+    let directory = crate::output_publication::prepare(&base, 0o700)?;
+    let review = crate::output_publication::prepare(&dir, 0o700)?;
+    directory
+        .publish_directory(OsStr::new("placement"), &review, OsStr::new(&retired))
+        .map_err(supplier)?;
+    Ok(())
 }
 
 /// Apply the retained placement inputs in order under the fleet journal lock.
@@ -434,7 +812,12 @@ pub async fn apply_placement(
             "placement digest or signer differs from the review".into(),
         ));
     }
-    let bound = installed(&base, &parent, fleet)?;
+    if unused_signing_window_elapsed(journal, &dir, &record)? {
+        return Err(Error::Blocked(format!(
+            "placement {id} has too little time to sign; use fleet placement discard, then review again"
+        )));
+    }
+    let bound = installed(&base, &parent, &bootstrap, fleet)?;
     if !marker(&base.join("placement-approved"), id)? {
         store::put(&base.join("placement-approved"), id.as_bytes())?;
     }
@@ -549,6 +932,12 @@ pub fn bootstrap_started(journal: &Path, id: &str) -> Result<bool> {
 /// Read-only stage progress from this fleet's original installation journal.
 #[derive(Debug, Serialize)]
 pub struct StageStatus {
+    /// Infrastructure additions recorded in this installation journal.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subnets: Vec<SubnetStatus>,
+    /// Components whose retained growth grant has expired.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expired_growth: Vec<String>,
     /// Historical bootstrap progress.
     pub bootstrap: &'static str,
     /// Historical placement progress.
@@ -561,6 +950,8 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
         || fleet.config.standby_pool.is_some();
     let Some((id, plan)) = original(journal, fleet)? else {
         return Ok(Some(StageStatus {
+            subnets: Vec::new(),
+            expired_growth: Vec::new(),
             bootstrap: if fleet.config.canisters.values().any(|s| s.id.is_some()) {
                 "no retained installation"
             } else {
@@ -595,17 +986,29 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
             "approved placement review is missing; restore its original journal".into(),
         ));
     }
+    let subnets = if plan.coordinator.is_some() {
+        subnet::additions(&base, &id)?
+    } else {
+        Vec::new()
+    };
     if complete
+        && subnets.is_empty()
         && !approved
         && !has_placement
         && matches!(fleet.config.network, crate::Network::Local { .. })
     {
         return Ok(None);
     }
+    let mut expired_growth = Vec::new();
     let placement = if has_placement {
         let r = report(journal, &placement_dir, &id)?;
         if r.complete {
+            if let FleetPlanning::PlacementPools(terms) = r.terms {
+                expired_growth = terms.expired_growth(crate::now()?);
+            }
             "complete"
+        } else if r.needs_new_review {
+            "unused review needs replacement"
         } else if r.started {
             "in progress"
         } else {
@@ -619,6 +1022,8 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
         "awaiting review"
     };
     Ok(Some(StageStatus {
+        subnets,
+        expired_growth,
         bootstrap: if complete {
             "complete"
         } else if approved
@@ -638,6 +1043,57 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn historical_json_reopens_the_exact_bounded_install_bytes() {
+        let temp = crate::tests::temp_workspace();
+        let path = temp.path().join("pool-approvals.json");
+        let release = ic_wasm_store_protocol::Release {
+            name: "project".into(),
+            version: "1".into(),
+        };
+        let manifest = crate::publication::release_manifest(release, b"wasm");
+        let mut record = serde_json::json!({
+            "action": "placement_pools", "app": "app", "fleet": "fleet",
+            "network": {"kind": "Mainnet"}, "controller": "owner", "routes": {},
+            "instances": {"request": [1,2], "approval": {
+                "root": "root", "hub": "hub", "component": "project",
+                "max_instances": 2, "creation_budget": 123, "expires_at_ns": u64::MAX,
+                "reference": {"upgrade_hooks": false, "store": "store", "manifest": manifest},
+                "arguments": [0, 128, 255]
+            }}
+        });
+        store::put_json(&path, &record).unwrap();
+        let reopened = read_legacy_terms(&path).unwrap();
+        assert_eq!(serde_json::to_value(reopened).unwrap(), record);
+        record["instances"]["approval"]["arguments"] = serde_json::json!([256]);
+        std::fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        assert!(read_legacy_terms(&path).is_err());
+    }
+
+    #[test]
+    fn stale_review_can_only_be_replaced_before_its_first_step_is_prepared() {
+        let temp = crate::tests::temp_workspace();
+        let journal = temp.path();
+        let dir = journal.join("placement");
+        std::fs::create_dir(&dir).unwrap();
+        let wasm = journal.join("test.wasm");
+        std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();
+        let (step, _) = plan::prepare(&wasm, crate::tests::input(), None, None, 1).unwrap();
+        let op = step.digest().unwrap();
+        let record = Placement {
+            bootstrap: "original".into(),
+            terms: serde_json::from_str(r#"{"action":"placement_pools","routes":{},"app":"app","fleet":"fleet","network":{"kind":"Mainnet"},"controller":"owner"}"#).unwrap(),
+            steps: vec![step],
+        };
+        assert!(unused_signing_window_elapsed(journal, &dir, &record).unwrap());
+        let marker = dir.join(format!("prepared-{op}"));
+        store::put(&marker, op.as_bytes()).unwrap();
+        assert!(!unused_signing_window_elapsed(journal, &dir, &record).unwrap());
+        std::fs::remove_file(marker).unwrap();
+        std::fs::create_dir(journal.join(op)).unwrap();
+        assert!(!unused_signing_window_elapsed(journal, &dir, &record).unwrap());
+    }
 
     #[test]
     fn placement_record_keeps_its_original_digest_input_and_action_tag() {

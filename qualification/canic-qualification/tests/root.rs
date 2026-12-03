@@ -1308,12 +1308,26 @@ async fn operator_bootstraps_independent_roots_on_selected_subnets() {
     let subnets = pic.topology().await.get_app_subnets();
     assert_eq!(subnets.len(), 2);
     let mut roots = Vec::new();
-    for subnet in subnets {
+    for (index, subnet) in subnets.into_iter().enumerate() {
         let root = pic
             .create_canister_on_subnet(Some(operator), None, subnet)
             .await;
         pic.add_cycles(root, 10_000_000_000_000).await;
-        pic.install_canister(root, wasm.clone(), vec![], Some(operator))
+        let args = if index == 0 {
+            vec![]
+        } else {
+            ic_wire::evolution::encode_closed_core(
+                &canic_management_protocol::stored::RootBootstrap {
+                    services: 0,
+                    max_children: 100,
+                    allow_large_subnet: false,
+                },
+                ic_wire::Encoding::Payload,
+                canic_management_protocol::LIMITS,
+            )
+            .unwrap()
+        };
+        pic.install_canister(root, wasm.clone(), args, Some(operator))
             .await;
         assert_eq!(pic.get_subnet(root).await, Some(subnet));
         let installed = pic.canister_status(root, Some(operator)).await.unwrap();

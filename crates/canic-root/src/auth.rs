@@ -15,6 +15,9 @@ fn controller<const ID: u64>() -> Result<(), String> {
 #[canic::update(contract = enrollment::ChangeAuthAccess, guard = canic::guard::require_controller)]
 fn change_auth_access(change: AccessChange) -> Result<(), Error> {
     match change {
+        AccessChange::GrantPool(grant) => auth_grants::pool::configure(grant, api::time()),
+        AccessChange::ReplacePool(change) => auth_grants::pool::replace(change, api::time()),
+        AccessChange::RevokePool(grant) => auth_grants::pool::revoke(&grant),
         AccessChange::Grant(grant) => {
             let receiver = grant.receiver;
             auth_grants::configure(grant, api::time(), || {
@@ -44,6 +47,11 @@ fn fetch_auth_enrollment(request: Request) -> Result<Snapshot, Error> {
     auth_grants::snapshot(api::caller(), request, api::time())
 }
 
+#[canic::update(contract=enrollment::PoolEnrollment)]
+fn pool_auth_enrollment(input: enrollment::PoolRequest) -> Result<enrollment::PoolReply, Error> {
+    auth_grants::pool::exchange(api::caller(), input, api::time())
+}
+
 // refresh_auth_receiver
 // Ask a receiver controlled by this Root to pull its current grant.
 // guard  : Root controller
@@ -71,7 +79,7 @@ fn endpoint_error(error: impl std::fmt::Debug) -> ! {
 
 /// Check that this worker has no retained receiver authority before recycling it.
 pub(crate) fn require_no_worker_grant(worker: Principal) -> Result<(), String> {
-    if auth_grants::contains(worker) {
+    if auth_grants::contains(worker) && !auth_grants::pool::returned(worker) {
         Err("worker has retained Auth grant history".into())
     } else {
         Ok(())

@@ -65,10 +65,9 @@ and install a complete, authenticated Root snapshot. Root mounts `change_auth_ac
 `refresh_auth_receiver`. Its existing
 controller guard admits explicit grant, replacement and revocation variants. The snapshot is bound to
 the actual configured receiver. No controller gains browser identity or user
-permission. Root retains up to 32 receiver principals, each with an immutable audience,
+permission. Root retains one grant per receiver principal without a fixed receiver count. Each grant binds an immutable audience,
 issuer, role and scopes. Each grant also binds an Ed25519 key and a finite deadline. Each principal
-has its own snapshot revisions, challenge history and terminal revocation. A
-revoked grant still occupies its slot.
+has its own snapshot revisions, challenge history and terminal revocation. Root keeps revoked grants to prevent replay.
 An exact configuration retry cannot replace the grant or reenable a revoked key.
 
 Receiver lifecycle explicitly begins refresh, acquiring IC randomness under an
@@ -87,7 +86,7 @@ fixed-enrollment shortcut. On a fresh fleet, Root reopens its retained receiver 
 
 Provision a fresh fleet for this cut. Version 0.277.0 retained only a first-use flag. Its receiver bindings, revocations, revisions, last accepted requests and clock observations disappeared with heap memory. The operator journal does not contain receiver pulls. Every 0.277.0 Root requires fresh provisioning, including those with an unused enrollment authority.
 
-New Roots allocate a named stable map at installation. Each grant keeps its receiver, revision, revocation, last observed time and exact replay receipt across compatible upgrades. A missing or inconsistent record prevents reopening.
+New Roots allocate a named stable map at installation. Each grant keeps its receiver, revision, revocation, last observed time and exact replay receipt across compatible upgrades. A missing or inconsistent record prevents reopening. Enrollment reads or writes the selected receiver by principal. Root still validates the entire grant table on upgrade and hashes it for maintenance inventory. The installed test covers 257 grants across upgrade; maximum practical fleet size depends on the cost of those whole-table operations.
 
 For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness needs two enrolled receivers, one active session and one terminal revocation. Check the next revision and the retained response to a duplicate request across upgrade. Include a refused pull with a later timestamp. Root must remember that time without consuming a revision. The legacy Root refusal regression exercises this last case. [Legacy test at 377fbceb](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-auth/src/ops/enrollment/tests/root_refusal/mod.rs)
 
@@ -96,6 +95,35 @@ For [#125](https://github.com/dragginzgame/canic/issues/125), an upgrade witness
 A controller can call `change-auth-access` with the `Replace` variant to rotate a receiver’s verification key or extend its deadline, including after expiry. The approval names the exact previous grant and generation. Root preserves the receiver, issuer, audience and permissions, remembers retired keys across upgrades, and refuses replacement after revocation. An exact retry returns the recorded replacement. Replacement retries are bound to the current controller update’s digest domain.
 
 A receiver can use an earlier snapshot through its original freshness deadline. Once it adopts the new generation, users sign in again under the current key. This also applies to expiry-only renewal. An expired receiver resumes authentication only after accepting a fresh snapshot.
+
+### Enroll future children during placement
+
+For [Canic #198](https://github.com/dragginzgame/canic/issues/198), the operator approves receiver authority for a declared parent–child relationship on one Root. The existing receiver install policy identifies the issuer, audience and role. The grant approval also binds the verification key, scopes and absolute time window. Each relationship requires explicit selection. Approving a hub’s children gives its grandchildren no authority.
+
+Only future verified installations can enroll under that approval. Root binds the approved relationship to the installed child principal and creation generation using its placement and installation records. This also applies when creation uses a standby canister. An empty standby has no receiver grant. The parent receives the verified child even if its first Auth refresh fails. Enrollment stays pending and sign-in stays closed until refresh succeeds for the same installation and approval. Retrying enrollment must never allocate another child. Individually enrolled children keep their original grants.
+
+A child enrolled through the policy follows its current key, expiry and revocation when it pulls a snapshot. Rotation requires a fresh login once the receiver adopts the replacement key. Policy revocation stops new enrollments and prevents continued trust beyond the freshness of an already issued snapshot. Revocation of one child stays terminal across policy changes. On the first sign-in the installed receiver pulls its own snapshot from Root. A failed pull leaves admission closed and can be retried after 30 seconds. The parent can use the principal returned as `EnrollmentPending`. Root reports `Assigned` after the receiver acknowledges its first snapshot. Subsequent sign-ins refresh stale snapshots on demand. Idle receivers generate no refresh traffic.
+
+For example, select a shard in the fleet’s `receiver_policy.types` and add its Auth terms before the first placement review. Supply the actual issuer verification key and the intended Unix nanosecond window.
+
+```toml
+[apps.toko.fleets.staging.pool_auth.user_shard]
+key = "<64 lowercase hexadecimal digits>"
+scopes = ["read", "write"]
+not_before_ns = 1796083200000000000
+expires_at_ns = 1827619200000000000
+```
+
+With bootstrap complete, review the placement and Auth terms together. Apply the digest from that review with the same operator.
+
+```sh
+canic fleet placement review --app toko --fleet staging --identity toko-staging-deploy
+canic fleet placement apply <digest> --app toko --fleet staging --identity toko-staging-deploy
+```
+
+The existing legacy review at `377fbceb` (below) covers audience, scope and deadline checks. Current placement additionally distinguishes a verified installation from a requested or returned allocation. The first installed acceptance cases are a shard and a keyed instance. For a repeated parent, one approval covers future children of every verified parent on the declared branch of that Root. For example, a project-to-ledger approval covers a new ledger for each verified project. The parent principal and child installation generation still come from Root’s records.
+
+Current shard retirement verifies the `retired.wasm` module and its receipt before waiting out the role proof window and returning the empty canister to standby. Worker reset uses stop and uninstall. Both paths fence principals with retained receiver grants. Verified retirement seals the enrolled installation’s authority before the principal returns to standby. A subsequent worker installation cannot pull the retired grant.
 
 ## Approve a fleet grant
 

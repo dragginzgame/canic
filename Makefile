@@ -7,7 +7,7 @@ $(error Select RELEASE_GROUP=runtime or RELEASE_GROUP=tools)
 endif
 endif
 export RELEASE_GROUP
-runtime_packages := canic-macros canic canic-dormant canic-management-protocol canic-coordinator canic-management canic-root
+runtime_packages := canic-macros canic canic-retired canic-management-protocol canic-coordinator canic-management canic-root
 tools_packages := canic-host canic-cli
 ifneq ($(strip $(RELEASE_GROUP)),)
 ifeq ($(filter $(RELEASE_GROUP),runtime tools),$(RELEASE_GROUP))
@@ -156,7 +156,7 @@ ci-native:
 
 ci-wasm:
 	cargo clippy --locked --manifest-path qualification/Cargo.toml -p canic-greeting-witness --lib --target wasm32-unknown-unknown --all-features -- -D warnings
-	cargo clippy --locked -p canic -p canic-coordinator -p canic-dormant -p example-counter -p example-metrics -p canic-management -p canic-root --lib --target wasm32-unknown-unknown --all-features -- -D warnings
+	cargo clippy --locked -p canic -p canic-coordinator -p canic-retired -p example-counter -p example-metrics -p canic-management -p canic-root --lib --target wasm32-unknown-unknown --all-features -- -D warnings
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked -p canic-management --target wasm32-unknown-unknown --no-deps
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked -p canic --features blob,auth --target wasm32-unknown-unknown --no-deps
 

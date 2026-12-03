@@ -932,6 +932,8 @@ async fn observation(slot: ChildId) -> Result<(), Failure> {
             });
             if before.phase != Phase::Ready {
                 directory::schedule(Some(slot));
+                #[cfg(all(feature = "auth", feature = "sharding"))]
+                sharding::enroll_verified(slot, before.worker.as_deref().expect("verified worker"));
             }
         }
     }

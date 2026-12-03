@@ -39,6 +39,100 @@ impl ReceiverController {
     }
 }
 
+/// Additional operator authority for future verified installations in one managed pool.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PoolAuthConfig {
+    /// Issuer verification key as 64 lowercase hexadecimal digits.
+    pub key: String,
+    /// Ordered unique scopes accepted by the receiver.
+    pub scopes: Vec<String>,
+    /// Inclusive Unix nanosecond start.
+    pub not_before_ns: u64,
+    /// Exclusive Unix nanosecond deadline independent of the placement budget.
+    pub expires_at_ns: u64,
+}
+
+/// Placement review terms. Host keeps strings in its journal and frames them for Root at apply.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PoolAuthApproval {
+    /// The Root and exact creation request digest.
+    pub receiver: wire::Pool,
+    /// Issuer selected by the receiver installation.
+    pub issuer: wire::types::Principal,
+    /// Protected audience selected by the receiver installation.
+    pub audience: model::AudienceId,
+    /// Application credential role selected by the receiver installation.
+    pub role: String,
+    /// Key, scopes and time window explicitly supplied by the operator.
+    #[serde(flatten)]
+    pub terms: PoolAuthConfig,
+}
+
+impl PoolAuthApproval {
+    /// Construct the exact controller request from the reviewed terms.
+    /// # Errors
+    /// Refuses invalid keys, scope lists, roles or time windows.
+    pub fn grant(&self) -> Result<wire::Grant<wire::Pool>> {
+        let grant = wire::Grant {
+            receiver: self.receiver.clone(),
+            issuer: self.issuer,
+            audience: self.audience.clone(),
+            key: hex32("key", &self.terms.key)?,
+            grant: model::DelegatedRoleGrant {
+                target: Text::new(self.role.clone()).map_err(supplier)?,
+                scopes: List::new(
+                    self.terms
+                        .scopes
+                        .iter()
+                        .cloned()
+                        .map(Text::new)
+                        .collect::<std::result::Result<_, _>>()
+                        .map_err(supplier)?,
+                )
+                .map_err(supplier)?,
+            },
+            not_before_ns: self.terms.not_before_ns,
+            expires_at_ns: self.terms.expires_at_ns,
+        };
+        validate_grant(&grant.for_receiver(self.receiver.root))?;
+        Ok(grant)
+    }
+}
+
+impl PoolAuthConfig {
+    pub(crate) fn resolve(
+        &self,
+        name: &str,
+        args: &[u8],
+        request: &[u8],
+    ) -> Result<PoolAuthApproval> {
+        let install = canic::auth::install::Install::decode(args)
+            .ok()
+            .filter(|i| i.pool_enrollment)
+            .ok_or_else(|| {
+                invalid(&format!(
+                    "pool_auth.{name} requires receiver_policy selecting its child type"
+                ))
+            })?;
+        let approval = PoolAuthApproval {
+            receiver: wire::Pool {
+                root: install.root,
+                placement: canic_management_protocol::digest(request),
+            },
+            issuer: install.issuer,
+            audience: model::AudienceId {
+                canonical_network_id: install.network,
+                application_id: install.audience,
+            },
+            role: install.role,
+            terms: self.clone(),
+        };
+        approval.grant()?;
+        Ok(approval)
+    }
+}
+
 /// Optional fleet-owned approval input; names select existing app canister definitions.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]

@@ -39,10 +39,41 @@ pub const TRIGGER_REFRESH: u64 = 0x4341_5554_4804;
 pub const REFRESH: u64 = 0x4341_5554_4805;
 /// Fixed receiver method used by the controller; never supplied by an operator.
 pub const REFRESH_METHOD: &str = "canic_refresh_auth";
-/// Maximum receivers, including revoked slots, retained by a fresh Root.
-pub const MAX_RECEIVERS: usize = 32;
 /// Snapshot exported by an explicitly selected authority.
 pub const SNAPSHOT_METHOD: &str = "fetch_auth_enrollment";
+/// A verified receiver pulls authority and acknowledges the first accepted snapshot.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub enum PoolRequest {
+    /// Request current authority under the receiver-chosen challenge.
+    Pull(Request),
+    /// The receiver installed the snapshot for this challenge.
+    Accepted(Request),
+}
+
+/// Only the first accepted snapshot needs acknowledgement.
+#[derive(Debug, Serialize, Deserialize)]
+pub enum PoolReply {
+    /// The snapshot and whether Root is waiting for confirmation of enrollment.
+    Snapshot {
+        /// Snapshot for this exact caller and challenge.
+        snapshot: Box<Snapshot>,
+        /// Root has no receipt of first acceptance by this installation.
+        confirmation_needed: bool,
+    },
+    /// Root recorded the first acceptance, or confirmed an exact retry.
+    Confirmed,
+}
+
+/// Receiver-owned exchange with the installing Root.
+pub struct PoolEnrollment;
+impl crate::method::Contract for PoolEnrollment {
+    const ID: u64 = ic_wire::method_id("canic.root.pool_auth_enrollment.v1");
+    const NAME: &'static str = "pool_auth_enrollment";
+    const REQUEST: Limits = LIMITS;
+    const REPLY: Limits = LIMITS;
+    type Input = PoolRequest;
+    type Output = Result<PoolReply, Error>;
+}
 /// Bounded single-role exchange, including the metadata and complete scope list.
 pub const LIMITS: Limits = Limits {
     bytes: 8192,
@@ -96,9 +127,9 @@ fn decode_response<T: DeserializeOwned>(method: u64, bytes: &[u8]) -> Result<T, 
 /// Operator-approved immutable grant. A canister's role or controller relationship
 /// alone cannot construct this approval at the mounted Root boundary.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct Grant {
+pub struct Grant<T = Principal> {
     /// Exact receiving canister; no wildcard or fleet-membership inference.
-    pub receiver: Principal,
+    pub receiver: T,
     /// Explicit network/application identity, not their display names.
     pub audience: AudienceId,
     /// Issuer qualifying the application subject.
@@ -112,6 +143,31 @@ pub struct Grant {
     /// Exclusive original approval deadline; refresh never changes it.
     pub expires_at_ns: u64,
 }
+/// One reviewed creation approval under the exact Root that owns this pool.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Pool {
+    /// Root receiving the operator approval.
+    pub root: Principal,
+    /// SHA-256 of the framed original approve_child_creation request.
+    pub placement: [u8; 32],
+}
+
+impl<T> Grant<T> {
+    /// Bind the approved terms to the principal established by installation.
+    #[must_use]
+    pub fn for_receiver<R>(&self, receiver: R) -> Grant<R> {
+        Grant {
+            receiver,
+            issuer: self.issuer,
+            audience: self.audience.clone(),
+            key: self.key,
+            grant: self.grant.clone(),
+            not_before_ns: self.not_before_ns,
+            expires_at_ns: self.expires_at_ns,
+        }
+    }
+}
+
 impl Grant {
     /// Project passive audience bytes into the supplier's identity type.
     #[must_use]
@@ -236,7 +292,7 @@ pub enum Error {
     Unavailable,
     /// Supplier refused enrollment metadata; no host entries were installed.
     Refused,
-    /// All receiver slots are occupied. Revocation does not recycle a slot.
+    /// Earlier Roots returned this refusal when their receiver table reached capacity.
     Capacity,
 }
 
@@ -281,9 +337,9 @@ macro_rules! mount_auth_refresh_endpoint {
 /// Controller-approved replacement of one existing receiver grant.
 /// Issuer, receiver, audience, roles and scopes are immutable across replacement.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct Replacement {
+pub struct Replacement<T = Principal> {
     /// Exact grant the operator intends to replace.
-    pub previous: Grant,
+    pub previous: Grant<T>,
     /// Expected authority generation, independent of freshness-only pulls.
     pub generation: u64,
     /// Public verification key to use after cutover.
@@ -312,6 +368,12 @@ pub enum AccessChange {
     Replace(Replacement),
     /// Close the matching grant permanently.
     Revoke(Grant),
+    /// Enroll future verified children of one exact placement grant.
+    GrantPool(Grant<Pool>),
+    /// Replace the key or deadline of this exact pool grant.
+    ReplacePool(Replacement<Pool>),
+    /// Terminate the pool grant and its derived receiver grants.
+    RevokePool(Grant<Pool>),
 }
 
 /// Wire domain for controller enrollment changes.

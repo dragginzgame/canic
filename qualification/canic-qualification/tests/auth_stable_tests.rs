@@ -32,6 +32,7 @@ async fn stable_session_and_logout_survive_fresh_root_pulls() {
         audience: grant.audience.application_id,
         network: grant.audience.canonical_network_id,
         role: "user".into(),
+        pool_enrollment: false,
         limits: LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 300,
@@ -600,6 +601,7 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
         audience: original.audience.application_id,
         network: original.audience.canonical_network_id,
         role: "user".into(),
+        pool_enrollment: false,
         limits: LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 300,

@@ -177,6 +177,32 @@ impl Receiver {
         Ok(())
     }
 
+    pub(crate) fn needs_pool_refresh(&self, now: u64) -> bool {
+        now >= self.observed_at_ns
+            && self.pending.is_none_or(|(_, deadline)| now >= deadline)
+            && self
+                .current
+                .as_ref()
+                .is_none_or(|s| !s.revoked && (!self.refreshed || now >= s.expires_at_ns))
+    }
+
+    pub(crate) fn needs_session_refresh(&self, now_ns: u64) -> bool {
+        if now_ns < self.observed_at_ns {
+            return false;
+        }
+        match &self.current {
+            // Only the controller can start the first pull. After a lost or refused
+            // reply a browser may retry it once the original receipt window closes.
+            None => self.pending.is_some_and(|(_, deadline)| now_ns >= deadline),
+            Some(snapshot) => {
+                self.refreshed
+                    && !snapshot.revoked
+                    && snapshot.expires_at_ns <= now_ns
+                    && now_ns < snapshot.grant.expires_at_ns
+            }
+        }
+    }
+
     /// Borrow current protected content without extending freshness or any session.
     pub fn current(&self, now_ns: u64) -> Result<&Snapshot, Error> {
         if now_ns < self.observed_at_ns {
@@ -231,8 +257,40 @@ impl Start {
     }
 }
 impl Pull {
+    pub(crate) async fn fetch_pool(
+        self,
+    ) -> Result<(Authenticated, Option<(Principal, Request)>), Error> {
+        use super::{PoolEnrollment, PoolReply, PoolRequest};
+        if ic_platform_runtime::system::time() >= self.start.deadline_ns {
+            return Err(Error::Expired);
+        }
+        let reply = crate::method::call::<PoolEnrollment>(
+            self.authority,
+            30,
+            &PoolRequest::Pull(self.request),
+        )
+        .await
+        .map_err(|_| Error::Unavailable)??;
+        let PoolReply::Snapshot {
+            snapshot,
+            confirmation_needed,
+        } = reply
+        else {
+            return Err(Error::Invalid);
+        };
+        let confirm = confirmation_needed.then_some((self.authority, self.request));
+        Ok((
+            Authenticated {
+                pull: self,
+                snapshot: *snapshot,
+            },
+            confirm,
+        ))
+    }
+
     /// Authenticate by the actual call destination; never trust a response's
     /// claimed principal. This function owns one attempt, with no fallback/retry.
+
     pub async fn fetch(self) -> Result<Authenticated, Error> {
         use ic_platform_runtime::{
             call::{Call, Outcome, Wait},

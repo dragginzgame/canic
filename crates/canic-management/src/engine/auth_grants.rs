@@ -1,8 +1,8 @@
 //! Root's per-receiver enrollment authority. A reserved empty key records the number of grants.
+#[cfg(feature = "sharding")]
+pub mod pool;
 use super::STATE;
-use canic::auth::enrollment::{
-    Authority, Error, Grant, MAX_RECEIVERS, Request, Snapshot, types::Principal,
-};
+use canic::auth::enrollment::{Authority, Error, Grant, Request, Snapshot, types::Principal};
 use ic_storage::{DefaultMemoryImpl, MemoryRuntime, adapter::StableBTreeMap};
 
 pub(super) type Rows = StableBTreeMap<Vec<u8>, Vec<u8>>;
@@ -12,13 +12,14 @@ pub(super) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) -> R
     if fresh {
         rows.insert(Vec::new(), vec![0]);
     }
-    let count = rows.get(&Vec::new()).expect("missing enrollment count");
-    assert!(
-        count.len() == 1 && usize::from(count[0]) <= MAX_RECEIVERS,
-        "invalid enrollment count"
-    );
+    let count = grant_count(&rows);
     let mut grants = 0;
     for entry in rows.iter() {
+        #[cfg(feature = "sharding")]
+        if entry.key().len() == 32 {
+            pool::validate_row(&rows, entry.key(), &entry.value());
+            continue;
+        }
         if entry.key().len() > 32 {
             let receiver = &entry.key()[..entry.key().len() - 32];
             assert!(
@@ -33,8 +34,22 @@ pub(super) fn open(runtime: &MemoryRuntime<DefaultMemoryImpl>, fresh: bool) -> R
             Authority::reopen(receiver, &entry.value()).expect("invalid retained enrollment");
         }
     }
-    assert_eq!(grants, usize::from(count[0]), "invalid grant count");
+    assert_eq!(grants, count, "invalid grant count");
     rows
+}
+
+// Keep existing counts byte-for-byte for maintenance custody. Older Roots
+// refuse larger counts on reopen. The count checks completeness on upgrade.
+fn grant_count(rows: &Rows) -> u64 {
+    let count = rows.get(&Vec::new()).expect("missing enrollment count");
+    match count.as_slice() {
+        [n] => u64::from(*n),
+        bytes => {
+            let n = u64::from_le_bytes(bytes.try_into().expect("invalid enrollment count"));
+            assert!(n > u64::from(u8::MAX), "invalid enrollment count");
+            n
+        }
+    }
 }
 
 pub(super) fn commitment(rows: &Rows) -> [u8; 32] {
@@ -69,12 +84,16 @@ pub fn contains(receiver: Principal) -> bool {
 
 /// Admit an immutable grant, or check an exact configuration retry.
 /// # Errors
-/// Refuses invalid, conflicting, ineligible or over-capacity grants.
+/// Refuses invalid, conflicting or ineligible grants.
 /// # Panics
 /// Requires an open, consistent store.
 pub fn configure(grant: Grant, now: u64, eligible: impl FnOnce() -> bool) -> Result<(), Error> {
     let receiver = grant.receiver;
     if receiver.as_slice().is_empty() {
+        return Err(Error::Binding);
+    }
+    #[cfg(feature = "sharding")]
+    if pool::is_member(receiver) || pool::returned(receiver) {
         return Err(Error::Binding);
     }
     if contains(receiver) {
@@ -93,10 +112,7 @@ pub fn configure(grant: Grant, now: u64, eligible: impl FnOnce() -> bool) -> Res
     }
     STATE.with_borrow_mut(|state| {
         let rows = &mut state.as_mut().expect("open Root").auth_history;
-        let count = usize::from(rows.get(&Vec::new()).expect("grant count")[0]);
-        if count >= MAX_RECEIVERS {
-            return Err(Error::Capacity);
-        }
+        let count = grant_count(rows) + 1;
         let authority = Authority::new(grant, now)?;
         rows.insert(
             receiver.as_slice().to_vec(),
@@ -104,7 +120,7 @@ pub fn configure(grant: Grant, now: u64, eligible: impl FnOnce() -> bool) -> Res
         );
         rows.insert(
             Vec::new(),
-            vec![u8::try_from(count + 1).expect("grant count")],
+            u8::try_from(count).map_or_else(|_| count.to_le_bytes().to_vec(), |n| vec![n]),
         );
         crate::storage::changed();
         Ok(())
@@ -143,6 +159,8 @@ fn change<T>(
 /// # Panics
 /// Requires an open, consistent store.
 pub fn revoke(grant: &Grant, now: u64) -> Result<(), Error> {
+    #[cfg(feature = "sharding")]
+    pool::synchronize(grant.receiver, now)?;
     change(grant.receiver, Error::Closed, |authority| {
         authority.matches(grant)?;
         authority.revoke(now)
@@ -155,6 +173,13 @@ pub fn revoke(grant: &Grant, now: u64) -> Result<(), Error> {
 /// # Panics
 /// Requires an open, consistent store.
 pub fn snapshot(caller: Principal, request: Request, now: u64) -> Result<Snapshot, Error> {
+    #[cfg(feature = "sharding")]
+    {
+        if pool::returned(caller) {
+            return Err(Error::Binding);
+        }
+        pool::synchronize(caller, now)?;
+    }
     change(caller, Error::Binding, |authority| {
         authority.snapshot(caller, request, now)
     })
@@ -167,6 +192,10 @@ pub fn snapshot(caller: Principal, request: Request, now: u64) -> Result<Snapsho
 /// Requires open, consistent grant storage.
 pub fn replace(input: &canic::auth::enrollment::Replacement, now: u64) -> Result<(), Error> {
     let receiver = input.previous.receiver;
+    #[cfg(feature = "sharding")]
+    if pool::is_member(receiver) {
+        return Err(Error::Binding);
+    }
     let key = |public: &[u8; 32]| [receiver.as_slice(), public].concat();
     let rotates = input.key != input.previous.key;
     if rotates

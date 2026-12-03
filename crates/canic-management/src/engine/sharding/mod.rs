@@ -4,7 +4,11 @@ mod drain;
 pub mod funding;
 pub mod payment;
 mod persistence;
+#[cfg(feature = "auth")]
+mod receiver;
 mod rows;
+#[cfg(feature = "auth")]
+pub(super) use receiver::{check_receiver_pool, enroll_verified};
 use rows::{Key, ordinal};
 mod singleton;
 pub use singleton::configure_singleton;

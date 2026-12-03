@@ -28,7 +28,6 @@ use args::{
     AppCanisterCommand, AppCommand, ArtifactCommand, CanisterCommand, Cli, Commands, FleetCommand,
 };
 use canic_host::Error;
-use std::io::IsTerminal as _;
 #[cfg(test)]
 use std::path::PathBuf;
 
@@ -554,6 +553,49 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 output
             });
         }
+        FleetCommand::Retiring {
+            selection,
+            identity,
+        } => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            let (fleet, _) = canic_host::local_fleet::select_for_status(
+                &path,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+            )?;
+            let rows =
+                canic_host::fleet_retiring(&fleet, &fleet.journal_path(&path), identity).await?;
+            if cli.json {
+                return Ok(Output::Json(serde_json::json!(rows)));
+            }
+            if rows.is_empty() {
+                return Ok(Output::Text("No canisters are retiring.\n".into()));
+            }
+            let table = rows
+                .into_iter()
+                .map(|row| {
+                    [
+                        row.principal,
+                        row.slot.to_string(),
+                        row.phase,
+                        status::utc(row.proof_deadline_ns),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            return Ok(Output::Text(format!(
+                "{}\n",
+                ic_host_text::plain_table(
+                    &["PRINCIPAL", "SLOT", "PHASE", "PROOF DEADLINE"],
+                    &table,
+                    &[
+                        ic_host_text::Alignment::Left,
+                        ic_host_text::Alignment::Right,
+                        ic_host_text::Alignment::Left,
+                        ic_host_text::Alignment::Right
+                    ],
+                )
+            )));
+        }
         FleetCommand::StandbyPool {
             selection,
             identity,
@@ -673,11 +715,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 link,
             )?;
             if !cli.json {
-                let color = color.enabled(
-                    std::io::stdout().is_terminal(),
-                    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()),
-                    std::env::var_os("TERM").is_some_and(|value| value == "dumb"),
-                );
+                let color = color.stdout();
                 return Ok(Output::Text(fleet::terminal(
                     &snapshot, link, *details, color,
                 )));

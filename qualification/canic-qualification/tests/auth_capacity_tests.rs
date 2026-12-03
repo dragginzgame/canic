@@ -34,6 +34,7 @@ async fn check_capacity(rows: u32) {
         audience: grant.audience.application_id,
         network: grant.audience.canonical_network_id,
         role: "user".into(),
+        pool_enrollment: false,
         limits: LimitsPolicy {
             default_session_secs: 60,
             max_session_secs: 300,

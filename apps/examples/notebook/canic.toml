@@ -1,5 +1,5 @@
 [apps.notebook.canisters.notebook]
-type = "app"
+type = "notebook"
 parent = "root"
 wasm = "artifacts/notebook.wasm"
 build = { manifest = "../../../Cargo.toml", package = "example-notebook" }

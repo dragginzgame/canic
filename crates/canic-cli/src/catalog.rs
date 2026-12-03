@@ -35,10 +35,16 @@ fn app_canister_table(definition: &canic_host::AppConfig) -> String {
         ]
     })
     .collect();
-    plain_table(
+    let table = plain_table(
         &["CANISTER", "TYPE", "WASM INPUT"],
         &rows,
         &[Alignment::Left; 3],
+    );
+    crate::topology::color_rows(
+        table,
+        2,
+        rows.iter().map(|r| crate::topology::badge_color(&r[1])),
+        crate::args::ColorMode::Auto.stdout(),
     )
 }
 
@@ -89,7 +95,7 @@ pub(crate) fn canisters(
     fleet: Option<&str>,
     json: bool,
 ) -> Result<Output> {
-    let config = canic_host::load_declarations(path)?;
+    let config = canic_host::load_fleet_declarations(path, app, fleet)?;
     let (app, definition) = config.select_app(app)?;
     let (fleet, declaration) = definition.fleet_declaration(fleet)?;
     let canisters = definition.resolve_slots(declaration)?;
@@ -116,7 +122,7 @@ pub(crate) fn fleet_show(
     fleet: Option<&str>,
     json: bool,
 ) -> Result<Output> {
-    let config = canic_host::load_declarations(path)?;
+    let config = canic_host::load_fleet_declarations(path, app, fleet)?;
     let (app, definition) = config.select_app(app)?;
     let (fleet, declaration) = definition.fleet_declaration(fleet)?;
     let slots = definition.resolve_slots(declaration)?;
@@ -176,6 +182,12 @@ fn render_slots(
         &["CANISTER", "TYPE", "PRINCIPAL"],
         &rows,
         &[Alignment::Left; 3],
+    );
+    let table = crate::topology::color_rows(
+        table,
+        2,
+        rows.iter().map(|r| crate::topology::badge_color(&r[1])),
+        crate::args::ColorMode::Auto.stdout(),
     );
     let mut output = format!("{title}\n\n{table}\n\n");
     if !declaration.policy.top_up_children.is_empty() {
