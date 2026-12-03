@@ -571,7 +571,7 @@ minimum_import_cycles = 1000000
     );
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(
-        output.contains("Standby pool: 1 ready · automatic refill not configured"),
+        output.contains("Standby pool: 1 ready · 0 retiring · automatic refill not configured"),
         "{output}"
     );
     let text = std::fs::read_to_string(&config)

@@ -1156,6 +1156,45 @@ pub(crate) fn journal_path(path: &Path, app: &str, fleet: &str, journal: Option<
         ))
 }
 
+/// Refuse to move a managed fleet's directories if another declaration uses them for a journal.
+pub(crate) fn check_archive_paths(
+    path: &Path,
+    app: &str,
+    fleet: &str,
+    roots: &[&Path],
+) -> Result<()> {
+    let source: SourceConfig<toml::Value> = read_source_file(path)?;
+    let absolute = |p: &Path| {
+        p.canonicalize()
+            .or_else(|_| std::path::absolute(p))
+            .map_err(supplier)
+    };
+    let roots = roots
+        .iter()
+        .map(|root| absolute(root))
+        .collect::<Result<Vec<_>>>()?;
+    for (other_app, definition) in source.apps {
+        for (other_fleet, value) in definition.fleets {
+            if other_app == app && other_fleet == fleet {
+                continue;
+            }
+            let Some(custom) = value.get("journal").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            let other = journal_path(path, &other_app, &other_fleet, Some(Path::new(custom)));
+            let other = absolute(&other)?;
+            for root in &roots {
+                if other.starts_with(root) || root.starts_with(&other) {
+                    return Err(Error::Blocked(format!(
+                        "{other_app}/{other_fleet} also uses this archive scope for its journal"
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl SelectedFleet {
     /// Resolve a named canister's app-owned Wasm input beside the config file.
     ///

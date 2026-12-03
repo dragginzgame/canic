@@ -756,7 +756,7 @@ minimum_import_cycles = 1
     ] {
         assert_eq!(
             output
-                .matches("Standby pool: ready count unknown · configured minimum 2")
+                .matches("Standby pool: ready and retiring counts unknown · configured minimum 2")
                 .count(),
             1,
             "{output}"
@@ -765,6 +765,7 @@ minimum_import_cycles = 1
     snapshot.spare_counts = Some(canic_management_protocol::stored::SpareCounts {
         min_available_spares: 3,
         ready: 1,
+        retiring: 2,
         creations_used: 4,
         maximum_creations: 4,
         refill: canic_management_protocol::stored::RefillStatus::AllowanceSpent,
@@ -773,7 +774,7 @@ minimum_import_cycles = 1
         render(&snapshot, &[], false, false),
         super::super::render(&snapshot, ""),
     ] {
-        assert!(output.contains("1 ready · target 3 · creation allowance spent · 4/4 automatic creations used · configured minimum 2"));
+        assert!(output.contains("1 ready · 2 retiring · target 3 · creation allowance spent · 4/4 automatic creations used · configured minimum 2"));
     }
     snapshot.configuration.as_mut().unwrap().config.standby_pool = None;
     let counts = snapshot.spare_counts.as_mut().unwrap();
@@ -785,10 +786,13 @@ minimum_import_cycles = 1
             super::super::render(&snapshot, ""),
         ] {
             assert!(output.contains(&format!(
-                "Standby pool: {ready} ready · automatic refill not configured"
+                "Standby pool: {ready} ready · 2 retiring · automatic refill not configured"
             )));
         }
     }
     snapshot.spare_counts = None;
-    assert!(render(&snapshot, &[], false, false).contains("Standby pool: ready count unknown"));
+    assert!(
+        render(&snapshot, &[], false, false)
+            .contains("Standby pool: ready and retiring counts unknown")
+    );
 }

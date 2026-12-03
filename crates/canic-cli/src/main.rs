@@ -397,6 +397,26 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
         } => {
             return progress::startup::run(selection, signer, cli.json, *open, *verbose).await;
         }
+        FleetCommand::Reset { selection } => {
+            let path = selection.config.path(selection.app.as_deref())?;
+            let archive = canic_host::local_fleet::reset(
+                &path,
+                selection.app.as_deref(),
+                selection.fleet.as_deref(),
+                |app, fleet| {
+                    deployment::confirm(&format!(
+                        "archiving {app}/{fleet} and starting with empty application data on its next start"
+                    ))
+                },
+            )?;
+            if !cli.json {
+                return Ok(Output::Text(format!(
+                    "Fleet archived at {}\n",
+                    ic_host_text::escape(&archive.display().to_string())
+                )));
+            }
+            Ok(serde_json::json!({"archive":archive}))
+        }
         FleetCommand::Stop { selection } => {
             let path = selection.config.path(selection.app.as_deref())?;
             let result = canic_host::local_fleet::set_running(
@@ -569,8 +589,9 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 return Ok(Output::Json(serde_json::json!(rows)));
             }
             if rows.is_empty() {
-                return Ok(Output::Text("No canisters are retiring.\n".into()));
+                return Ok(Output::Text("0 retiring.\n".into()));
             }
+            let count = rows.len();
             let table = rows
                 .into_iter()
                 .map(|row| {
@@ -583,7 +604,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 })
                 .collect::<Vec<_>>();
             return Ok(Output::Text(format!(
-                "{}\n",
+                "{}\n\n{count} retiring\n",
                 ic_host_text::plain_table(
                     &["PRINCIPAL", "SLOT", "PHASE", "PROOF DEADLINE"],
                     &table,
@@ -612,8 +633,10 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 return Ok(Output::Json(serde_json::json!(rows)));
             }
             if rows.is_empty() {
-                return Ok(Output::Text("Standby inventory is empty.\n".into()));
+                return Ok(Output::Text("0 ready · 0 total\n".into()));
             }
+            let count = rows.len();
+            let ready = rows.iter().filter(|row| row.state == "ready").count();
             let table = rows
                 .into_iter()
                 .map(|r| {
@@ -625,7 +648,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 })
                 .collect::<Vec<_>>();
             return Ok(Output::Text(format!(
-                "{}\n",
+                "{}\n\n{ready} ready · {count} total\n",
                 ic_host_text::plain_table(
                     &["PRINCIPAL", "SOURCE", "STATE"],
                     &table,

@@ -220,6 +220,7 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
     use canic_management_protocol::stored::{RefillStatus, SpareCounts};
     STATE.with_borrow(|s| {
         let pools = &s.as_ref()?.pools;
+        let retiring = pools.retirements.values().filter(|r| r.active()).count() as u32;
         let mut ready = 0;
         let mut issued = 0;
         let mut paid = 0;
@@ -230,6 +231,7 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
         }
         let Some(p) = &pools.reserve_policy else {
             return Some(SpareCounts {
+                retiring,
                 ready,
                 creations_used: paid,
                 min_available_spares: 0,
@@ -257,6 +259,7 @@ pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> 
             RefillStatus::Due
         };
         Some(SpareCounts {
+            retiring,
             ready,
             min_available_spares: p.minimum_available,
             creations_used: paid,

@@ -10,6 +10,10 @@ pub(in crate::engine) struct Retirement {
 }
 
 impl Retirement {
+    pub(super) fn active(&self) -> bool {
+        self.phase != RetirementPhase::Returned
+    }
+
     pub fn target(&self) -> ShardTarget {
         let approval = &self.input.approval;
         ShardTarget {

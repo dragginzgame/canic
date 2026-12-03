@@ -1,6 +1,6 @@
 [package]
 name = "canic-root"
-version = "0.301.0"
+version = "0.302.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

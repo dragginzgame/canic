@@ -82,6 +82,16 @@ async fn start_inner(
         "Local fleet",
         &format!("{app} / {fleet}"),
     ));
+    // Lock retained state before reading the journal. Fresh fleets create no local
+    // state until the signer check succeeds.
+    let startup_path = dir.join("startup");
+    let retained_lock = (exists(&dir)? || exists(&journal)?)
+        .then(|| store::Store::open(&startup_path))
+        .transpose()?;
+    super::require_complete_reset(&dir, &app, &fleet)?;
+    if super::state(&dir)? == Some("interrupted") {
+        return Err(super::interrupted(&app, &fleet));
+    }
     let (operations, issues) = crate::fleet::operation_ids(&journal, true)?;
     if !issues.is_empty() {
         return Err(Error::Blocked(issues.join(", ")));
@@ -109,12 +119,15 @@ async fn start_inner(
         Some(identity) => identity,
         None => crate::signed::local_operator(icp)?,
     };
+    let _startup = match retained_lock {
+        Some(lock) => lock,
+        None => store::Store::open(&startup_path)?,
+    };
     if fresh && exists(&dir.join("connection.json"))? {
         return Err(Error::Blocked(
             "restore the installation journal for the existing local fleet".into(),
         ));
     }
-    let _startup = store::Store::open(&dir.join("startup"))?;
     // Fixture programs run beside canic.toml. Keep relative signer overrides
     // anchored to the CLI caller; bare executable names still resolve on PATH.
     let signer_path = if icp.components().count() > 1 {

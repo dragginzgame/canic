@@ -199,6 +199,8 @@ pub struct SpareCounts {
     pub maximum_creations: u8,
     /// Current eligibility for the next automatic refill.
     pub refill: RefillStatus,
+    /// Active retirements that have yet to return to standby.
+    pub retiring: u32,
 }
 
 /// First applicable condition controlling standby pool refill.

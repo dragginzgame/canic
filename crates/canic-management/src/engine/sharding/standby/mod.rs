@@ -23,7 +23,7 @@ pub fn list_retiring(
     Vec<canic_management_protocol::stored::RetiringRow>,
     Option<u32>,
 ) {
-    use canic_management_protocol::stored::{RetirementPhase, RetiringRow};
+    use canic_management_protocol::stored::RetiringRow;
     assert!(api::is_controller(&api::caller()));
     STATE.with_borrow(|state| {
         let state = state.as_ref().expect("open Root");
@@ -33,7 +33,7 @@ pub fn list_retiring(
             .take(32)
             .filter_map(|(_, retirement)| {
                 let child = &retirement.input.approval;
-                (retirement.phase != RetirementPhase::Returned).then(|| RetiringRow {
+                retirement.active().then(|| RetiringRow {
                     phase: retirement.phase.label().into(),
                     principal: child.child.clone(),
                     slot: child.slot,
@@ -68,12 +68,13 @@ pub(super) struct Returned {
 pub fn permits_enrollment(receiver: Principal) -> bool {
     STATE.with_borrow(|s| {
         let pools = &s.as_ref().unwrap().pools;
-        !pools.retirements.values().any(|r| {
-            r.target().shard == receiver
-                && r.phase != canic_management_protocol::stored::RetirementPhase::Returned
-        }) && !pools.standby.iter().any(|(_, asset)| {
-            !matches!(asset, Asset::Claimed(..)) && asset.principal() == Some(receiver)
-        })
+        !pools
+            .retirements
+            .values()
+            .any(|r| r.target().shard == receiver && r.active())
+            && !pools.standby.iter().any(|(_, asset)| {
+                !matches!(asset, Asset::Claimed(..)) && asset.principal() == Some(receiver)
+            })
     })
 }
 

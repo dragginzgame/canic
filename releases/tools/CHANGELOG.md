@@ -2,6 +2,25 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.302.0] - 2026-12-03
+
+### ✨ Features
+
+To start over from a stopped or interrupted managed local fleet, confirm the archive of its simulator and default journal, then start a fresh fleet. Reset prints the archive path and leaves other fleets and the selected ICP identity in place.
+
+```sh
+canic fleet reset --app toko --fleet local
+canic fleet start --app toko --fleet local
+```
+
+With the updated CLI and Root, view ready and retiring counts together on a running fleet. A Root controller can inspect individual canisters.
+
+```sh
+canic fleet status --app toko --fleet local
+canic fleet standby-pool --app toko --fleet local --identity /path/to/controller.pem
+canic fleet retiring --app toko --fleet local --identity /path/to/controller.pem
+```
+
 ## [0.301.0] - 2026-12-03
 
 Placement review includes the issuer key, scopes and validity window for each selected `pool_auth` branch. After bootstrap, review the grants before approving creation.

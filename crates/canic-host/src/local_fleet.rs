@@ -205,6 +205,86 @@ fn clear(dir: &Path, name: &str) -> Result<()> {
     }
 }
 
+fn interrupted(app: &str, fleet: &str) -> Error {
+    Error::Blocked(format!(
+        "local simulator shutdown was interrupted. To archive this fleet and start fresh, run:\n  canic fleet reset --app {app} --fleet {fleet}\n  canic fleet start --app {app} --fleet {fleet}"
+    ))
+}
+
+const ARCHIVED_JOURNAL: &str = "archived-journal";
+
+fn require_complete_reset(dir: &Path, app: &str, fleet: &str) -> Result<()> {
+    if exists(&dir.join(ARCHIVED_JOURNAL))? {
+        return Err(Error::Blocked(format!(
+            "resume the interrupted archive with canic fleet reset --app {app} --fleet {fleet}"
+        )));
+    }
+    Ok(())
+}
+
+/// Archive the selected managed simulator together with its private deployment journal.
+/// # Errors
+/// Refuses a live owner, shared or custom journal, concurrent operation or declined confirmation.
+pub fn reset(
+    path: &Path,
+    app: Option<&str>,
+    fleet: Option<&str>,
+    confirm: impl FnOnce(&str, &str) -> Result<bool>,
+) -> Result<PathBuf> {
+    let (app, fleet, dir, journal) = selection(path, app, fleet)?;
+    if journal != config::journal_path(path, &app, &fleet, None) {
+        return Err(Error::Blocked(format!(
+            "{app}/{fleet} uses a custom journal; only fleet-owned default journals can be archived automatically"
+        )));
+    }
+    config::check_archive_paths(path, &app, &fleet, &[&dir, &journal])?;
+    if !exists(&dir)? && !exists(&journal)? {
+        return Err(Error::Invalid(format!(
+            "{app}/{fleet} has no local state to archive"
+        )));
+    }
+    let _startup = store::Store::open(&dir.join("startup"))?;
+    let _transition = store::Store::open(&dir)?;
+    if owner_alive(&dir)? {
+        return Err(Error::Blocked(format!(
+            "stop the local simulator first with canic fleet stop --app {app} --fleet {fleet}"
+        )));
+    }
+    let _owner = crate::sidecar_lock::acquire(&dir.join("owner.lock")).map_err(supplier)?;
+    let staged = dir.join(ARCHIVED_JOURNAL);
+    let resuming = exists(&staged)?;
+    if resuming && exists(&journal)? {
+        return Err(Error::Blocked(
+            "both archived and active journals exist; preserve both for inspection".into(),
+        ));
+    }
+    if !confirm(&app, &fleet)? {
+        return Err(Error::Blocked("fleet reset cancelled".into()));
+    }
+    let parent = path
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join(".canic/archives")
+        .join(&app)
+        .join(&fleet);
+    crate::output_publication::prepare(&parent, 0o700)?;
+    let destination = tempfile::Builder::new()
+        .prefix("reset-")
+        .tempdir_in(&parent)
+        .map_err(supplier)?;
+    let _journal = if resuming {
+        store::Store::open(&staged)?
+    } else {
+        let lock = store::Store::open(&journal)?;
+        fs::rename(&journal, &staged).map_err(supplier)?;
+        lock
+    };
+    // The placeholder is private and empty. Disarm TempDir cleanup before moving fleet data.
+    let archive = destination.keep();
+    fs::rename(&dir, &archive).map_err(supplier)?;
+    Ok(archive)
+}
+
 /// Result of a persistent simulator lifecycle command.
 #[derive(serde::Serialize)]
 pub struct FleetState {
@@ -235,12 +315,10 @@ pub fn set_running(
         return Ok(report("stopped"));
     }
     let _transition = store::Store::open(&dir)?;
+    require_complete_reset(&dir, &app, &fleet)?;
     let current = state(&dir)?;
     if current == Some("interrupted") {
-        return Err(Error::Blocked(
-            "local simulator shutdown was interrupted; preserve its state directory and journal"
-                .into(),
-        ));
+        return Err(interrupted(&app, &fleet));
     }
     if running && current == Some("running") {
         return Ok(report("running"));
@@ -310,9 +388,7 @@ pub fn set_running(
         std::thread::sleep(Duration::from_millis(100));
     }
     if exists(&dir.join("dirty"))? {
-        return Err(Error::Blocked(
-            "local simulator checkpoint incomplete".into(),
-        ));
+        return Err(interrupted(&app, &fleet));
     }
     Ok(report("stopped"))
 }
@@ -321,6 +397,42 @@ pub fn set_running(
 mod observation_tests {
     use super::*;
 
+    #[test]
+    fn reset_archives_interrupted_fleet_and_its_journal_together() {
+        let workspace = crate::tests::temp_workspace();
+        let path = workspace.path().join("canic.toml");
+        fs::write(
+            &path,
+            include_str!("../../../apps/examples/user-directory/canic.toml"),
+        )
+        .unwrap();
+        let (app, fleet, dir, journal) = selection(&path, None, None).unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("dirty"), []).unwrap();
+        fs::create_dir_all(&journal).unwrap();
+        fs::write(journal.join("receipt"), b"approved").unwrap();
+        assert!(reset(&path, None, None, |_, _| Ok(false)).is_err());
+        let owner = crate::sidecar_lock::acquire(&dir.join("owner.lock")).unwrap();
+        assert!(reset(&path, None, None, |_, _| panic!("running fleet")).is_err());
+        drop(owner);
+        let busy = store::Store::open(&journal).unwrap();
+        assert!(reset(&path, None, None, |_, _| Ok(true)).is_err());
+        drop(busy);
+        assert!(journal.join("receipt").exists());
+        let archive = reset(&path, None, None, |a, f| Ok(a == app && f == fleet)).unwrap();
+        assert!(archive.join("dirty").exists());
+        assert_eq!(
+            fs::read(archive.join(ARCHIVED_JOURNAL).join("receipt")).unwrap(),
+            b"approved"
+        );
+        assert!(!dir.exists() && !journal.exists());
+        assert!(reset(&path, None, None, |_, _| panic!("already archived")).is_err());
+        // An interrupted reset can resume after the journal move.
+        fs::rename(&archive, &dir).unwrap();
+        assert!(require_complete_reset(&dir, &app, &fleet).is_err());
+        let resumed = reset(&path, None, None, |_, _| Ok(true)).unwrap();
+        assert!(resumed.join(ARCHIVED_JOURNAL).join("receipt").exists());
+    }
     #[test]
     fn status_can_observe_a_running_fleet_after_placement_edits() {
         let workspace = crate::tests::temp_workspace();

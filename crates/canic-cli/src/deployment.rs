@@ -8,7 +8,7 @@ use canic_host::{ApplyOutcome, Error, FleetPlanning, Result, deployment};
 use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
-fn confirm(stage: &str) -> Result<bool> {
+pub(crate) fn confirm(stage: &str) -> Result<bool> {
     eprint!("Approve {stage}? [y/N] ");
     std::io::stderr()
         .flush()

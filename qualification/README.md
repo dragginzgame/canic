@@ -18,6 +18,7 @@ suites have additional prerequisites in their respective guides.
 | Auth enrollment, issuer and browser sessions | `make auth-test`, `make auth-profile-test` |
 | Blob and DB composition | `make blob-test`, `make db-test` |
 | Wire ABI, endpoint guards and reply rollback | `make check-wire-endpoints`, `make endpoint-test` |
+| Linked Wasm cost per scoped endpoint | `python3 scripts/dev/measure-endpoint-size.py --wasm-opt /path/to/wasm-opt` (Binaryen 133, locked Cargo dependencies prepared) |
 | Creation, funding and retained artifact experiments | `make effect-test`, `make artifact-custody-test` |
 | Profile ownership and autonomous growth regressions | `make profile-test`, `make growth-test` |
 | Metrics and notebook examples | `make metrics-test`, `make notebook-test` |

@@ -43,7 +43,10 @@ fn spare_summary(snapshot: &Fleet) -> String {
     if let Some(counts) = &snapshot.spare_counts {
         let refill = match counts.refill {
             RefillStatus::Unconfigured => {
-                return format!("{} ready · automatic refill not configured", counts.ready);
+                return format!(
+                    "{} ready · {} retiring · automatic refill not configured",
+                    counts.ready, counts.retiring
+                );
             }
             RefillStatus::AtTarget => "target met",
             RefillStatus::AwaitingCreation => "awaiting creation",
@@ -55,8 +58,9 @@ fn spare_summary(snapshot: &Fleet) -> String {
             RefillStatus::Due => "refill due",
         };
         let mut line = format!(
-            "{} ready · target {} · {refill} · {}/{} automatic creations used",
+            "{} ready · {} retiring · target {} · {refill} · {}/{} automatic creations used",
             counts.ready,
+            counts.retiring,
             counts.min_available_spares,
             counts.creations_used,
             counts.maximum_creations
@@ -68,9 +72,9 @@ fn spare_summary(snapshot: &Fleet) -> String {
         }
         line
     } else if let Some(configured) = configured {
-        format!("ready count unknown · configured minimum {configured}")
+        format!("ready and retiring counts unknown · configured minimum {configured}")
     } else {
-        "ready count unknown".into()
+        "ready and retiring counts unknown".into()
     }
 }
 

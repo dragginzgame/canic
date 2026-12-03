@@ -381,6 +381,11 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },
+    /// Archive a stopped or interrupted managed local fleet before starting fresh.
+    Reset {
+        #[command(flatten)]
+        selection: CanisterConfigArgs,
+    },
     /// Start or resume a persistent local fleet using the selected local ICP CLI identity.
     Start {
         /// Show the full ICP signer transcript during startup.

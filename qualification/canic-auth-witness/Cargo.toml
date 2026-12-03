@@ -44,5 +44,11 @@ path = "../../crates/canic/tests/durable_routes.rs"
 crate-type = ["cdylib"]
 required-features = ["database-free-role"]
 
+[[example]]
+name = "endpoint-size"
+path = "examples/endpoint_size.rs"
+crate-type = ["cdylib"]
+required-features = ["session-mount"]
+
 [lints]
 workspace = true

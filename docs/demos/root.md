@@ -1,10 +1,11 @@
 # Root and its children
 
-The `canic-retired` package builds `retired.wasm`. Root controllers can list retiring canisters from the first recorded phase until they return to standby. Each row shows the current phase and proof deadline. Run these commands from a configured fleet with an updated Root and its controller PEM.
+The `canic-retired` package builds `retired.wasm`. Root controllers can list retiring canisters from the first recorded phase until they return to standby. Each row shows the current phase and proof deadline. For a running fleet, status shows public counts from its primary Root. Ready counts only immediately claimable canisters. Retiring counts canisters from the first retirement phase until they return to standby. The two inventory commands require a Root controller PEM and support `--json`. From a workspace with a selected app and fleet, run:
 
 ```sh
+canic fleet status
+canic fleet standby-pool --identity /path/to/controller.pem
 canic fleet retiring --identity /path/to/controller.pem
-canic fleet retiring --identity /path/to/controller.pem --json
 ```
 
 ## Add a subnet Root

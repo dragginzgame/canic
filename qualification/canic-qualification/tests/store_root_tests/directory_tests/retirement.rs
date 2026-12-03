@@ -531,6 +531,7 @@ pub(super) async fn exercise(
         rows
     };
     assert!(retiring_rows().await.is_empty());
+    assert_eq!(super::capacity::counts(root).await.retiring, 0);
     let codec = artifacts().join("root.client");
     let command = [
         "retire-released-child".into(),
@@ -551,6 +552,7 @@ pub(super) async fn exercise(
         "Pinned"
     );
     let check_retiring = async |phase: P| {
+        assert_eq!(super::capacity::counts(root).await.retiring, 1);
         assert_eq!(
             retiring_rows().await,
             [stored::RetiringRow {
@@ -691,6 +693,7 @@ pub(super) async fn exercise(
         matches!(inventory().await.as_slice(), [(original,Asset::Available(id,_))] if original==&origin && *id==target.shard)
     );
     assert!(retiring_rows().await.is_empty());
+    assert_eq!(super::capacity::counts(root).await.retiring, 0);
     reopen("available").await;
     assert!(
         !members().await.contains(&child.id),
