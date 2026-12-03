@@ -64,7 +64,7 @@ Do not rebuild and upgrade the historical mainnet demo below with this executabl
 
 The generated `wasm-store` child is separate from the permanent application slots.
 Whole-fleet planning checks direct application children against the fleet subnet ceiling.
-The initial Root creation debit remains capped at 5T cycles. Bootstrap a smaller fleet and add services under separate funded approvals when the complete set exceeds that budget. An unsupported slot count is reported before reading artifacts or opening the journal. Adding a declaration cannot extend a retained approval; changing or
+The operator approves the exact initial Root debit. The default accounts for the number of permanent services. A fleet plan can use a larger explicit debit with `--cycles 100T`. An unsupported slot count is reported before reading artifacts or opening the journal. Adding a declaration cannot extend a retained approval; changing or
 removing a declaration does not release an existing allocation.
 Once initial creation completes, adding a second declaration selects a separate
 child approval through `fleet plan`. It consumes the unused runtime identity;

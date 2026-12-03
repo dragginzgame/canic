@@ -921,8 +921,8 @@ pub(super) struct PlanArgs {
     /// Reopening a slot keeps its original schedule.
     #[arg(long, value_name = "UNIX_SECONDS")]
     pub(super) execute_at: Option<u64>,
-    /// Total creation debit ceiling including fees: fleet defaults to 3T/4T for one/two apps, plus 1T for Store; single creation 1T, upgrade zero.
-    #[arg(long, value_parser = clap::value_parser!(u64).range(0..=5_000_000_000_000))]
+    /// Total creation debit ceiling including fees (up to 100T, e.g. --cycles 50T): fleet defaults to 3T/4T for one/two apps, plus 1T for Store; single creation 1T, upgrade zero.
+    #[arg(long, value_parser = canic_host::parse_creation_budget)]
     pub(super) cycles: Option<u64>,
 }
 

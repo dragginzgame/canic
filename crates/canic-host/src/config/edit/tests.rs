@@ -61,7 +61,8 @@ fn toml_edits_preserve_comments_and_existing_values_in_supported_table_forms() {
             "mainnet",
             "app",
             CanisterBinding {
-                id: "aaaaa-aa".into(),
+                id: Some("aaaaa-aa".into()),
+                subnet: None,
             },
         )
         .unwrap();
@@ -175,7 +176,8 @@ fn app_and_fleet_initialization_preserve_evidence_and_refuse_conflicts() {
             "demo",
             "backend",
             CanisterBinding {
-                id: "aaaaa-aa".into(),
+                id: Some("aaaaa-aa".into()),
+                subnet: None
             }
         )
         .is_err()

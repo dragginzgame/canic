@@ -9,6 +9,7 @@ use std::path::Path;
 
 pub(super) struct Installation {
     pub(super) plan: FleetPlan,
+    pub(super) coordinator_bytes: Option<Vec<u8>>,
     pub(super) root_bytes: Vec<u8>,
     pub(super) child_bytes: Vec<Vec<u8>>,
     pub(super) store_bytes: Vec<u8>,
@@ -142,6 +143,12 @@ pub(super) fn prepare(
                     allow_large_subnet: selected.config.policy.allow_large_subnet,
                 }),
             cycles: cycles
+                .map(|total| {
+                    total
+                        .checked_sub(selected.config.policy.coordinator_cycles().unwrap_or(0))
+                        .ok_or_else(invalid)
+                })
+                .transpose()?
                 .or_else(|| {
                     (children.len() as u64 + 2)
                         .checked_mul(1_000_000_000_000)?
@@ -150,7 +157,8 @@ pub(super) fn prepare(
                 .ok_or_else(invalid)?
                 .checked_sub(STORE_CYCLES)
                 .ok_or_else(invalid)?,
-        },
+        }
+        .with_root_subnet(slots[root_name].subnet.as_deref()),
         created_at_ns: now,
         expires_at_ns: dispatch.checked_add(CHILD_WINDOW_NS).ok_or_else(invalid)?,
         deployment: Some(name(root_name)),
@@ -232,7 +240,40 @@ pub(super) fn prepare(
             execute_at_ns: dispatch,
         })
     };
+    let coordinator_bytes = selected
+        .config
+        .policy
+        .coordinator_cycles()
+        .map(|_| {
+            store::read(
+                &config_path
+                    .with_file_name("artifacts")
+                    .join("coordinator.wasm"),
+                artifact::MAX_WASM,
+            )
+        })
+        .transpose()?;
+    let coordinator = coordinator_bytes
+        .as_ref()
+        .map(|bytes| -> Result<Plan> {
+            Ok(Plan {
+                action: crate::PlanAction::Create {
+                    bootstrap: None,
+                    cycles: selected
+                        .config
+                        .policy
+                        .coordinator_cycles()
+                        .ok_or_else(invalid)?,
+                },
+                artifact: artifact::admit(bytes)?,
+                deployment: Some(name("coordinator")),
+                created_at_ns: root.created_at_ns.checked_add(1).ok_or_else(invalid)?,
+                ..root.clone()
+            })
+        })
+        .transpose()?;
     let plan = FleetPlan {
+        coordinator: coordinator.map(Box::new),
         shard_verifier: selected.config.policy.has_attested_shards(),
         issuer_service,
         version: plan::APPROVAL_VERSION,
@@ -248,6 +289,7 @@ pub(super) fn prepare(
         },
     };
     Ok(Installation {
+        coordinator_bytes,
         plan,
         root_bytes,
         child_bytes,

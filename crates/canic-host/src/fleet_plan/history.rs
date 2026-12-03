@@ -246,6 +246,11 @@ pub(super) fn load(
     individual: &[(String, Plan)],
 ) -> Result<Option<History>> {
     let dir = store.operation(id)?;
+    if let Some(c) = &fleet.coordinator
+        && super::coordinator_receipt(&dir, c)?.is_none()
+    {
+        return Ok(None);
+    }
     let Some(store_receipt) = super::store_receipt(&dir, fleet)? else {
         return Ok(None);
     };

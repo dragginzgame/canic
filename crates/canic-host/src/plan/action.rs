@@ -58,6 +58,16 @@ pub enum PlanAction {
         /// Exact creation debit ceiling.
         cycles: u64,
     },
+    /// Operator creates this Root on a specific approved subnet.
+    #[serde(rename = "canic:signer/subnet-root-bootstrap.v1")]
+    CreateRootOnSubnet {
+        /// Explicit IC subnet principal.
+        subnet: String,
+        /// Optional install policy from a whole-fleet approval.
+        bootstrap: Option<canic_management_protocol::stored::RootBootstrap>,
+        /// Exact creation debit ceiling.
+        cycles: u64,
+    },
     /// Create/install a Store, then hand sole control to the approved Root.
     #[serde(rename = "canic:signer/store-bootstrap.v1")]
     CreateStore {
@@ -180,7 +190,8 @@ impl super::Plan {
             PlanAction::UpgradeStore { target, .. }
             | PlanAction::UpgradeChild { target, .. }
             | PlanAction::MaintainRoot { target, .. } => Some(target),
-            PlanAction::BootstrapRoot { .. }
+            PlanAction::CreateRootOnSubnet { .. }
+            | PlanAction::BootstrapRoot { .. }
             | PlanAction::Create { .. }
             | PlanAction::CreateStore { .. }
             | PlanAction::CreateChild(_)
@@ -195,7 +206,8 @@ impl super::Plan {
     #[must_use]
     pub fn creation_cycles(&self) -> u64 {
         match self.action {
-            PlanAction::BootstrapRoot { cycles }
+            PlanAction::CreateRootOnSubnet { cycles, .. }
+            | PlanAction::BootstrapRoot { cycles }
             | PlanAction::Create { cycles, .. }
             | PlanAction::CreateStore { cycles, .. } => cycles,
             PlanAction::CreateChild(_) => canic_management_protocol::CREATION_CYCLES,
@@ -234,6 +246,31 @@ impl super::Plan {
 pub(super) const ROOT_BOOTSTRAP: &str = "canic:signer/root-bootstrap.v1";
 
 impl PlanAction {
+    pub(crate) fn with_root_subnet(self, selected: Option<&str>) -> Self {
+        let Some(subnet) = selected else {
+            return self;
+        };
+        let (cycles, bootstrap) = match self {
+            Self::Create { cycles, bootstrap } => (cycles, bootstrap),
+            Self::BootstrapRoot { cycles } => (cycles, None),
+            _ => unreachable!("Root creation required"),
+        };
+        Self::CreateRootOnSubnet {
+            subnet: subnet.into(),
+            cycles,
+            bootstrap,
+        }
+    }
+
+    /// Subnet covered by an explicit operator Root placement approval.
+    #[must_use]
+    pub fn root_subnet(&self) -> Option<&str> {
+        match self {
+            Self::CreateRootOnSubnet { subnet, .. } => Some(subnet),
+            _ => None,
+        }
+    }
+
     pub(super) const fn contract(&self) -> &'static str {
         match self {
             Self::Call(_) => "canic:signer/application-call.v1",
@@ -241,6 +278,7 @@ impl PlanAction {
             Self::Publish(_) => "canic:signer/artifact-publication.v1",
             Self::Remove(_) => "canic:signer/artifact-removal.v1",
             Self::Create { .. } => "canic:signer/deployment-create.v1",
+            Self::CreateRootOnSubnet { .. } => "canic:signer/subnet-root-bootstrap.v1",
             Self::BootstrapRoot { .. } => ROOT_BOOTSTRAP,
             Self::CreateStore { .. } => "canic:signer/store-bootstrap.v1",
             Self::UpgradeStore { .. } => "canic:signer/store-maintenance.v1",

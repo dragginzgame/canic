@@ -1,4 +1,5 @@
 mod backup;
+mod coordinator;
 mod placement;
 
 use canic_management::{self as management, Readiness};

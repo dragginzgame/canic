@@ -452,12 +452,23 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
     STATE.with_borrow(|s| {
         let state = s.as_ref().expect("open Root");
         let item = (|| match key {
-            Key::Inventory => Some(Item::Inventory {
-                children: state.service_count() as u64,
-                store_attempts: (state.metadata.history.len()
+            Key::Inventory => {
+                let children = state.service_count() as u64;
+                let store_attempts = (state.metadata.history.len()
                     + usize::from(state.metadata.maintenance.is_some()))
-                    as u64,
-            }),
+                    as u64;
+                Some(match state.metadata.coordinator {
+                    Some(binding) => Item::CoordinatedInventory {
+                        children,
+                        store_attempts,
+                        binding,
+                    },
+                    None => Item::Inventory {
+                        children,
+                        store_attempts,
+                    },
+                })
+            }
             Key::Store(n) => {
                 let i = usize::try_from(n).ok()?;
                 let s = if i == state.metadata.history.len() {

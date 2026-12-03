@@ -186,3 +186,35 @@ fn measure_upgrade_phase_write() {
         assert_eq!(reopened.rows()[&slot].1.attempts[0], 1);
     }
 }
+
+#[test]
+fn only_bound_metadata_requires_the_coordinator_aware_reader() {
+    // The preceding executable retained exactly these three fields behind CMET.
+    #[derive(serde::Serialize)]
+    struct PreviousHead {
+        maintenance: Option<store_maintenance::Status>,
+        history: Vec<store_maintenance::Status>,
+        bootstrap: Option<canic_management_protocol::stored::RootBootstrap>,
+    }
+    let previous = encode_record(
+        b"CMET",
+        &PreviousHead {
+            maintenance: None,
+            history: vec![],
+            bootstrap: None,
+        },
+        Metadata::LIMITS,
+    )
+    .unwrap();
+    let mut current = Metadata::decode(&previous).unwrap();
+    assert_eq!(current.encode().unwrap(), previous);
+    let binding = canic_management_protocol::coordinator::CoordinatorBinding {
+        coordinator: "rrkah-fqaaa-aaaaa-aaaaq-cai".parse().unwrap(),
+        subnet: "r7inp-6aaaa-aaaaa-aaabq-cai".parse().unwrap(),
+    };
+    current.coordinator = Some(binding);
+    let bound = current.encode().unwrap();
+    assert!(!bound.starts_with(b"CMET"));
+    assert_eq!(Metadata::decode(&bound).unwrap().coordinator, Some(binding));
+    assert!(Metadata::decode(&bound[..bound.len() - 1]).is_err());
+}

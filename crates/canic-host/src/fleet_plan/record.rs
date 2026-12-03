@@ -8,6 +8,8 @@ struct ServiceRecord<Name, Root, Children, Store> {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shard_verifier: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    coordinator: Option<Box<crate::Plan>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     issuer_service: Option<String>,
     contract: Name,
     version: u32,
@@ -24,6 +26,7 @@ impl Serialize for FleetPlan {
         self.validate().map_err(serde::ser::Error::custom)?;
         let record = ServiceRecord {
             shard_verifier: self.shard_verifier,
+            coordinator: self.coordinator.clone(),
             issuer_service: self.issuer_service.clone(),
             contract: self.contract(),
             version: self.version,
@@ -41,6 +44,7 @@ impl<'de> Deserialize<'de> for FleetPlan {
         let r = ServiceRecord::<String, _, _, _>::deserialize(deserializer)?;
         let value = Self {
             shard_verifier: r.shard_verifier,
+            coordinator: r.coordinator,
             issuer_service: r.issuer_service,
             version: r.version,
             root: r.root,

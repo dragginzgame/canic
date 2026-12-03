@@ -212,7 +212,14 @@ fn verify_enrollment(dir: &Path, after: &[u8]) -> Result<()> {
         &dir.join(BEFORE).join("reply.bin"),
         application::LIMITS.bytes,
     )?;
-    if decode_page(&before)?.enrollment != decode_page(after)?.enrollment {
+    let before = decode_page(&before)?;
+    let after = decode_page(after)?;
+    if before.item != after.item {
+        return Err(Error::Blocked(
+            "Root inventory or permanent Coordinator binding changed during maintenance".into(),
+        ));
+    }
+    if before.enrollment != after.enrollment {
         return Err(Error::Blocked(
             "Root enrollment history changed during maintenance".into(),
         ));
@@ -227,9 +234,18 @@ fn check_page(
     revision: &mut Option<(u64, u64)>,
 ) -> Result<()> {
     let page = decode_page(bytes)?;
-    if page.key != key
-        || revision.is_some_and(|r| r != page.revision)
-        || page.item != expected.item(key)
+    let item = match page.item {
+        Some(application::CustodyItem::CoordinatedInventory {
+            children,
+            store_attempts,
+            binding,
+        }) if binding.valid() => Some(application::CustodyItem::Inventory {
+            children,
+            store_attempts,
+        }),
+        other => other,
+    };
+    if page.key != key || revision.is_some_and(|r| r != page.revision) || item != expected.item(key)
     {
         return Err(Error::Blocked(
             "Root custody page changed or differs from the approved history".into(),

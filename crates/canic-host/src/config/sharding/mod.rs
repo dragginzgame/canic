@@ -36,6 +36,7 @@ pub struct ShardPoolConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub increase_from: Option<u8>,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
+    #[serde(deserialize_with = "super::funding::creation_budget")]
     pub creation_budget: u64,
     /// Final deadline for dispatching new creation work, in IC nanoseconds.
     pub expires_at_ns: Option<u64>,
@@ -63,6 +64,7 @@ pub struct RegistryConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub increase_from: Option<u8>,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
+    #[serde(deserialize_with = "super::funding::creation_budget")]
     pub creation_budget: u64,
     /// Deadline for new work, required when planning.
     pub expires_at_ns: Option<u64>,
@@ -81,6 +83,7 @@ pub struct SingletonConfig {
     /// Maximum registry-wide allocations under this approval.
     pub maximum: u32,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
+    #[serde(deserialize_with = "super::funding::creation_budget")]
     pub creation_budget: u64,
 }
 
@@ -130,6 +133,7 @@ pub struct WorkerPoolConfig {
     /// Worker ceiling, including parked allocations.
     pub max_workers: u8,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
+    #[serde(deserialize_with = "super::funding::creation_budget")]
     pub creation_budget: u64,
     /// Use the full lifetime allowance without a time cutoff on a persistent local fleet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -176,6 +180,27 @@ pub(super) fn validate_pools(
     workers: &[WorkerPoolConfig],
     standby: Option<&stored::StandbyPolicy>,
 ) -> Result<()> {
+    for (field, component, budget) in shards
+        .iter()
+        .map(|p| ("shard_pools", &p.component, p.creation_budget))
+        .chain(
+            workers
+                .iter()
+                .map(|p| ("worker_pools", &p.component, p.creation_budget)),
+        )
+        .chain(instances.map(|p| ("registry", &p.component, p.creation_budget)))
+        .chain(
+            instances
+                .and_then(|p| p.singleton.as_ref())
+                .map(|p| ("registry.singleton", &p.component, p.creation_budget)),
+        )
+    {
+        if budget > canic_management_protocol::MAX_CREATION_BUDGET {
+            return Err(Error::Invalid(format!(
+                "{field} component {component:?} creation_budget = {budget}; maximum is 100T"
+            )));
+        }
+    }
     let cap = limit.unwrap_or(stored::DEFAULT_SUBNET_CHILD_LIMIT);
     super::positive_count("subnet_child_limit", cap, u32::MAX)?;
     if !stored::SubnetCapacity::permits_limit(cap, allow_large_subnet) {

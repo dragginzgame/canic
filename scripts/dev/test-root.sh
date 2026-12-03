@@ -33,6 +33,7 @@ cargo clippy --locked --manifest-path "$scratch/project/Cargo.toml" --target was
 cp -- "$scratch/project/artifacts/app.wasm" target/root/app.wasm
 "$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --features greeting-v2 > target/root/app-v2.json
 cp -- "$(jq -r .wasm target/root/app-v2.json)" target/root/app-v2.wasm
+"$cli" artifact build --json --package canic-coordinator --output target/root/coordinator.wasm > target/root/coordinator.json
 cp -- "$scratch/project/artifacts/root.wasm" target/root/root.wasm
 cp -- "$scratch/project/artifacts/wasm_store.wasm" target/root/store.wasm
 "$cli" artifact build --json --package ic-wasm-store --features maintenance-candidate > target/root/store-maintenance.json
@@ -46,7 +47,7 @@ cp -- "$(jq -r .wasm target/root/faults.json)" target/root/faults.wasm
 profile=true
 if [[ $# == 1 ]]; then
 case "$1" in
-    root_controls_one_greeting_application|children::|metrics::|storage_reopen::|predecessor::) profile=false ;;
+    operator_bootstraps_independent_roots_on_selected_subnets|root_controls_one_greeting_application|children::|metrics::|storage_reopen::|predecessor::) profile=false ;;
     *) profile=true ;;
 esac
 fi

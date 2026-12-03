@@ -2,6 +2,59 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.299.0] - 2026-12-03
+
+### 🧪 Testing
+
+Both workspaces select Toko Tooling 0.47.4. Qualification retains IC Relay 0.2.5 for this release.
+
+### CLI
+
+Apps can declare more than 32 named canister definitions and reuse them across
+fleets without a combined definition count limit. Multiple definitions
+can share the same `type`. From the app workspace, list its definitions:
+
+```sh
+canic app canister list --app example
+```
+
+A fresh fleet enables its Coordinator with an empty table. The default creation
+budget is 1T cycles. Use `cycles = "20T"` for a larger budget. The combined debit for Root, Store
+and Coordinator must fit within 100T.
+Declaring two distinct placement subnets requires a Coordinator.
+
+```toml
+[apps.example.fleets.staging.coordinator]
+```
+
+Build its supplied Coordinator, then review and approve
+bootstrap and enrollment with the selected operator. The Coordinator and Root
+each have the operator as sole controller. An optional `subnet` on the Root slot
+selects its installation subnet. Repeating deployment resumes the original approvals.
+
+```sh
+canic app build --app example
+canic fleet deploy --app example --fleet staging --identity operator
+canic fleet status --app example --fleet staging
+```
+
+Host checks the permanent Coordinator binding when verifying Root maintenance.
+With the local simulator prepared, run the two-subnet enrollment qualification.
+
+```sh
+bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets
+```
+
+Root and whole-fleet creation accept an explicit debit up to 100T.
+For a fresh fixed-service fleet, this reviews a 100T total creation debit.
+Registry, singleton, shard and worker pool `creation_budget` fields also accept
+quoted quantities such as `"100T"`. Each grant can authorize up to 100T in cumulative spending.
+The requester supplies cycles when acquiring a child.
+
+```sh
+canic fleet plan --app example --fleet staging --cycles 100T --identity operator
+```
+
 ## [0.298.0] - 2026-12-02
 
 Placement planning reads each dynamic canister Wasm once and uses the inspected bytes for publication. Local startup and staged deployment resolve installed services from the same retained receipts. Fleet status indexes slots and principals once per report and keeps ambiguous principals unlabelled.

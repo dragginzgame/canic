@@ -2,6 +2,29 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.299.0] - 2026-12-03
+
+The optional Blob mount selects Blob Storage and Blob Wire 0.118.2. Embedding projects can follow the supplier’s [Cashier inspection and funding procedure](https://github.com/dragginzgame/ic-blob-storage/blob/v0.118.2/docs/operations/storage-inspection.md).
+
+Root admits new registry, shard, worker and per-parent singleton creation grants
+up to 100T each. With the local simulator prepared, run the grant qualification.
+
+```sh
+bash scripts/dev/test-store.sh sharding
+```
+
+The optional `canic-coordinator` Wasm retains a controller's approval for a
+subnet and its operator-installed Root. Exact retries return success after
+upgrade. Conflicting reservations are refused. The operator calls `enroll_fleet_root` on Root to pin its Coordinator and
+acknowledge the prepared subnet. That binding survives failure and upgrade.
+Public subnet lookup then returns its principal.
+
+From the Canic workspace, build the artifact locally:
+
+```sh
+canic artifact build --package canic-coordinator --output target/coordinator.wasm
+```
+
 ## [0.298.3] - 2026-12-02
 
 Root updates the active upgrade record in place during phase transitions. Directory delivery builds the routing tree once per revision during fanout and follows the parent chain for targeted delivery.

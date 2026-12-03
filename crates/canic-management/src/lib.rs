@@ -24,7 +24,7 @@ mod placement;
 
 #[cfg(feature = "auth")]
 pub use engine::auth_grants;
-pub use engine::{bootstrap, configure_snapshot_readers, custody, open};
+pub use engine::{bootstrap, configure_snapshot_readers, coordinator, custody, open};
 #[cfg(feature = "fault-injection")]
 pub use single::inject_fault;
 

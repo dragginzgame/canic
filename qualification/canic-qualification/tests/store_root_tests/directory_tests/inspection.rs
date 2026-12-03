@@ -49,7 +49,10 @@ pub(super) async fn second_terminal(
     for (slot, id) in [("root", root), ("store", store)] {
         fleet.canisters.insert(
             slot.into(),
-            canic_host::CanisterBinding { id: id.to_text() },
+            canic_host::CanisterBinding {
+                id: Some(id.to_text()),
+                subnet: None,
+            },
         );
     }
     canic_host::init_config(&path, &definition).unwrap();

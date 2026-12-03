@@ -140,6 +140,9 @@ pub struct FleetStatus {
     pub operation: String,
     /// Validated original fleet plan.
     pub fleet_plan: FleetPlan,
+    /// Independently operator-controlled Coordinator step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator: Option<CanisterStatus>,
     /// Root step evidence.
     pub root: CanisterStatus,
     /// Retained revocation before effect preparation, if present.

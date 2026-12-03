@@ -202,11 +202,18 @@ fn outcome(value: &ApplyOutcome, text: &mut String, now: Option<u128>) -> bool {
             published
         }
         ApplyOutcome::Fleet {
+            coordinator,
             root,
             store,
             children,
             ..
         } => {
+            if let Some(c) = coordinator {
+                text.push_str(&format!(
+                    "Coordinator installed: {} (controlled by operator)\n",
+                    escape(&c.canister)
+                ));
+            }
             text.push_str(&format!("Root installed: {}\n", escape(&root.canister)));
             if let Some(store) = store {
                 text.push_str(&format!(

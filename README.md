@@ -96,7 +96,7 @@ make deps-list
 make RELEASE_GROUP=tools release-prepare VERSION=0.288.1
 ```
 
-Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. Each publication qualifies the CLI against the current Root from the release checkout and its committed lockfiles. When both groups are ready, prepare their versions individually and put both tags on the same commit. Select both groups in one publication to run the shared suite once and submit their eight versioned packages to Cargo in dependency order.
+Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. Each publication qualifies the CLI against the current Root from the release checkout and its committed lockfiles. When both groups are ready, prepare their versions individually and put both tags on the same commit. Select both groups in one publication to run the shared suite once and submit their versioned packages to Cargo in dependency order.
 
 ```sh
 # Publish just the tools.

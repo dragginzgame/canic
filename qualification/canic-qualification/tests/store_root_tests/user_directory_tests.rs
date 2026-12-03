@@ -159,7 +159,10 @@ async fn directory(revoke: bool, upgrade_after_first: bool) {
     for (name, id) in [("root", root.id), ("store", store.id), ("hub", hub)] {
         local.canisters.insert(
             name.into(),
-            canic_host::CanisterBinding { id: id.to_text() },
+            canic_host::CanisterBinding {
+                id: Some(id.to_text()),
+                subnet: None,
+            },
         );
     }
     let policy = local.policy.shard_pools.first_mut().unwrap();

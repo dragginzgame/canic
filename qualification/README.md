@@ -11,6 +11,7 @@ suites have additional prerequisites in their respective guides.
 | To check | Run |
 | --- | --- |
 | Fleet CLI and persistent counter upgrades | `make journey-test`, `make counter-test` |
+| Operator-created Coordinator, guided enrollment and two-subnet recovery | `bash scripts/dev/test-publication.sh staged_deployment`, `bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets` |
 | Root and Store custody, maintenance and publication | `make root-test`, `make store-test`, `make publication-test` |
 | Placement, reserve and worker reuse | `make miner-test`, `bash scripts/dev/test-store.sh sharding`, `bash scripts/dev/test-store.sh directory` |
 | Provisioning and role-authorized calls | `bash scripts/dev/test-store.sh user-directory`, `bash scripts/dev/test-store.sh db-roles` |
@@ -288,7 +289,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
 
-Both workspaces select Wire 0.34.5 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.0 contracts. Both workspaces select Storage 0.80.7. Auth 0.57.0, Blob Storage 0.118.0
+Both workspaces select Wire 0.34.6 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.2 contracts. Both workspaces select Storage 0.80.8. Auth 0.57.2, Blob Storage 0.118.2
 and the current DB witness consume leases from the same application bootstrap. The
 separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to

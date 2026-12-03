@@ -159,7 +159,10 @@ async fn installed_roles(journey: Journey) {
     for (name, pid) in [("root", root.id), ("store", store.id)] {
         local.canisters.insert(
             name.into(),
-            canic_host::CanisterBinding { id: pid.to_text() },
+            canic_host::CanisterBinding {
+                id: Some(pid.to_text()),
+                subnet: None,
+            },
         );
     }
     let now = pic.get_time().await.as_nanos_since_unix_epoch();

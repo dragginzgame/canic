@@ -260,6 +260,15 @@ pub enum CustodyItem {
     },
     /// Original Store approval and its complete effect evidence.
     Store(Box<crate::store_maintenance::Status>),
+    /// Inventory of an enrolled Root. Its permanent binding survives maintenance.
+    CoordinatedInventory {
+        /// Number of service slots.
+        children: u64,
+        /// Number of Store attempts including the current attempt.
+        store_attempts: u64,
+        /// Operator-approved lifetime membership.
+        binding: crate::coordinator::CoordinatorBinding,
+    },
 }
 
 /// All pages in one observation must have the same Root incarnation and mutation count.

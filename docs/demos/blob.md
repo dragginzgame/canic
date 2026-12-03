@@ -8,7 +8,7 @@ client or a production deployment recipe.
 
 With `canic/inspection` and `canic/blob` enabled, the supplier describes the request and reply schemas for all three mounted Blob endpoints. The default native schema registry can inspect them directly.
 
-The published 0.118.0 Service accepts the application’s Storage 0.80 lease.
+The published 0.118.2 Service accepts the application’s Storage 0.80 lease.
 Use `canic::blob::open_service` on install and reopen to attach the
 Canic metrics store and log sink. Custom lifecycle hooks call
 `canic::lifecycle::initialize_diagnostics()` first.
@@ -188,7 +188,7 @@ the same registry archive in both locks, and records library hashes and consumer
 before/after each installed run. Release evidence is recorded in the
 [qualification history](../qualification/history.md).
 
-Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire` 0.118.0 with IC Wire 0.34.5. The supplier owns both directional budgets and the endpoint schemas. Blob Storage owns the Postcard persistence format. Use fresh Blob backing for 0.118.0. The predecessor qualification checks that a refused upgrade preserves the previous stable bytes and references.
+Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire` 0.118.2 with IC Wire 0.34.6. The supplier owns both directional budgets and the endpoint schemas. Blob Storage owns the Postcard persistence format. Use fresh Blob backing for 0.118.0. The predecessor qualification checks that a refused upgrade preserves the previous stable bytes and references.
 The older input hashes below describe their dated run.
 
 ## Original local qualification evidence — 2026-11-15

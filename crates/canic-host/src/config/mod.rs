@@ -18,7 +18,7 @@ pub(crate) mod sharding;
 
 use crate::{Error, Network, Plan, PlanInput, Result, plan, store, supplier};
 pub use discovery::{DiscoveredConfig, discover_configs, init_workspace_app, resolve_config_path};
-pub use funding::ChildTopUp;
+pub use funding::{ChildTopUp, parse_creation_budget};
 use serde::{Deserialize, Serialize};
 pub use sharding::{
     PoolGrant, RegistryConfig, ShardPoolConfig, SingletonConfig, StandbyPoolConfig,
@@ -93,7 +93,11 @@ pub struct BuildInput {
 #[serde(deny_unknown_fields)]
 pub struct CanisterBinding {
     /// Existing identity for observation; does not prove existence or control.
-    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Operator-selected placement for creation of this Root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subnet: Option<String>,
 }
 
 /// A local simulator can be declared before it has an address or trust anchor.
@@ -124,6 +128,10 @@ pub enum FleetLifetime {
 }
 
 impl FleetPolicy {
+    pub(crate) fn coordinator_cycles(&self) -> Option<u64> {
+        self.coordinator.as_ref().map(|c| c.cycles)
+    }
+
     pub(crate) fn dynamic_components(&self) -> std::collections::BTreeSet<&str> {
         self.shard_pools
             .iter()
@@ -140,10 +148,40 @@ impl FleetPolicy {
     }
 }
 
+/// Presence of the fleet coordinator table selects one operator-controlled Coordinator.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoordinatorConfig {
+    /// Creation debit ceiling, including fees. Defaults to one trillion cycles.
+    #[serde(
+        default = "default_coordinator_cycles",
+        deserialize_with = "funding::coordinator_cycles"
+    )]
+    pub cycles: u64,
+}
+
+impl CoordinatorConfig {
+    pub(crate) fn validate_cycles(cycles: u64) -> std::result::Result<(), String> {
+        if !(500_000_000_000..=canic_management_protocol::MAX_CREATION_BUDGET).contains(&cycles) {
+            return Err(format!(
+                "coordinator.cycles = {cycles}; expected 0.5T through 100T"
+            ));
+        }
+        Ok(())
+    }
+}
+
+const fn default_coordinator_cycles() -> u64 {
+    1_000_000_000_000
+}
+
 /// Fleet policy copied unchanged when resolving a deployment configuration.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetPolicy {
+    /// Operator-funded creation budget for the optional fleet Coordinator, including fees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator: Option<CoordinatorConfig>,
     /// Per-fleet snapshot download policy for application canisters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshots: Option<SnapshotConfig>,
@@ -232,6 +270,27 @@ pub struct FleetDeclaration {
     pub canisters: BTreeMap<String, CanisterBinding>,
 }
 
+impl FleetDeclaration {
+    fn validate_coordination(&self, app: &str, fleet: &str) -> Result<()> {
+        if let Some(cycles) = self.policy.coordinator_cycles() {
+            CoordinatorConfig::validate_cycles(cycles)
+                .map_err(|e| Error::Invalid(format!("apps.{app}.fleets.{fleet}.{e}")))?;
+        } else {
+            let subnets: std::collections::BTreeSet<_> = self
+                .canisters
+                .values()
+                .filter_map(|slot| slot.subnet.as_deref())
+                .collect();
+            if subnets.len() > 1 {
+                return Err(Error::Invalid(format!(
+                    "apps.{app}.fleets.{fleet} declares multiple placement subnets {subnets:?}; add [apps.{app}.fleets.{fleet}.coordinator]"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Resolved app definitions and fleet bindings used by planning and observation.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -275,6 +334,9 @@ pub struct CanisterConfig {
     /// Existing canister to observe; blocks new creation in this slot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// Approved target subnet for a new fleet Root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subnet: Option<String>,
     /// Application responsibility, independent of IC controller relationships.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "type")]
@@ -342,11 +404,16 @@ impl Config {
     /// Refuses unsupported formats, invalid names, networks or oversized declarations.
     pub fn validate(&self) -> Result<()> {
         positive_count("number of apps", self.apps.len(), 16)?;
-        let mut total = 0;
         let mut membership = BTreeMap::new();
         for (app, definition) in &self.apps {
             name(app)?;
             for (slot, canister) in &definition.canisters {
+                if slot == "coordinator" || canister.canister_type.as_deref() == Some("coordinator")
+                {
+                    return Err(Error::Invalid(format!(
+                        "apps.{app}.canisters.{slot} uses the reserved Coordinator name; enable the fleet coordinator table"
+                    )));
+                }
                 if let Some(build) = &canister.build {
                     name(&build.package)?;
                     for (method, mode) in &build.candid_exports {
@@ -390,6 +457,7 @@ impl Config {
             }
             for (fleet, config) in &definition.fleets {
                 name(fleet)?;
+                config.validate_coordination(app, fleet)?;
                 let context = |error| match error {
                     Error::Invalid(message) => {
                         Error::Invalid(format!("apps.{app}.fleets.{fleet}: {message}"))
@@ -530,12 +598,10 @@ impl Config {
                         config.standby_policy().as_ref(),
                     )
                     .map_err(context)?;
-                    total += slots.len();
                     continue;
                 }
                 let config = definition.resolve(config).map_err(context)?;
                 config.validate().map_err(context)?;
-                total += config.canisters.len();
                 let network = serde_json::to_vec(&config.network).map_err(supplier)?;
                 for declaration in config.canisters.values() {
                     if let Some(id) = &declaration.id {
@@ -550,11 +616,6 @@ impl Config {
                     }
                 }
             }
-        }
-        if total > 128 {
-            return Err(Error::Invalid(format!(
-                "config declares {total} fleet canister slots; maximum is 128"
-            )));
         }
         Ok(())
     }
@@ -678,6 +739,15 @@ impl AppConfig {
         &self,
         fleet: &FleetDeclaration,
     ) -> Result<BTreeMap<String, CanisterConfig>> {
+        if let Some((slot, _)) = fleet
+            .canisters
+            .iter()
+            .find(|(_, binding)| binding.id.is_none() && binding.subnet.is_none())
+        {
+            return Err(Error::Invalid(format!(
+                "canisters.{slot} requires id or subnet"
+            )));
+        }
         let canisters = self.resolve_canisters(&fleet.canisters);
         if let Some(policy) = &fleet.standby_pool
             && !canisters
@@ -712,7 +782,8 @@ impl AppConfig {
                 (
                     slot.clone(),
                     CanisterConfig {
-                        id: binding.map(|binding| binding.id.clone()),
+                        id: binding.and_then(|b| b.id.clone()),
+                        subnet: binding.and_then(|b| b.subnet.clone()),
                         canister_type: definition.canister_type.clone(),
                         parent: definition.parent.clone(),
                         wasm: definition.wasm.clone(),
@@ -975,15 +1046,19 @@ fn validate_attestation_receivers(
 }
 
 fn validate_canisters(canisters: &BTreeMap<String, CanisterConfig>) -> Result<()> {
-    if canisters.len() > 32 {
-        return Err(Error::Invalid(format!(
-            "{} canister slots declared; maximum is 32",
-            canisters.len()
-        )));
-    }
     let mut identities = std::collections::BTreeSet::new();
     for (slot, declaration) in canisters {
         name(slot)?;
+        if let Some(subnet) = &declaration.subnet {
+            if declaration.canister_type.as_deref() != Some("root") {
+                return Err(Error::Invalid(format!(
+                    "canisters.{slot}.subnet = {subnet:?} requires a Root slot"
+                )));
+            }
+            crate::network::placement_subnet(subnet).map_err(|error| {
+                Error::Invalid(format!("canisters.{slot}.subnet = {subnet:?}: {error}"))
+            })?;
+        }
         if let Some(path) = &declaration.wasm
             && (path.as_os_str().is_empty() || path.as_os_str().len() > 4096)
         {
@@ -1312,7 +1387,8 @@ pub fn create_configured_plan(
     )?;
     plan.action = crate::PlanAction::BootstrapRoot {
         cycles: plan.creation_cycles(),
-    };
+    }
+    .with_root_subnet(selection.config.canisters[canister].subnet.as_deref());
     plan.validate()?;
     plan::retain_locked(&store::Store::open(root)?, plan, &bytes)
 }

@@ -140,6 +140,7 @@ impl Plan {
             && matches!(
                 self.action,
                 PlanAction::Create { .. }
+                    | PlanAction::CreateRootOnSubnet { .. }
                     | PlanAction::BootstrapRoot { .. }
                     | PlanAction::MaintainRoot { .. }
             )
@@ -163,6 +164,9 @@ impl Plan {
 
     pub(crate) fn validate(&self) -> Result<()> {
         self.network.validate()?;
+        if let Some(subnet) = self.action.root_subnet() {
+            crate::network::placement_subnet(subnet)?;
+        }
         let signer = principal(&self.signer)?;
         if self.version != APPROVAL_VERSION
             || !self.has_deployment_scope()
@@ -255,27 +259,30 @@ impl Plan {
             PlanAction::Create {
                 cycles,
                 bootstrap: Some(policy),
+            }
+            | PlanAction::CreateRootOnSubnet {
+                cycles,
+                bootstrap: Some(policy),
+                ..
             } => {
-                let maximum = (u64::from(policy.services) + 2)
-                    .saturating_mul(1_000_000_000_000)
-                    .max(5_000_000_000_000);
-                if !policy.valid() || !(500_000_000_000..=maximum).contains(cycles) {
-                    return Err(Error::Invalid(format!(
-                        "Root creation budget {cycles} exceeds the approved range for {} services, or the subnet policy is invalid",
-                        policy.services
-                    )));
+                if !policy.valid() {
+                    return Err(Error::Invalid(
+                        "invalid Root bootstrap subnet policy".into(),
+                    ));
                 }
+                validate_creation_debit(*cycles)?;
             }
             PlanAction::Create {
                 cycles,
                 bootstrap: None,
             }
-            | PlanAction::BootstrapRoot { cycles }
-            | PlanAction::CreateStore { cycles, .. }
-                if !(500_000_000_000..=5_000_000_000_000).contains(cycles) =>
-            {
-                return Err(Error::Invalid("creation needs 0.5T–5T cycles".into()));
+            | PlanAction::CreateRootOnSubnet {
+                cycles,
+                bootstrap: None,
+                ..
             }
+            | PlanAction::BootstrapRoot { cycles }
+            | PlanAction::CreateStore { cycles, .. } => validate_creation_debit(*cycles)?,
             PlanAction::UpgradeStore { target, .. }
             | PlanAction::UpgradeChild { target, .. }
             | PlanAction::MaintainRoot { target, .. } => {
@@ -286,10 +293,7 @@ impl Plan {
                     ));
                 }
             }
-            PlanAction::BootstrapRoot { .. }
-            | PlanAction::Create { .. }
-            | PlanAction::CreateStore { .. }
-            | PlanAction::CreateChild(_) => {}
+            PlanAction::CreateChild(_) => {}
         }
         Ok(())
     }
@@ -349,6 +353,15 @@ pub(crate) fn retain(
 ) -> Result<(String, Plan)> {
     let (plan, bytes) = prepare(wasm, input, deployment, management, now)?;
     retain_locked(&Store::open(root)?, plan, &bytes)
+}
+
+fn validate_creation_debit(cycles: u64) -> Result<()> {
+    if !(500_000_000_000..=canic_management_protocol::MAX_CREATION_BUDGET).contains(&cycles) {
+        return Err(Error::Invalid(format!(
+            "creation debit {cycles} cycles must be within 0.5T through 100T"
+        )));
+    }
+    Ok(())
 }
 
 pub(crate) fn prepare(

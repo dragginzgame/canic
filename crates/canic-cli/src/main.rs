@@ -304,7 +304,10 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                     &scope.app,
                     &scope.fleet,
                     name,
-                    canic_host::CanisterBinding { id: id.clone() },
+                    canic_host::CanisterBinding {
+                        id: Some(id.clone()),
+                        subnet: None,
+                    },
                 )?;
                 if !cli.json {
                     return Ok(Output::Text(format!(

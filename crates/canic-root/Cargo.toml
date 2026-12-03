@@ -1,6 +1,6 @@
 [package]
 name = "canic-root"
-version = "0.298.3"
+version = "0.299.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -11,6 +11,10 @@ description = "Root for bounded controller-approved application canisters"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 clap.workspace = true
 serde_json.workspace = true
+
+# Expose the coordinated fleet build input in the application workspace lockfile.
+[target.'cfg(any())'.dependencies]
+canic-coordinator.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]

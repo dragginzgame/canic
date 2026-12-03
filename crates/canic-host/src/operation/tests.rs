@@ -243,6 +243,13 @@ fn store_creation_binds_root_subnet_without_changing_direct_placement() {
     assert!(create_call(&value, None).is_err());
     let call = create_call(&value, Some(subnet)).unwrap();
     assert_eq!(call.args, wire_fixture("store-create"));
+    let mut targeted = value.clone();
+    targeted.action = crate::PlanAction::CreateRootOnSubnet {
+        cycles: value.creation_cycles(),
+        bootstrap: None,
+        subnet: subnet.to_text(),
+    };
+    assert_eq!(create_call(&targeted, None).unwrap().args, call.args);
     value.network = crate::Network::Local {
         url: "http://127.0.0.1:8000/".into(),
         root_key: "00".repeat(133),

@@ -82,6 +82,7 @@ pub fn configure_singleton(grant: stored::SingletonGrant) -> Result<(), Refusal>
         let registry = pools.instances.as_ref().ok_or(Refusal::Binding)?;
         if registry.hub != grant.registry
             || registry.reference.store != grant.reference.store
+            || grant.creation_budget > canic_management_protocol::MAX_CREATION_BUDGET
             || grant.maximum == 0
             || pools
                 .capacity

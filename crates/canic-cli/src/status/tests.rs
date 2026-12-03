@@ -18,6 +18,7 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
         fleet: "demo".into(),
         network: Network::Mainnet,
         controller: "operator".into(),
+        enrollment: None,
         capacity: None,
         increases: vec![],
         shards: vec![],

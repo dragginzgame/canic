@@ -29,6 +29,41 @@ sub zero { return {map {$_ => 0} (@categories, 'total')}; }
 sub add { my ($to,$from)=@_; $to->{$_} += $from->{$_} for (@categories,'total'); }
 sub safe_label { my $s=shift; $s =~ s/([\x00-\x1f\x7f])/sprintf('\\x%02x',ord($1))/ge; return $s; }
 
+if (($ARGV[0] // '') eq '--docs') {
+    my (undef, $root, $mode) = @ARGV;
+    chdir $root or die "enter $root: $!\n";
+    my %shared;
+    if (-f '.toko-tooling.snapshot' && !-l '.toko-tooling.snapshot') {
+        my $snapshot = read_file('.toko-tooling.snapshot');
+        $shared{$1} = 1 while $snapshot =~ /^file\t[^\t\n]+\t[^\t\n]+\t([^\n]+)$/mg;
+    }
+    open my $tracked, '-|', 'git', 'ls-files', '--stage', '-z', '--', ':(icase,glob)**/*.md'
+        or die "list tracked Markdown: $!\n";
+    my %counts;
+    my $total = 0;
+    while (defined(my $entry = do { local $/ = "\0"; scalar <$tracked> })) {
+        chop $entry;
+        next unless $entry =~ /^100(?:644|755) \w+ 0\t(.*)$/s;
+        my $path = $1;
+        next if $shared{$path} || $path =~ m{(?:^|/)(?:vendor|third[_-]party|node_modules|target|generated|licenses?)/}i;
+        next if basename($path) =~ /^(?:licen[cs]e|copying|changelog)(?:[._-]|$)/i;
+        next unless -f $path && abs_path($path) eq "$root/$path";
+        my $content = read_file($path);
+        my $lines = grep { /\S/ } split /\n/, $content;
+        $counts{$path} = $lines;
+        $total += $lines;
+    }
+    close $tracked or die "git ls-files failed\n";
+    if ($mode eq 'total') { print "$total\n"; }
+    else {
+        print "lines\tpath\n";
+        for my $path (sort { $counts{$b} <=> $counts{$a} || $a cmp $b } keys %counts) {
+            print "$counts{$path}\t", safe_label($path), "\n";
+        }
+    }
+    exit;
+}
+
 if (($ARGV[0] // '') eq '--merge-repository') {
     shift;
     @ARGV == 2 or die "usage: --merge-repository PRODUCT_REPORT QUALIFICATION_REPORT\n";
@@ -158,6 +193,7 @@ if (($ARGV[0] // '') eq '--table') {
     my @rows;
     for my $w (@{$r->{workspaces} // [{name=>basename(dirname($r->{manifest})),report=>$r}]}) {
         if ($w->{report}) {
+            $w->{report}{totals}{docs} = $w->{docs};
             my $label=safe_label($w->{report}{selection} // $w->{name});
             my $kind=$w->{report}{selection} ? ($w->{report}{selection} =~ /::/ ? 37 : 34) : 32;
             push @rows, [$label, $w->{report}{totals},$kind];
@@ -175,13 +211,14 @@ if (($ARGV[0] // '') eq '--table') {
                     push @rows,@modules;
                 }
             }
-        } else { push @rows, [safe_label($w->{name}), {map {$_=>$w->{status}} (@categories,'total')},32]; }
+        } else { push @rows, [safe_label($w->{name}), {(map {$_=>$w->{status}} (@categories,'total')), docs=>$w->{docs}},32]; }
     }
     my $colour=-t STDOUT && !length($ENV{NO_COLOR} // '') && ($ENV{TERM} // '') ne 'dumb';
     my $aggregate=exists $r->{workspaces};
     push @rows, [$r->{partial} ? 'TOTAL (partial)' : 'TOTAL', $r->{totals}] if $aggregate;
     my @keys=(@categories,'total');
     my @titles=('app/lib','tests','examples','bench','tooling','???','total');
+    if ($aggregate && exists $r->{totals}{docs}) { push @keys, 'docs'; push @titles, 'docs'; }
     my @gaps=('     ',map {'  '} 1..$#keys);
     my @widths=map {length($_)} @titles;
     my $width=length('workspace/crate');

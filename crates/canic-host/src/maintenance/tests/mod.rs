@@ -70,6 +70,52 @@ fn maintenance_requires_the_same_enrollment_commitment_and_current_wire_domain()
 }
 
 #[test]
+fn maintenance_preserves_the_exact_coordinator_binding() {
+    let (dir, plan) = fixture();
+    save_pages(&dir, &plan, BEFORE);
+    let path = dir.join(BEFORE).join("reply.bin");
+    let unbound = std::fs::read(&path).unwrap();
+    let mut page = decode_page(&unbound).unwrap();
+    let Some(application::CustodyItem::Inventory {
+        children,
+        store_attempts,
+    }) = page.item
+    else {
+        panic!("inventory")
+    };
+    let mut bound = |coordinator| {
+        page.item = Some(application::CustodyItem::CoordinatedInventory {
+            children,
+            store_attempts,
+            binding: canic_management_protocol::coordinator::CoordinatorBinding {
+                coordinator: crate::network::principal(coordinator).unwrap(),
+                subnet: crate::network::principal("r7inp-6aaaa-aaaaa-aaabq-cai").unwrap(),
+            },
+        });
+        canic::method::encode_frame(
+            &page,
+            canic::method::Frame {
+                method: application::CUSTODY_PAGE,
+                direction: ic_wire::Direction::Response,
+            },
+            application::LIMITS,
+        )
+        .unwrap()
+    };
+    let first = bound("rrkah-fqaaa-aaaaa-aaaaq-cai");
+    let second = bound("ryjl3-tyaaa-aaaaa-aaaba-cai");
+    std::fs::write(&path, &first).unwrap();
+    assert!(retained_at(&dir, &plan, false).unwrap());
+    verify_enrollment(&dir, &first).unwrap();
+    for changed in [unbound, second] {
+        assert!(matches!(
+            verify_enrollment(&dir, &changed),
+            Err(Error::Blocked(_))
+        ));
+    }
+}
+
+#[test]
 fn paged_preflight_requires_every_reply_at_one_revision_in_order() {
     let (dir, plan) = fixture();
     save_pages(&dir, &plan, BEFORE);

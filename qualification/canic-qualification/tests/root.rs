@@ -1279,3 +1279,288 @@ async fn qualify_whole_fleet(profile: bool, untracked: bool) {
     let stopped = server.stop().unwrap();
     assert!(stopped.process.cleanup.is_empty(), "{stopped:?}");
 }
+
+/// Coordinator enrollment begins after an operator has installed each exact Root.
+#[tokio::test]
+async fn operator_bootstraps_independent_roots_on_selected_subnets() {
+    let mut server = Server::start(
+        PreparedServer::check(&canic_qualification::server_directory()).unwrap(),
+        Limits {
+            startup: Duration::from_secs(30),
+            lifetime: Duration::from_secs(120),
+            stdout_bytes: 1024 * 1024,
+            stderr_bytes: 1024 * 1024,
+        },
+    )
+    .unwrap();
+    let owner = server
+        .instance(
+            PocketIcBuilder::new()
+                .with_application_subnet()
+                .with_application_subnet(),
+            Duration::from_secs(30),
+        )
+        .await
+        .unwrap();
+    let pic = owner.client();
+    let operator = CanisterId::self_authenticating(b"fleet operator");
+    let wasm = children::artifact("root.wasm");
+    let subnets = pic.topology().await.get_app_subnets();
+    assert_eq!(subnets.len(), 2);
+    let mut roots = Vec::new();
+    for subnet in subnets {
+        let root = pic
+            .create_canister_on_subnet(Some(operator), None, subnet)
+            .await;
+        pic.add_cycles(root, 10_000_000_000_000).await;
+        pic.install_canister(root, wasm.clone(), vec![], Some(operator))
+            .await;
+        assert_eq!(pic.get_subnet(root).await, Some(subnet));
+        let installed = pic.canister_status(root, Some(operator)).await.unwrap();
+        assert_eq!(installed.settings.controllers, [operator]);
+        assert_eq!(installed.module_hash.unwrap(), digest(&wasm));
+        assert_eq!(status(pic, root).await.phase, Phase::Empty);
+        roots.push(root);
+    }
+    use canic::method::Contract;
+    use canic_management_protocol::coordinator::{
+        AcknowledgeRootEnrollment, Enrollment, EnrollmentError, PrepareRootEnrollment,
+        ReadActiveRoot, ReadPreparedRoot,
+    };
+    let coordinator = pic
+        .create_canister_with_settings(Some(operator), None)
+        .await;
+    pic.add_cycles(coordinator, 10_000_000_000_000).await;
+    let wasm = children::artifact("coordinator.wasm");
+    pic.install_canister(coordinator, wasm.clone(), vec![], Some(operator))
+        .await;
+    let id = |p: CanisterId| p.to_text().parse().unwrap();
+    let subnet = id(pic.get_subnet(roots[0]).await.unwrap());
+    let pair = Enrollment {
+        subnet,
+        root: id(roots[0]),
+    };
+    let prepare = async |pair| {
+        let reply = pic
+            .update_call(
+                coordinator,
+                operator,
+                PrepareRootEnrollment::NAME,
+                PrepareRootEnrollment::encode_request(&pair).unwrap(),
+            )
+            .await
+            .unwrap();
+        PrepareRootEnrollment::decode_reply(&reply).unwrap()
+    };
+    let read = async |subnet| {
+        let reply = pic
+            .query_call(
+                coordinator,
+                operator,
+                ReadPreparedRoot::NAME,
+                ReadPreparedRoot::encode_request(&subnet).unwrap(),
+            )
+            .await
+            .unwrap();
+        ReadPreparedRoot::decode_reply(&reply).unwrap()
+    };
+    let active = async |subnet| {
+        let reply = pic
+            .query_call(
+                coordinator,
+                CanisterId::anonymous(),
+                ReadActiveRoot::NAME,
+                ReadActiveRoot::encode_request(&subnet).unwrap(),
+            )
+            .await
+            .unwrap();
+        ReadActiveRoot::decode_reply(&reply).unwrap()
+    };
+    assert!(
+        pic.update_call(
+            coordinator,
+            CanisterId::anonymous(),
+            PrepareRootEnrollment::NAME,
+            PrepareRootEnrollment::encode_request(&pair).unwrap()
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(read(subnet).await, None);
+    assert_eq!(
+        prepare(Enrollment {
+            root: id(operator),
+            ..pair
+        })
+        .await,
+        Err(EnrollmentError::InvalidIdentity)
+    );
+    assert_eq!(prepare(pair).await, Ok(()));
+    assert_eq!(active(subnet).await, None);
+    let reply = pic
+        .update_call(
+            coordinator,
+            operator,
+            AcknowledgeRootEnrollment::NAME,
+            AcknowledgeRootEnrollment::encode_request(&subnet).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        AcknowledgeRootEnrollment::decode_reply(&reply).unwrap(),
+        Err(EnrollmentError::NotPrepared)
+    );
+    pic.upgrade_canister(coordinator, wasm.clone(), vec![], Some(operator))
+        .await
+        .unwrap();
+    assert_eq!(prepare(pair).await, Ok(()));
+    assert_eq!(read(subnet).await, Some(id(roots[0])));
+    let other_subnet = id(pic.get_subnet(roots[1]).await.unwrap());
+    assert_eq!(
+        prepare(Enrollment {
+            subnet: other_subnet,
+            ..pair
+        })
+        .await,
+        Err(EnrollmentError::RootReserved)
+    );
+    assert_eq!(
+        prepare(Enrollment {
+            root: id(roots[1]),
+            ..pair
+        })
+        .await,
+        Err(EnrollmentError::SubnetOccupied)
+    );
+    use canic_management_protocol::coordinator::{
+        CoordinatorBinding, EnrollFleetRoot, ReadCoordinatorBinding, RootEnrollmentError,
+    };
+    let binding = CoordinatorBinding {
+        coordinator: id(coordinator),
+        subnet,
+    };
+    let enroll = async |root, pair| {
+        let reply = pic
+            .update_call(
+                root,
+                operator,
+                EnrollFleetRoot::NAME,
+                EnrollFleetRoot::encode_request(&pair).unwrap(),
+            )
+            .await
+            .unwrap();
+        EnrollFleetRoot::decode_reply(&reply).unwrap()
+    };
+    let retained = async |root| {
+        let reply = pic
+            .query_call(
+                root,
+                operator,
+                ReadCoordinatorBinding::NAME,
+                ReadCoordinatorBinding::encode_request(&()).unwrap(),
+            )
+            .await
+            .unwrap();
+        ReadCoordinatorBinding::decode_reply(&reply).unwrap()
+    };
+    assert!(
+        pic.update_call(
+            roots[0],
+            CanisterId::anonymous(),
+            EnrollFleetRoot::NAME,
+            EnrollFleetRoot::encode_request(&binding).unwrap()
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(retained(roots[0]).await, None);
+    // Drop the result as an operator who lost the reply would, then recover from observations.
+    drop(
+        pic.update_call(
+            roots[0],
+            operator,
+            EnrollFleetRoot::NAME,
+            EnrollFleetRoot::encode_request(&binding).unwrap(),
+        )
+        .await
+        .unwrap(),
+    );
+    assert_eq!(active(subnet).await, Some(id(roots[0])));
+    pic.upgrade_canister(
+        roots[0],
+        children::artifact("root.wasm"),
+        vec![],
+        Some(operator),
+    )
+    .await
+    .unwrap();
+    pic.upgrade_canister(coordinator, wasm, vec![], Some(operator))
+        .await
+        .unwrap();
+    assert_eq!(retained(roots[0]).await, Some(binding));
+    assert_eq!(
+        enroll(
+            roots[0],
+            CoordinatorBinding {
+                coordinator: id(roots[1]),
+                ..binding
+            }
+        )
+        .await,
+        Err(RootEnrollmentError::AlreadyBound)
+    );
+    assert_eq!(enroll(roots[0], binding).await, Ok(()));
+    assert_eq!(prepare(pair).await, Ok(()));
+    assert_eq!(active(subnet).await, Some(id(roots[0])));
+    assert_eq!(read(subnet).await, None);
+    assert_eq!(active(other_subnet).await, None);
+    let second = CoordinatorBinding {
+        subnet: other_subnet,
+        ..binding
+    };
+    assert_eq!(
+        enroll(roots[1], second).await,
+        Err(RootEnrollmentError::Refused(EnrollmentError::NotPrepared))
+    );
+    assert_eq!(retained(roots[1]).await, Some(second));
+    assert_eq!(
+        enroll(
+            roots[1],
+            CoordinatorBinding {
+                coordinator: id(roots[0]),
+                ..second
+            }
+        )
+        .await,
+        Err(RootEnrollmentError::AlreadyBound)
+    );
+    assert_eq!(
+        prepare(Enrollment {
+            subnet: other_subnet,
+            root: id(roots[1])
+        })
+        .await,
+        Ok(())
+    );
+    assert_eq!(read(other_subnet).await, Some(id(roots[1])));
+
+    assert_eq!(
+        enroll(
+            roots[1],
+            CoordinatorBinding {
+                subnet: other_subnet,
+                ..binding
+            }
+        )
+        .await,
+        Ok(())
+    );
+    assert_eq!(active(other_subnet).await, Some(id(roots[1])));
+    assert_ne!(roots[0], roots[1]);
+    assert!(pic.canister_status(roots[0], Some(roots[1])).await.is_err());
+    assert_eq!(
+        owner.close(Duration::from_secs(10)).await,
+        ic_testkit::server::Deletion::Attempted
+    );
+    assert!(server.stop().unwrap().process.cleanup.is_empty());
+}

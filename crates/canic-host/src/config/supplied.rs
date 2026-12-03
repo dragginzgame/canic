@@ -66,6 +66,9 @@ impl TryFrom<SourceConfig> for Config {
                 canisters: source.canisters,
                 fleets: source.fleets,
             };
+            for (fleet, declaration) in &app.fleets {
+                declaration.validate_coordination(&name, fleet)?;
+            }
             supply_root(&mut app);
             let slots = &mut app.canisters;
             let invalid = |reason: &str| Error::Invalid(format!("apps.{name}.canisters: {reason}"));

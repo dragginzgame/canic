@@ -21,6 +21,7 @@ a parent directory reports its sibling repositories.
 Options:
   -d N            Expand N levels below the selected scope (default: 0 = totals)
   --json          Full file counts and diagnostics for one repository/selection
+  --docs          Rank tracked Markdown by nonblank lines in one repository
   --wide          Show full names instead of middle-truncated table labels
   --manifest PATH Count only the selected Cargo workspace
   --check-tools   Check prerequisites
@@ -82,7 +83,11 @@ report_repositories() (
         printf '\r%-*s' "$progress_width" "$progress" >&2
         progress_active=true
         result=n/a
+        docs=null
         if ! git_root="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || [[ "$git_root" != "$repo" ]]; then
+            result=ERROR
+        elif ! docs="$(perl "$ROOT/scripts/dev/cloc-classify.pl" --docs "$repo" total)"; then
+            docs=null
             result=ERROR
         elif [[ -f "$repo/Cargo.toml" ]]; then
             child_status=0
@@ -92,14 +97,14 @@ report_repositories() (
                 cat "$report_dir/child.err" >&2
             fi
             if [[ "$child_status" == 0 ]]; then
-                jq -cn --arg name "$name" --slurpfile report "$report_dir/child.json" \
-                    '{name:$name,report:$report[0]}' >> "$report_dir/rows"
+                jq -cn --argjson docs "$docs" --arg name "$name" --slurpfile report "$report_dir/child.json" \
+                    '{name:$name,docs:$docs,report:$report[0]}' >> "$report_dir/rows"
                 continue
             fi
             result=ERROR
         fi
         if [[ "$result" == ERROR ]]; then finish_progress; status=1; echo "error: unable to count $repo" >&2; fi
-        jq -cn --arg name "$name" --arg status "$result" '{name:$name,status:$status}' >> "$report_dir/rows"
+        jq -cn --argjson docs "$docs" --arg name "$name" --arg status "$result" '{name:$name,docs:$docs,status:$status}' >> "$report_dir/rows"
     done
     finish_progress
     [[ "$count" != 0 ]] || { echo "error: no Git checkouts found in $parent_root" >&2; exit 1; }
@@ -108,6 +113,7 @@ report_repositories() (
           (reduce .[] as $w ({library_app:0,tests:0,examples:0,benchmarks:0,build_tooling:0,unclassified:0,total:0};
             if $w.report then . as $sum | with_entries(.value += $w.report.totals[.key]) else . end))}
         | if all(.workspaces[]; .report == null) then .totals |= with_entries(.value="n/a") else . end
+        | .totals.docs = ([.workspaces[].docs | numbers] | if length > 0 then add else "n/a" end)
     ' "$report_dir/rows" > "$report_dir/report.json"
     render_table "$report_dir/report.json"
     exit "$status"
@@ -115,6 +121,7 @@ report_repositories() (
 
 depth=0
 selected_manifest=''
+docs_only=false
 json=false
 wide=false
 while [[ $# -gt 0 ]]; do
@@ -122,6 +129,7 @@ while [[ $# -gt 0 ]]; do
         -d)
             [[ $# -ge 2 && "$2" =~ ^(0|[1-9][0-9]*)$ && ${#2} -le 6 ]] || { usage >&2; exit 2; }
             depth="$2"; shift 2 ;;
+        --docs) docs_only=true; shift ;;
         --json) json=true; shift ;;
         --wide) wide=true; shift ;;
         --manifest)
@@ -172,6 +180,11 @@ resolve_directory() (
     printf '%s/.' "$PWD"
 )
 
+if [[ "$docs_only" == true ]]; then
+    [[ "$depth" == 0 && "$json" == false && -z "$selected_manifest" ]] || { usage >&2; exit 2; }
+    docs_root="$(git -C "${1:-.}" rev-parse --show-toplevel)"
+    exec perl "$ROOT/scripts/dev/cloc-classify.pl" --docs "$docs_root" ranking
+fi
 if [[ -n "$selected_manifest" ]]; then
     case "$selected_manifest" in
         *$'\n'*|*$'\r'*) echo 'error: manifest path contains line breaks' >&2; exit 1 ;;

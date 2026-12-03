@@ -186,20 +186,26 @@ pub(crate) fn placement_plan(
         .or(workers.first())
         .map(|g| &g.approval.root)
         .or_else(|| standby.as_ref().map(|g| &g.approval.root))
-        .or_else(|| shards.first().map(|g| &g.approval.root))
-        .ok_or_else(|| Error::Invalid("no placement pools".into()))?;
+        .or_else(|| shards.first().map(|g| &g.approval.root));
+    if root.is_none() && fleet.policy.coordinator.is_none() {
+        return Err(Error::Invalid("no placement pools".into()));
+    }
     let max_children = fleet
         .policy
         .subnet_child_limit
         .unwrap_or(stored::DEFAULT_SUBNET_CHILD_LIMIT);
-    let capacity = Some(grant(
-        stored::SubnetCapacity {
-            root: root.clone(),
-            max_children,
-            allow_large_subnet: fleet.policy.allow_large_subnet,
-        },
-        stored::CONFIGURE_SUBNET_CAPACITY,
-    )?);
+    let capacity = root
+        .map(|root| {
+            grant(
+                stored::SubnetCapacity {
+                    root: root.clone(),
+                    max_children,
+                    allow_large_subnet: fleet.policy.allow_large_subnet,
+                },
+                stored::CONFIGURE_SUBNET_CAPACITY,
+            )
+        })
+        .transpose()?;
 
     let singleton = if let (Some(policy), Some(registry)) = (&fleet.policy.registry, &instances)
         && let Some(rule) = &policy.singleton
@@ -247,6 +253,7 @@ pub(crate) fn placement_plan(
         None
     };
     Ok(PlacementPlan {
+        enrollment: None,
         routes,
         singleton,
         capacity,

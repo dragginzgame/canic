@@ -32,7 +32,7 @@ fn pristine(dir: &Path) -> Result<()> {
         if !kind.is_dir() {
             return Err(Error::Blocked("unexpected entry in fleet journal".into()));
         }
-        let root = entry.file_name() == "root";
+        let root = entry.file_name() == "root" || entry.file_name() == "coordinator";
         for file in std::fs::read_dir(entry.path()).map_err(supplier)? {
             let file = file.map_err(supplier)?;
             if !file.file_type().map_err(supplier)?.is_file()

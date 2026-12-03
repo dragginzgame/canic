@@ -49,6 +49,24 @@ pub fn build_app(
 ) -> Result<Vec<BuiltCanister>> {
     let config = crate::config::load_build_config(path, app)?;
     let (app_name, app) = config.select_app(app)?;
+    let mut app = app.clone();
+    if app.fleets.values().any(|f| f.policy.coordinator.is_some()) {
+        let mut coordinator = app
+            .canisters
+            .values()
+            .find(|s| s.canister_type.as_deref() == Some("root"))
+            .cloned()
+            .ok_or_else(|| Error::Invalid("missing supplied Root build".into()))?;
+        coordinator.canister_type = Some("coordinator".into());
+        coordinator.wasm = Some("artifacts/coordinator.wasm".into());
+        let recipe = coordinator
+            .build
+            .as_mut()
+            .ok_or_else(|| Error::Invalid("missing Root build recipe".into()))?;
+        recipe.package = "canic-coordinator".into();
+        recipe.client = None;
+        app.canisters.insert("coordinator".into(), coordinator);
+    }
     if app.canisters.is_empty() {
         return Err(Error::Invalid("app has no canister build recipes".into()));
     }

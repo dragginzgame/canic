@@ -362,6 +362,84 @@ custody requires the qualified transition below, not an automatic migration.
 A supplied Root builds the union of endpoint families needed by the app’s declared fleets.
 Every Root serves child creation, placement and direct-child top-ups. Fleet declarations supply the individual grants and spending limits. Fresh Roots allocate the placement ledger even for fleets with no pools. A pool that returns workers to reserve also selects reserve operations. Each payer owns its funding approval, debit journal and revocation. Operators call the payer directly. Root’s funding mount serves its own payments. Each hub owns its routing policy, durable account routes and occupancy. It requests a new child under its creation grant when local capacity runs out.
 
+### Restoring the Fleet Coordinator — design review, 2026-12-03
+
+The consumer is a Canic operator running one fleet across multiple subnet
+Roots. Application service names, account routing and credential issuers are
+outside the Coordinator contract. A single-Root fleet already has an owner for
+its installation evidence and service directory.
+
+Legacy revision `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` separated Root
+membership preparation from activation. Its installed membership fixture checks
+that a prepared Root refuses discovery. Its removal regression covers two
+concurrent removals, intervening registry revisions and replayed observations.
+These are regressions to carry into the port. The legacy API also bundled
+funding, admission and provisioning. Each of those changes what an operator
+authorizes and needs its own installed witness.
+[Membership fixture](https://github.com/dragginzgame/canic-legacy/blob/377fbce/qualification/canic-tests/src/pic/fleet_registry/baseline/tests/root_membership/mod.rs)
+· [Concurrent removal regression](https://github.com/dragginzgame/canic-legacy/blob/377fbce/crates/canic-control-plane/src/workflow/fleet_coordinator/tests/root_removal_publication/mod.rs)
+· [Legacy API](https://github.com/dragginzgame/canic-legacy/blob/377fbce/crates/canic-control-plane/src/api/fleet_coordinator.rs).
+
+Proposed first installed journey: on two simulated subnets, bind two distinct
+Roots to the same fleet using an operator-approved membership change. Interrupt
+one acknowledgement, upgrade the Coordinator and resume the original change.
+Verify that the prepared member stays unpublished until activation, the first
+Root keeps serving its installed children during the interruption, and replay
+does not add a second member. Check both Roots' views and the operator's fleet
+status. A host-only inventory can list principals, but cannot provide a
+surviving on-chain owner for this agreement.
+
+**Bootstrap decision.** The operator owns each subnet Root's creation from
+approval through installation and verification. The operator controls the
+installed Root and retains the creation attempt and receipt. An uncertain create
+resumes through that operation; an enrollment retry cannot spend another
+creation budget. Enrollment starts with the exact installed Root principal.
+Coordinator membership gives the Coordinator authority to publish membership.
+Root maintenance stays with the operator under the
+[controller and recovery graph](#controller-and-recovery-graph).
+
+**Fleet identity.** A coordinated fleet has one Coordinator. Each operator
+enrolls its subnet Root with that Coordinator for the lifetime of the Root.
+Root retains the approved Coordinator and subnet before sending acknowledgement.
+Reopening, a rejected acknowledgement and loss of a reply all preserve that
+binding. Recovery repeats the same request. Membership carries no cycle
+allowance or controller rights.
+
+The Coordinator has its own Wasm crate, `canic-coordinator`, in the runtime
+release group. Host and Root share its Wire contracts through
+`canic-management-protocol`. The installed increment supports controller-only
+`prepare_root_enrollment` and `read_prepared_root`. Each approved pair has
+unique subnet and Root identities. Exact replay reuses the original reservation.
+A prepared record represents the operator's attestation. The Coordinator's
+`acknowledge_root_enrollment` accepts the subnet from the request and verifies
+the IC caller against the reserved Root before activating the row. The public
+`read_active_root` query exposes only active rows. Activation is idempotent;
+repeating preparation after activation cannot unpublish a member. Root placement
+and controller verification belong to the operator's bootstrap. The operator calls `enroll_fleet_root` on the installed Root. Root writes its
+permanent binding before calling the Coordinator. `read_coordinator_binding`
+reports that approval even when the Coordinator is unreachable. The two-subnet
+test exercises both real Root senders and upgrades both sides before replay.
+Maintenance compares the exact binding before and after the upgrade; unbound
+Roots retain the preceding stable metadata encoding.
+This development build uses a fresh Coordinator installation for the member
+row layout; the earlier unpublished preparation-only prototype has a different
+stable roster.
+
+A fresh fleet opts into coordination with an empty
+`[apps.<app>.fleets.<fleet>.coordinator]` table. Its creation budget defaults to
+1T cycles. An optional `cycles = "1.5T"` overrides the budget within 0.5T to 100T, subject to the 100T combined fleet creation debit.
+Two distinct declared placement subnets require that table. The network trust
+anchor identifies the IC and does not count as a placement subnet. Bootstrap reviews the supplied Coordinator Wasm, the
+operator as sole controller and its separate creation budget. It retains the
+signed creation and installation alongside the first Root's operation. A Root
+slot may select its subnet with `subnet`. Host binds that target into its
+ledger request and verifies placement before installing Root. Placement review
+uses the installed principals and certified Root subnet. Its approval covers
+preparation at the Coordinator and acknowledgement through Root. The guided
+`canic fleet deploy` command presents both approvals. The Host bootstrap creates
+one Root per fleet operation. Additional subnet Roots currently have a runtime
+enrollment contract and a two-subnet simulator witness.
+
 ### Repository and workspace boundary
 
 Keep Canic's CLI, Host, management contracts and runtime orchestration in one product workspace. CLI depends on Host, Host depends on passive Contracts, and the application runtime depends on Contracts and selected suppliers. Host communicates with deployed canisters through contracts without depending on their runtime implementations. Add role crates when the topology requires separately compiled artifacts, and adapter crates with their first complete consumer journey.
@@ -1713,6 +1791,15 @@ A fleet with one or more pools gets a `placement_pools` review. Each entry in
 `shards` contains the decoded grant and exact request for Root’s
 `approve_child_creation` endpoint. The corresponding `routes` entry holds the
 request for the owning hub. Planning is local. Root checks the submitting controller.
+
+**Dedicated allocation decision.** For fresh fleets each Root enforces its own
+subnet child limit independently. Dedicated projects should grow under that
+limit, retaining one claim per registry request. The Coordinator grants no
+creation authority. A retry must return the original claim even when the
+subnet has filled. This is a fresh-fleet cut; a counted predecessor approval
+must never authorize additional projects by being decoded as an uncounted grant.
+The pinned legacy index regressions above cover the same claim ownership and
+recovery boundary.
 
 One Root owns its fleet's managed-child ceiling on one subnet. Permanent-service and placement plans
 default to 40,000 when `subnet_child_limit` is absent. A smaller explicit limit

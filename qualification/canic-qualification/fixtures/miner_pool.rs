@@ -100,7 +100,10 @@ pub(crate) async fn install<'a>(
     for (name, id) in [("root", root.id), ("store", store.id), ("pool", pool)] {
         fleet.canisters.insert(
             name.into(),
-            canic_host::CanisterBinding { id: id.to_text() },
+            canic_host::CanisterBinding {
+                id: Some(id.to_text()),
+                subnet: None,
+            },
         );
     }
     let worker_pool = fleet.policy.worker_pools.first_mut().unwrap();

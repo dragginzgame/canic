@@ -504,6 +504,7 @@ fn compact_fleet_names_each_identity_once_and_keeps_details_opt_in() {
                     (
                         (*name).into(),
                         CanisterConfig {
+                            subnet: None,
                             wasm: None,
                             id: Some((*id).into()),
 

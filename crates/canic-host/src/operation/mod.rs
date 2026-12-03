@@ -93,6 +93,9 @@ pub enum ApplyOutcome {
     Fleet {
         /// Original whole-fleet approval digest.
         operation: String,
+        /// Independently verified operator-controlled Coordinator.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        coordinator: Option<Receipt>,
         /// Verified Root installation.
         root: Receipt,
         /// Optional infrastructure completion, separate from application slots.
@@ -132,6 +135,12 @@ fn create_call(plan: &Plan, subnet: Option<Principal>) -> Result<Call<'static>> 
             "Store creation requires retained Root subnet placement".into(),
         ));
     }
+    let subnet = plan
+        .action
+        .root_subnet()
+        .map(crate::network::placement_subnet)
+        .transpose()?
+        .or(subnet);
     let controller = principal(&plan.signer)?;
     if plan.network == Network::Mainnet {
         let args = ledger::CreateCanisterArgs {
@@ -339,6 +348,25 @@ async fn apply_operation(
     }
     let client = plan.network.client()?;
     crate::store_bootstrap::verify_root(&client, &plan).await?;
+    if let (
+        Some(expected),
+        Network::Local {
+            routing_canister, ..
+        },
+    ) = (plan.action.root_subnet(), &plan.network)
+        && !dir
+            .join("create/signed.json")
+            .try_exists()
+            .map_err(supplier)?
+        && crate::network::subnet(&client, routing_canister)
+            .await?
+            .to_text()
+            != expected
+    {
+        return Err(Error::Blocked(format!(
+            "local routing canister {routing_canister} must be on approved Root subnet {expected}"
+        )));
+    }
     crate::store_bootstrap::prepare_placement(dir, &plan, &client).await?;
     if matches!(
         plan.action,
@@ -419,6 +447,16 @@ async fn apply_operation(
             signed::execute(&dir.join("create"), &plan, &call, identity, icp, &client).await?;
         created(&plan, &reply)?
     };
+    if let Some(expected) = plan.action.root_subnet()
+        && crate::network::subnet(&client, &canister.to_text())
+            .await?
+            .to_text()
+            != expected
+    {
+        return Err(Error::Blocked(format!(
+            "created Root {canister} is outside approved subnet {expected}; creation is retained"
+        )));
+    }
     crate::store_bootstrap::verify_placement(dir, &plan, canister, &client).await?;
     if handover_prepared {
         store_install_evidence(dir, &plan, &wasm, canister)?;
@@ -528,6 +566,10 @@ fn install_call(plan: &Plan, wasm: &[u8], canister: Principal) -> Result<Call<'s
     };
     let arg = match plan.action {
         crate::PlanAction::Create {
+            bootstrap: Some(policy),
+            ..
+        }
+        | crate::PlanAction::CreateRootOnSubnet {
             bootstrap: Some(policy),
             ..
         } => ic_wire::evolution::encode_closed_core(
@@ -673,7 +715,9 @@ pub(crate) fn status_loaded(
             crate::maintenance::AFTER,
         ],
         crate::PlanAction::CreateChild(_) | crate::PlanAction::UpgradeChild { .. } => vec!["stage"],
-        crate::PlanAction::Create { .. } | crate::PlanAction::BootstrapRoot { .. } => {
+        crate::PlanAction::Create { .. }
+        | crate::PlanAction::CreateRootOnSubnet { .. }
+        | crate::PlanAction::BootstrapRoot { .. } => {
             vec!["create", "install"]
         }
         crate::PlanAction::CreateStore { .. } => vec!["create", "install", "handover"],

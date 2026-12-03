@@ -111,7 +111,7 @@ impl BuildSource {
 
 pub(crate) fn manifest(workspace_manifest: &Path, name: &str) -> Result<BuildSource> {
     let consumer = BuildSource::workspace(workspace_manifest)?;
-    if !matches!(name, "canic-root" | "ic-wasm-store") {
+    if !matches!(name, "canic-root" | "canic-coordinator" | "ic-wasm-store") {
         return Ok(consumer);
     }
     let workspace = consumer.metadata()?;

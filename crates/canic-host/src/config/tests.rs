@@ -12,6 +12,41 @@ fn preview(
 }
 
 #[test]
+fn fleets_reuse_named_definitions_above_the_former_count_limits() {
+    use std::fmt::Write;
+
+    let workspace = crate::tests::temp_workspace();
+    let path = workspace.path().join("canic.toml");
+    let mut source = String::new();
+    for (fleet, network) in [
+        ("local", "Local"),
+        ("staging", "Mainnet"),
+        ("production", "Mainnet"),
+    ] {
+        writeln!(
+            source,
+            "[apps.demo.fleets.{fleet}]\nnetwork = {{ kind = '{network}' }}"
+        )
+        .unwrap();
+    }
+    for index in 0..41 {
+        writeln!(
+            source,
+            "[apps.demo.canisters.hub_{index}]\ntype = 'hub'\nparent = 'root'"
+        )
+        .unwrap();
+    }
+    std::fs::write(&path, source).unwrap();
+    let config = load_config(&path).unwrap();
+    let fleet = config.select(None, Some("staging")).unwrap();
+    assert_eq!(fleet.config.canisters.len(), 43);
+    assert_eq!(
+        fleet.config.canisters["hub_40"].canister_type.as_deref(),
+        Some("hub")
+    );
+}
+
+#[test]
 fn fleetless_apps_validate_definitions_and_preserve_existing_workspace() {
     let root = directory();
     let path = root.join("canic.toml");
@@ -255,9 +290,15 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
         .canisters
         .iter()
         .filter_map(|(name, slot)| {
-            slot.id
-                .as_ref()
-                .map(|id| (name.clone(), CanisterBinding { id: id.clone() }))
+            slot.id.as_ref().map(|id| {
+                (
+                    name.clone(),
+                    CanisterBinding {
+                        id: Some(id.clone()),
+                        subnet: None,
+                    },
+                )
+            })
         })
         .collect();
     Config {
@@ -298,7 +339,8 @@ fn reusable_app_definitions_resolve_across_fleets_without_copying_bindings() {
         "demo",
         "backend",
         CanisterBinding {
-            id: "aaaaa-aa".into(),
+            id: Some("aaaaa-aa".into()),
+            subnet: None,
         },
     )
     .unwrap();
@@ -430,7 +472,8 @@ fn existing_id_declarations_are_network_scoped_and_do_not_authorize_creation() {
     init_fleet(&path, "hello", "staging", Network::Mainnet).unwrap();
     add_app_canister(&path, "hello", "other", CanisterDefinition::default()).unwrap();
     let binding = || CanisterBinding {
-        id: "aaaaa-aa".into(),
+        id: Some("aaaaa-aa".into()),
+        subnet: None,
     };
     let selected = bind_canister(&path, "hello", "demo", "backend", binding()).unwrap();
     let before = std::fs::read(&path).unwrap();
@@ -809,7 +852,7 @@ store = "store"
 release = { name = "shard", version = "v1" }
 keys_per_shard = 1
 max_shards = 2
-creation_budget = 2000000000000
+creation_budget = "100T"
 expires_at_ns = 1800000000000000000
 "#;
     let config: Config = toml::from_str(source).unwrap();
@@ -826,6 +869,10 @@ expires_at_ns = 1800000000000000000
     let old = fleet
         .shard_pool_approval("shard", manifest.clone(), false, nonce.clone(), None)
         .unwrap();
+    assert_eq!(
+        old.creation_budget,
+        canic_management_protocol::MAX_CREATION_BUDGET
+    );
     assert_eq!(old.arguments, nonce);
     fleet
         .policy
@@ -861,6 +908,7 @@ expires_at_ns = 1800000000000000000
         source.replace("store = { id", "typo = { id"),
         source.replace("ryjl3-tyaaa-aaaaa-aaaba-cai", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
         source.replace("max_shards = 2", "max_shards = 11"),
+        source.replace("100T", "100.000000000001T"),
     ] {
         assert!(
             toml::from_str::<Config>(&invalid)
@@ -1284,9 +1332,13 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
         ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
         ("pool", "r7inp-6aaaa-aaaaa-aaabq-cai"),
     ] {
-        fleet
-            .canisters
-            .insert(name.into(), CanisterBinding { id: id.into() });
+        fleet.canisters.insert(
+            name.into(),
+            CanisterBinding {
+                id: Some(id.into()),
+                subnet: None,
+            },
+        );
     }
     fleet.policy.worker_pools[0].local_no_expiry = false;
     fleet.policy.worker_pools[0].expires_at_ns = Some(u64::MAX);
@@ -1861,9 +1913,13 @@ fn shard_only_attestation_requires_topology_policy_and_a_retained_root_key() {
         ("hub", "r7inp-6aaaa-aaaaa-aaabq-cai"),
         ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
     ] {
-        local
-            .canisters
-            .insert(name.into(), CanisterBinding { id: id.into() });
+        local.canisters.insert(
+            name.into(),
+            CanisterBinding {
+                id: Some(id.into()),
+                subnet: None,
+            },
+        );
     }
     let mut fleet = fleet.select(None, None).unwrap().config;
     assert!(fleet.policy.has_attested_shards());
@@ -1895,4 +1951,75 @@ fn shard_only_attestation_requires_topology_policy_and_a_retained_root_key() {
         .canister_types
         .retain(|ty| ty != "user_shard");
     assert!(fleet.validate().is_err());
+}
+
+#[test]
+fn coordinator_table_selects_a_default_or_explicit_creation_budget() {
+    let workspace = crate::tests::temp_workspace();
+    let path = workspace.path().join("canic.toml");
+    let source = "[apps.test.fleets.stage]\nnetwork = { kind = 'Mainnet' }\n";
+    let read = |table: &str| {
+        std::fs::write(&path, format!("{source}{table}")).unwrap();
+        let selected = load_declarations(&path)?.select(None, None)?;
+        Ok::<_, crate::Error>(selected.config.policy.coordinator_cycles())
+    };
+    assert_eq!(read("").unwrap(), None);
+    let table = "[apps.test.fleets.stage.coordinator]\n";
+    assert_eq!(read(table).unwrap(), Some(1_000_000_000_000));
+    for (value, expected) in [
+        ("'0.5T'", 500_000_000_000),
+        ("'1.25T'", 1_250_000_000_000),
+        ("5000000000000", 5_000_000_000_000),
+        ("'100T'", 100_000_000_000_000),
+    ] {
+        assert_eq!(
+            read(&format!("{table}cycles = {value}\n")).unwrap(),
+            Some(expected)
+        );
+    }
+    for value in ["'100.000000000001T'", "'0T'", "'1t'"] {
+        assert!(
+            read(&format!("{table}cycles = {value}\n"))
+                .unwrap_err()
+                .to_string()
+                .contains("coordinator.cycles")
+        );
+    }
+}
+
+#[test]
+fn distinct_placement_subnets_require_the_fleet_coordinator_before_bootstrap() {
+    let workspace = crate::tests::temp_workspace();
+    let path = workspace.path().join("canic.toml");
+    let source = r#"
+[apps.test.canisters.second_root]
+type = "root"
+[apps.test.canisters.root]
+type = "root"
+[apps.test.fleets.stage]
+network = { kind = "Mainnet" }
+[apps.test.fleets.stage.canisters]
+root = { subnet = "r7inp-6aaaa-aaaaa-aaabq-cai" }
+second_root = { subnet = "rrkah-fqaaa-aaaaa-aaaaq-cai" }
+"#;
+    std::fs::write(&path, source).unwrap();
+    let error = load_declarations(&path).unwrap_err().to_string();
+    assert!(
+        error.contains("multiple placement subnets")
+            && error.contains("[apps.test.fleets.stage.coordinator]"),
+        "{error}"
+    );
+    // Enabling coordination satisfies this rule. Multi-Root CLI bootstrap still
+    // has its own restriction and must not silently omit the second Root.
+    std::fs::write(
+        &path,
+        format!("{source}\n[apps.test.fleets.stage.coordinator]\n"),
+    )
+    .unwrap();
+    assert!(
+        load_declarations(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("multiple top-level canisters")
+    );
 }

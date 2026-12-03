@@ -33,6 +33,63 @@ fn original(journal: &Path, fleet: &SelectedFleet) -> Result<Option<(String, Fle
     Ok(retained)
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+/// Immutable installation evidence selected by the enrollment approval.
+pub struct Enrollment {
+    /// Installed fleet Coordinator.
+    pub coordinator: String,
+    /// Approved Coordinator module hash.
+    pub coordinator_module: String,
+    /// Installed subnet Root.
+    pub root: String,
+    /// Approved Root module hash.
+    pub root_module: String,
+    /// Certified Root placement retained during Store bootstrap.
+    pub subnet: String,
+}
+
+pub(crate) fn enrollment(journal: &Path, selected: &SelectedFleet) -> Result<Option<Enrollment>> {
+    if selected.config.policy.coordinator.is_none() {
+        return Ok(None);
+    }
+    let (id, bootstrap) = original(journal, selected)?
+        .ok_or_else(|| Error::Blocked("enrollment requires the original bootstrap".into()))?;
+    let plan = bootstrap
+        .coordinator
+        .as_ref()
+        .ok_or_else(|| Error::Blocked("bootstrap has no Coordinator approval".into()))?;
+    if Some(plan.creation_cycles()) != selected.config.policy.coordinator_cycles() {
+        return Err(Error::Blocked(
+            "Coordinator budget differs from bootstrap".into(),
+        ));
+    }
+    let dir = journal.join(id);
+    let receipt = fleet_plan::coordinator_receipt(&dir, plan)?
+        .ok_or_else(|| Error::Blocked("Coordinator installation is pending".into()))?;
+    let root = fleet_plan::root_receipt(&dir, &bootstrap)?
+        .ok_or_else(|| Error::Blocked("Root installation is pending".into()))?;
+    let subnet =
+        crate::store_bootstrap::placement(&dir.join("store"), &bootstrap.store_plan(&root)?)?
+            .ok_or_else(|| Error::Invalid("missing certified Root subnet".into()))?;
+    if bootstrap
+        .root
+        .action
+        .root_subnet()
+        .is_some_and(|requested| requested != subnet.to_text())
+    {
+        return Err(Error::Blocked(
+            "retained Root subnet differs from approval".into(),
+        ));
+    }
+    Ok(Some(Enrollment {
+        coordinator: receipt.canister,
+        coordinator_module: receipt.module_hash,
+        root: root.canister,
+        root_module: root.module_hash,
+        subnet: subnet.to_text(),
+    }))
+}
+
 pub(crate) fn shard_pin(
     journal: &Path,
     fleet: &SelectedFleet,
@@ -62,6 +119,13 @@ pub(crate) fn shard_pin(
 
 fn installed(dir: &Path, id: &str, fleet: &SelectedFleet) -> Result<SelectedFleet> {
     let plan = fleet_plan::load(dir, id)?;
+    if plan.coordinator.as_deref().map(Plan::creation_cycles)
+        != fleet.config.policy.coordinator_cycles()
+    {
+        return Err(Error::Blocked(
+            "Coordinator selection differs from the original bootstrap approval".into(),
+        ));
+    }
     let mut bound = fleet.clone();
     let receipts = fleet_plan::installed_ids(dir, id, &plan)?;
     if let Some(name) = receipts
@@ -282,7 +346,10 @@ pub fn placement(
             "approved placement review is missing; restore its original journal".into(),
         ));
     }
-    if bound.config.policy.dynamic_components().is_empty() && bound.config.standby_pool.is_none() {
+    if bound.config.policy.coordinator.is_none()
+        && bound.config.policy.dynamic_components().is_empty()
+        && bound.config.standby_pool.is_none()
+    {
         return Ok(None);
     }
     let root = bootstrap
@@ -302,7 +369,7 @@ pub fn placement(
         }
     }
     let mut artifacts = std::collections::BTreeMap::new();
-    let preview = crate::config::sharding::placement_plan(
+    let mut preview = crate::config::sharding::placement_plan(
         config,
         &bound,
         controller,
@@ -311,6 +378,7 @@ pub fn placement(
             artifacts.insert(name.to_owned(), bytes);
         },
     )?;
+    preview.enrollment = enrollment(journal, &bound)?;
     let deadlines = crate::config::sharding::placement_deadlines(&bound.config.policy)?;
     let now = crate::now()?;
     let expires = deadlines
@@ -373,6 +441,7 @@ pub async fn apply_placement(
     if !marker(&dir.join("approved"), id)? {
         store::put(&dir.join("approved"), id.as_bytes())?;
     }
+    let PlacementTerms::PlacementPools(terms) = &record.terms;
     for step in record.steps {
         let operation = step.digest()?;
         let payload = store::read(&dir.join(&operation), store::MAX_RECORD)?;
@@ -397,6 +466,10 @@ pub async fn apply_placement(
             store::put(&prepared, operation.as_bytes())?;
         }
         if let Some(call) = step.application_call()
+            && !matches!(
+                call.method.as_str(),
+                "prepare_root_enrollment" | "enroll_fleet_root"
+            )
             && !location
                 .join("call/signed.json")
                 .try_exists()
@@ -444,7 +517,16 @@ pub async fn apply_placement(
                 )));
             }
         }
-        steps::apply(journal, &location, &operation, &step, identity, icp).await?;
+        steps::apply(
+            journal,
+            &location,
+            &operation,
+            &step,
+            terms.enrollment.as_ref(),
+            identity,
+            icp,
+        )
+        .await?;
     }
     if !marker(&dir.join("complete"), id)? {
         store::put(&dir.join("complete"), id.as_bytes())?;
@@ -474,8 +556,9 @@ pub struct StageStatus {
 }
 
 pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Option<StageStatus>> {
-    let configured =
-        !fleet.config.policy.dynamic_components().is_empty() || fleet.config.standby_pool.is_some();
+    let configured = fleet.config.policy.coordinator.is_some()
+        || !fleet.config.policy.dynamic_components().is_empty()
+        || fleet.config.standby_pool.is_some();
     let Some((id, plan)) = original(journal, fleet)? else {
         return Ok(Some(StageStatus {
             bootstrap: if fleet.config.canisters.values().any(|s| s.id.is_some()) {
@@ -491,9 +574,14 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
         }));
     };
     let base = journal.join(&id);
-    let complete = fleet_plan::bootstrap_receipts(&base, &plan)?
-        .values()
-        .all(Option::is_some);
+    let coordinator_complete = match &plan.coordinator {
+        Some(c) => fleet_plan::coordinator_receipt(&base, c)?.is_some(),
+        None => true,
+    };
+    let complete = coordinator_complete
+        && fleet_plan::bootstrap_receipts(&base, &plan)?
+            .values()
+            .all(Option::is_some);
     let approved = marker(&base.join("bootstrap-approved"), &id)?;
     let placement_dir = base.join("placement");
     let has_placement = placement_dir.try_exists().map_err(supplier)?;

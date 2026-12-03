@@ -140,6 +140,41 @@ fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
 }
 
 #[test]
+fn fleet_creation_ceiling_includes_every_operator_debit() {
+    let (dir, mut selected) = fixture();
+    selected.config.policy.subnet_child_limit = Some(16);
+    selected.config.policy.coordinator = Some(crate::CoordinatorConfig {
+        cycles: 20_000_000_000_000,
+    });
+    std::fs::create_dir(dir.join("artifacts")).unwrap();
+    std::fs::copy(
+        dir.join("root.wasm"),
+        dir.join("artifacts/coordinator.wasm"),
+    )
+    .unwrap();
+    let plan = |budget| {
+        plan_fleet(
+            &dir.join("journal"),
+            &dir.join("canic.toml"),
+            &selected,
+            &input().signer,
+            Some(budget),
+            None,
+        )
+    };
+    let cap = canic_management_protocol::MAX_CREATION_BUDGET;
+    assert!(plan(cap + 1).unwrap_err().to_string().contains("100T"));
+    let FleetPlanning::Create { fleet_plan, .. } = plan(cap).unwrap() else {
+        panic!("expected bootstrap")
+    };
+    assert_eq!(fleet_plan.creation_cycles(), cap);
+    assert_eq!(
+        fleet_plan.root.creation_cycles(),
+        cap - 20_000_000_000_000 - STORE_CYCLES
+    );
+}
+
+#[test]
 fn fleet_store_is_an_independent_output_binding_and_debit() {
     let (dir, mut selected) = fixture();
     selected.config.canisters.insert(

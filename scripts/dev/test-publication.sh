@@ -6,7 +6,7 @@ mkdir -p target/publication
 records=$(mktemp target/publication/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
 cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
-for entry in root:canic-root store:ic-wasm-store; do
+for entry in root:canic-root coordinator:canic-coordinator store:ic-wasm-store; do
     name=${entry%%:*}
     package=${entry#*:}
     "$cli" artifact build --package "$package" --json > "target/publication/$name.json"

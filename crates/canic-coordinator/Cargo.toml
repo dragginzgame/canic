@@ -1,0 +1,25 @@
+[package]
+name = "canic-coordinator"
+version = "0.299.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "Canic fleet membership coordinator"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+canic = { workspace = true, features = ["endpoints", "storage"] }
+canic-management-protocol.workspace = true
+ic-platform-runtime.workspace = true
+ic-platform-types.workspace = true
+ic-storage.workspace = true
+
+[dev-dependencies]
+toko-tooling.workspace = true
+
+[lints]
+workspace = true

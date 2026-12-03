@@ -203,7 +203,17 @@ pub fn bind_canister(
     name(app)?;
     name(fleet)?;
     name(slot)?;
-    binding.id = crate::network::principal(&binding.id)?.to_text();
+    if binding.subnet.is_some() {
+        return Err(Error::Invalid(
+            "identity binding accepts only an id; select the Root subnet in the fleet declaration"
+                .into(),
+        ));
+    }
+    let id = binding
+        .id
+        .as_deref()
+        .ok_or_else(|| Error::Invalid("binding requires id".into()))?;
+    binding.id = Some(crate::network::principal(id)?.to_text());
     edit_config(
         path,
         |config, current| {
@@ -220,12 +230,20 @@ pub fn bind_canister(
                 .fleets
                 .get_mut(fleet)
                 .ok_or_else(|| Error::Invalid("fleet does not exist".into()))?;
-            if deployment.canisters.contains_key(slot) {
+            if deployment
+                .canisters
+                .get(slot)
+                .is_some_and(|current| current.id.is_some())
+            {
                 return Err(Error::Invalid(
                     "canister identity is already bound; nothing changed".into(),
                 ));
             }
-            deployment.canisters.insert(slot.into(), binding);
+            if let Some(existing) = deployment.canisters.get_mut(slot) {
+                existing.id = binding.id;
+            } else {
+                deployment.canisters.insert(slot.into(), binding);
+            }
             Ok(())
         },
         |config| config.select(Some(app), Some(fleet)),

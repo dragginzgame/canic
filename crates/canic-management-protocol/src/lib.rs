@@ -8,6 +8,7 @@ mod tests;
 pub mod application;
 pub mod backup;
 pub mod children;
+pub mod coordinator;
 pub mod custody;
 pub mod publication;
 pub mod store_maintenance;
@@ -30,6 +31,8 @@ pub const STATUS: u64 = 21;
 pub const INJECT: u64 = 23;
 /// Fixed one-worker attachment ceiling.
 pub const CREATION_CYCLES: u64 = 1_000_000_000_000;
+/// Maximum approved creation debit or lifetime placement budget (100 trillion cycles).
+pub const MAX_CREATION_BUDGET: u64 = 100_000_000_000_000;
 /// Minimum liquid reserve retained alongside the worker attachment.
 pub const RESERVE_CYCLES: u64 = 500_000_000_000;
 /// Bounded operation evidence includes five hashes and two principal strings.

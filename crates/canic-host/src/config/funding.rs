@@ -54,6 +54,40 @@ impl Amount {
     }
 }
 
+/// Parse an explicit creation debit in raw cycles or decimal B, T or Q units.
+/// # Errors
+/// Rejects sub-cycle precision, invalid quantities and debits above 100T.
+pub fn parse_creation_budget(text: &str) -> Result<u64, String> {
+    let amount = if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+        text.parse()
+            .map_err(|_| format!("{text:?} exceeds the 100T creation ceiling"))?
+    } else {
+        quantity(text).map_err(|reason| format!("{text:?}: {reason}"))?
+    };
+    if amount > canic_management_protocol::MAX_CREATION_BUDGET {
+        return Err(format!("{text:?} exceeds the 100T creation ceiling"));
+    }
+    Ok(amount)
+}
+
+pub(super) fn creation_budget<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u64, D::Error> {
+    read_amount(input, "creation_budget")
+}
+
+pub(super) fn coordinator_cycles<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<u64, D::Error> {
+    read_amount(input, "coordinator.cycles")
+}
+
+fn read_amount<'de, D: serde::Deserializer<'de>>(input: D, field: &str) -> Result<u64, D::Error> {
+    match Amount::deserialize(input)? {
+        Amount::Cycles(cycles) => Ok(cycles),
+        Amount::Quantity(text) => quantity(&text)
+            .map_err(|reason| serde::de::Error::custom(format!("{field} = {text:?}: {reason}"))),
+    }
+}
+
 fn quantity(text: &str) -> Result<u64, &'static str> {
     let (number, places) = [('B', 9), ('T', 12), ('Q', 15)]
         .into_iter()

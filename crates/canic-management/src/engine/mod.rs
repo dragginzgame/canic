@@ -1,6 +1,7 @@
 pub(crate) mod application;
 #[cfg(feature = "auth")]
 pub mod auth_grants;
+pub mod coordinator;
 mod delivery;
 mod scheduler;
 pub(crate) mod upgrade_hooks;

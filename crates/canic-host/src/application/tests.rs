@@ -13,7 +13,8 @@ fn setup() -> (std::path::PathBuf, SelectedFleet) {
         "mainnet",
         "app",
         CanisterBinding {
-            id: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+            id: Some("rrkah-fqaaa-aaaaa-aaaaq-cai".into()),
+            subnet: None,
         },
     )
     .unwrap();

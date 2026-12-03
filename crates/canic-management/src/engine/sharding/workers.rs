@@ -137,9 +137,11 @@ fn installed_hub(state: &super::super::State, hub: &str) -> bool {
 /// Requires Root's controller and opened placement state.
 pub fn configure_workers(grant: stored::InstancePool) -> Result<(), Refusal> {
     let expires = grant.expires_at_ns;
+    let budget = grant.creation_budget;
     super::admit_grant(
         grant,
         expires,
+        budget,
         |state, grant| {
             let pools = &state.pools;
             if let Some(workers) = pools.workers.get(&grant.component) {

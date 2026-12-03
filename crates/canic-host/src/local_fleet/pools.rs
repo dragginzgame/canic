@@ -35,7 +35,10 @@ impl Setup<'_> {
         if !bound && self.has_retained_setup()? {
             return Err(Error::Blocked("pool-approvals.json is missing for an established placement setup; restore its original binding".into()));
         }
-        if policy.dynamic_components().is_empty() && fleet.config.standby_pool.is_none() {
+        if policy.coordinator.is_none()
+            && policy.dynamic_components().is_empty()
+            && fleet.config.standby_pool.is_none()
+        {
             if bound {
                 return Err(Error::Blocked(
                     "removing established pool approvals requires explicit maintenance".into(),
@@ -44,7 +47,7 @@ impl Setup<'_> {
             return Ok(Vec::new());
         }
         let mut artifacts = std::collections::BTreeMap::new();
-        let preview = crate::config::sharding::placement_plan(
+        let mut preview = crate::config::sharding::placement_plan(
             self.config,
             &fleet,
             self.controller,
@@ -53,6 +56,7 @@ impl Setup<'_> {
                 artifacts.insert(name.to_owned(), bytes);
             },
         )?;
+        preview.enrollment = crate::deployment::enrollment(self.journal, &fleet)?;
         let terms =
             serde_json::to_value(crate::deployment::PlacementTerms::PlacementPools(&preview))
                 .map_err(supplier)?;
@@ -73,6 +77,7 @@ impl Setup<'_> {
                 &held.operation(&id)?,
                 &id,
                 &retained,
+                preview.enrollment.as_ref(),
                 self.identity,
                 self.icp,
             )

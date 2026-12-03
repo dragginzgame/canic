@@ -45,6 +45,7 @@ impl Paged for Metadata {
     }
     fn head(&self) -> Self {
         Self {
+            coordinator: self.coordinator,
             maintenance: self.maintenance.clone(),
             bootstrap: self.bootstrap,
             history: vec![],

@@ -137,6 +137,22 @@ impl Network {
     }
 }
 
+pub(crate) fn placement_subnet(text: &str) -> Result<Principal> {
+    let invalid = || {
+        Error::Invalid(format!(
+            "subnet = {text:?} requires a canonical subnet principal"
+        ))
+    };
+    let id = principal(text).map_err(|_| invalid())?;
+    if id == Principal::anonymous()
+        || id == Principal::management_canister()
+        || id.to_text() != text
+    {
+        return Err(invalid());
+    }
+    Ok(id)
+}
+
 pub(crate) fn principal(text: &str) -> Result<Principal> {
     Principal::from_text(text).map_err(supplier)
 }

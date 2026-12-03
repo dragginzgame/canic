@@ -110,7 +110,10 @@ impl PlacementRows {
                 }
                 Key::Instances => pools.instances = Some(decode(b)),
                 Key::InstanceIncreases => pools.instance_increases = decode(b),
-                Key::Project(i) => push(&mut pools.projects, i, b),
+                Key::Project(i) => {
+                    let index = pools.append_project(decode(b));
+                    assert_eq!(ordinal(index), i, "missing project ordinal");
+                }
                 Key::Singleton => {
                     pools.singleton = Some(singleton::Registry {
                         grant: decode(b),

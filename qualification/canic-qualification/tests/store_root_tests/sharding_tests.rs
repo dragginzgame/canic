@@ -645,6 +645,17 @@ expires_at_ns = {}
         .await,
         Err(management::Refusal::Binding)
     );
+    assert_eq!(
+        configure_project(
+            &root,
+            &stored::InstancePool {
+                creation_budget: management::MAX_CREATION_BUDGET + 1,
+                ..projects.clone()
+            }
+        )
+        .await,
+        Err(management::Refusal::Binding)
+    );
     let configured = pic
         .update_call(root.id, root.operator, "approve_child_creation", source)
         .await

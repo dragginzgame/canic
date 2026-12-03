@@ -77,6 +77,7 @@ pub(super) struct Pools {
     instance_increases: Vec<u8>,
     instances: Option<stored::InstancePool>,
     projects: Vec<ProjectClaim>,
+    project_by_request: BTreeMap<[u8; 32], usize>,
     singleton: Option<singleton::Registry>,
     workers: BTreeMap<String, workers::Workers>,
     standby: standby::Inventory,
@@ -112,6 +113,18 @@ impl Acquisition {
 }
 
 impl Pools {
+    fn append_project(&mut self, claim: ProjectClaim) -> usize {
+        let index = self.projects.len();
+        assert!(
+            self.project_by_request
+                .insert(claim.request, index)
+                .is_none(),
+            "duplicate creation request"
+        );
+        self.projects.push(claim);
+        index
+    }
+
     pub(super) fn shard_pool_name(&self, slot: ChildId) -> Option<&str> {
         self.shard_at(slot)
             .map(|ledger| ledger.approval.pool.as_str())
@@ -357,6 +370,7 @@ fn existing_grant<G: PartialEq>(previous: &G, proposed: &G) -> Result<(), Refusa
 fn admit_grant<G>(
     grant: G,
     expires_at_ns: u64,
+    creation_budget: u64,
     prior: impl FnOnce(&super::State, &G) -> Option<Result<(), Refusal>>,
     validate: impl FnOnce(&G) -> Result<(), Refusal>,
     insert: impl FnOnce(&mut Pools, &mut PlacementRows, G) -> Result<(), Refusal>,
@@ -366,6 +380,9 @@ fn admit_grant<G>(
         return result;
     }
     admit_pool_change(false)?;
+    if creation_budget > canic_management_protocol::MAX_CREATION_BUDGET {
+        return Err(Refusal::Binding);
+    }
     validate(&grant)?;
     if expires_at_ns <= api::time() {
         return Err(Refusal::Time);
@@ -385,9 +402,11 @@ fn admit_grant<G>(
 /// Requires controller authority and a successfully opened Root.
 pub fn configure(a: ShardPool) -> Result<(), Refusal> {
     let expires = a.expires_at_ns;
+    let budget = a.creation_budget;
     admit_grant(
         a,
         expires,
+        budget,
         |state, a| {
             let pools = &state.pools;
             if a.max_shards > pools.pool_limit()
@@ -509,9 +528,11 @@ fn validate_pool_install(
 /// Requires the Root controller and an opened placement ledger.
 pub fn configure_instances(a: stored::InstancePool) -> Result<(), Refusal> {
     let expires = a.expires_at_ns;
+    let budget = a.creation_budget;
     admit_grant(
         a,
         expires,
+        budget,
         |state, a| {
             let pools = &state.pools;
             if a.max_instances > pools.pool_limit()
@@ -807,15 +828,6 @@ pub(super) fn validate_claims(state: &super::State) {
     });
     singleton::validate(state);
     let claims = &state.pools.projects;
-    assert_eq!(
-        claims
-            .iter()
-            .map(|claim| claim.request)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
-        claims.len(),
-        "duplicate creation request"
-    );
     let pools = &state.pools;
     for (_, asset) in &pools.standby {
         if let canic::sharding::standby::Asset::Claimed(id, allocation) = asset {
@@ -969,12 +981,7 @@ pub fn lookup_instance(request: &[u8; 32]) -> Placement {
                 .is_some_and(|grant| grant.hub == caller),
             "configured instance grant required"
         );
-        let Some(index) = state
-            .pools
-            .projects
-            .iter()
-            .position(|claim| &claim.request == request)
-        else {
+        let Some(&index) = state.pools.project_by_request.get(request) else {
             return Placement::Unknown;
         };
         let claim = &state.pools.projects[index];
@@ -1030,12 +1037,11 @@ fn instance(request: [u8; 32], paid: Option<payment::Settlement>) -> Placement {
     };
     STATE.with_borrow_mut(|s| {
         let state = s.as_mut().unwrap();
-        state.pools.projects.push(ProjectClaim {
+        let i = state.pools.append_project(ProjectClaim {
             request,
             generation,
             principal: None,
         });
-        let i = state.pools.projects.len() - 1;
         state
             .pool
             .put(&Key::Project(ordinal(i)), &state.pools.projects[i]);

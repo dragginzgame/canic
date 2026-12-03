@@ -11,6 +11,7 @@
         "canic",
         "canic-dormant",
         "canic-management-protocol",
+        "canic-coordinator",
         "canic-management",
         "canic-root",
         "example-counter",
@@ -26,6 +27,7 @@
       "changelog": "releases/runtime/CHANGELOG.md",
       "dependencies": [
         "canic",
+        "canic-coordinator",
         "canic-macros",
         "canic-management",
         "canic-management-protocol",

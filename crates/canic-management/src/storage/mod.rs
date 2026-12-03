@@ -127,6 +127,10 @@ impl Artifact {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Metadata {
+    // Unbound heads retain their original exact encoding. Bound heads carry
+    // the binding under a distinct tag which an older executable will refuse.
+    #[serde(skip)]
+    pub coordinator: Option<canic_management_protocol::coordinator::CoordinatorBinding>,
     pub maintenance: Option<store_maintenance::Status>,
     pub history: Vec<store_maintenance::Status>,
     pub bootstrap: Option<canic_management_protocol::stored::RootBootstrap>,
@@ -141,12 +145,7 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
         if !self.valid() {
             return Err("invalid management record");
         }
-        let payload =
-            ic_wire::evolution::encode_closed_core(self, ic_wire::Encoding::Payload, Self::LIMITS)
-                .map_err(|_| "management record budget")?;
-        let mut bytes = Self::TAG.to_vec();
-        bytes.extend(payload);
-        Ok(bytes)
+        encode_record(Self::TAG, self, Self::LIMITS)
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
@@ -162,11 +161,52 @@ pub(super) trait Record: Serialize + serde::de::DeserializeOwned {
     }
 }
 
+fn encode_record(
+    tag: &[u8; 4],
+    value: &impl Serialize,
+    limits: ic_wire::Limits,
+) -> Result<Vec<u8>, &'static str> {
+    let payload = ic_wire::evolution::encode_closed_core(value, ic_wire::Encoding::Payload, limits)
+        .map_err(|_| "management record budget")?;
+    let mut bytes = tag.to_vec();
+    bytes.extend(payload);
+    Ok(bytes)
+}
+
 impl Record for Metadata {
     const TAG: &'static [u8; 4] = b"CMET";
     const LIMITS: ic_wire::Limits = JOURNAL_LIMITS;
     fn valid(&self) -> bool {
         self.bootstrap.is_none_or(|policy| policy.valid())
+            && self.coordinator.is_none_or(|binding| binding.valid())
+    }
+
+    fn encode(&self) -> Result<Vec<u8>, &'static str> {
+        if !self.valid() {
+            return Err("invalid management metadata");
+        }
+        match self.coordinator {
+            None => encode_record(Self::TAG, self, Self::LIMITS),
+            Some(binding) => encode_record(b"CMCO", &(self, binding), Self::LIMITS),
+        }
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
+        let value: Self = if let Some(payload) = bytes.strip_prefix(b"CMCO") {
+            let (mut head, binding): (Self, _) = decode_payload(payload, Self::LIMITS)
+                .map_err(|_| "invalid bound management metadata")?;
+            head.coordinator = Some(binding);
+            head
+        } else {
+            let payload = bytes
+                .strip_prefix(Self::TAG)
+                .ok_or("unsupported management record format")?;
+            decode_payload(payload, Self::LIMITS).map_err(|_| "invalid management metadata")?
+        };
+        value
+            .valid()
+            .then_some(value)
+            .ok_or("invalid management metadata")
     }
 }
 

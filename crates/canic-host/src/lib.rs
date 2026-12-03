@@ -54,12 +54,12 @@ pub use auth::{
 pub use canic_management_protocol::Phase as ManagementPhase;
 pub use config::{
     AppConfig, BuildInput, CanisterBinding, CanisterConfig, CanisterDefinition, ChildTopUp, Config,
-    DeploymentName, DiscoveredConfig, FleetConfig, FleetDeclaration, FleetLifetime, FleetNetwork,
-    FleetPolicy, LocalFrontend, PoolGrant, RegistryConfig, SelectedFleet, ShardPoolConfig,
-    SingletonConfig, SnapshotConfig, StandbyPoolConfig, UnboundLocal, WorkerPoolConfig,
-    add_app_canister, bind_canister, create_configured_plan, discover_configs, init_app,
-    init_config, init_fleet, init_local_fleet, init_workspace_app, load_config, load_declarations,
-    resolve_config_path,
+    CoordinatorConfig, DeploymentName, DiscoveredConfig, FleetConfig, FleetDeclaration,
+    FleetLifetime, FleetNetwork, FleetPolicy, LocalFrontend, PoolGrant, RegistryConfig,
+    SelectedFleet, ShardPoolConfig, SingletonConfig, SnapshotConfig, StandbyPoolConfig,
+    UnboundLocal, WorkerPoolConfig, add_app_canister, bind_canister, create_configured_plan,
+    discover_configs, init_app, init_config, init_fleet, init_local_fleet, init_workspace_app,
+    load_config, load_declarations, parse_creation_budget, resolve_config_path,
 };
 pub use fleet::{
     Availability, ChildApproval, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,

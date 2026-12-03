@@ -33,6 +33,7 @@ pub(crate) fn plan_preview<'a>(
             network,
             controller,
             capacity,
+            enrollment,
             standby,
             increases,
             routes,
@@ -42,6 +43,14 @@ pub(crate) fn plan_preview<'a>(
             workers,
         }) => {
             let mut text = pool_header(app, fleet, network, controller)?;
+            if let Some(e) = enrollment {
+                writeln!(
+                    text,
+                    "Permanent enrollment: Root {} on subnet {} with Coordinator {}",
+                    e.root, e.subnet, e.coordinator
+                )
+                .unwrap();
+            }
             pool_terms(
                 &mut text,
                 capacity.as_ref(),
@@ -241,7 +250,7 @@ pub(crate) fn render(state: &OperationStatus, journal: &Path) -> Result<String> 
     writeln!(
         output,
         "\nPlanned action: {}\nNetwork: {}\nNetwork binding: {}\nSigner: {}\nController: {}\nModule: {} ({} bytes)\nCreation debit ceiling: {} cycles\nNew-effect deadline: {} Unix seconds ({})",
-        match plan.action { canic_host::PlanAction::Call(_) => unreachable!("call rendered above"), canic_host::PlanAction::Auth(_) => "configure or revoke exact Auth grant (no deployment)", canic_host::PlanAction::Remove(_) => "remove exact Store release (no deployment)", canic_host::PlanAction::UpgradeStore { .. } => "Root upgrades Store, preserving its closed catalog and pins", canic_host::PlanAction::CreateStore { .. } => "create Store, hand control to Root and verify readiness", canic_host::PlanAction::Publish(_) => "publish artifact to Store (no deployment)", canic_host::PlanAction::MaintainRoot {..} => "upgrade Root, preserving child custody", canic_host::PlanAction::UpgradeChild {..} => "Root upgrades its existing child", canic_host::PlanAction::CreateChild(_) => "Root creates and installs its child", canic_host::PlanAction::BootstrapRoot {..} => "bootstrap fleet Root", canic_host::PlanAction::Create {..} => "create and install canister" },
+        match plan.action { canic_host::PlanAction::Call(_) => unreachable!("call rendered above"), canic_host::PlanAction::Auth(_) => "configure or revoke exact Auth grant (no deployment)", canic_host::PlanAction::Remove(_) => "remove exact Store release (no deployment)", canic_host::PlanAction::UpgradeStore { .. } => "Root upgrades Store, preserving its closed catalog and pins", canic_host::PlanAction::CreateStore { .. } => "create Store, hand control to Root and verify readiness", canic_host::PlanAction::Publish(_) => "publish artifact to Store (no deployment)", canic_host::PlanAction::MaintainRoot {..} => "upgrade Root, preserving child custody", canic_host::PlanAction::UpgradeChild {..} => "Root upgrades its existing child", canic_host::PlanAction::CreateChild(_) => "Root creates and installs its child", canic_host::PlanAction::CreateRootOnSubnet {..} => "bootstrap Root on the selected subnet", canic_host::PlanAction::BootstrapRoot {..} => "bootstrap fleet Root", canic_host::PlanAction::Create {..} => "create and install canister" },
         escape(&network),
         plan.network.binding_id()?,
         escape(&plan.signer),
@@ -480,6 +489,9 @@ fn render_fleet(state: &canic_host::FleetStatus, journal: &Path) -> Result<Strin
         }
     };
     let mut rows = vec![["Root".into(), evidence(Some(&state.root))]];
+    if let Some(c) = &state.coordinator {
+        rows.push(["Coordinator".into(), evidence(Some(c))]);
+    }
     rows.push([
         state.store.name.clone(),
         evidence(state.store.state.as_ref()),
@@ -565,6 +577,20 @@ pub(crate) fn fleet_preview(
         format!("{} debit ceiling", cycles(plan.root.creation_cycles())),
     ]];
     let mut modules = format!("Root module: {}\n", plan.root.artifact.sha256);
+    if let Some(c) = &plan.coordinator {
+        rows.insert(
+            0,
+            [
+                "[COORDINATOR]".into(),
+                "operator".into(),
+                format!("{} debit ceiling", cycles(c.creation_cycles())),
+            ],
+        );
+        writeln!(modules, "Coordinator module: {}", c.artifact.sha256).expect("String write");
+    }
+    if let canic_host::PlanAction::CreateRootOnSubnet { subnet, .. } = &plan.root.action {
+        writeln!(modules, "Root subnet: {subnet}").expect("String write");
+    }
     {
         let store = &plan.store;
         rows.push([
@@ -587,6 +613,10 @@ pub(crate) fn fleet_preview(
     )
     .expect("String write");
     if let canic_host::PlanAction::Create {
+        bootstrap: Some(policy),
+        ..
+    }
+    | canic_host::PlanAction::CreateRootOnSubnet {
         bootstrap: Some(policy),
         ..
     } = plan.root.action

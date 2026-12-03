@@ -23,9 +23,55 @@ pub(crate) async fn apply<'a>(
     location: &Path,
     operation: &str,
     step: &'a Plan,
+    enrollment: Option<&super::Enrollment>,
     identity: &str,
     icp: &Path,
 ) -> Result<Option<&'a application::Approval>> {
+    use canic_management_protocol::coordinator::{EnrollFleetRoot, PrepareRootEnrollment};
+    if let Some(call) = step.application_call()
+        && matches!(
+            call.method.as_str(),
+            PrepareRootEnrollment::NAME | EnrollFleetRoot::NAME
+        )
+        && !location
+            .join("call/signed.json")
+            .try_exists()
+            .map_err(supplier)?
+    {
+        let e = enrollment
+            .ok_or_else(|| Error::Invalid("missing approved Coordinator enrollment".into()))?;
+        let client = step.network.client()?;
+        let root = crate::network::principal(&e.root)?;
+        if crate::network::subnet(&client, &e.root).await?.to_text() != e.subnet {
+            return Err(Error::Blocked(
+                "Root placement differs from enrollment approval".into(),
+            ));
+        }
+        for (id, module) in [
+            (root, &e.root_module),
+            (
+                crate::network::principal(&e.coordinator)?,
+                &e.coordinator_module,
+            ),
+        ] {
+            crate::operation::controllers(&client, id, &step.signer).await?;
+            if crate::operation::module(&client, id).await? != *module {
+                return Err(Error::Blocked(format!(
+                    "installed module for {id} differs from enrollment approval"
+                )));
+            }
+        }
+        let target = if call.method == PrepareRootEnrollment::NAME {
+            &e.coordinator
+        } else {
+            &e.root
+        };
+        if &call.canister != target {
+            return Err(Error::Invalid(
+                "enrollment target differs from approval".into(),
+            ));
+        }
+    }
     match crate::operation::apply_at(journal, location, operation, identity, icp).await? {
         crate::ApplyOutcome::Publication { publication }
             if publication.status.as_ref().is_some_and(|s| s.published) =>
@@ -100,6 +146,47 @@ pub(crate) fn prepare(
         }))
         .chain(singleton.map(|(g, r)| (&r.component, &g.approval.reference.manifest, &g.request)));
     let mut steps = Vec::new();
+    if let Some(e) = &terms.enrollment {
+        use canic_management_protocol::coordinator::{
+            CoordinatorBinding, EnrollFleetRoot as Enroll, Enrollment,
+            PrepareRootEnrollment as Prepare,
+        };
+        let subnet = crate::network::principal(&e.subnet)?;
+        let pair = Enrollment {
+            subnet,
+            root: crate::network::principal(&e.root)?,
+        };
+        let binding = CoordinatorBinding {
+            subnet,
+            coordinator: crate::network::principal(&e.coordinator)?,
+        };
+        for (slot, target, method, arguments) in [
+            (
+                "coordinator",
+                &e.coordinator,
+                Prepare::NAME,
+                Prepare::encode_request(&pair).map_err(supplier)?,
+            ),
+            (
+                root,
+                &e.root,
+                Enroll::NAME,
+                Enroll::encode_request(&binding).map_err(supplier)?,
+            ),
+        ] {
+            steps.push(application::call_plan(
+                fleet,
+                slot,
+                target.clone(),
+                controller.into(),
+                vec!["fleet-start".into(), method.into(), slot.into()],
+                application::Request {
+                    method: method.into(),
+                    arguments,
+                },
+            )?);
+        }
+    }
     for (name, manifest, _) in grants.clone() {
         if manifest.release.name != *name {
             return Err(Error::Invalid(format!(
@@ -179,7 +266,10 @@ pub(crate) fn check_reply(method: &str, bytes: &[u8]) -> Result<()> {
             .map_err(supplier)?
             .map_err(|e| Error::Blocked(format!("{} refused placement: {e:?}", M::NAME)))
     }
+    use canic_management_protocol::coordinator::{EnrollFleetRoot, PrepareRootEnrollment};
     match method {
+        PrepareRootEnrollment::NAME => check::<PrepareRootEnrollment, _>(bytes),
+        EnrollFleetRoot::NAME => check::<EnrollFleetRoot, _>(bytes),
         stored::ConfigureSubnetCapacity::NAME => check::<stored::ConfigureSubnetCapacity, _>(bytes),
         stored::ConfigureStandby::NAME => check::<stored::ConfigureStandby, _>(bytes),
         stored::ApproveChildCreation::NAME => check::<stored::ApproveChildCreation, _>(bytes),
