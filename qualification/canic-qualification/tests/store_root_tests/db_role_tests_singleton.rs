@@ -117,19 +117,22 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
     );
     let config: canic_host::Config = toml::from_str(&source).unwrap();
     let fleet = config.select(None, None).unwrap();
-    let canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
-        pool_auth,
-        capacity: Some(capacity),
-        instances: Some(project),
-        singleton: Some(ledger),
-        ..
-    }) = canic_host::plan_fleet(
-        &dir,
+    let (
+        canic_host::PlacementPlan {
+            pool_auth,
+            capacity: Some(capacity),
+            instances: Some(project),
+            singleton: Some(ledger),
+            ..
+        },
+        _,
+    ) = canic_host::PlacementPlan::from_bindings(
         &dir.join("canic.toml"),
         &fleet,
         &root.operator.to_text(),
         None,
-        None,
+        pic.get_time().await.as_nanos_since_unix_epoch(),
+        |_, _| {},
     )
     .unwrap()
     else {

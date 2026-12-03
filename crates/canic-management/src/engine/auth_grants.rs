@@ -93,7 +93,7 @@ pub fn configure(grant: Grant, now: u64, eligible: impl FnOnce() -> bool) -> Res
         return Err(Error::Binding);
     }
     #[cfg(feature = "sharding")]
-    if pool::is_member(receiver) || pool::returned(receiver) {
+    if pool::has_membership(receiver) {
         return Err(Error::Binding);
     }
     if contains(receiver) {
@@ -160,7 +160,7 @@ fn change<T>(
 /// Requires an open, consistent store.
 pub fn revoke(grant: &Grant, now: u64) -> Result<(), Error> {
     #[cfg(feature = "sharding")]
-    pool::synchronize(grant.receiver, now)?;
+    pool::synchronize(grant.receiver, now, false)?;
     change(grant.receiver, Error::Closed, |authority| {
         authority.matches(grant)?;
         authority.revoke(now)
@@ -174,12 +174,11 @@ pub fn revoke(grant: &Grant, now: u64) -> Result<(), Error> {
 /// Requires an open, consistent store.
 pub fn snapshot(caller: Principal, request: Request, now: u64) -> Result<Snapshot, Error> {
     #[cfg(feature = "sharding")]
-    {
-        if pool::returned(caller) {
-            return Err(Error::Binding);
-        }
-        pool::synchronize(caller, now)?;
-    }
+    pool::synchronize(caller, now, true)?;
+    snapshot_authority(caller, request, now)
+}
+
+fn snapshot_authority(caller: Principal, request: Request, now: u64) -> Result<Snapshot, Error> {
     change(caller, Error::Binding, |authority| {
         authority.snapshot(caller, request, now)
     })

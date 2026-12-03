@@ -29,6 +29,19 @@ pub(crate) fn resolve(config: &Path, frontend: &LocalFrontend) -> Result<Fronten
 }
 
 impl Frontend {
+    pub(crate) fn check_program(&self) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !std::fs::metadata(&self.program)
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        {
+            return Err(Error::Invalid(format!(
+                "local_frontend.program requires an executable file at {}",
+                self.program.display()
+            )));
+        }
+        Ok(())
+    }
+
     pub(crate) fn check_port(&self) -> Result<()> {
         let url = format!("http://localhost:{}/", self.port);
         std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, self.port)).map_err(|error| {
@@ -164,18 +177,45 @@ mod tests {
         file(
             "server",
             r#"#!/usr/bin/env python3
-import socket, sys
+import sys
+from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 assert Path(sys.argv[1]).read_text() == 'verified connection'
-with socket.socket() as server:
-    server.bind(('127.0.0.1', int(sys.argv[2])))
-    server.listen()
+with HTTPServer(('127.0.0.1', int(sys.argv[2])), SimpleHTTPRequestHandler) as server:
     print('READY', flush=True)
-    while True:
-        conn, _ = server.accept()
-        conn.close()
+    server.serve_forever()
 "#,
         );
+        file(
+            "build",
+            r#"#!/bin/sh
+set -eu
+printf '<script src="app.js"></script>' > index.html
+printf 'document.title="counter";' > app.js
+"#,
+        );
+        let declaration = dir.path().join("canic.toml");
+        fs::write(
+            &declaration,
+            r#"[[apps.counter.local_prepare.artifacts]]
+frontend = true
+command = ["./build"]
+outputs = ["index.html", "app.js"]
+"#,
+        )
+        .unwrap();
+        let prepare = || {
+            canic_host::local_fleet::prepare_frontend(
+                &declaration,
+                "counter",
+                Path::new("unused"),
+                |_| {},
+            )
+            .unwrap()
+        };
+        prepare();
+        fs::remove_file(dir.path().join("app.js")).unwrap();
+        prepare();
         let opener = if cfg!(target_os = "macos") {
             "open"
         } else {
@@ -218,6 +258,26 @@ with socket.socket() as server:
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        let fetched = Command::new("python3")
+            .arg("-c")
+            .arg(
+                r#"
+from sys import argv
+from urllib.request import urlopen
+from urllib.parse import urljoin
+from html.parser import HTMLParser
+class Page(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        if tag == 'script':
+            self.script = dict(attrs)['src']
+page = Page()
+page.feed(urlopen(argv[1], timeout=3).read().decode())
+assert urlopen(urljoin(argv[1], page.script), timeout=3).read() == b'document.title="counter";'
+"#,
+            )
+            .arg(&url)
+            .status()
+            .unwrap();
         assert!(
             Command::new("kill")
                 .arg("-INT")
@@ -228,6 +288,7 @@ with socket.socket() as server:
         );
         let output = child.wait_with_output().unwrap();
         assert!(output.status.success());
+        assert!(fetched.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains(&url));
         assert!(std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
     }

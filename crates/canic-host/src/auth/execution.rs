@@ -85,17 +85,15 @@ pub(crate) async fn apply(
 }
 
 pub(crate) fn status(dir: &Path, plan: &Plan) -> Result<crate::CanisterStatus> {
-    Ok(crate::CanisterStatus {
-        operation: plan.digest()?,
-        plan: plan.clone(),
-        effects: std::collections::BTreeMap::from([(
+    Ok(crate::CanisterStatus::from_effects(
+        plan.digest()?,
+        plan,
+        std::collections::BTreeMap::from([(
             "auth".into(),
             operation::attempt_state(&dir.join("auth"))?,
         )]),
-        receipt: None,
-        management: None,
-        detail: crate::StatusDetail::Auth {
+        crate::StatusDetail::Auth {
             auth: receipt(dir, plan)?,
         },
-    })
+    ))
 }

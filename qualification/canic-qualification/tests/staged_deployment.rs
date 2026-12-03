@@ -213,6 +213,19 @@ async fn bootstrap_then_publish_and_apply_placement() {
     let extra_id = extra["operation"].as_str().unwrap();
     assert_eq!(extra["fleet_plan"]["fleet_origin"], id);
     assert_eq!(scoped(&["bootstrap", "review"])["operation"], extra_id);
+    let wrong_route = run(&[
+        "bootstrap",
+        "review",
+        "--subnet",
+        &other_subnet,
+        "--local-routing-canister",
+        &routing.to_text(),
+    ]);
+    assert!(!wrong_route.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong_route.stderr)
+            .contains("subnet reservation differs from its original approval")
+    );
     let extra = scoped(&["bootstrap", "apply", extra_id]);
     assert_eq!(extra["children"], json!([]));
     let new_root = extra["root"]["canister"].as_str().unwrap();
@@ -248,19 +261,21 @@ async fn bootstrap_then_publish_and_apply_placement() {
         new_root
     );
     assert_eq!(ok(&["bootstrap", "review"])["operation"], id);
-    let status = Command::new(std::env::var_os("CANIC_CLI").unwrap())
-        .current_dir(path)
-        .args(["fleet", "status", "--config", "canic.toml", "--json"])
-        .output()
-        .unwrap();
-    assert!(
-        status.status.success(),
-        "{}",
-        String::from_utf8_lossy(&status.stderr)
-    );
-    let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    let status = || {
+        let output = Command::new(std::env::var_os("CANIC_CLI").unwrap())
+            .current_dir(path)
+            .args(["fleet", "status", "--config", "canic.toml", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
     assert_eq!(
-        status["stages"]["subnets"][0],
+        status()["stages"]["subnets"][0],
         json!({"subnet": other_subnet, "root": new_root, "store":new_store.to_text(), "enrolled":true})
     );
     let extra_dir = path
@@ -268,6 +283,59 @@ async fn bootstrap_then_publish_and_apply_placement() {
         .join(id)
         .join(format!("subnet-{other_subnet}"))
         .join(extra_id);
+    let original = path.join("journal").join(id);
+    for base in [&original, &extra_dir] {
+        let approval = base.join("placement-approved");
+        let saved = std::fs::read(&approval).unwrap();
+        // Historical completed reviews can reopen without this outer marker.
+        std::fs::remove_file(&approval).unwrap();
+        assert_eq!(status()["stages"]["subnets"][0]["enrolled"], true);
+
+        std::fs::write(&approval, "0".repeat(64)).unwrap();
+        let inconsistent = status();
+        assert!(inconsistent["stages"].is_null());
+        assert!(
+            inconsistent["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|issue| {
+                    issue
+                        .as_str()
+                        .unwrap()
+                        .contains("deployment marker differs from its approval")
+                })
+        );
+        std::fs::write(&approval, saved).unwrap();
+
+        let review = base.join("placement");
+        let saved_review = base.join("saved-review");
+        std::fs::rename(&review, &saved_review).unwrap();
+        let missing = status();
+        assert!(missing["stages"].is_null());
+        assert!(missing["issues"].as_array().unwrap().iter().any(|issue| {
+            issue
+                .as_str()
+                .unwrap()
+                .contains("restore its original journal")
+        }));
+        let lost = if base == &original {
+            run(&["placement", "review"])
+        } else {
+            run(&[
+                "placement",
+                "review",
+                "--subnet",
+                &other_subnet,
+                "--local-routing-canister",
+                &route,
+            ])
+        };
+        assert!(!lost.status.success());
+        assert!(String::from_utf8_lossy(&lost.stderr).contains("restore its original journal"));
+        assert!(!review.exists());
+        std::fs::rename(saved_review, &review).unwrap();
+    }
     std::fs::rename(&extra_dir, extra_dir.with_file_name("saved-install")).unwrap();
     assert!(
         !run(&[
@@ -282,12 +350,6 @@ async fn bootstrap_then_publish_and_apply_placement() {
         .success()
     );
     assert!(!extra_dir.exists());
-    let original = path.join("journal").join(id).join("placement");
-    std::fs::rename(&original, original.with_file_name("saved-review")).unwrap();
-    let lost = run(&["placement", "review"]);
-    assert!(!lost.status.success());
-    assert!(String::from_utf8_lossy(&lost.stderr).contains("restore its original journal"));
-    assert!(!original.exists());
     assert_eq!(
         owner.close(Duration::from_secs(10)).await,
         ic_testkit::server::Deletion::Attempted

@@ -13,7 +13,6 @@ const INTERVAL: Duration = Duration::from_secs(30);
 pub(crate) async fn collect(
     config_path: &Path,
     root: &Path,
-    managers: &[String],
     identity: Option<&canic_host::InspectionSession>,
     wallet: Option<&str>,
     configuration: Option<&canic_host::SelectedFleet>,
@@ -23,8 +22,7 @@ pub(crate) async fn collect(
     } else {
         None
     };
-    let mut snapshot =
-        canic_host::fleet_with_identity(root, managers, configuration, identity).await?;
+    let mut snapshot = canic_host::fleet_with_identity(root, configuration, identity).await?;
     if let Some(config) = configuration
         && snapshot
             .canisters

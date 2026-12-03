@@ -120,7 +120,7 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
 }
 
 #[test]
-fn automatic_root_observations_keep_exact_networks_and_deduplicate_explicit_selection() {
+fn automatic_root_observations_keep_exact_networks_and_deduplicate_configured_roots() {
     let first = Network::Mainnet;
     let second = Network::Local {
         url: "http://localhost:8000/".into(),
@@ -135,29 +135,17 @@ fn automatic_root_observations_keep_exact_networks_and_deduplicate_explicit_sele
     let root = operations[0].creation().unwrap().manager.clone();
     let targets = BTreeMap::from([
         ((operations[0].network_id.clone(), root.clone()), first),
-        ((operations[1].network_id.clone(), root.clone()), second),
+        ((operations[1].network_id.clone(), root), second),
     ]);
-    let explicit = std::collections::BTreeSet::from([root]);
+
     assert_eq!(
-        select_managers(&operations, &targets, &Default::default()).unwrap(),
+        select_managers(&operations, &targets, Default::default()).unwrap(),
         targets
     );
-    assert!(matches!(
-        select_managers(&operations, &targets, &explicit),
-        Err(Error::Invalid(_))
-    ));
-    let one = BTreeMap::from([targets
-        .first_key_value()
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .unwrap()]);
-    let matching: Vec<_> = operations
-        .into_iter()
-        .filter(|operation| {
-            one.keys()
-                .any(|(network, _)| *network == operation.network_id)
-        })
-        .collect();
-    assert_eq!(select_managers(&matching, &one, &explicit).unwrap(), one);
+    assert_eq!(
+        select_managers(&operations, &targets, targets.clone()).unwrap(),
+        targets
+    );
 }
 
 fn check_slot_report(
@@ -244,12 +232,8 @@ fn manager_observation_budget_includes_every_network_bound_owner() {
             )
         })
         .collect();
-    let explicit = targets
-        .keys()
-        .map(|(_, principal)| principal.clone())
-        .collect();
     assert!(matches!(
-        select_managers(&[], &targets, &explicit),
+        select_managers(&[], &targets, targets.clone()),
         Err(Error::Invalid(_))
     ));
 }
@@ -323,7 +307,7 @@ fn upgrade_only_inventory_selects_roots_by_exact_network() {
         ),
     ]);
     assert_eq!(
-        select_managers(&operations, &targets, &Default::default()).unwrap(),
+        select_managers(&operations, &targets, Default::default()).unwrap(),
         targets
     );
     assert!(operations.iter().all(|op| op.creation().is_none()));

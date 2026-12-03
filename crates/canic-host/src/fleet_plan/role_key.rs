@@ -1,23 +1,13 @@
 //! Resolve the one issuer output authorized by a receiver-enabled fleet plan.
 use super::{FleetPlan, Receipt, invalid};
 use crate::{Result, network::principal, signed, store, supplier};
+use canic::{method::Contract, topology::attestation::PrepareRoleKey};
 use std::path::Path;
 
-pub(crate) const METHOD: &str = "prepare_role_key";
-fn frame(direction: ic_wire::Direction) -> canic::method::Frame {
-    canic::method::Frame {
-        method: ic_wire::method_id(METHOD),
-        direction,
-    }
-}
+pub(crate) const METHOD: &str = PrepareRoleKey::NAME;
 
 pub(crate) fn request() -> Result<Vec<u8>> {
-    canic::method::encode_frame(
-        &(),
-        frame(ic_wire::Direction::Request),
-        canic_management_protocol::LIMITS,
-    )
-    .map_err(supplier)
+    PrepareRoleKey::encode_request(&()).map_err(supplier)
 }
 
 fn call(root: &Receipt) -> Result<signed::Call<'static>> {
@@ -38,13 +28,15 @@ pub(crate) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<
 }
 
 pub(crate) fn decode(reply: &[u8]) -> Result<[u8; 32]> {
-    let key: std::result::Result<ic_wire::Bytes<32>, canic::topology::attestation::RoleError> =
-        canic::method::decode_frame(
-            reply,
-            frame(ic_wire::Direction::Response),
-            canic_management_protocol::LIMITS,
-        )
-        .map_err(supplier)?;
+    let key: <PrepareRoleKey as Contract>::Output = canic::method::decode_frame(
+        reply,
+        canic::method::Frame {
+            method: PrepareRoleKey::ID,
+            direction: ic_wire::Direction::Response,
+        },
+        canic_management_protocol::LIMITS,
+    )
+    .map_err(supplier)?;
     let key = key
         .map_err(|e| crate::Error::Blocked(e.to_string()))?
         .into_vec();

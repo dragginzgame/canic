@@ -55,8 +55,6 @@ pub struct PlacementPlan {
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum FleetPlanning {
-    /// Independent pool approvals for a fleet with dedicated instances.
-    PlacementPools(PlacementPlan),
     /// Create or resume the original Root-plus-child approval.
     Create {
         /// Original approval digest.

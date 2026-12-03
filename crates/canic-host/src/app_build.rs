@@ -266,21 +266,11 @@ fn build_client(
     if !features.is_empty() {
         command.arg("--features").arg(features.join(","));
     }
-    let output = crate::process::capture(
-        &mut command,
-        8 * 1024 * 1024,
-        1024 * 1024,
-        Duration::from_secs(600),
-    )
-    .map_err(crate::artifact::cargo_failure)?;
+    let output = crate::artifact::build_output(&mut command)?;
     let mut executable = None;
-    for line in output
-        .split(|b| *b == b'\n')
-        .filter(|line| !line.is_empty())
-    {
-        let value: serde_json::Value = serde_json::from_slice(line).map_err(supplier)?;
-        if value["reason"] == "compiler-artifact"
-            && value["target"]["name"] == client
+    for record in crate::artifact::compiler_artifacts(&output) {
+        let value = record?;
+        if value["target"]["name"] == client
             && value["target"]["kind"] == serde_json::json!(["bin"])
             && let Some(path) = value["executable"].as_str()
             && executable.replace(PathBuf::from(path)).is_some()

@@ -652,16 +652,19 @@ async fn dedicated_receiver(
         fleet: "local".into(),
         config,
     };
-    let canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
-        instances: Some(plan),
-        ..
-    }) = canic_host::plan_fleet(
-        &dir,
+    let (
+        canic_host::PlacementPlan {
+            instances: Some(plan),
+            ..
+        },
+        _,
+    ) = canic_host::PlacementPlan::from_bindings(
         &dir.join("canic.toml"),
         &selection,
         &root.operator.to_text(),
         None,
-        None,
+        pic.get_time().await.as_nanos_since_unix_epoch(),
+        |_, _| {},
     )
     .unwrap()
     else {

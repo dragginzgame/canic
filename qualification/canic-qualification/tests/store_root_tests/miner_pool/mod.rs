@@ -166,6 +166,37 @@ async fn growth_park_reuse_and_capacity() {
             Asset::Empty(spare)
         )]
     );
+    let ready = async || {
+        let reply = pic
+            .query_call(
+                root.id,
+                outsider,
+                stored::ReadStandbyStatus::NAME,
+                stored::ReadStandbyStatus::encode_request(&()).unwrap(),
+            )
+            .await
+            .unwrap();
+        stored::ReadStandbyStatus::decode_reply(&reply)
+            .unwrap()
+            .unwrap()
+            .ready
+    };
+    assert_eq!(ready().await, 1);
+    use canic::sharding::payment::{AcquirePlacement, Demand, Payment};
+    let quote = pic
+        .update_call(
+            root.id,
+            pool,
+            AcquirePlacement::NAME,
+            crate::store_root_tests::placement_request(Demand::Worker("miner".into(), 0)),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        AcquirePlacement::decode_reply(&quote).unwrap(),
+        Ok(Payment::Quoted(quote)) if quote.spare == Some(spare)
+    ));
+    assert_eq!(ready().await, 0);
     let client = codec::output(&base.join("pool.wasm"));
     assert!(codec::encode(&client, &["tick".into(), "0".into(), "5".into()]).is_err());
     let mut originals = Vec::new();

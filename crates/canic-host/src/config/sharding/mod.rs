@@ -1,9 +1,7 @@
 //! Resolve an operator's shard-pool declaration against the chosen app and fleet.
 use super::{CanisterConfig, FleetConfig, name};
 mod plan;
-pub(crate) use plan::{
-    check_deadline, check_pool_requirement, placement_deadlines, placement_plan,
-};
+pub(crate) use plan::{check_deadline, check_pool_requirement, placement_deadlines};
 
 use crate::{Error, Result, supplier};
 use canic_management_protocol::stored;

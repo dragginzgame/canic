@@ -1,6 +1,9 @@
 //! Add infrastructure on another subnet under the original operator's fleet lock.
 use super::{Enrollment, PlacementReview, enrollment, original, placement_review};
-use crate::{Error, FleetPlanning, Network, Result, SelectedFleet, fleet_plan, store, supplier};
+use crate::{
+    Error, FleetPlan, FleetPlanning, Network, Result, SelectedFleet, fleet_plan, store, supplier,
+};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// A subnet addition scoped to the original installation, operator and network.
@@ -12,6 +15,13 @@ pub struct SubnetDeployment {
     fleet: SelectedFleet,
     journal: PathBuf,
     reservation: PathBuf,
+    retained: Option<(String, Box<FleetPlan>)>,
+}
+
+fn read_reservation(path: &Path) -> Result<String> {
+    let id: String = store::json(path)?;
+    crate::decode_hash(&id)?;
+    Ok(id)
 }
 
 impl SubnetDeployment {
@@ -84,9 +94,8 @@ impl SubnetDeployment {
         }
         let journal = base.join(format!("subnet-{subnet}"));
         let reservation = base.join(format!("subnet-{subnet}.json"));
-        if reservation.try_exists().map_err(supplier)? {
-            let id: String = store::json(&reservation)?;
-            crate::decode_hash(&id)?;
+        let retained = if reservation.try_exists().map_err(supplier)? {
+            let id = read_reservation(&reservation)?;
             let retained = fleet_plan::load(&journal.join(&id), &id)?;
             if retained.fleet_origin.as_ref() != Some(&parent)
                 || !retained.belongs(&fleet)
@@ -96,7 +105,10 @@ impl SubnetDeployment {
                     "subnet reservation differs from its original approval".into(),
                 ));
             }
-        }
+            Some((id, Box::new(retained)))
+        } else {
+            None
+        };
         Ok(Self {
             _owner: owner,
             parent,
@@ -105,6 +117,7 @@ impl SubnetDeployment {
             fleet,
             journal,
             reservation,
+            retained,
         })
     }
     /// Nested journal for this subnet alone.
@@ -121,21 +134,33 @@ impl SubnetDeployment {
     /// # Errors
     /// Refuses a changed or missing reservation.
     pub fn bootstrap(&self, config: &Path) -> Result<FleetPlanning> {
-        if self.reservation.try_exists().map_err(supplier)? {
-            let id: String = store::json(&self.reservation)?;
-            let dir = self.journal.join(&id);
-            let plan = fleet_plan::load(&dir, &id)?;
-            if fleet_plan::cancelled(&dir, &id)? {
+        let retained = match &self.retained {
+            Some(retained) => Some(Cow::Borrowed(retained)),
+            // The same handle may have published the reservation on a previous review.
+            None if self.reservation.try_exists().map_err(supplier)? => {
+                let id = read_reservation(&self.reservation)?;
+                let plan = fleet_plan::load(&self.journal.join(&id), &id)?;
+                Some(Cow::Owned((id, Box::new(plan))))
+            }
+            None => None,
+        };
+        if let Some(retained) = retained {
+            let (id, plan) = retained.as_ref();
+            let dir = self.journal.join(id);
+            if fleet_plan::cancelled(&dir, id)? {
                 return Err(Error::Blocked(
                     "the original subnet approval was cancelled".into(),
                 ));
             }
-            return Ok(if fleet_plan::store_receipt(&dir, &plan)?.is_some() {
-                FleetPlanning::Unchanged { operation: id }
+            return Ok(if fleet_plan::store_receipt(&dir, plan)?.is_some() {
+                FleetPlanning::Unchanged {
+                    operation: id.clone(),
+                }
             } else {
+                let (operation, fleet_plan) = retained.into_owned();
                 FleetPlanning::Create {
-                    operation: id,
-                    fleet_plan: Box::new(plan),
+                    operation,
+                    fleet_plan,
                 }
             });
         }
@@ -163,7 +188,7 @@ impl SubnetDeployment {
     /// # Errors
     /// Refuses an absent or conflicting reservation.
     pub fn check_bootstrap(&self, digest: &str) -> Result<()> {
-        if store::json::<String>(&self.reservation)? != digest {
+        if read_reservation(&self.reservation)? != digest {
             return Err(Error::Blocked(
                 "subnet bootstrap digest differs from the original reservation".into(),
             ));
@@ -210,8 +235,7 @@ pub(super) fn additions(base: &Path, origin: &str) -> Result<Vec<SubnetStatus>> 
             continue;
         };
         crate::network::placement_subnet(subnet)?;
-        let id: String = store::json(&entry.path())?;
-        crate::decode_hash(&id)?;
+        let id = read_reservation(&entry.path())?;
         let journal = base.join(format!("subnet-{subnet}"));
         let dir = journal.join(&id);
         let plan = fleet_plan::load(&dir, &id)?;
@@ -222,20 +246,7 @@ pub(super) fn additions(base: &Path, origin: &str) -> Result<Vec<SubnetStatus>> 
                 "subnet receipt differs from fleet reservation".into(),
             ));
         }
-        let placement = dir.join("placement");
-        let enrolled = if placement.try_exists().map_err(supplier)? {
-            super::report(&journal, &placement, &id)?.complete
-        } else if dir
-            .join("placement-approved")
-            .try_exists()
-            .map_err(supplier)?
-        {
-            return Err(Error::Blocked(
-                "approved subnet enrollment review is missing".into(),
-            ));
-        } else {
-            false
-        };
+        let enrolled = super::retained_placement(&journal, &dir, &id)?.is_some_and(|r| r.complete);
         statuses.push(SubnetStatus {
             subnet: subnet.into(),
             root: fleet_plan::root_receipt(&dir, &plan)?.map(|r| r.canister),
@@ -265,7 +276,7 @@ pub(crate) async fn before_create(
         .ancestors()
         .nth(2)
         .ok_or_else(|| Error::Invalid("missing original fleet journal".into()))?;
-    let reserved: String = store::json(&base.join(format!("subnet-{subnet}.json")))?;
+    let reserved = read_reservation(&base.join(format!("subnet-{subnet}.json")))?;
     if reserved != id || base.file_name().and_then(|name| name.to_str()) != Some(origin) {
         return Err(Error::Blocked(
             "subnet creation requires its original fleet reservation".into(),

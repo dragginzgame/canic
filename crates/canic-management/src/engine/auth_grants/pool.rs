@@ -307,12 +307,22 @@ pub(crate) fn bind(receiver: Principal, generation: [u8; 32], placement: [u8; 32
     });
 }
 
+fn member(rows: &Rows, receiver: Principal) -> Option<Record> {
+    let record = read(rows, &member_key(receiver))?;
+    assert!(matches!(record, Record::Member { .. }), "pool member row");
+    Some(record)
+}
+
+pub(super) fn has_membership(receiver: Principal) -> bool {
+    with_rows(|rows| member(rows, receiver).is_some())
+}
+
 /// True while the original installation still holds the pool grant.
 #[must_use]
 pub fn is_member(receiver: Principal) -> bool {
     with_rows(|rows| {
         matches!(
-            read(rows, &member_key(receiver)),
+            member(rows, receiver),
             Some(Record::Member {
                 returned: false,
                 ..
@@ -326,7 +336,7 @@ pub fn is_member(receiver: Principal) -> bool {
 pub fn returned(receiver: Principal) -> bool {
     with_rows(|rows| {
         matches!(
-            read(rows, &member_key(receiver)),
+            member(rows, receiver),
             Some(Record::Member { returned: true, .. })
         )
     })
@@ -334,7 +344,7 @@ pub fn returned(receiver: Principal) -> bool {
 
 /// Seal receiver authority in the transaction that closes role issuance.
 pub(crate) fn seal(receiver: Principal, generation: [u8; 32], now: u64) {
-    let member = with_rows(|rows| read(rows, &member_key(receiver)));
+    let member = with_rows(|rows| member(rows, receiver));
     if let Some(Record::Member {
         generation: bound,
         returned: false,
@@ -346,80 +356,84 @@ pub(crate) fn seal(receiver: Principal, generation: [u8; 32], now: u64) {
     }
 }
 
+fn sealed_authority(rows: &Rows, receiver: Principal) -> Option<Vec<u8>> {
+    let bytes = rows.get(&receiver.as_slice().to_vec())?;
+    Authority::reopen(receiver, &bytes)
+        .expect("retiring receiver authority")
+        .current_grant()
+        .2
+        .then_some(bytes)
+}
+
 /// Check the exact sealed installation before allowing its retirement.
 /// # Panics
 /// Traps if Root cannot reopen its retained receiver authority.
 #[must_use]
 pub fn sealed(receiver: Principal, generation: [u8; 32]) -> bool {
     with_rows(|rows| {
-        matches!(read(rows,&member_key(receiver)),Some(Record::Member{generation:g,returned:false,..}) if g==generation)
-            && rows
-                .get(&receiver.as_slice().to_vec())
-                .is_some_and(|bytes| {
-                    Authority::reopen(receiver, &bytes)
-                        .expect("retiring receiver authority")
-                        .current_grant()
-                        .2
-                })
+        matches!(member(rows, receiver), Some(Record::Member { generation: g, returned: false, .. }) if g == generation)
+            && sealed_authority(rows, receiver).is_some()
     })
 }
 
 /// Called only while committing a verified, empty standby return.
 pub(crate) fn archive(receiver: Principal, generation: [u8; 32]) {
-    let member = with_rows(|rows| read(rows, &member_key(receiver)));
-    if let Some(Record::Member {
-        generation: bound,
-        placement,
-        returned: false,
-        ..
-    }) = member
-    {
+    with_rows(|rows| {
+        let Some(Record::Member {
+            generation: bound,
+            placement,
+            returned: false,
+            ..
+        }) = member(rows, receiver)
+        else {
+            return;
+        };
         assert_eq!(bound, generation, "return receiver generation");
-        assert!(
-            sealed(receiver, generation),
-            "return requires sealed receiver"
+        let authority = sealed_authority(rows, receiver).expect("return requires sealed receiver");
+        put(
+            rows,
+            key(3, &[receiver.as_slice(), &generation]),
+            &Record::Archived {
+                receiver,
+                generation,
+                placement,
+                authority,
+            },
         );
-        with_rows(|rows| {
-            let authority = rows
-                .get(&receiver.as_slice().to_vec())
-                .expect("retiring receiver");
-            put(
-                rows,
-                key(3, &[receiver.as_slice(), &generation]),
-                &Record::Archived {
-                    receiver,
-                    generation,
-                    placement,
-                    authority,
-                },
-            );
-            put(
-                rows,
-                member_key(receiver),
-                &Record::Member {
-                    receiver,
-                    generation,
-                    placement,
-                    returned: true,
-                    confirmed: false,
-                },
-            );
-        });
-    }
+        put(
+            rows,
+            member_key(receiver),
+            &Record::Member {
+                receiver,
+                generation,
+                placement,
+                returned: true,
+                confirmed: false,
+            },
+        );
+    });
 }
 
-pub(super) fn synchronize(receiver: Principal, now: u64) -> Result<(), Error> {
-    let Some((grant, revoked)) = with_rows(|rows| {
-        let Record::Member { placement, .. } = read(rows, &member_key(receiver))? else {
-            unreachable!()
-        };
-        let Some(Record::Policy { grant, revoked, .. }) = read(rows, &policy_key(&placement))
-        else {
-            panic!("missing receiver policy")
-        };
-        Some((grant, revoked))
-    }) else {
+pub(super) fn synchronize(receiver: Principal, now: u64, for_snapshot: bool) -> Result<(), Error> {
+    let Some(Record::Member {
+        placement,
+        returned,
+        ..
+    }) = with_rows(|rows| member(rows, receiver))
+    else {
         return Ok(());
+    };
+    if for_snapshot && returned {
+        return Err(Error::Binding);
+    }
+    synchronize_placement(receiver, placement, now)
+}
+
+fn synchronize_placement(receiver: Principal, placement: [u8; 32], now: u64) -> Result<(), Error> {
+    let Some(Record::Policy { grant, revoked, .. }) =
+        with_rows(|rows| read(rows, &policy_key(&placement)))
+    else {
+        panic!("missing receiver policy");
     };
     change(receiver, Error::Binding, |authority| {
         let (prior, generation, closed) = authority.current_grant();
@@ -457,17 +471,17 @@ pub fn exchange(
         confirmed,
         returned: false,
         ..
-    }) = with_rows(|rows| read(rows, &member_key(receiver)))
+    }) = with_rows(|rows| member(rows, receiver))
     else {
         return Err(Error::Binding);
     };
+    synchronize_placement(receiver, placement, now)?;
     match input {
         PoolRequest::Pull(request) => Ok(PoolReply::Snapshot {
-            snapshot: Box::new(super::snapshot(receiver, request, now)?),
+            snapshot: Box::new(super::snapshot_authority(receiver, request, now)?),
             confirmation_needed: !confirmed,
         }),
         PoolRequest::Accepted(request) => {
-            synchronize(receiver, now)?;
             change(receiver, Error::Binding, |a| {
                 a.accepts_confirmation(request, now)
                     .then_some(())
@@ -500,7 +514,7 @@ pub fn placement(value: canic::sharding::Placement) -> canic::sharding::Placemen
     if let Placement::Assigned(allocation, text) = &value
         && let Ok(receiver) = Principal::from_text(text)
         && with_rows(
-            |rows| matches!(read(rows,&member_key(receiver)),Some(Record::Member{generation,confirmed:false,returned:false,..}) if generation==allocation.generation),
+            |rows| matches!(member(rows,receiver),Some(Record::Member{generation,confirmed:false,returned:false,..}) if generation==allocation.generation),
         )
     {
         return Placement::EnrollmentPending(allocation.clone(), text.clone());

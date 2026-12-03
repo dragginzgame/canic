@@ -22,6 +22,8 @@ struct ArtifactBuild {
     #[serde(default)]
     pass_local_operator: bool,
     #[serde(default)]
+    frontend: bool,
+    #[serde(default)]
     verify: Option<Vec<String>>,
 }
 
@@ -94,6 +96,7 @@ pub(crate) fn run(
     path: &Path,
     app: &str,
     icp: &Path,
+    frontend: bool,
     mut report: impl FnMut(&str),
 ) -> Result<Option<(String, String)>> {
     let source = read_source_file::<toml::Value>(path)?;
@@ -111,10 +114,10 @@ pub(crate) fn run(
     let identity = setup
         .artifacts
         .iter()
-        .any(|recipe| recipe.pass_local_operator)
+        .any(|recipe| recipe.frontend == frontend && recipe.pass_local_operator)
         .then(|| crate::signed::local_operator(icp))
         .transpose()?;
-    for recipe in &setup.artifacts {
+    for recipe in setup.artifacts.iter().filter(|r| r.frontend == frontend) {
         let operator = identity
             .as_ref()
             .filter(|_| recipe.pass_local_operator)

@@ -2,6 +2,23 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.302.1] - 2026-12-03
+
+### 🛠️ Operator tools
+
+- Use the same ready-spare rule for allocation, refill, and reporting. The refill timer skips report-only retirement counts. [Canic #205 — Share standby availability and keep refill scheduling independent of report fields](https://github.com/dragginzgame/canic/issues/205)
+- Reuse the receiver's retained pool membership when admitting a grant, pulling a snapshot, acknowledging enrollment, or archiving a retirement. [Canic #206 — Read pooled Auth membership once per receiver decision](https://github.com/dragginzgame/canic/issues/206)
+- Use one retained upgrade order and artifact lookup for child custody evidence. [Canic #207 — Share indexed child custody reads across maintenance projections](https://github.com/dragginzgame/canic/issues/207)
+- Share stop and start observations between ordinary and application-hook upgrades. [Canic #208 — Share child stop and start observation checks across upgrade modes](https://github.com/dragginzgame/canic/issues/208)
+
+With a prepared local simulator, check spare reservations and refill, pooled receiver enrollment, and maintenance custody.
+
+```sh
+bash scripts/dev/test-store.sh miner
+bash scripts/dev/test-store.sh user-directory
+bash scripts/dev/test-store.sh root-maintenance
+```
+
 ## [0.302.0] - 2026-12-03
 
 ### ✨ Features

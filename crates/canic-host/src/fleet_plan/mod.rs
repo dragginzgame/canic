@@ -630,25 +630,20 @@ pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Resul
     for (index, child) in value.children() {
         let path = dir.join(record::child_leaf(index));
         let bytes = store::read(&path.join("module.wasm"), artifact::MAX_ARTIFACT_BYTES)?;
-        if artifact::admit_bounded(&bytes, artifact::MAX_ARTIFACT_BYTES)? != child.artifact
-            || crate::publication::release_manifest(child.release.release.clone(), &bytes)
-                != child.release
+        artifact::check_wasm_header_and_size(&bytes, artifact::MAX_ARTIFACT_BYTES)?;
+        // The validated fleet header binds the artifact hash and length to this manifest.
+        if crate::publication::release_manifest(child.release.release.clone(), &bytes)
+            != child.release
         {
             return Err(invalid());
         }
-        if path.join("plan.json").try_exists().map_err(supplier)? {
-            let receipt = root_receipt(dir, value)?.ok_or_else(invalid)?;
-            let expected = value.resolved_child(
-                dir,
-                &receipt,
-                &store_receipt(dir, value)?.ok_or_else(invalid)?,
-                index,
-            )?;
-            if plan::load(&path, &expected.digest()?)?.0 != expected {
-                return Err(invalid());
-            }
+        let expected = retained_child_plan(dir, value, index)?;
+        if let Some(plan) = &expected
+            && plan::load_header(&path, &plan.digest()?)? != *plan
+        {
+            return Err(invalid());
         }
-        releases::validate(dir, value, index, &bytes)?;
+        releases::validate(dir, value, index, expected.is_some())?;
     }
     {
         let definition = &value.store;
@@ -658,11 +653,10 @@ pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Resul
         {
             return Err(invalid());
         }
-        if path.join("plan.json").try_exists().map_err(supplier)? {
-            let expected = value.store_plan(&root_receipt(dir, value)?.ok_or_else(invalid)?)?;
-            if plan::load(&path, &expected.digest()?)?.0 != expected {
-                return Err(invalid());
-            }
+        if let Some(plan) = retained_store_plan(dir, value)?
+            && plan::load_header(&path, &plan.digest()?)? != plan
+        {
+            return Err(invalid());
         }
     }
     cancellation::read(dir, id)?;
@@ -712,7 +706,7 @@ pub(crate) fn root_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Recei
 /// Compare declarations with retained completion and approve creation, a child addition, upgrade or maintenance.
 /// Unfinished identical work retains its original schedule, even after expiry. No network calls.
 /// # Errors
-/// Pool fleets return an offline review of their bound infrastructure. Fixed-child plans refuse occupied fleet authority,
+/// Pool fleets require the deployment stages. Fixed-child plans refuse occupied fleet authority,
 /// unavailable artifacts, invalid budgets, journal corruption or concurrent writers.
 pub fn plan_fleet(
     journal: &Path,
@@ -728,19 +722,7 @@ pub fn plan_fleet(
         || !selected.config.policy.worker_pools.is_empty()
         || selected.config.standby_pool.is_some()
     {
-        if cycles.is_some() || execute_at_ns.is_some() {
-            return Err(Error::Invalid(
-                "pool growth uses its declared budget and deadline".into(),
-            ));
-        }
-        return crate::config::sharding::placement_plan(
-            config_path,
-            selected,
-            controller,
-            crate::deployment::shard_pin(journal, selected, controller)?,
-            |_, _| {},
-        )
-        .map(FleetPlanning::PlacementPools);
+        return Err(Error::Invalid("for a fleet with placement pools, use fleet deploy or fleet placement review after bootstrap".into()));
     }
     if selected
         .config
@@ -1054,8 +1036,9 @@ fn plan_permanent(
     }
     if !matches!(request, PermanentRequest::Converge { .. }) {
         let mut policy = selected.config.policy.clone();
-        policy.begin_review_window(crate::now()?)?;
-        crate::config::sharding::placement_deadlines(&policy)?;
+        let review_time = crate::now()?;
+        policy.begin_review_window(review_time)?;
+        crate::config::sharding::placement_deadlines(&policy, review_time)?;
         if let Some(policy) = &selected.config.standby_pool {
             crate::config::sharding::check_deadline(
                 "standby_pool",
@@ -1138,25 +1121,26 @@ fn plan_permanent(
     })
 }
 
+// The caller loads the plan and its artifacts under the journal lock for this attempt.
 pub(crate) async fn execute(
     dir: &Path,
     id: &str,
+    value: &FleetPlan,
     identity: &str,
     icp: &Path,
     reconcile: bool,
 ) -> Result<ApplyOutcome> {
-    let value = load(dir, id)?;
     if cancelled(dir, id)? {
         return Err(Error::Blocked(
             "this fleet approval was cancelled; plan and review a new operation".into(),
         ));
     }
     if let Some(origin) = &value.fleet_origin {
-        crate::deployment::subnet::before_create(dir, id, &value, origin).await?;
+        crate::deployment::subnet::before_create(dir, id, value, origin).await?;
     }
     let journal = dir.parent().ok_or_else(invalid)?;
     let root = if reconcile {
-        root_receipt(dir, &value)?.ok_or_else(|| {
+        root_receipt(dir, value)?.ok_or_else(|| {
             Error::Blocked("Root bootstrap has no retained receipt; resume fleet apply".into())
         })?
     } else {
@@ -1213,10 +1197,12 @@ pub(crate) async fn execute(
         if reconcile {
             operation::reconcile_at(journal, path, &plan.digest()?, identity, icp).await
         } else {
-            load(dir, id)?;
             operation::apply_at(journal, path, &plan.digest()?, identity, icp).await
         }
     };
+    if root_receipt(dir, value)?.as_ref() != Some(&root) {
+        return Err(invalid());
+    }
     let outcome = run(
         &dir.join("store"),
         &value.store_plan(&root)?,
@@ -1228,7 +1214,7 @@ pub(crate) async fn execute(
     };
     const MISSING_CHILD: &str = "reconciliation requires retained child admission for every approved slot; resume the original apply first";
     if reconcile {
-        releases::reconcile(dir, &value, identity, icp).await?;
+        releases::reconcile(dir, value, identity, icp).await?;
         for (index, _) in value.children() {
             if !dir
                 .join(record::child_leaf(index))
@@ -1240,16 +1226,17 @@ pub(crate) async fn execute(
             }
         }
     } else {
-        releases::apply(dir, &value, &root, &store, identity, icp).await?;
+        releases::apply(dir, value, &root, &store, identity, icp).await?;
         if value.issuer_service.is_some() {
-            issuer_service::prepare(dir, &value, &root, identity, icp).await?;
+            issuer_service::prepare(dir, value, &root, identity, icp).await?;
         }
         if value.prepares_role_key() {
-            role_key::prepare(dir, &value, &root, identity, icp).await?;
+            role_key::prepare(dir, value, &root, identity, icp).await?;
         }
     }
     let mut outcomes = Vec::new();
     for (index, definition) in value.children() {
+        releases::validate(dir, value, index, true)?;
         let child = value.resolved_child(dir, &root, &store, index)?;
         let outcome = run(&dir.join(record::child_leaf(index)), &child, MISSING_CHILD).await?;
         outcomes.push(crate::operation::ChildOutcome {
@@ -1271,19 +1258,24 @@ pub(crate) fn bootstrap_receipts(
     value: &FleetPlan,
 ) -> Result<std::collections::BTreeMap<String, Option<Receipt>>> {
     let root = value.root.deployment.as_ref().ok_or_else(invalid)?;
-    let mut slots = std::collections::BTreeMap::from([
-        (root.canister.clone(), root_receipt(dir, value)?),
-        (
-            value.store.deployment.canister.clone(),
-            store_receipt(dir, value)?,
-        ),
-    ]);
+    let root_receipt = root_receipt(dir, value)?;
+    let store_receipt = store_receipt(dir, value)?;
+    let mut slots = std::collections::BTreeMap::new();
     for (index, child) in value.children() {
+        let completion = history::child_completion(
+            dir,
+            value,
+            index,
+            root_receipt.as_ref(),
+            store_receipt.as_ref(),
+        )?;
         slots.insert(
             child.deployment.canister.clone(),
-            history::child_completion(dir, value, index)?.map(|(_, receipt)| receipt),
+            completion.map(|(_, receipt)| receipt),
         );
     }
+    slots.insert(root.canister.clone(), root_receipt);
+    slots.insert(value.store.deployment.canister.clone(), store_receipt);
     Ok(slots)
 }
 
@@ -1310,27 +1302,16 @@ pub(crate) fn status(dir: &Path, id: &str) -> Result<crate::FleetStatus> {
     let root = operation::status_at(&dir.join("root"), &value.root.digest()?)?;
     let store = crate::FleetStepStatus {
         name: value.store.deployment.canister.clone(),
-        state: store_state(dir, &value)?,
+        state: retained_store_plan(dir, &value)?
+            .map(|plan| operation::status_at(&dir.join("store"), &plan.digest()?))
+            .transpose()?,
     };
     let mut children = Vec::new();
     for (index, definition) in value.children() {
         let path = dir.join(record::child_leaf(index));
-        let state = if path.join("plan.json").try_exists().map_err(supplier)? {
-            let receipt = root_receipt(dir, &value)?.ok_or_else(invalid)?;
-            Some(operation::status_at(
-                &path,
-                &value
-                    .resolved_child(
-                        dir,
-                        &receipt,
-                        &store_receipt(dir, &value)?.ok_or_else(invalid)?,
-                        index,
-                    )?
-                    .digest()?,
-            )?)
-        } else {
-            None
-        };
+        let state = retained_child_plan(dir, &value, index)?
+            .map(|plan| operation::status_at(&path, &plan.digest()?))
+            .transpose()?;
         children.push(crate::FleetChildStatus {
             name: definition.deployment.canister.clone(),
             state,
@@ -1374,28 +1355,19 @@ pub(crate) fn inventory(
             now,
         )?);
     }
-    if dir.join("store/plan.json").try_exists().map_err(supplier)? {
-        let root = root_receipt(dir, &value)?.ok_or_else(invalid)?;
+    if let Some(plan) = retained_store_plan(dir, &value)? {
         records.push(crate::fleet::local_operation_at(
             &dir.join("store"),
-            &value.store_plan(&root)?.digest()?,
+            &plan.digest()?,
             now,
         )?);
     }
     for (index, _) in value.children() {
-        let path = dir.join(record::child_leaf(index));
-        if path.join("plan.json").try_exists().map_err(supplier)? {
-            let receipt = root_receipt(dir, &value)?.ok_or_else(invalid)?;
+        if let Some(plan) = retained_child_plan(dir, &value, index)? {
+            let path = dir.join(record::child_leaf(index));
             records.push(crate::fleet::local_operation_at(
                 &path,
-                &value
-                    .resolved_child(
-                        dir,
-                        &receipt,
-                        &store_receipt(dir, &value)?.ok_or_else(invalid)?,
-                        index,
-                    )?
-                    .digest()?,
+                &plan.digest()?,
                 now,
             )?);
         }
@@ -1429,20 +1401,35 @@ pub(crate) fn quiesce_publications(dir: &Path, id: &str, selected: &Plan) -> Res
 
 const STORE_CYCLES: u64 = 1_000_000_000_000;
 
-fn store_state(dir: &Path, value: &FleetPlan) -> Result<Option<crate::CanisterStatus>> {
+// Reconstruct materialized steps from the approved fleet and its verified receipts.
+fn retained_child_plan(dir: &Path, value: &FleetPlan, index: ChildId) -> Result<Option<Plan>> {
+    if !dir
+        .join(record::child_leaf(index))
+        .join("plan.json")
+        .try_exists()
+        .map_err(supplier)?
+    {
+        return Ok(None);
+    }
+    let root = root_receipt(dir, value)?.ok_or_else(invalid)?;
+    let store = store_receipt(dir, value)?.ok_or_else(invalid)?;
+    value.resolved_child(dir, &root, &store, index).map(Some)
+}
+
+fn retained_store_plan(dir: &Path, value: &FleetPlan) -> Result<Option<Plan>> {
     if !dir.join("store/plan.json").try_exists().map_err(supplier)? {
         return Ok(None);
     }
-    let root = root_receipt(dir, value)?.ok_or_else(invalid)?;
-    operation::status_at(&dir.join("store"), &value.store_plan(&root)?.digest()?).map(Some)
+    value
+        .store_plan(&root_receipt(dir, value)?.ok_or_else(invalid)?)
+        .map(Some)
 }
 
 pub(crate) fn store_receipt(dir: &Path, value: &FleetPlan) -> Result<Option<Receipt>> {
-    let path = dir.join("store");
-    if !path.join("plan.json").try_exists().map_err(supplier)? {
+    let Some(expected) = retained_store_plan(dir, value)? else {
         return Ok(None);
-    }
-    let root = root_receipt(dir, value)?.ok_or_else(invalid)?;
-    let (plan, bytes) = plan::load(&path, &value.store_plan(&root)?.digest()?)?;
+    };
+    let path = dir.join("store");
+    let (plan, bytes) = plan::load(&path, &expected.digest()?)?;
     operation::retained_receipt(&path, &plan, &bytes)
 }

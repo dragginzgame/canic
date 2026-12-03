@@ -376,7 +376,7 @@ async fn fleet_command_selects_text_or_json_without_a_browser() {
     assert_eq!(output["canisters"], serde_json::json!([]));
     assert_eq!(
         output["scope"],
-        "local deployment journal, configured identities, planned Roots and selected manager reports"
+        "local deployment journal, configured identities, journaled and configured Roots"
     );
     assert!(output.get("started_at_ns").is_some());
     assert!(!output.to_string().contains('\u{1b}'));

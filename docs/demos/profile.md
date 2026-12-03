@@ -36,7 +36,7 @@ read-only inspection from the repository root:
 
 ```sh
 canic fleet canister list --config qualification/fixtures/profile/canic.toml
-canic fleet status --config qualification/fixtures/profile/canic.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
+canic fleet status --config qualification/fixtures/profile/canic.toml
 ```
 
 No canister has been stopped, deleted, reassigned or reinstalled by retirement.

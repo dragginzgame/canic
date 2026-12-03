@@ -113,221 +113,227 @@ impl InstanceInstall<'_> {
     }
 }
 
-pub(crate) fn placement_plan(
-    config_path: &Path,
-    selected: &SelectedFleet,
-    controller: &str,
-    pin: Option<[u8; 32]>,
-    mut inspected: impl FnMut(&str, Vec<u8>),
-) -> Result<PlacementPlan> {
-    let principal = crate::network::principal(controller)?;
-    if principal.to_text() != controller
-        || principal == ic_platform_types::Principal::anonymous()
-        || principal.as_slice().is_empty()
-    {
-        return Err(Error::Invalid(
-            "expected a canonical controller principal".into(),
-        ));
-    }
-    let fleet = &selected.config;
-    let deadlines = check_inputs(selected, config_path)?;
-    use canic::{method::Contract, sharding::ConfigureShardRoutes};
-    let mut manifest = |component: &str, release: &ic_wasm_store_protocol::Release| -> Result<_> {
-        let (bytes, hooks) = checked_wasm(selected, config_path, component, true)?;
-        let manifest = crate::publication::release_manifest(release.clone(), &bytes);
-        inspected(component, bytes);
-        Ok((manifest, hooks))
-    };
-    let mut routes = BTreeMap::new();
-    let mut increases = Vec::new();
-    let mut shards = Vec::with_capacity(fleet.policy.shard_pools.len());
-    for pool in &fleet.policy.shard_pools {
-        let (manifest, upgrade_hooks) = manifest(&pool.component, &pool.release)?;
-        let args = install_args(config_path, pool.install_args.as_deref())?;
-        let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args, pin)?;
-        if let Some(old) = pool.increase_from {
-            let mut prior = approval.clone();
-            prior.max_shards = old;
-            increases.push(grant(
-                stored::IncreasePoolLimit::Shards(prior, approval.max_shards),
-                stored::INCREASE_POOL_LIMIT,
-            )?);
+impl PlacementPlan {
+    /// Encode grants for explicitly bound recipients and collect inspected Wasms and the signing deadline.
+    /// This constructs request data only. Operator review binds these inputs to bootstrap evidence.
+    /// # Errors
+    /// Returns invalid placement declarations, missing artifact or recipient bindings, and expired grants.
+    pub fn from_bindings(
+        config_path: &Path,
+        selected: &SelectedFleet,
+        controller: &str,
+        pin: Option<[u8; 32]>,
+        now: u64,
+        mut inspected: impl FnMut(&str, Vec<u8>),
+    ) -> Result<(PlacementPlan, u64)> {
+        let principal = crate::network::principal(controller)?;
+        if principal.to_text() != controller
+            || principal == ic_platform_types::Principal::anonymous()
+            || principal.as_slice().is_empty()
+        {
+            return Err(Error::Invalid(
+                "expected a canonical controller principal".into(),
+            ));
         }
-        let input = (approval.pool.clone(), pool.keys_per_shard);
-        routes.insert(
-            approval.pool.clone(),
-            PoolGrant {
-                request: ConfigureShardRoutes::encode_request(&input).map_err(supplier)?,
-                approval: input,
-            },
-        );
-        shards.push(creation_grant(
-            approval,
-            stored::ChildCreationGrant::Shared,
-        )?);
-    }
-    let instances = if let Some(pool) = &fleet.policy.registry {
-        let instance = registry_grant(
-            controller,
-            pool,
-            manifest(&pool.component, &pool.release)?,
-            selected,
-            config_path,
-            deadlines[pool.component.as_str()],
-        )?;
-        if let Some(old) = pool.increase_from {
-            let mut prior = instance.approval.clone();
-            prior.max_instances = old;
-            increases.push(grant(
-                stored::IncreasePoolLimit::Instances(prior, instance.approval.max_instances),
-                stored::INCREASE_POOL_LIMIT,
-            )?);
-        }
-        Some(instance)
-    } else {
-        None
-    };
-    let workers = fleet
-        .policy
-        .worker_pools
-        .iter()
-        .map(|p| {
-            worker_grant(
-                p,
-                manifest(&p.component, &p.release)?,
-                selected,
-                deadlines[p.component.as_str()],
-            )
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let standby = fleet
-        .standby_pool
-        .as_ref()
-        .map(|p| standby_grant(fleet, p))
-        .transpose()?;
-    let root = instances
-        .as_ref()
-        .or(workers.first())
-        .map(|g| &g.approval.root)
-        .or_else(|| standby.as_ref().map(|g| &g.approval.root))
-        .or_else(|| shards.first().map(|g| &g.approval.root));
-    if root.is_none() && fleet.policy.coordinator.is_none() {
-        return Err(Error::Invalid("no placement pools".into()));
-    }
-    let max_children = fleet
-        .policy
-        .subnet_child_limit
-        .unwrap_or(stored::DEFAULT_SUBNET_CHILD_LIMIT);
-    let capacity = root
-        .map(|root| {
-            grant(
-                stored::SubnetCapacity {
-                    root: root.clone(),
-                    max_children,
-                    allow_large_subnet: fleet.policy.allow_large_subnet,
+        let fleet = &selected.config;
+        let (deadlines, signing_cap) = placement_deadlines(&fleet.policy, now)?;
+        check_permanent_wasm(selected, config_path)?;
+        use canic::{method::Contract, sharding::ConfigureShardRoutes};
+        let mut manifest =
+            |component: &str, release: &ic_wasm_store_protocol::Release| -> Result<_> {
+                let (bytes, hooks) = checked_wasm(selected, config_path, component, true)?;
+                let manifest = crate::publication::release_manifest(release.clone(), &bytes);
+                inspected(component, bytes);
+                Ok((manifest, hooks))
+            };
+        let mut routes = BTreeMap::new();
+        let mut increases = Vec::new();
+        let mut shards = Vec::with_capacity(fleet.policy.shard_pools.len());
+        for pool in &fleet.policy.shard_pools {
+            let (manifest, upgrade_hooks) = manifest(&pool.component, &pool.release)?;
+            let args = install_args(config_path, pool.install_args.as_deref())?;
+            let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args, pin)?;
+            if let Some(old) = pool.increase_from {
+                let mut prior = approval.clone();
+                prior.max_shards = old;
+                increases.push(grant(
+                    stored::IncreasePoolLimit::Shards(prior, approval.max_shards),
+                    stored::INCREASE_POOL_LIMIT,
+                )?);
+            }
+            let input = (approval.pool.clone(), pool.keys_per_shard);
+            routes.insert(
+                approval.pool.clone(),
+                PoolGrant {
+                    request: ConfigureShardRoutes::encode_request(&input).map_err(supplier)?,
+                    approval: input,
                 },
-                stored::CONFIGURE_SUBNET_CAPACITY,
-            )
-        })
-        .transpose()?;
-
-    let singleton = if let (Some(policy), Some(registry)) = (&fleet.policy.registry, &instances)
-        && let Some(rule) = &policy.singleton
-    {
-        let receiver = fleet
-            .receiver_selected(&rule.component)
-            .then(|| {
-                fleet.pool_receiver_arguments(
-                    &rule.component,
-                    &policy.root,
-                    &registry.approval.root,
-                    Arguments::new(Vec::new()).map_err(supplier)?,
+            );
+            shards.push(creation_grant(
+                approval,
+                stored::ChildCreationGrant::Shared,
+            )?);
+        }
+        let instances = if let Some(pool) = &fleet.policy.registry {
+            let instance = registry_grant(
+                controller,
+                pool,
+                manifest(&pool.component, &pool.release)?,
+                selected,
+                config_path,
+                deadlines[pool.component.as_str()],
+            )?;
+            if let Some(old) = pool.increase_from {
+                let mut prior = instance.approval.clone();
+                prior.max_instances = old;
+                increases.push(grant(
+                    stored::IncreasePoolLimit::Instances(prior, instance.approval.max_instances),
+                    stored::INCREASE_POOL_LIMIT,
+                )?);
+            }
+            Some(instance)
+        } else {
+            None
+        };
+        let workers = fleet
+            .policy
+            .worker_pools
+            .iter()
+            .map(|p| {
+                worker_grant(
+                    p,
+                    manifest(&p.component, &p.release)?,
+                    selected,
+                    deadlines[p.component.as_str()],
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let standby = fleet
+            .standby_pool
+            .as_ref()
+            .map(|p| standby_grant(fleet, p))
+            .transpose()?;
+        let root = instances
+            .as_ref()
+            .or(workers.first())
+            .map(|g| &g.approval.root)
+            .or_else(|| standby.as_ref().map(|g| &g.approval.root))
+            .or_else(|| shards.first().map(|g| &g.approval.root));
+        if root.is_none() && fleet.policy.coordinator.is_none() {
+            return Err(Error::Invalid("no placement pools".into()));
+        }
+        let max_children = fleet
+            .policy
+            .subnet_child_limit
+            .unwrap_or(stored::DEFAULT_SUBNET_CHILD_LIMIT);
+        let capacity = root
+            .map(|root| {
+                grant(
+                    stored::SubnetCapacity {
+                        root: root.clone(),
+                        max_children,
+                        allow_large_subnet: fleet.policy.allow_large_subnet,
+                    },
+                    stored::CONFIGURE_SUBNET_CAPACITY,
                 )
             })
             .transpose()?;
-        let canister_type = fleet.canisters[&rule.component]
-            .canister_type
-            .clone()
-            .ok_or_else(|| {
-                Error::Invalid(format!(
-                    "singleton {:?} needs a declared type",
-                    rule.component
-                ))
-            })?;
-        super::super::positive_count("registry.singleton.maximum", rule.maximum, max_children)?;
-        let (manifest, upgrade_hooks) = manifest(&rule.component, &rule.release)?;
-        Some(Box::new(creation_grant(
-            stored::SingletonGrant {
-                receiver,
-                registry: registry.approval.hub.clone(),
-                canister_type,
-                reference: stored::Reference {
-                    upgrade_hooks,
-                    store: registry.approval.reference.store.clone(),
-                    manifest,
+
+        let singleton = if let (Some(policy), Some(registry)) = (&fleet.policy.registry, &instances)
+            && let Some(rule) = &policy.singleton
+        {
+            let receiver = fleet
+                .receiver_selected(&rule.component)
+                .then(|| {
+                    fleet.pool_receiver_arguments(
+                        &rule.component,
+                        &policy.root,
+                        &registry.approval.root,
+                        Arguments::new(Vec::new()).map_err(supplier)?,
+                    )
+                })
+                .transpose()?;
+            let canister_type = fleet.canisters[&rule.component]
+                .canister_type
+                .clone()
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "singleton {:?} needs a declared type",
+                        rule.component
+                    ))
+                })?;
+            super::super::positive_count("registry.singleton.maximum", rule.maximum, max_children)?;
+            let (manifest, upgrade_hooks) = manifest(&rule.component, &rule.release)?;
+            Some(Box::new(creation_grant(
+                stored::SingletonGrant {
+                    receiver,
+                    registry: registry.approval.hub.clone(),
+                    canister_type,
+                    reference: stored::Reference {
+                        upgrade_hooks,
+                        store: registry.approval.reference.store.clone(),
+                        manifest,
+                    },
+                    application: install_args(config_path, rule.install_args.as_deref())?,
+                    creation_budget: rule.creation_budget,
+                    maximum: rule.maximum,
+                    expires_at_ns: registry.approval.expires_at_ns,
                 },
-                application: install_args(config_path, rule.install_args.as_deref())?,
-                creation_budget: rule.creation_budget,
-                maximum: rule.maximum,
-                expires_at_ns: registry.approval.expires_at_ns,
-            },
-            stored::ChildCreationGrant::PerParent,
-        )?))
-    } else {
-        None
-    };
-    let mut pool_auth = BTreeMap::new();
-    for (name, config) in &fleet.policy.pool_auth {
-        let input = shards
-            .iter()
-            .find(|g| &g.approval.pool == name)
-            .map(|g| (&g.approval.arguments, &g.request))
-            .or_else(|| {
-                instances
-                    .iter()
-                    .chain(workers.iter())
-                    .find(|g| &g.approval.component == name)
-                    .map(|g| (&g.approval.arguments, &g.request))
-            })
-            .or_else(|| {
-                let rule = fleet.policy.registry.as_ref()?.singleton.as_ref()?;
-                let g = singleton.as_ref()?;
-                (&rule.component == name).then_some((g.approval.receiver.as_ref()?, &g.request))
-            })
-            .ok_or_else(|| {
-                Error::Invalid(format!(
-                    "pool_auth.{name} requires a declared placement pool with an Auth receiver"
-                ))
-            })?;
-        pool_auth.insert(
-            name.clone(),
-            config.resolve(name, input.0.as_slice(), input.1)?,
-        );
+                stored::ChildCreationGrant::PerParent,
+            )?))
+        } else {
+            None
+        };
+        let mut pool_auth = BTreeMap::new();
+        for (name, config) in &fleet.policy.pool_auth {
+            let input = shards
+                .iter()
+                .find(|g| &g.approval.pool == name)
+                .map(|g| (&g.approval.arguments, &g.request))
+                .or_else(|| {
+                    instances
+                        .iter()
+                        .chain(workers.iter())
+                        .find(|g| &g.approval.component == name)
+                        .map(|g| (&g.approval.arguments, &g.request))
+                })
+                .or_else(|| {
+                    let rule = fleet.policy.registry.as_ref()?.singleton.as_ref()?;
+                    let g = singleton.as_ref()?;
+                    (&rule.component == name).then_some((g.approval.receiver.as_ref()?, &g.request))
+                })
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "pool_auth.{name} requires a declared placement pool with an Auth receiver"
+                    ))
+                })?;
+            pool_auth.insert(
+                name.clone(),
+                config.resolve(name, input.0.as_slice(), input.1)?,
+            );
+        }
+        let plan = PlacementPlan {
+            pool_auth,
+            enrollment: None,
+            routes,
+            singleton,
+            capacity,
+            standby,
+            increases,
+            app: selected.app.clone(),
+            fleet: selected.fleet.clone(),
+            network: fleet.network.clone(),
+            controller: controller.to_owned(),
+            shards,
+            instances: instances.map(Box::new),
+            workers,
+        };
+        Ok((plan, signing_cap))
     }
-    Ok(PlacementPlan {
-        pool_auth,
-        enrollment: None,
-        routes,
-        singleton,
-        capacity,
-        standby,
-        increases,
-        app: selected.app.clone(),
-        fleet: selected.fleet.clone(),
-        network: fleet.network.clone(),
-        controller: controller.to_owned(),
-        shards,
-        instances: instances.map(Box::new),
-        workers,
-    })
 }
 
-fn check_inputs<'a>(
-    selected: &'a SelectedFleet,
-    config_path: &Path,
-) -> Result<BTreeMap<&'a str, u64>> {
+fn check_permanent_wasm(selected: &SelectedFleet, config_path: &Path) -> Result<()> {
     let fleet = &selected.config;
-    let deadlines = placement_deadlines(&fleet.policy)?;
     let dynamic = fleet.policy.dynamic_components();
     for (name, slot) in &fleet.canisters {
         if slot.wasm.is_some()
@@ -337,13 +343,14 @@ fn check_inputs<'a>(
             checked_wasm(selected, config_path, name, false)?;
         }
     }
-    Ok(deadlines)
+    Ok(())
 }
 
 pub(crate) fn placement_deadlines(
     policy: &crate::config::FleetPolicy,
-) -> Result<BTreeMap<&str, u64>> {
-    let now = crate::now()?;
+    now: u64,
+) -> Result<(BTreeMap<&str, u64>, u64)> {
+    let mut earliest = u64::MAX;
     for (name, grant) in &policy.pool_auth {
         if now < grant.not_before_ns || now >= grant.expires_at_ns {
             return Err(Error::Invalid(format!(
@@ -351,6 +358,7 @@ pub(crate) fn placement_deadlines(
                 grant.not_before_ns, grant.expires_at_ns
             )));
         }
+        earliest = earliest.min(grant.expires_at_ns);
     }
     let mut deadlines = BTreeMap::new();
     let shards = policy
@@ -373,9 +381,11 @@ pub(crate) fn placement_deadlines(
         )
     });
     for (kind, name, deadline) in shards.chain(registry).chain(workers) {
-        deadlines.insert(name.as_str(), check_deadline(kind, deadline, now)?);
+        let deadline = check_deadline(kind, deadline, now)?;
+        earliest = earliest.min(deadline);
+        deadlines.insert(name.as_str(), deadline);
     }
-    Ok(deadlines)
+    Ok((deadlines, earliest))
 }
 
 fn registry_grant(

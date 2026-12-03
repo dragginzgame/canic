@@ -1,6 +1,6 @@
 //! Start and verify a persistent fleet through the existing deployment journal.
-use super::{exists, selection, set_running};
-use crate::{ApplyOutcome, Error, FleetPlanning, Network, Result, SelectedFleet, store, supplier};
+use super::{exists, select_local, set_running};
+use crate::{Error, FleetPlanning, Network, Result, SelectedFleet, store, supplier};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -77,7 +77,8 @@ async fn start_inner(
     icp: &Path,
     mut stage: impl FnMut(StartupProgress<'_>),
 ) -> Result<PathBuf> {
-    let (app, fleet, dir, journal) = selection(path, app, fleet)?;
+    let declarations = crate::config::load_fleet_declarations(path, app, fleet)?;
+    let (app, fleet, dir, journal) = select_local(path, &declarations, app, fleet)?;
     stage(StartupProgress::Context(
         "Local fleet",
         &format!("{app} / {fleet}"),
@@ -88,24 +89,43 @@ async fn start_inner(
     let retained_lock = (exists(&dir)? || exists(&journal)?)
         .then(|| store::Store::open(&startup_path))
         .transpose()?;
+    if exists(&dir.join("pool-approvals.json"))? {
+        return Err(super::reset_required(
+            path,
+            &app,
+            &fleet,
+            &journal,
+            super::LEGACY_PLACEMENT,
+        ));
+    }
     super::require_complete_reset(&dir, &app, &fleet)?;
     if super::state(&dir)? == Some("interrupted") {
-        return Err(super::interrupted(&app, &fleet));
+        return Err(super::reset_required(
+            path,
+            &app,
+            &fleet,
+            &journal,
+            super::INTERRUPTED,
+        ));
     }
-    let (operations, issues) = crate::fleet::operation_ids(&journal, true)?;
-    if !issues.is_empty() {
-        return Err(Error::Blocked(issues.join(", ")));
+    let network = dir.join("network.json");
+    let network: Option<Network> = exists(&network)?
+        .then(|| store::json(&network))
+        .transpose()?;
+    let fresh =
+        crate::deployment::original_for(&journal, &app, &fleet, network.as_ref())?.is_none();
+    if !fresh && network.is_none() {
+        return Err(Error::Blocked(
+            "restore the retained local simulator network binding before restarting".into(),
+        ));
     }
-    let mut fresh = true;
-    for id in operations {
-        let dir = journal.join(&id);
-        if crate::fleet_plan::exists(&dir)? && !crate::fleet_plan::cancelled(&dir, &id)? {
-            fresh = false;
-            break;
-        }
+    if fresh && exists(&dir.join("connection.json"))? {
+        return Err(Error::Blocked(
+            "restore the installation journal for the existing local fleet".into(),
+        ));
     }
     let prepared_identity = if fresh {
-        crate::config::preparation::run(path, &app, icp, |detail| {
+        crate::config::preparation::run(path, &app, icp, false, |detail| {
             stage(StartupProgress::Context(
                 "Prepare local application",
                 detail,
@@ -123,11 +143,6 @@ async fn start_inner(
         Some(lock) => lock,
         None => store::Store::open(&startup_path)?,
     };
-    if fresh && exists(&dir.join("connection.json"))? {
-        return Err(Error::Blocked(
-            "restore the installation journal for the existing local fleet".into(),
-        ));
-    }
     // Fixture programs run beside canic.toml. Keep relative signer overrides
     // anchored to the CLI caller; bare executable names still resolve on PATH.
     let signer_path = if icp.components().count() > 1 {
@@ -135,7 +150,6 @@ async fn start_inner(
     } else {
         icp.to_owned()
     };
-    let declarations = crate::config::load_fleet_declarations(path, Some(&app), Some(&fleet))?;
     let (_, definition) = declarations.select_app(Some(&app))?;
     let mut declaration = definition.fleet_declaration(Some(&fleet))?.1.clone();
     stage(StartupProgress::Stage("Check local fleet configuration"));
@@ -151,6 +165,11 @@ async fn start_inner(
             "Placement approval expires (Unix ns)",
             &deadline.to_string(),
         ));
+    }
+    #[cfg(feature = "local-simulator")]
+    if super::state(&dir)? != Some("running") {
+        stage(StartupProgress::Stage("Check local simulator"));
+        super::runtime::server_directory(&path.canonicalize().map_err(supplier)?)?;
     }
     stage(StartupProgress::Working("Resolve fleet artifacts"));
     // Resolve prebuilt inputs directly. Recipes use the same builder as canic app build.
@@ -215,15 +234,7 @@ async fn start_inner(
             let outcome =
                 crate::deployment::apply_bootstrap(&journal, &selected, &operation, &identity, icp)
                     .await?;
-            if let ApplyOutcome::Fleet {
-                store: Some(_),
-                children,
-                ..
-            } = outcome
-                && children
-                    .iter()
-                    .all(|c| matches!(c.outcome, ApplyOutcome::Complete(_)))
-            {
+            if outcome.bootstrap_complete() {
                 break;
             }
             if Instant::now() >= deadline {
@@ -255,10 +266,8 @@ async fn start_inner(
     }
     let mut placement_approvals = Vec::new();
     if let Some(review) = crate::deployment::placement(&journal, path, &selected, &controller)? {
-        if selected.config.policy.review_window_secs.is_some()
-            && let FleetPlanning::PlacementPools(terms) = &review.terms
-        {
-            placement_deadline = terms.local_window_deadline();
+        if selected.config.policy.review_window_secs.is_some() {
+            placement_deadline = review.terms.local_window_deadline();
         }
         if !review.complete {
             crate::deployment::apply_placement(

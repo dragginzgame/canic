@@ -427,7 +427,7 @@ approved Wasm bytes. A never-planned project can be deleted locally. After plann
 archive its evidence first. Local deletion never removes canisters or refunds cycles.
 
 While Root works, `fleet status` automatically follows the Root in the retained
-fleet or child plan. No `--manager` flag or repeated apply is required for a progress view:
+fleet or child plan. Use either view to follow progress:
 
 ```sh
 canic fleet status
@@ -442,9 +442,7 @@ none of the 32 retained signed observation attempts. Root reports and reported
 child identity remain labelled separately from authenticated deployment evidence.
 
 Host queries permanent service slots through the end of the allocated roster on each selected current Root.
-This includes services created through another operator’s journal. Select a
-configured Root with `canic fleet status --manager ROOT_PRINCIPAL`; its principal
-must already have an exact configured network binding. Confirmed empty slots
+This includes services created through another operator’s journal. A configured Root is observed on its declared network by `canic fleet status`. Confirmed empty slots
 are omitted unless a local operation references them. An unavailable observation
 appears in the report. Terminal and browser views label occupied slots with
 their service position and an unambiguous local name or reported principal.

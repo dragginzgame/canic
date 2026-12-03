@@ -129,6 +129,14 @@ pub enum ApplyOutcome {
     },
 }
 
+impl ApplyOutcome {
+    /// Whether applying bootstrap has verified the Store and all permanent children.
+    #[must_use]
+    pub fn bootstrap_complete(&self) -> bool {
+        matches!(self, Self::Fleet { store: Some(_), children, .. } if children.iter().all(|c| matches!(c.outcome, Self::Complete(_))))
+    }
+}
+
 fn create_call(plan: &Plan, subnet: Option<Principal>) -> Result<Call<'static>> {
     if plan.store_root().is_some() != subnet.is_some() {
         return Err(Error::Invalid(
@@ -250,7 +258,8 @@ pub async fn apply(root: &Path, digest: &str, identity: &str, icp: &Path) -> Res
     let store = Store::open(root)?;
     let dir = store.operation(digest)?;
     if crate::fleet_plan::exists(&dir)? {
-        return crate::fleet_plan::execute(&dir, digest, identity, icp, false).await;
+        let plan = crate::fleet_plan::load(&dir, digest)?;
+        return crate::fleet_plan::execute(&dir, digest, &plan, identity, icp, false).await;
     }
     let plan: Plan = store::json(&dir.join("plan.json"))?;
     if matches!(plan.action, crate::PlanAction::Create { .. }) {
@@ -273,7 +282,8 @@ pub async fn reconcile(
     let store = Store::open(root)?;
     let dir = store.operation(digest)?;
     if crate::fleet_plan::exists(&dir)? {
-        return crate::fleet_plan::execute(&dir, digest, identity, icp, true).await;
+        let plan = crate::fleet_plan::load(&dir, digest)?;
+        return crate::fleet_plan::execute(&dir, digest, &plan, identity, icp, true).await;
     }
     reconcile_at(root, &dir, digest, identity, icp).await
 }
@@ -285,28 +295,7 @@ pub(crate) async fn reconcile_at(
     identity: &str,
     icp: &Path,
 ) -> Result<ApplyOutcome> {
-    let (plan, bytes) = plan::load(dir, digest)?;
-    if plan.application_call().is_some() {
-        return crate::application::apply(dir, &plan, &bytes, identity, icp, true).await;
-    }
-    if plan.auth().is_some() {
-        return crate::auth::apply(dir, &plan, identity, icp, true).await;
-    }
-    if plan.removal().is_some() {
-        return crate::publication::removal::apply(dir, &plan, &bytes, identity, icp, true).await;
-    }
-    if plan.store_upgrade_root().is_some() {
-        return crate::store_upgrade::apply(dir, &plan, &bytes, identity, icp, true).await;
-    }
-    if plan.publication().is_some() {
-        return crate::publication::apply(journal, dir, &plan, &bytes, identity, icp, true).await;
-    }
-    if plan.store_root().is_some() {
-        return apply_operation(journal, dir, digest, identity, icp, true).await;
-    }
-    crate::auth::permit_upgrade(journal, &plan)?;
-    let client = plan.network.client()?;
-    crate::managed::recovery::reconcile(dir, digest, &plan, identity, icp, &client).await
+    execute_operation(journal, dir, digest, identity, icp, Intent::Reconcile).await
 }
 
 // Caller holds the journal lock; fleet composition uses this same effect owner.
@@ -317,36 +306,55 @@ pub(crate) async fn apply_at(
     identity: &str,
     icp: &Path,
 ) -> Result<ApplyOutcome> {
-    apply_operation(journal, dir, digest, identity, icp, false).await
+    execute_operation(journal, dir, digest, identity, icp, Intent::Apply).await
 }
 
-async fn apply_operation(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Intent {
+    Apply,
+    Reconcile,
+}
+
+async fn execute_operation(
     journal: &Path,
     dir: &Path,
     digest: &str,
     identity: &str,
     icp: &Path,
-    read_only: bool,
+    intent: Intent,
 ) -> Result<ApplyOutcome> {
+    use crate::PlanAction;
     let (plan, wasm) = plan::load(dir, digest)?;
-    if plan.application_call().is_some() {
-        return crate::application::apply(dir, &plan, &wasm, identity, icp, false).await;
-    }
-    if plan.auth().is_some() {
-        return crate::auth::apply(dir, &plan, identity, icp, read_only).await;
+    let reconcile = intent == Intent::Reconcile;
+    match &plan.action {
+        PlanAction::Call(_) => {
+            return crate::application::apply(dir, &plan, &wasm, identity, icp, reconcile).await;
+        }
+        PlanAction::Auth(_) => {
+            return crate::auth::apply(dir, &plan, identity, icp, reconcile).await;
+        }
+        PlanAction::Remove(_) => {
+            return crate::publication::removal::apply(dir, &plan, &wasm, identity, icp, reconcile)
+                .await;
+        }
+        PlanAction::Publish(_) => {
+            return crate::publication::apply(journal, dir, &plan, &wasm, identity, icp, reconcile)
+                .await;
+        }
+        PlanAction::UpgradeStore { .. } => {
+            if !reconcile {
+                crate::auth::permit_upgrade(journal, &plan)?;
+            }
+            return crate::store_upgrade::apply(dir, &plan, &wasm, identity, icp, reconcile).await;
+        }
+        _ => {}
     }
     crate::auth::permit_upgrade(journal, &plan)?;
-    if plan.removal().is_some() {
-        return crate::publication::removal::apply(dir, &plan, &wasm, identity, icp, read_only)
+    let client = plan.network.client()?;
+    if reconcile && plan.store_root().is_none() {
+        return crate::managed::recovery::reconcile(dir, digest, &plan, identity, icp, &client)
             .await;
     }
-    if plan.store_upgrade_root().is_some() {
-        return crate::store_upgrade::apply(dir, &plan, &wasm, identity, icp, false).await;
-    }
-    if plan.publication().is_some() {
-        return crate::publication::apply(journal, dir, &plan, &wasm, identity, icp, false).await;
-    }
-    let client = plan.network.client()?;
     crate::store_bootstrap::verify_root(&client, &plan).await?;
     if let (
         Some(expected),
@@ -391,13 +399,7 @@ async fn apply_operation(
         }
         if plan.store_root().is_some() {
             crate::store_bootstrap::verify_placement(dir, &plan, expected, &client).await?;
-            store_install_evidence(dir, &plan, &wasm, expected)?;
-            signed::validate_retained(
-                &dir.join("handover"),
-                &plan,
-                &crate::store_bootstrap::handover(&plan, expected)?,
-            )?;
-            crate::store_bootstrap::retained(dir, &plan, expected)?;
+            verify_store_custody(dir, &plan, &wasm, expected)?;
         }
         verify_receipt(&client, &plan, digest, &receipt).await?;
         if !crate::maintenance::retained(dir, &plan)? {
@@ -412,7 +414,7 @@ async fn apply_operation(
             .join("handover/signed.json")
             .try_exists()
             .map_err(supplier)?;
-    if read_only && !handover_prepared {
+    if reconcile && !handover_prepared {
         return Err(Error::Blocked(
             "Store reconcile requires a retained handover attempt; use apply for approved effects"
                 .into(),
@@ -528,7 +530,7 @@ async fn apply_operation(
         crate::maintenance::observe(dir, &plan, true, identity, icp, &client).await?;
     }
     if plan.store_root().is_some() {
-        crate::store_bootstrap::finish(dir, &plan, canister, identity, icp, &client, read_only)
+        crate::store_bootstrap::finish(dir, &plan, canister, identity, icp, &client, reconcile)
             .await?;
     }
     let receipt = Receipt {
@@ -682,30 +684,17 @@ pub(crate) fn status_loaded(
     plan: Plan,
     bytes: &[u8],
 ) -> Result<CanisterStatus> {
-    if plan.application_call().is_some() {
-        return crate::application::status(dir, &plan, bytes);
-    }
-    if plan.auth().is_some() {
-        return crate::auth::status(dir, &plan);
-    }
-    if plan.removal().is_some() {
-        return crate::publication::removal::status(dir, &plan, bytes);
-    }
-    if plan.store_upgrade_root().is_some() {
-        return crate::store_upgrade::status(dir, &plan);
-    }
-    if plan.publication().is_some() {
-        return crate::publication::status(dir, digest, &plan, bytes);
-    }
     let mut effects = std::collections::BTreeMap::new();
     let effect_names: Vec<_> = match plan.action {
-        crate::PlanAction::Auth(_)
-        | crate::PlanAction::Call(_)
-        | crate::PlanAction::Remove(_)
-        | crate::PlanAction::Publish(_) => {
-            unreachable!("non-deployment status selected above")
+        crate::PlanAction::Call(_) => return crate::application::status(dir, &plan, bytes),
+        crate::PlanAction::Auth(_) => return crate::auth::status(dir, &plan),
+        crate::PlanAction::Remove(_) => {
+            return crate::publication::removal::status(dir, &plan, bytes);
         }
-        crate::PlanAction::UpgradeStore { .. } => unreachable!("Store status selected above"),
+        crate::PlanAction::Publish(_) => {
+            return crate::publication::status(dir, digest, &plan, bytes);
+        }
+        crate::PlanAction::UpgradeStore { .. } => return crate::store_upgrade::status(dir, &plan),
         crate::PlanAction::MaintainRoot { .. } => vec![
             crate::maintenance::BEFORE,
             "stop",
@@ -823,13 +812,17 @@ pub(crate) fn retained_receipt(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<
                 "Store receipt differs from approved creation".into(),
             ));
         }
-        store_install_evidence(dir, plan, bytes, canister)?;
-        signed::validate_retained(
-            &dir.join("handover"),
-            plan,
-            &crate::store_bootstrap::handover(plan, canister)?,
-        )?;
-        crate::store_bootstrap::retained(dir, plan, canister)?;
+        verify_store_custody(dir, plan, bytes, canister)?;
     }
     Ok(receipt)
+}
+
+fn verify_store_custody(dir: &Path, plan: &Plan, bytes: &[u8], canister: Principal) -> Result<()> {
+    store_install_evidence(dir, plan, bytes, canister)?;
+    signed::validate_retained(
+        &dir.join("handover"),
+        plan,
+        &crate::store_bootstrap::handover(plan, canister)?,
+    )?;
+    crate::store_bootstrap::retained(dir, plan, canister)
 }

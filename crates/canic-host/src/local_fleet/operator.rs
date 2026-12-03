@@ -115,11 +115,7 @@ pub(super) fn bind(
             return Err(Error::Blocked("local fleet controller binding is missing; restore the original controller.json before restarting".into()));
         }
         if let Some(seconds) = decl.placement_window_secs() {
-            if seconds <= crate::signed::SIGNING_WINDOW_NS / 1_000_000_000 {
-                return Err(Error::Invalid(format!(
-                    "local_placement_window_secs = {seconds}; fresh placement requires 301–604800 seconds to allow more than five minutes for signing"
-                )));
-            }
+            crate::config::validate_review_window(seconds)?;
             Operator::ReviewWindow {
                 controller: controller.into(),
                 seconds,
@@ -132,8 +128,9 @@ pub(super) fn bind(
     let deadline = operator.resolve(decl)?;
     if !existing {
         let mut policy = decl.policy.clone();
-        policy.begin_review_window(crate::now()?)?;
-        crate::config::sharding::placement_deadlines(&policy)?;
+        let now = crate::now()?;
+        policy.begin_review_window(now)?;
+        crate::config::sharding::placement_deadlines(&policy, now)?;
         store::put_json(&binding, &operator)?;
     }
     Ok(deadline)
@@ -198,7 +195,7 @@ creation_budget=1000
             Some(604_800_000_000_001)
         );
         assert!(
-            crate::config::sharding::placement_deadlines(&restored.policy)
+            crate::config::sharding::placement_deadlines(&restored.policy, crate::now().unwrap())
                 .unwrap_err()
                 .to_string()
                 .contains("expired")

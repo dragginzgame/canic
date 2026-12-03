@@ -70,21 +70,14 @@ async fn discovers_nine_children_without_local_deployment_records() {
         }}
     }}});
     std::fs::write(&config, toml::to_string(&value).unwrap()).unwrap();
-    let show = |manager: &str, report: &std::path::Path| {
+    let show = |report: &std::path::Path| {
         cli(
             &config,
-            &[
-                "fleet",
-                "status",
-                "--manager",
-                manager,
-                "--html",
-                report.to_str().unwrap(),
-            ],
+            &["fleet", "status", "--html", report.to_str().unwrap()],
         )
     };
     let stable = pic.get_stable_memory(root).await;
-    let empty = show(&root.to_text(), &directory.join("empty.html"));
+    let empty = show(&directory.join("empty.html"));
     assert_eq!(empty["canisters"].as_array().unwrap().len(), 1);
     assert_eq!(empty["managers"].as_array().unwrap().len(), 0);
     assert_eq!(empty["issues"], serde_json::json!([]));
@@ -133,7 +126,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
             "after-slot-{}.html",
             slot.service_index().unwrap() + 1
         ));
-        let observed = show(&root.to_text(), &report);
+        let observed = show(&report);
         assert_eq!(observed["operations"], serde_json::json!([]));
         assert_eq!(observed["issues"], serde_json::json!([]));
         assert_eq!(
@@ -168,15 +161,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
         Err(Refusal::Occupied)
     );
     let output = std::process::Command::new(std::env::var_os("CANIC_CLI").unwrap())
-        .args([
-            "fleet",
-            "status",
-            "--manager",
-            &root.to_text(),
-            "--color",
-            "never",
-            "--config",
-        ])
+        .args(["fleet", "status", "--color", "never", "--config"])
         .arg(&config)
         .output()
         .unwrap();
@@ -207,7 +192,7 @@ async fn discovers_nine_children_without_local_deployment_records() {
         serde_json::json!(old.to_text());
     std::fs::write(&config, toml::to_string(&value).unwrap()).unwrap();
     let stable = pic.get_stable_memory(old).await;
-    let unknown = show(&old.to_text(), &directory.join("older-root.html"));
+    let unknown = show(&directory.join("older-root.html"));
     assert_eq!(unknown["canisters"].as_array().unwrap().len(), 1);
     assert!(unknown["managers"].as_array().unwrap().is_empty());
     let issues = unknown["issues"].as_array().unwrap();

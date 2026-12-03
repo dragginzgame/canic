@@ -62,6 +62,24 @@ pub struct CanisterStatus {
     pub detail: StatusDetail,
 }
 
+impl CanisterStatus {
+    pub(crate) fn from_effects(
+        operation: String,
+        plan: &Plan,
+        effects: BTreeMap<String, AttemptState>,
+        detail: StatusDetail,
+    ) -> Self {
+        Self {
+            operation,
+            plan: plan.clone(),
+            effects,
+            detail,
+            receipt: None,
+            management: None,
+        }
+    }
+}
+
 /// Child creation and upgrade have different evidence contracts.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]

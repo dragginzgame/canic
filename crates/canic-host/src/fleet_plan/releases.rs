@@ -58,28 +58,25 @@ pub(super) fn publication_plan(child: &Plan, source: &StoredArtifact) -> Result<
     Ok(value)
 }
 
-pub(super) fn validate(dir: &Path, fleet: &FleetPlan, slot: ChildId, bytes: &[u8]) -> Result<()> {
-    let child = dir.join(record::child_leaf(slot));
-    let path = child.join("publication");
-    if !path.join("plan.json").try_exists().map_err(supplier)? {
-        if child.join("plan.json").try_exists().map_err(supplier)? {
-            return Err(invalid());
-        }
-        return Ok(());
-    }
-    let root = root_receipt(dir, fleet)?.ok_or_else(invalid)?;
-    let value = fleet.publication(
-        &root,
-        &store_receipt(dir, fleet)?.ok_or_else(invalid)?,
-        slot,
-    )?;
+pub(super) fn validate(
+    dir: &Path,
+    fleet: &FleetPlan,
+    slot: ChildId,
+    child_planned: bool,
+) -> Result<()> {
+    let Some((path, value)) = retained_publication(dir, fleet, slot)? else {
+        return if child_planned {
+            Err(invalid())
+        } else {
+            Ok(())
+        };
+    };
     let id = value.digest()?;
     if plan::load(&path, &id)?.0 != value {
         return Err(invalid());
     }
-    if child.join("plan.json").try_exists().map_err(supplier)?
-        && publication::receipt(&path, &value, &id, &publication::manifest(&value, bytes)?)?
-            .is_none()
+    if child_planned
+        && publication::receipt(&path, &value, &id, &fleet.child(slot)?.release)?.is_none()
     {
         return Err(invalid());
     }
@@ -112,7 +109,12 @@ pub(super) async fn apply(
             }
             store::put_json_in(&directory, std::ffi::OsStr::new("plan.json"), &value)?;
         }
-        validate(dir, fleet, slot, &bytes)?;
+        validate(
+            dir,
+            fleet,
+            slot,
+            child_dir.join("plan.json").try_exists().map_err(supplier)?,
+        )?;
         let id = value.digest()?;
         if !matches!(
             operation::apply_at(dir.parent().ok_or_else(invalid)?, &path, &id, identity, icp)

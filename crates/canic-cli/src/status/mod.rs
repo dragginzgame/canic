@@ -21,52 +21,47 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(crate) fn plan_preview<'a>(
-    plan: &'a canic_host::FleetPlanning,
-    journal: &Path,
-) -> Result<(Option<&'a str>, String)> {
-    use canic_host::FleetPlanning;
-    let mut text = match plan {
-        FleetPlanning::PlacementPools(canic_host::PlacementPlan {
-            app,
-            fleet,
-            network,
-            controller,
-            capacity,
-            enrollment,
-            standby,
-            increases,
-            routes,
-            pool_auth,
-            shards,
-            instances,
-            singleton,
-            workers,
-        }) => {
-            let mut text = pool_header(app, fleet, network, controller)?;
-            if let Some(e) = enrollment {
-                writeln!(
-                    text,
-                    "Permanent enrollment: Root {} on subnet {} with Coordinator {}",
-                    e.root, e.subnet, e.coordinator
-                )
-                .unwrap();
-            }
-            pool_terms(
-                &mut text,
-                capacity.as_ref(),
-                standby.as_ref().map(|g| &g.approval),
-                increases,
-            );
-            for (component, g) in pool_auth {
-                let scopes = g
-                    .terms
-                    .scopes
-                    .iter()
-                    .map(|s| escape(s))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                writeln!(
+pub(crate) fn placement_terms(plan: &canic_host::PlacementPlan) -> Result<String> {
+    let canic_host::PlacementPlan {
+        app,
+        fleet,
+        network,
+        controller,
+        capacity,
+        enrollment,
+        standby,
+        increases,
+        routes,
+        pool_auth,
+        shards,
+        instances,
+        singleton,
+        workers,
+    } = plan;
+    let mut text = pool_header(app, fleet, network, controller)?;
+    if let Some(e) = enrollment {
+        writeln!(
+            text,
+            "Permanent enrollment: Root {} on subnet {} with Coordinator {}",
+            e.root, e.subnet, e.coordinator
+        )
+        .unwrap();
+    }
+    pool_terms(
+        &mut text,
+        capacity.as_ref(),
+        standby.as_ref().map(|g| &g.approval),
+        increases,
+    );
+    for (component, g) in pool_auth {
+        let scopes = g
+            .terms
+            .scopes
+            .iter()
+            .map(|s| escape(s))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(
                     text,
                     "\nReceiver pool · {}\nPlacement approval: {}\nRoot: {}\nIssuer: {}\nKey: {}\nNetwork: {}\nAudience: {}\nRole: {}\nScopes: {}\nGrant window: {}–{} Unix ns",
                     escape(component),
@@ -81,65 +76,66 @@ pub(crate) fn plan_preview<'a>(
                     g.terms.not_before_ns,
                     g.terms.expires_at_ns
                 ).unwrap();
-            }
-            for shard in shards {
-                write_shard(
-                    &mut text,
-                    &shard.approval,
-                    routes[&shard.approval.pool].approval.1,
-                );
-            }
-            if let Some(instance) = instances {
-                write_allocation(&mut text, "Registry", &instance.approval);
-            }
-            if let Some(grant) = singleton {
-                let grant = &grant.approval;
-                writeln!(
-                    text,
-                    "\nSingleton · {}\nRegistry: {}\nChild limit: {}",
-                    escape(&grant.canister_type),
-                    grant.registry,
-                    grant.maximum
-                )
-                .unwrap();
-                pool_release(
-                    &mut text,
-                    &grant.reference,
-                    grant.creation_budget,
-                    grant.expires_at_ns,
-                );
-            }
-            for worker in workers {
-                write_allocation(&mut text, "Scaling workers", &worker.approval);
-            }
-            text
-        }
+    }
+    for shard in shards {
+        write_shard(
+            &mut text,
+            &shard.approval,
+            routes[&shard.approval.pool].approval.1,
+        );
+    }
+    if let Some(instance) = instances {
+        write_allocation(&mut text, "Registry", &instance.approval);
+    }
+    if let Some(grant) = singleton {
+        let grant = &grant.approval;
+        writeln!(
+            text,
+            "\nSingleton · {}\nRegistry: {}\nChild limit: {}",
+            escape(&grant.canister_type),
+            grant.registry,
+            grant.maximum
+        )
+        .unwrap();
+        pool_release(
+            &mut text,
+            &grant.reference,
+            grant.creation_budget,
+            grant.expires_at_ns,
+        );
+    }
+    for worker in workers {
+        write_allocation(&mut text, "Scaling workers", &worker.approval);
+    }
+    Ok(text)
+}
+
+pub(crate) fn plan_preview<'a>(
+    plan: &'a canic_host::FleetPlanning,
+    journal: &Path,
+) -> Result<(Option<&'a str>, String)> {
+    use canic_host::FleetPlanning;
+    match plan {
         FleetPlanning::Create {
             operation,
             fleet_plan,
-        } => {
-            return Ok((
-                Some(operation),
-                fleet_preview(operation, fleet_plan, journal)?,
-            ));
-        }
+        } => Ok((
+            Some(operation),
+            fleet_preview(operation, fleet_plan, journal)?,
+        )),
         FleetPlanning::AddChild { operation, .. }
         | FleetPlanning::Upgrade { operation, .. }
         | FleetPlanning::Maintenance { operation, .. }
-        | FleetPlanning::Publication { operation, .. } => {
-            return Ok((
-                Some(operation),
-                render(&canic_host::status(journal, operation)?, journal)?,
-            ));
-        }
-        FleetPlanning::Unchanged { .. } => return Ok((
+        | FleetPlanning::Publication { operation, .. } => Ok((
+            Some(operation),
+            render(&canic_host::status(journal, operation)?, journal)?,
+        )),
+        FleetPlanning::Unchanged { .. } => Ok((
             None,
             "No artifact changes. Matches retained completion; network state was not refreshed.\n"
                 .into(),
         )),
-    };
-    text.push_str("\nOffline review only. No operation submitted.\n");
-    Ok((None, text))
+    }
 }
 
 fn pool_header(app: &str, fleet: &str, network: &Network, controller: &str) -> Result<String> {

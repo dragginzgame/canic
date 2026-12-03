@@ -677,7 +677,6 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             link,
             serve,
             port,
-            manager,
             wallet,
             watch,
             scope,
@@ -693,7 +692,6 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 let mut snapshot = fleet::collect(
                     &config_path,
                     &state_dir,
-                    manager,
                     identity.as_ref().map(|_| &session),
                     wallet.as_deref(),
                     configuration.as_ref(),

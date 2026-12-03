@@ -336,9 +336,8 @@ pub(crate) async fn observe(
 fn select_managers(
     operations: &[FleetOperation],
     targets: &BTreeMap<(String, String), Network>,
-    explicit: &std::collections::BTreeSet<String>,
+    mut selected: BTreeMap<(String, String), Network>,
 ) -> Result<BTreeMap<(String, String), Network>> {
-    let mut selected = BTreeMap::new();
     for operation in operations {
         if let Some(manager) = operation.management_owner() {
             let key = (operation.network_id.clone(), manager.to_owned());
@@ -347,21 +346,6 @@ fn select_managers(
                 .ok_or_else(|| Error::Invalid("planned Root has no network binding".into()))?;
             selected.insert(key, network.clone());
         }
-    }
-    // Explicit principal-only selection still requires one unambiguous network.
-    // Automatic selection carries the exact network from each admitted plan.
-    for principal in explicit {
-        network::principal(principal)?;
-        let matches: Vec<_> = targets
-            .iter()
-            .filter(|((_, target), _)| target == principal)
-            .collect();
-        let [(key, network)] = matches.as_slice() else {
-            return Err(Error::Invalid(
-                "manager must be a known target on one unambiguous network".into(),
-            ));
-        };
-        selected.insert((*key).clone(), (*network).clone());
     }
     if selected.len() > 16 {
         return Err(Error::Invalid(
@@ -624,11 +608,7 @@ pub(crate) fn operation_ids(
         let entry = entry.map_err(supplier)?;
         let name = entry.file_name();
         let Some(id) = name.to_str() else { continue };
-        if id.len() != 64
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !store::is_operation_id(id) {
             continue;
         }
         if !entry.file_type().map_err(supplier)?.is_dir() {
@@ -652,19 +632,7 @@ pub(crate) fn operation_ids(
 /// Refuses unreadable inventory. Individual
 /// corrupt records and unavailable targets are retained as explicit partial results.
 pub async fn fleet(root: &Path) -> Result<Fleet> {
-    fleet_with_managers(root, &[]).await
-}
-
-/// Include planned Roots and explicit managers, at most sixteen network-bound owners.
-///
-/// Managers must be unambiguous known deployments. Public status is uncertified;
-/// worker module/controller metadata is independently read through certified state.
-/// No update, paid action, reconciliation or further child discovery occurs.
-///
-/// # Errors
-/// Refuses invalid/ambiguous manager selection or unreadable inventory.
-pub async fn fleet_with_managers(root: &Path, selected: &[String]) -> Result<Fleet> {
-    fleet_with_config(root, selected, None).await
+    fleet_with_config(root, None).await
 }
 
 async fn budgeted_observation<T>(
@@ -691,13 +659,12 @@ async fn budgeted_observation<T>(
 /// Observe a configured fleet, including undeployed named slots in its declaration.
 ///
 /// # Errors
-/// Refuses invalid configuration and the same inventory/selection failures as [`fleet_with_managers`].
+/// Refuses invalid configuration and unreadable inventory.
 pub async fn fleet_with_config(
     root: &Path,
-    selected: &[String],
     configuration: Option<&crate::SelectedFleet>,
 ) -> Result<Fleet> {
-    fleet_with_identity(root, selected, configuration, None).await
+    fleet_with_identity(root, configuration, None).await
 }
 
 /// Collect the same fleet view with optional controller-authenticated child discovery.
@@ -705,7 +672,6 @@ pub async fn fleet_with_config(
 /// Returns configuration, identity and journal errors.
 pub async fn fleet_with_identity(
     root: &Path,
-    selected: &[String],
     configuration: Option<&crate::SelectedFleet>,
     identity: Option<&crate::InspectionSession>,
 ) -> Result<Fleet> {
@@ -759,16 +725,18 @@ pub async fn fleet_with_identity(
         }
         operations.push(operation);
     }
-    let mut selected: std::collections::BTreeSet<_> = selected.iter().cloned().collect();
+    let mut selected = BTreeMap::new();
     if let Some(config) = configuration {
         let network_id = config.config.network.binding_id()?;
         for (slot, declaration) in &config.config.canisters {
             if let Some(id) = &declaration.id {
-                if identity.is_some()
-                    && declaration.canister_type.as_deref() == Some("root")
+                if declaration.canister_type.as_deref() == Some("root")
                     && declaration.parent.is_none()
                 {
-                    selected.insert(id.clone());
+                    selected.insert(
+                        (network_id.clone(), id.clone()),
+                        config.config.network.clone(),
+                    );
                 }
                 targets.insert(
                     (network_id.clone(), id.clone()),
@@ -787,7 +755,7 @@ pub async fn fleet_with_identity(
             }
         }
     }
-    let selected = select_managers(&operations, &targets, &selected)?;
+    let selected = select_managers(&operations, &targets, selected)?;
     let metric_targets = selected.clone();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     let mut installations = BTreeMap::new();
@@ -795,7 +763,7 @@ pub async fn fleet_with_identity(
     if let Some(identity) = identity {
         if selected.is_empty() {
             return Err(Error::Invalid(
-                "authenticated inventory needs a bound Root or --manager".into(),
+                "authenticated inventory needs a bound Root".into(),
             ));
         }
         for ((binding, root), network) in &selected {
@@ -1018,7 +986,7 @@ pub async fn fleet_with_identity(
         configuration: configuration.cloned(),
         started_at_ns,
         finished_at_ns: crate::now()?,
-        scope: "local deployment journal, configured identities, planned Roots and selected manager reports",
+        scope: "local deployment journal, configured identities, journaled and configured Roots",
         canisters,
         operations,
         issues,

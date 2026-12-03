@@ -117,14 +117,26 @@ pub fn bootstrap(policy: canic_management_protocol::stored::RootBootstrap) {
 }
 
 impl crate::storage::Journal {
-    fn custody(&self) -> canic_management_protocol::custody::Custody {
-        let mut upgrades = self.2.clone();
-        if self.1.approval.is_some() {
-            upgrades.push(self.1.clone());
+    fn current_upgrade(&self) -> Option<&canic_management_protocol::upgrade::Status> {
+        self.1.approval.as_ref().map(|_| &self.1)
+    }
+
+    fn upgrade_history(&self) -> impl Iterator<Item = &canic_management_protocol::upgrade::Status> {
+        self.2.iter().chain(self.current_upgrade())
+    }
+
+    fn upgrade_at(&self, index: usize) -> Option<&canic_management_protocol::upgrade::Status> {
+        if index == self.2.len() {
+            self.current_upgrade()
+        } else {
+            self.2.get(index)
         }
+    }
+
+    fn custody(&self) -> canic_management_protocol::custody::Custody {
         canic_management_protocol::custody::Custody {
             creation: self.0.clone(),
-            upgrades,
+            upgrades: self.upgrade_history().cloned().collect(),
         }
     }
 }
@@ -1017,5 +1029,37 @@ mod submission_tests {
                 ..Status::default()
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::Journal;
+    use canic_management_protocol::upgrade::{Approval, Status};
+
+    #[test]
+    fn archived_and_current_upgrades_keep_the_same_custody_ordinals() {
+        let upgrade = |hash| Status {
+            approval: Some(Approval {
+                manager: "root".into(),
+                child: "child".into(),
+                previous_module: [0; 32],
+                module_hash: [hash; 32],
+                execute_at_ns: 10,
+                expires_at_ns: 20,
+            }),
+            ..Status::default()
+        };
+        let mut journal = Journal::default();
+        journal.2.push(upgrade(1));
+        assert_eq!(journal.upgrade_at(1), None);
+
+        journal.1 = upgrade(2);
+        let custody = journal.custody();
+        assert_eq!(custody.upgrades, [upgrade(1), upgrade(2)]);
+        for (index, status) in custody.upgrades.iter().enumerate() {
+            assert_eq!(journal.upgrade_at(index), Some(status));
+        }
+        assert_eq!(journal.upgrade_at(2), None);
     }
 }

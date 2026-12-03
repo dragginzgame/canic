@@ -36,13 +36,14 @@ Any app can declare the files its local fleets need. For example, if the app’s
 
 ```toml
 [[apps.demo.local_prepare.artifacts]]
-outputs = ["dist/signup.js"]
+frontend = true
+outputs = ["dist/index.html", "dist/signup.js"]
 command = ["npm", "run", "build"]
 ```
 
-During `canic fleet start`, Canic checks the recipes in order. It runs a build when an output is missing or empty, or its previous build was interrupted. Commands run directly from the app directory with the local operator’s permissions. An optional `verify` argument array checks both existing and newly built files. A failed check stops startup and identifies the output. Listing apps or fleets never runs builds. If installation bytes depend on the selected local ICP account, the recipe can set `pass_local_operator = true`. Canic appends the public principal to the build and verification argument lists. Asset Library and Miner Pool use this to check that their retained installation inputs still match the selected operator.
+With a declared `local_frontend`, `canic fleet start --open` checks frontend recipes on every launch, including when the fleet is already installed. Canic runs the app’s build command if an output is missing or empty, or a previous build was interrupted. An optional `verify` command checks the outputs before startup continues. Both commands run from the app directory with the local operator’s permissions.
 
-A fixture that generates one persistent local fleet can also set `catalog = "inputs/catalog.toml"` under `[apps.demo.local_prepare]` and declare that file as a dedicated recipe output. Both declarations must agree on app, fleet, network and frontend. Paths in the catalog resolve from the checked-in declaration. Keep the original catalog and approved install inputs for restart and recovery.
+Leave `frontend` unset for installation inputs. Fresh fleet startup prepares those recipes before installation. A restart reuses the retained installation. Asset Library and Miner Pool set `pass_local_operator = true` to pass the selected operator’s public principal as the last argument to their build and verification commands.
 
 ## Initialize an app and fleet
 

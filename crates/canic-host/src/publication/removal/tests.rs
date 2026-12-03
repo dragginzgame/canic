@@ -57,6 +57,10 @@ fn retain_reply(dir: &Path, plan: &Plan, bytes: &[u8], deadline: u64, reply: &wi
 fn removal_retains_one_authority_and_fences_publication_before_submission() {
     let (dir, selection, source, publication, _) = source();
     let (id, plan) = create_removal_plan(&dir, &source, &selection, wire::Removal::Delete).unwrap();
+    // A leading plus is accepted by integer parsing but cannot name a journal operation.
+    let mut malformed = plan.removal().unwrap().clone();
+    malformed.publication_operation.replace_range(..1, "+");
+    assert!(validate(&plan, &malformed).is_err());
     let before = std::fs::read(dir.join(&id).join("plan.json")).unwrap();
     assert_eq!(
         create_removal_plan(&dir, &source, &selection, wire::Removal::Delete).unwrap(),

@@ -133,7 +133,7 @@ pub(crate) async fn run(
                 selection.app.as_deref(),
                 selection.fleet.as_deref(),
             )?;
-            let (_, app) = declarations.select_app(selection.app.as_deref())?;
+            let (app_name, app) = declarations.select_app(selection.app.as_deref())?;
             let (name, fleet) = app.fleet_declaration(selection.fleet.as_deref())?;
             let frontend = fleet.local_frontend.as_ref().ok_or_else(|| Error::Invalid(format!(
                 "fleet {name:?} has no local_frontend; declare its program and port in canic.toml"
@@ -145,6 +145,23 @@ pub(crate) async fn run(
             });
             let _ = ready.recv();
             frontend.check_port()?;
+            canic_host::local_fleet::prepare_frontend(
+                &config,
+                app_name,
+                &signer.icp_bin,
+                |detail| {
+                    if tx
+                        .send(Line {
+                            text: format!("Prepare frontend  {}", ic_host_text::escape(detail)),
+                            animate: false,
+                        })
+                        .is_ok()
+                    {
+                        let _ = ready.recv();
+                    }
+                },
+            )?;
+            frontend.check_program()?;
             Some(frontend)
         } else {
             None

@@ -429,7 +429,7 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },
-    /// Plan deployment, maintenance or publication, or preview child placement and standby pool policy.
+    /// Plan installation, maintenance or artifact publication.
     #[command(mut_arg("icp_bin", |arg| arg.conflicts_with("controller")))]
     Plan(PlanArgs),
     /// Approve this exact digest and apply or resume its original signed attempts.
@@ -481,7 +481,7 @@ pub(super) enum FleetCommand {
         #[command(flatten)]
         scope: FleetScope,
         /// Inspect only this original operation in the fleet journal.
-        #[arg(value_name = "OPERATION", conflicts_with_all = ["color", "identity", "canister", "wasm", "details", "wallet", "manager", "link", "html", "viewer", "port", "app_port"])]
+        #[arg(value_name = "OPERATION", conflicts_with_all = ["color", "identity", "canister", "wasm", "details", "wallet", "link", "html", "viewer", "port", "app_port"])]
         digest: Option<String>,
         /// ANSI colours in fleet terminal output; auto honours NO_COLOR and TERM=dumb.
         #[arg(long, value_enum, default_value_t = ColorMode::Auto)]
@@ -502,9 +502,6 @@ pub(super) enum FleetCommand {
         /// Include this mainnet wallet's public default-account balances and receive address.
         #[arg(long, value_name = "PRINCIPAL")]
         wallet: Option<String>,
-        /// Read a known profile manager's public journal and observe its reported worker.
-        #[arg(long)]
-        manager: Vec<String>,
         /// Show a declared application route ENTRY:WORKER between known targets (not an on-chain observation).
         #[arg(long, value_name = "ENTRY:WORKER")]
         link: Vec<RouteLink>,

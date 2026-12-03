@@ -510,12 +510,14 @@ impl Config {
                             "apps.{app}.fleets.{fleet}.local_placement_window_secs = {seconds}: {reason}"
                         ))
                     };
+                    // Earlier first-start bindings can carry shorter windows. Fresh approvals
+                    // pass validate_review_window once the binding is known.
                     if !(1..=DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS).contains(&seconds)
                         || config.lifetime.is_some()
                         || !matches!(config.network, FleetNetwork::Unbound(_))
                     {
                         return Err(invalid(
-                            "expected 1–604800 seconds on a persistent local fleet",
+                            "expected a persistent local fleet with a window up to 604800 seconds; fresh approvals require more than five minutes",
                         ));
                     }
                     if config.policy.shard_pools.is_empty() && config.policy.registry.is_none() {
@@ -605,27 +607,14 @@ impl Config {
                     }
                     let slots = definition.resolve_slots(config).map_err(context)?;
                     validate_canisters(&slots).map_err(context)?;
-                    if let Some(policy) = &config.policy.snapshots {
-                        policy.validate_types(&slots).map_err(context)?;
-                    }
-                    validate_top_up_children(&slots, &config.policy.top_up_children)
+                    config
+                        .policy
+                        .validate_slots(
+                            &slots,
+                            config.standby_policy().as_ref(),
+                            config.local_fixture.is_some(),
+                        )
                         .map_err(context)?;
-                    validate_attestation_receivers(&slots, &config.policy).map_err(context)?;
-                    if let Some(policy) = &config.policy.receiver_policy {
-                        policy
-                            .validate_declaration(&slots, config.local_fixture.is_some())
-                            .map_err(context)?;
-                    }
-                    sharding::validate_pools(
-                        &slots,
-                        config.policy.subnet_child_limit,
-                        config.policy.allow_large_subnet,
-                        &config.policy.shard_pools,
-                        config.policy.registry.as_ref(),
-                        &config.policy.worker_pools,
-                        config.standby_policy().as_ref(),
-                    )
-                    .map_err(context)?;
                     continue;
                 }
                 let config = definition.resolve(config).map_err(context)?;
@@ -672,6 +661,16 @@ impl Config {
             config: definition.resolve(config)?,
         })
     }
+}
+
+pub(crate) fn validate_review_window(seconds: u64) -> Result<()> {
+    let minimum = crate::signed::SIGNING_WINDOW_NS / 1_000_000_000 + 1;
+    if !(minimum..=DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS).contains(&seconds) {
+        return Err(Error::Invalid(format!(
+            "local_placement_window_secs = {seconds}; fresh placement requires {minimum}–{DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS} seconds to allow more than five minutes for signing"
+        )));
+    }
+    Ok(())
 }
 
 const DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
@@ -868,32 +867,19 @@ impl FleetConfig {
     }
 
     fn validate(&self) -> Result<()> {
-        if let Some(seconds) = self.policy.review_window_secs
-            && (!matches!(self.network, Network::Local { .. })
-                || !(301..=DEFAULT_LOCAL_PLACEMENT_WINDOW_SECS).contains(&seconds))
-        {
-            return Err(Error::Invalid(format!(
-                "local_placement_window_secs = {seconds}; a new review needs 301–604800 seconds on a persistent local fleet"
-            )));
+        if let Some(seconds) = self.policy.review_window_secs {
+            validate_review_window(seconds)?;
+            if !matches!(self.network, Network::Local { .. }) {
+                return Err(Error::Invalid(format!(
+                    "local_placement_window_secs = {seconds}; a new review requires a persistent local fleet"
+                )));
+            }
         }
         if let Some(policy) = &self.policy.snapshots {
             policy.validate()?;
-            policy.validate_types(&self.canisters)?;
         }
-        validate_top_up_children(&self.canisters, &self.policy.top_up_children)?;
-        validate_attestation_receivers(&self.canisters, &self.policy)?;
-        if let Some(policy) = &self.policy.receiver_policy {
-            policy.validate(&self.canisters)?;
-        }
-        sharding::validate_pools(
-            &self.canisters,
-            self.policy.subnet_child_limit,
-            self.policy.allow_large_subnet,
-            &self.policy.shard_pools,
-            self.policy.registry.as_ref(),
-            &self.policy.worker_pools,
-            self.standby_pool.as_ref(),
-        )?;
+        self.policy
+            .validate_slots(&self.canisters, self.standby_pool.as_ref(), false)?;
         let dynamic = self.policy.dynamic_components();
         for name in self.policy.pool_auth.keys() {
             if !dynamic.contains(name.as_str())
@@ -981,6 +967,33 @@ impl FleetConfig {
             budget_cycles,
             expires_at_ns,
         })
+    }
+}
+
+impl FleetPolicy {
+    fn validate_slots(
+        &self,
+        slots: &BTreeMap<String, CanisterConfig>,
+        standby: Option<&canic_management_protocol::stored::StandbyPolicy>,
+        fixture: bool,
+    ) -> Result<()> {
+        if let Some(policy) = &self.snapshots {
+            policy.validate_types(slots)?;
+        }
+        validate_top_up_children(slots, &self.top_up_children)?;
+        validate_attestation_receivers(slots, self)?;
+        if let Some(policy) = &self.receiver_policy {
+            policy.validate_declaration(slots, fixture)?;
+        }
+        sharding::validate_pools(
+            slots,
+            self.subnet_child_limit,
+            self.allow_large_subnet,
+            &self.shard_pools,
+            self.registry.as_ref(),
+            &self.worker_pools,
+            standby,
+        )
     }
 }
 

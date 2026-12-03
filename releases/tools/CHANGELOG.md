@@ -2,6 +2,50 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.302.1] - 2026-12-03
+
+### 🛠️ Operator tools
+
+- Apps with local artifact recipes can add fleets through the CLI. From a checkout containing Miner Pool, the first command below adds a local declaration without deploying it. For an app with built Wire inspectors, the second checks its contract. Name each inspector after its Cargo package with underscores changed to hyphens, followed by `-wire`.
+
+```sh
+canic fleet init second --app miner-pool --network local
+canic app check-wire --app counter
+```
+
+- Bootstrap apply verifies the fleet at the start of each attempt, then checks the specific Store or child before dispatch. Each child requires its own verified publication receipt. Store reconciliation reuses the Wasm it has already verified. Fleet status and inventory share the same rules for identifying retained Store and child plans. Local startup reuses its selected declaration and checks for the simulator executable before the launcher verifies its checksum.
+- Local frontend recipes marked `frontend = true` repair missing browser assets when opening either a fresh or retained fleet. Startup reports a missing simulator before building fleet Wasms. Interrupted local fleets receive archive instructions appropriate to their journal.
+
+For a local fleet with a declared frontend and a configured ICP identity, open the application or checkpoint its simulator:
+
+```sh
+canic fleet start --app APP --fleet LOCAL_FLEET --open
+canic fleet stop --app APP --fleet LOCAL_FLEET
+```
+
+- Use placement review after bootstrap for pool fleets. Fleet status automatically observes bound and journaled Roots. Local fleets with pre-stage pool approvals require an explicit archive and fresh start.
+
+```sh
+canic fleet placement review --identity OPERATOR
+canic fleet status
+canic fleet reset --app APP --fleet LOCAL_FLEET
+```
+
+
+- Reuse the verified subnet approval on bootstrap review, avoiding a second pass over its retained Wasms. [Canic #200 — Reuse the validated subnet reservation during bootstrap review](https://github.com/dragginzgame/canic/issues/200)
+- Check whether a placement call is already signed in one place and select the required target checks from its Wire method. [Canic #201 — Give placement calls one pre-signing validation path](https://github.com/dragginzgame/canic/issues/201)
+- Use one review time to validate placement grants and set the setup signing deadline. [Canic #202 — Reuse one deadline validation result per placement review](https://github.com/dragginzgame/canic/issues/202)
+- Reuse the verified bootstrap when reading the retained Root key for attested shard placement. [Canic #203 — Reuse the verified bootstrap when reviewing attested shard placement](https://github.com/dragginzgame/canic/issues/203)
+- Report missing or inconsistent placement approval evidence in both review and fleet status, including for added subnets. [Canic #204 — Share retained placement review checks between review and status](https://github.com/dragginzgame/canic/issues/204)
+
+With the original journal and operator for a coordinated fleet, review its subnet approval and the placement deadlines before applying either stage.
+
+```sh
+canic fleet bootstrap review --subnet SUBNET --identity OPERATOR
+canic fleet placement review --subnet SUBNET --identity OPERATOR
+canic fleet status
+```
+
 ## [0.302.0] - 2026-12-03
 
 ### ✨ Features

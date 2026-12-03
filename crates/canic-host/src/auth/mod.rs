@@ -422,7 +422,7 @@ pub fn create_receiver_auth_plan(
         expires_at_ns: now + 3_600_000_000_000,
     };
     let held = store::Store::open(journal)?;
-    retain(&held, proposed, &root_bytes)
+    retain(&held, proposed, &root_bytes, &plans(&held.path)?)
 }
 
 /// Plan terminal revocation from retained configuration, independent of edited config.
@@ -457,11 +457,12 @@ pub fn create_auth_revocation(
                 .into(),
         ));
     }
-    if let Some((id, _)) = successor_root(&held.path, &plan, &plans(&held.path)?)? {
-        let (successor, wasm) = plan::load(&held.operation(&id)?, &id)?;
+    let history = plans(&held.path)?;
+    if let Some((id, successor)) = successor_root(&held.path, &plan, &history)? {
+        let wasm = plan::load_payload(&held.operation(id)?, successor)?;
         require_change_access(&wasm)?;
         bytes = wasm;
-        plan.artifact = successor.artifact;
+        plan.artifact.clone_from(&successor.artifact);
     }
     let PlanAction::Auth(approval) = &mut plan.action else {
         unreachable!("checked above")
@@ -470,32 +471,19 @@ pub fn create_auth_revocation(
     approval.revoke = true;
     plan.created_at_ns = crate::now()?;
     plan.expires_at_ns = plan.created_at_ns + 3_600_000_000_000;
-    retain(&held, plan, &bytes)
+    retain(&held, plan, &bytes, &history)
 }
 
 fn plans(journal: &Path) -> Result<Vec<(String, Plan)>> {
-    let (ids, issues) = crate::fleet::operation_ids(journal, true)?;
-    if !issues.is_empty() {
-        return Err(Error::Blocked(
-            "repair unreadable journal before Auth planning".into(),
-        ));
-    }
-    let mut plans = Vec::new();
-    for id in ids {
-        let dir = journal.join(&id);
-        if !crate::fleet_plan::exists(&dir)? {
-            plans.push((id.clone(), plan::load(&dir, &id)?.0));
-        }
-    }
-    Ok(plans)
+    plan::standalone_plans(journal, |dir, id| plan::load(dir, id).map(|(plan, _)| plan))
 }
 
 // Follow only completed, ordered Root maintenance from this approval's original code.
-fn successor_root(
+fn successor_root<'a>(
     journal: &Path,
     original: &Plan,
-    history: &[(String, Plan)],
-) -> Result<Option<(String, String)>> {
+    history: &'a [(String, Plan)],
+) -> Result<Option<&'a (String, Plan)>> {
     let approval = original.auth().expect("Auth caller");
     let mut changes: Vec<_> = history
         .iter()
@@ -508,7 +496,8 @@ fn successor_root(
     changes.sort_by_key(|(_, plan)| plan.created_at_ns);
     let mut result = None;
     let mut module = &approval.root.module;
-    for (id, change) in changes {
+    for entry in changes {
+        let (id, change) = entry;
         if change.signer != original.signer
             || change.previous_module() != Some(module)
             || change.maintenance().is_none()
@@ -519,18 +508,22 @@ fn successor_root(
             )));
         }
         module = &change.artifact.sha256;
-        result = Some((id.clone(), module.clone()));
+        result = Some(entry);
     }
     Ok(result)
 }
 
-fn retain(held: &store::Store, plan: Plan, bytes: &[u8]) -> Result<(String, Plan)> {
+fn retain(
+    held: &store::Store,
+    plan: Plan,
+    bytes: &[u8],
+    history: &[(String, Plan)],
+) -> Result<(String, Plan)> {
     let approval = plan.auth().expect("Auth caller");
     let mut retained = None;
     let mut upgrade = None;
     let mut latest: Option<&Plan> = None;
-    let history = plans(&held.path)?;
-    for (id, existing) in &history {
+    for (id, existing) in history {
         if existing.network == plan.network && existing.target() == Some(&approval.root.canister) {
             if existing.maintenance().is_none()
                 || crate::fleet_plan::completed(&held.path.join(id), existing)?.is_none()
@@ -552,8 +545,8 @@ fn retain(held: &store::Store, plan: Plan, bytes: &[u8]) -> Result<(String, Plan
         let mut comparable = existing.clone();
         if let PlanAction::Auth(value) = &mut comparable.action {
             if old.root.module != approval.root.module
-                && successor_root(&held.path, existing, &history)?
-                    .is_some_and(|(_, module)| module == approval.root.module)
+                && successor_root(&held.path, existing, history)?
+                    .is_some_and(|(_, latest)| latest.artifact.sha256 == approval.root.module)
             {
                 value.root.module.clone_from(&approval.root.module);
                 comparable.artifact.clone_from(&plan.artifact);
@@ -630,8 +623,8 @@ pub(crate) fn permit_upgrade(journal: &Path, plan: &Plan) -> Result<()> {
             return Err(Error::Blocked("Root with Auth history requires completed grant operations and custody-checked maintenance".into()));
         }
         let module = successor_root(journal, old, &prior)?
-            .map_or_else(|| grant.root.module.clone(), |(_, module)| module);
-        if plan.previous_module() != Some(&module) {
+            .map_or(&grant.root.module, |(_, latest)| &latest.artifact.sha256);
+        if plan.previous_module() != Some(module) {
             return Err(Error::Blocked(
                 "Root upgrade predecessor differs from the retained enrollment authority".into(),
             ));

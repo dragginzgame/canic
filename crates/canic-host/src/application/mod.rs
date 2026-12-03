@@ -366,17 +366,15 @@ pub(crate) async fn apply(
 }
 
 pub(crate) fn status(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<crate::CanisterStatus> {
-    Ok(crate::CanisterStatus {
-        operation: plan.digest()?,
-        plan: plan.clone(),
-        receipt: None,
-        management: None,
-        effects: std::collections::BTreeMap::from([(
+    Ok(crate::CanisterStatus::from_effects(
+        plan.digest()?,
+        plan,
+        std::collections::BTreeMap::from([(
             "call".into(),
             crate::operation::attempt_state(&dir.join("call"))?,
         )]),
-        detail: crate::StatusDetail::Call {
+        crate::StatusDetail::Call {
             call: receipt(dir, plan, bytes)?,
         },
-    })
+    ))
 }

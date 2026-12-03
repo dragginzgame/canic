@@ -6,9 +6,16 @@ fn preview(
     config_path: &Path,
     selected: &SelectedFleet,
     controller: &str,
-) -> Result<crate::FleetPlanning> {
-    sharding::placement_plan(config_path, selected, controller, None, |_, _| {})
-        .map(crate::FleetPlanning::PlacementPools)
+) -> Result<crate::PlacementPlan> {
+    crate::PlacementPlan::from_bindings(
+        config_path,
+        selected,
+        controller,
+        None,
+        crate::now()?,
+        |_, _| {},
+    )
+    .map(|(plan, _)| plan)
 }
 
 #[test]
@@ -671,7 +678,7 @@ fn existing_declarations_validate_identity_and_journal_selection() {
 #[tokio::test]
 async fn initialized_fleet_observes_undeployed_slots_without_creating_state() {
     let root = directory().join("missing-state");
-    let fleet = crate::fleet_with_config(&root, &[], Some(&config()))
+    let fleet = crate::fleet_with_config(&root, Some(&config()))
         .await
         .unwrap();
     assert_eq!(fleet.configuration, Some(config()));
@@ -696,7 +703,7 @@ async fn config_edits_do_not_rebind_existing_network_authority() {
     let mut changed_input = input();
     changed_input.network = edited.config.network.clone();
     assert!(create_configured_plan(&root, &wasm, changed_input, &edited, "root").is_err());
-    let snapshot = crate::fleet_with_config(&root, &[], Some(&edited))
+    let snapshot = crate::fleet_with_config(&root, Some(&edited))
         .await
         .unwrap();
     assert!(
@@ -759,7 +766,7 @@ async fn one_app_has_multiple_isolated_fleets_and_requires_explicit_selection() 
         (&other, &other_id),
     ] {
         selected.check_operation(&journal, id).unwrap();
-        let snapshot = crate::fleet_with_config(&journal, &[], Some(selected))
+        let snapshot = crate::fleet_with_config(&journal, Some(selected))
             .await
             .unwrap();
         assert_eq!(snapshot.operations.len(), 1);
@@ -1098,11 +1105,11 @@ minimum_import_cycles = 500000000000
     let canic_management_protocol::stored::StandbyPolicy { root, .. } =
         selected.config.standby_pool.as_ref().unwrap();
     assert_eq!(root, "root");
-    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
+    let crate::PlacementPlan {
         standby: Some(grant),
         capacity: Some(capacity),
         ..
-    }) = preview(
+    } = preview(
         Path::new("canic.toml"),
         &selected,
         "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1125,10 +1132,10 @@ minimum_import_cycles = 500000000000
         let config: Config =
             toml::from_str(&source.replace("subnet_child_limit = 4", setting)).unwrap();
         let selected = config.select(None, None).unwrap();
-        let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
+        let crate::PlacementPlan {
             capacity: Some(capacity),
             ..
-        }) = preview(
+        } = preview(
             Path::new("canic.toml"),
             &selected,
             "r7inp-6aaaa-aaaaa-aaabq-cai",
@@ -1303,18 +1310,54 @@ fn registry_and_workers_share_infrastructure_but_require_separate_parents() {
 }
 
 #[test]
+fn placement_deadlines_share_one_review_time_for_growth_and_auth() {
+    let source = include_str!("../../../../apps/examples/miner-pool/canic.toml");
+    let config: Config = toml::from_str(source).unwrap();
+    let mut policy = config.apps["miner-pool"].fleets["local"].policy.clone();
+    let now = 10_000_000_000;
+    let signing_window = crate::signed::SIGNING_WINDOW_NS;
+    let growth_deadline = now + signing_window + 1;
+    let auth_deadline = now + signing_window;
+    policy.worker_pools[0].local_no_expiry = false;
+    policy.worker_pools[0].expires_at_ns = Some(growth_deadline);
+    policy.pool_auth.insert(
+        "miner".into(),
+        crate::PoolAuthConfig {
+            key: "01".repeat(32),
+            scopes: vec!["read".into()],
+            not_before_ns: now,
+            expires_at_ns: auth_deadline,
+        },
+    );
+    let (growth, cap) = sharding::placement_deadlines(&policy, now).unwrap();
+    assert_eq!(growth["miner"], growth_deadline);
+    assert_eq!(cap, auth_deadline);
+    assert!(
+        sharding::placement_deadlines(&policy, now + 1)
+            .unwrap_err()
+            .to_string()
+            .contains("allow more than five minutes for signing")
+    );
+    policy.pool_auth.get_mut("miner").unwrap().expires_at_ns = growth_deadline + 1;
+    assert_eq!(
+        sharding::placement_deadlines(&policy, now).unwrap().1,
+        growth_deadline
+    );
+}
+
+#[test]
 fn nonexpiring_worker_grant_is_explicit_and_local() {
     let source = include_str!("../../../../apps/examples/miner-pool/canic.toml");
     let config: Config = toml::from_str(source).unwrap();
     config.validate().unwrap();
     let policy = &config.apps["miner-pool"].fleets["local"].policy;
     assert_eq!(
-        sharding::placement_deadlines(policy).unwrap()["miner"],
+        sharding::placement_deadlines(policy, 1).unwrap().0["miner"],
         u64::MAX
     );
     let mut missing = policy.clone();
     missing.worker_pools[0].local_no_expiry = false;
-    assert!(sharding::placement_deadlines(&missing).is_err());
+    assert!(sharding::placement_deadlines(&missing, 1).is_err());
     for invalid in [
         source.replace(
             "local_no_expiry = true",
@@ -1402,25 +1445,13 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
     std::fs::write(dir.join("artifacts/pool.wasm"), &hub).unwrap();
     std::fs::write(dir.join("artifacts/shard.wasm"), header).unwrap();
     std::fs::write(dir.join("artifacts/miner.wasm"), header).unwrap();
-    let plan = |fleet: &SelectedFleet| {
-        crate::plan_fleet(
-            &dir,
-            &dir.join("canic.toml"),
-            fleet,
-            &input().signer,
-            None,
-            None,
-        )
-    };
-    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
+    let plan = |fleet: &SelectedFleet| preview(&dir.join("canic.toml"), fleet, &input().signer);
+    let crate::PlacementPlan {
         workers,
         shards,
         increases,
         ..
-    }) = plan(&selected).unwrap()
-    else {
-        panic!("worker approvals")
-    };
+    } = plan(&selected).unwrap();
     let mut previous = shards[1].approval.clone();
     previous.max_shards = 1;
     assert_eq!(increases.len(), 1);
@@ -1503,11 +1534,11 @@ creation_budget = 2000000000000
     );
     let mut fleet = fleet;
     fleet.config.policy.top_up_children.clear();
-    let crate::FleetPlanning::PlacementPools(crate::PlacementPlan {
+    let crate::PlacementPlan {
         instances: Some(project),
         singleton: Some(child),
         ..
-    }) = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap()
+    } = preview(&dir.join("canic.toml"), &fleet, &input().signer).unwrap()
     else {
         panic!("expected project and ledger approvals")
     };

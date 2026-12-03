@@ -1,9 +1,12 @@
 //! Fleet refill policy and per-principal adoption reservations.
-use super::super::{Key, ordinal};
+use super::super::{Key, Pools, ordinal};
 use super::{Asset, Refill, STATE, Source, api, available, create_issued, reserved_cycles};
 use crate::engine::{MANAGEMENT_LIMITS, sharding};
 use canic::sharding::standby::StandbyPoolError;
-use canic_management_protocol::{CREATION_CYCLES, stored::StandbyPolicy};
+use canic_management_protocol::{
+    CREATION_CYCLES,
+    stored::{RefillStatus, SpareCounts, StandbyPolicy},
+};
 use ic_platform_protocol::{management as mgmt, placement};
 use ic_platform_runtime::call::{Call, Outcome, Wait};
 use ic_platform_types::Principal;
@@ -214,73 +217,77 @@ pub async fn adopt(
     })
 }
 
+fn inventory_counts(pools: &Pools) -> (u32, u32, u8) {
+    let mut ready = 0;
+    let mut issued = 0;
+    let mut paid = 0;
+    for (index, (source, asset)) in pools.standby.iter().enumerate() {
+        ready += u32::from(pools.available_spare(index, asset).is_some());
+        issued += u32::from(matches!(asset, Asset::Issued));
+        paid += u8::from(matches!(source, Source::Automatic(_)));
+    }
+    (ready, issued, paid)
+}
+
+fn refill_status(
+    pools: &Pools,
+    policy: &StandbyPolicy,
+    ready: u32,
+    issued: u32,
+    paid: u8,
+) -> RefillStatus {
+    if ready >= u32::from(policy.minimum_available) {
+        RefillStatus::AtTarget
+    } else if ready + issued >= u32::from(policy.minimum_available) {
+        RefillStatus::AwaitingCreation
+    } else if paid >= policy.maximum_creations {
+        RefillStatus::AllowanceSpent
+    } else if pools.full() {
+        RefillStatus::SubnetFull
+    } else if api::time() >= policy.expires_at_ns {
+        RefillStatus::Expired
+    } else if sharding::admit_pool_change(false).is_err() {
+        RefillStatus::Occupied
+    } else if ic_platform_runtime::raw::liquid_cycle_balance()
+        < reserved_cycles() + u128::from(CREATION_CYCLES)
+    {
+        RefillStatus::Underfunded
+    } else {
+        RefillStatus::Due
+    }
+}
+
 /// Uncertified aggregate report; uses the same eligibility rules as the refill timer.
 #[must_use]
-pub fn spare_counts() -> Option<canic_management_protocol::stored::SpareCounts> {
-    use canic_management_protocol::stored::{RefillStatus, SpareCounts};
+pub fn spare_counts() -> Option<SpareCounts> {
     STATE.with_borrow(|s| {
         let pools = &s.as_ref()?.pools;
-        let retiring = pools.retirements.values().filter(|r| r.active()).count() as u32;
-        let mut ready = 0;
-        let mut issued = 0;
-        let mut paid = 0;
-        for (index, (source, asset)) in pools.standby.iter().enumerate() {
-            ready += u32::from(available(asset).is_some() && !pools.reserved_for_payment(index));
-            issued += u32::from(matches!(asset, Asset::Issued));
-            paid += u8::from(matches!(source, Source::Automatic(_)));
-        }
-        let Some(p) = &pools.reserve_policy else {
-            return Some(SpareCounts {
-                retiring,
-                ready,
-                creations_used: paid,
-                min_available_spares: 0,
-                maximum_creations: 0,
-                refill: RefillStatus::Unconfigured,
-            });
-        };
-        let refill = if ready >= u32::from(p.minimum_available) {
-            RefillStatus::AtTarget
-        } else if ready + issued >= u32::from(p.minimum_available) {
-            RefillStatus::AwaitingCreation
-        } else if paid >= p.maximum_creations {
-            RefillStatus::AllowanceSpent
-        } else if pools.full() {
-            RefillStatus::SubnetFull
-        } else if api::time() >= p.expires_at_ns {
-            RefillStatus::Expired
-        } else if sharding::admit_pool_change(false).is_err() {
-            RefillStatus::Occupied
-        } else if ic_platform_runtime::raw::liquid_cycle_balance()
-            < reserved_cycles() + u128::from(CREATION_CYCLES)
-        {
-            RefillStatus::Underfunded
-        } else {
-            RefillStatus::Due
-        };
+        let (ready, issued, paid) = inventory_counts(pools);
+        let policy = pools.reserve_policy.as_ref();
         Some(SpareCounts {
-            retiring,
+            retiring: pools.retirements.values().filter(|r| r.active()).count() as u32,
             ready,
-            min_available_spares: p.minimum_available,
             creations_used: paid,
-            maximum_creations: p.maximum_creations,
-            refill,
+            min_available_spares: policy.map_or(0, |p| p.minimum_available),
+            maximum_creations: policy.map_or(0, |p| p.maximum_creations),
+            refill: policy.map_or(RefillStatus::Unconfigured, |p| {
+                refill_status(pools, p, ready, issued, paid)
+            }),
         })
     })
 }
 
 fn demand() -> Option<Refill> {
-    let expires_at_ns =
-        STATE.with_borrow(|s| Some(s.as_ref()?.pools.reserve_policy.as_ref()?.expires_at_ns))?;
-    let counts = spare_counts()?;
-    if counts.refill != canic_management_protocol::stored::RefillStatus::Due {
-        return None;
-    }
-    Some(Refill {
-        root: api::canister_self(),
-        sequence: counts.creations_used,
-        cycles: CREATION_CYCLES,
-        expires_at_ns,
+    STATE.with_borrow(|s| {
+        let pools = &s.as_ref()?.pools;
+        let policy = pools.reserve_policy.as_ref()?;
+        let (ready, issued, paid) = inventory_counts(pools);
+        (refill_status(pools, policy, ready, issued, paid) == RefillStatus::Due).then(|| Refill {
+            root: api::canister_self(),
+            sequence: paid,
+            cycles: CREATION_CYCLES,
+            expires_at_ns: policy.expires_at_ns,
+        })
     })
 }
 

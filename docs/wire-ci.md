@@ -99,8 +99,7 @@ all three. This check exercises the endpoint codec without provisioning a fleet.
 ## Adopt it in an existing actor
 
 In each application actor package, use a kebab-case example name ending in `-wire`. Both
-`my_hub` and `my-hub` use `my-hub-wire`. Existing `my_hub-wire` examples
-remain supported. If both exist, Canic selects `my-hub-wire` for both commands.
+`my_hub` and `my-hub` use `my-hub-wire`. Rename any older underscore-spelled example target in Cargo.toml.
 
 ```toml
 [features]

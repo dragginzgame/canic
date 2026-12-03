@@ -354,28 +354,24 @@ expires_at_ns={}
         ),
     )
     .unwrap();
-    let cli = std::env::var_os("CANIC_CLI").unwrap();
-    let plan = |json: bool| {
-        let mut command = std::process::Command::new(&cli);
-        command
-            .args(["fleet", "plan", "--config"])
-            .arg(&config)
-            .args(["--controller", &root.operator.to_text()]);
-        if json {
-            command.arg("--json");
-        }
-        let result = command.output().unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        result.stdout
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let grants = || {
+        let fleet = canic_host::load_declarations(&config)
+            .unwrap()
+            .select(None, None)
+            .unwrap();
+        let (plan, _) = canic_host::PlacementPlan::from_bindings(
+            &config,
+            &fleet,
+            &root.operator.to_text(),
+            None,
+            now,
+            |_, _| {},
+        )
+        .unwrap();
+        serde_json::to_value(plan).unwrap()
     };
-    let text = String::from_utf8(plan(false)).unwrap();
-    assert!(text.contains("Creation limit: 2 shards") && text.contains("Hub policy: 1 live keys"));
-    let result: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
-    assert_eq!(result["action"], "placement_pools");
+    let result = grants();
     let bytes: Vec<u8> = serde_json::from_value(result["shards"][0]["request"].clone()).unwrap();
     let frame = |direction| canic::method::Frame {
         method: stored::APPROVE_CHILD_CREATION,
@@ -594,11 +590,7 @@ expires_at_ns = {}
         ),
     )
     .unwrap();
-    let text = String::from_utf8(plan(false)).unwrap();
-    assert!(text.contains("Registry · project"));
-    assert!(text.contains("Creation limit: 2 shards") && text.contains("Hub policy: 1 live keys"));
-    let both: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
-    assert_eq!(both["action"], "placement_pools");
+    let both = grants();
     assert_eq!(both["shards"], result["shards"]);
     assert_eq!(both["routes"], result["routes"]);
     assert_eq!(
@@ -613,7 +605,7 @@ expires_at_ns = {}
         .remove("shard_pools")
         .unwrap();
     std::fs::write(&config, toml::to_string(&instance_only).unwrap()).unwrap();
-    let single: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
+    let single: serde_json::Value = grants();
     assert_eq!(single["instances"], both["instances"]);
     assert!(single.get("shards").is_none());
     std::fs::write(&config, combined_config).unwrap();
@@ -791,7 +783,7 @@ expires_at_ns = {}
         .replace("max_shards=2", "max_shards=6\nincrease_from=2")
         .replace("max_instances = 2", "max_instances = 6\nincrease_from=2");
     std::fs::write(&config, text).unwrap();
-    let expanded: serde_json::Value = serde_json::from_slice(&plan(true)).unwrap();
+    let expanded: serde_json::Value = grants();
     let cap: stored::SubnetCapacity =
         serde_json::from_value(expanded["capacity"]["approval"].clone()).unwrap();
     assert_eq!(cap.max_children, 9);

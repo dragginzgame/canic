@@ -223,28 +223,16 @@ pub(super) fn child_completion(
     dir: &Path,
     fleet: &FleetPlan,
     index: ChildId,
+    root: Option<&Receipt>,
+    store: Option<&Receipt>,
 ) -> Result<Option<(Plan, Receipt)>> {
-    let Some(root) = root_receipt(dir, fleet)? else {
-        return Ok(None);
-    };
-    if !dir
-        .join(super::record::child_leaf(index))
-        .join("plan.json")
-        .try_exists()
-        .map_err(supplier)?
-    {
+    let Some(root) = root else { return Ok(None) };
+    let path = dir.join(super::record::child_leaf(index));
+    if !path.join("plan.json").try_exists().map_err(supplier)? {
         return Ok(None);
     }
-    let child = fleet.resolved_child(
-        dir,
-        &root,
-        &super::store_receipt(dir, fleet)?.ok_or_else(invalid)?,
-        index,
-    )?;
-    Ok(
-        completed(&dir.join(super::record::child_leaf(index)), &child)?
-            .map(|receipt| (child, receipt)),
-    )
+    let child = fleet.resolved_child(dir, root, store.ok_or_else(invalid)?, index)?;
+    Ok(completed(&path, &child)?.map(|receipt| (child, receipt)))
 }
 
 pub(super) struct Child {
@@ -297,9 +285,17 @@ pub(super) fn load(
     let Some(store_receipt) = super::store_receipt(&dir, fleet)? else {
         return Ok(None);
     };
+    let root = root_receipt(&dir, fleet)?.ok_or_else(invalid)?;
     let mut children = Vec::new();
     for definition in &fleet.children {
-        let Some((child, receipt)) = child_completion(&dir, fleet, definition.slot)? else {
+        let Some((child, receipt)) = child_completion(
+            &dir,
+            fleet,
+            definition.slot,
+            Some(&root),
+            Some(&store_receipt),
+        )?
+        else {
             return Ok(None);
         };
         children.push(Child::retained(
@@ -308,7 +304,7 @@ pub(super) fn load(
             receipt,
         )?);
     }
-    let root = root_receipt(&dir, fleet)?.ok_or_else(invalid)?.canister;
+    let root = root.canister;
     let mut root_module = fleet.root.artifact.sha256.clone();
     let mut store_binding = UpgradeTarget {
         canister: store_receipt.canister,

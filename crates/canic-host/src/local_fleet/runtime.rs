@@ -20,15 +20,28 @@ impl Drop for Server {
     }
 }
 
-fn prepared(path: &Path) -> Result<PreparedServer> {
+pub(super) fn server_directory(path: &Path) -> Result<PathBuf> {
     let asset = match std::env::var_os("IC_TESTKIT_SERVER_DIRECTORY") {
         Some(dir) => PathBuf::from(dir),
-        None => path.ancestors().filter_map(|dir| {
-            let candidate=dir.join("target/qualification/server/prepared");
-            candidate.is_dir().then_some(candidate)
-        }).next().ok_or_else(|| Error::Invalid("prepare PocketIC with make qualification-setup, or set IC_TESTKIT_SERVER_DIRECTORY".into()))?,
+        None => path
+            .ancestors()
+            .map(|dir| dir.join("target/qualification/server/prepared"))
+            .find(|candidate| candidate.is_dir())
+            .ok_or_else(|| Error::Invalid(
+                "prepare PocketIC with make qualification-setup, or set IC_TESTKIT_SERVER_DIRECTORY".into()
+            ))?,
     };
-    PreparedServer::check(&asset).map_err(supplier)
+    let binary = asset.join("pocket-ic");
+    if !std::fs::metadata(&binary).is_ok_and(|meta| {
+        use std::os::unix::fs::PermissionsExt as _;
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
+    }) {
+        return Err(Error::Invalid(format!(
+            "expected a PocketIC executable at {}. Prepare it with make qualification-setup in the Canic checkout, or select a prepared directory with IC_TESTKIT_SERVER_DIRECTORY.",
+            binary.display()
+        )));
+    }
+    Ok(asset)
 }
 
 /// Run the selected fleet until its stop request completes.
@@ -43,7 +56,13 @@ pub async fn serve(path: &Path, app: Option<&str>, fleet: Option<&str>) -> Resul
     if exists(&dir.join("dirty"))? {
         return Err(Error::Blocked("unclean local simulator state".into()));
     }
-    let asset = prepared(path)?;
+    let directory = server_directory(path)?;
+    let asset = PreparedServer::check(&directory).map_err(|err| {
+        Error::Invalid(format!(
+            "PocketIC in {} failed verification: {err}",
+            directory.display()
+        ))
+    })?;
     let binding = dir.join("network.json");
     let state_dir = dir.join("replica");
     let old: Option<Network> = if exists(&binding)? {

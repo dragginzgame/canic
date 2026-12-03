@@ -18,72 +18,67 @@ pub(crate) fn retain(
     }
 }
 
-pub(crate) async fn apply<'a>(
+pub(super) async fn validate_enrollment(
+    step: &Plan,
+    call: &application::Approval,
+    enrollment: Option<&super::Enrollment>,
+) -> Result<()> {
+    use canic_management_protocol::coordinator::PrepareRootEnrollment;
+    let e = enrollment
+        .ok_or_else(|| Error::Invalid("missing approved Coordinator enrollment".into()))?;
+    let client = step.network.client()?;
+    let root = crate::network::principal(&e.root)?;
+    if crate::network::subnet(&client, &e.root).await?.to_text() != e.subnet {
+        return Err(Error::Blocked(
+            "Root placement differs from enrollment approval".into(),
+        ));
+    }
+    for (id, module) in [
+        (root, &e.root_module),
+        (
+            crate::network::principal(&e.coordinator)?,
+            &e.coordinator_module,
+        ),
+    ] {
+        crate::operation::controllers(&client, id, &step.signer).await?;
+        if crate::operation::module(&client, id).await? != *module {
+            return Err(Error::Blocked(format!(
+                "installed module for {id} differs from enrollment approval"
+            )));
+        }
+    }
+    let target = if call.method == PrepareRootEnrollment::NAME {
+        &e.coordinator
+    } else {
+        &e.root
+    };
+    if &call.canister != target {
+        return Err(Error::Invalid(
+            "enrollment target differs from approval".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) async fn apply(
     journal: &Path,
     location: &Path,
     operation: &str,
-    step: &'a Plan,
-    enrollment: Option<&super::Enrollment>,
+    step: &Plan,
     identity: &str,
     icp: &Path,
-) -> Result<Option<&'a application::Approval>> {
-    use canic_management_protocol::coordinator::{EnrollFleetRoot, PrepareRootEnrollment};
-    if let Some(call) = step.application_call()
-        && matches!(
-            call.method.as_str(),
-            PrepareRootEnrollment::NAME | EnrollFleetRoot::NAME
-        )
-        && !location
-            .join("call/signed.json")
-            .try_exists()
-            .map_err(supplier)?
-    {
-        let e = enrollment
-            .ok_or_else(|| Error::Invalid("missing approved Coordinator enrollment".into()))?;
-        let client = step.network.client()?;
-        let root = crate::network::principal(&e.root)?;
-        if crate::network::subnet(&client, &e.root).await?.to_text() != e.subnet {
-            return Err(Error::Blocked(
-                "Root placement differs from enrollment approval".into(),
-            ));
-        }
-        for (id, module) in [
-            (root, &e.root_module),
-            (
-                crate::network::principal(&e.coordinator)?,
-                &e.coordinator_module,
-            ),
-        ] {
-            crate::operation::controllers(&client, id, &step.signer).await?;
-            if crate::operation::module(&client, id).await? != *module {
-                return Err(Error::Blocked(format!(
-                    "installed module for {id} differs from enrollment approval"
-                )));
-            }
-        }
-        let target = if call.method == PrepareRootEnrollment::NAME {
-            &e.coordinator
-        } else {
-            &e.root
-        };
-        if &call.canister != target {
-            return Err(Error::Invalid(
-                "enrollment target differs from approval".into(),
-            ));
-        }
-    }
+) -> Result<()> {
     match crate::operation::apply_at(journal, location, operation, identity, icp).await? {
         crate::ApplyOutcome::Publication { publication }
             if publication.status.as_ref().is_some_and(|s| s.published) =>
         {
-            Ok(None)
+            Ok(())
         }
         crate::ApplyOutcome::Call { call } => {
             let request = step
                 .application_call()
                 .ok_or_else(|| Error::Invalid("unexpected application reply".into()))?;
-            check_reply(&request.method, &call.bytes)?;
-            Ok(Some(request))
+            check_reply(&request.method, &call.bytes)
         }
         _ => Err(Error::Blocked(format!(
             "placement step {operation} is pending; resume the original placement approval"

@@ -449,6 +449,39 @@ async fn fleet_bootstrap_gates_both_application_slots_on_store_readiness() {
             ],
         )
     };
+    // Lose the second publication receipt after the first child begins admission.
+    let receipt = path.join("child-2/publication/publication.json");
+    let saved = receipt.with_extension("saved");
+    std::fs::write(
+        &paused,
+        r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in */child-1/stage/arguments.bin)
+        if test -f "$RECEIPT"; then mv "$RECEIPT" "$SAVED" || exit 73; fi;;
+    esac
+done
+exec "$CANIC_REAL_SIGNER" "$@"
+"#,
+    )
+    .unwrap();
+    let interrupted = Command::new(std::env::var_os("CANIC_CLI").unwrap())
+        .args(["fleet", "apply", id, "--json", "--config"])
+        .arg(dir.join("canic.toml"))
+        .args(["--identity", "anonymous", "--icp-bin"])
+        .arg(&paused)
+        .env("CANIC_REAL_SIGNER", &signer)
+        .env("RECEIPT", &receipt)
+        .env("SAVED", &saved)
+        .output()
+        .unwrap();
+    assert!(
+        saved.is_file(),
+        "{}",
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    assert!(!interrupted.status.success());
+    assert!(!path.join("child-2/plan.json").exists());
+    std::fs::rename(saved, receipt).unwrap();
     let admitted = apply();
     assert_eq!(
         std::fs::read(prepared.join("signed.json")).unwrap(),
@@ -497,6 +530,20 @@ async fn fleet_bootstrap_gates_both_application_slots_on_store_readiness() {
             .num_canisters,
         5
     );
+    // Even a valid plan or Wasm from another installed slot must fail inspection.
+    for (target, other) in [("store", "child-1"), ("child-1", "store")] {
+        for file in ["plan.json", "module.wasm"] {
+            let retained = path.join(target).join(file);
+            let original = std::fs::read(&retained).unwrap();
+            std::fs::copy(path.join(other).join(file), &retained).unwrap();
+            let status = run(&dir, &["fleet", "status", id]);
+            std::fs::write(retained, original).unwrap();
+            assert!(
+                !status.status.success(),
+                "accepted substituted {target}/{file}"
+            );
+        }
+    }
     assert_eq!(apply(), complete);
     assert_eq!(
         cli(&dir, &["fleet", "plan", "--controller", "2vxsx-fae"])["action"],

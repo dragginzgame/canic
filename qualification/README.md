@@ -326,7 +326,7 @@ report and surviving asset. [Storage decision](https://github.com/dragginzgame/i
 
 ## Persistent local fleets
 
-After `make canic` and `make qualification-setup`, run `bash scripts/dev/test-local-fleets.sh`. Two declared fleets start simultaneously. The counter fleet deploys and increments, stops while its sibling remains running, and reopens its original Root, Store, child and value. The test stops both simulator processes on exit.
+After `make canic` and `make qualification-setup`, run `bash scripts/dev/test-local-fleets.sh`. Two declared fleets start simultaneously. The counter fleet deploys and increments, stops while its sibling remains running, and reopens its original Root, Store, child and value. It then archives the populated fleet, installs it again, and checks that its counter starts at zero while the sibling stays running. The test stops both simulator processes on exit.
 
 ## Qualified baseline
 

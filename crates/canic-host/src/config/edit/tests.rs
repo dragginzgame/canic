@@ -3,6 +3,19 @@ use crate::config::tests::{config, declaration};
 use crate::tests::directory;
 
 #[test]
+fn fleet_init_preserves_app_owned_artifact_recipes() {
+    let dir = directory();
+    let path = dir.join("canic.toml");
+    let source = include_str!("../../../../../apps/examples/miner-pool/canic.toml");
+    std::fs::write(&path, source).unwrap();
+    let before = crate::config::read_source(&path).unwrap();
+    init_local_fleet(&path, "miner-pool", "second").unwrap();
+    let after = crate::config::read_source(&path).unwrap();
+    assert!(before.apps["miner-pool"].local_prepare == after.apps["miner-pool"].local_prepare);
+    assert!(after.apps["miner-pool"].fleets.contains_key("second"));
+}
+
+#[test]
 fn concurrent_first_app_initializers_cannot_replace_a_winner() {
     let root = directory();
     let path = root.join("canic.toml");

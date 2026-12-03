@@ -111,23 +111,23 @@ pub(crate) async fn install<'a>(
     worker_pool.expires_at_ns = Some(deadline);
     configure(fleet);
     let selected = config.select(None, None).unwrap();
-    let plan = canic_host::plan_fleet(
-        base,
+    let (plan, _) = canic_host::PlacementPlan::from_bindings(
         &config_path,
         &selected,
         &root.operator.to_text(),
         None,
-        None,
+        pic.get_time().await.as_nanos_since_unix_epoch(),
+        |_, _| {},
     )
     .unwrap();
-    let canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
+    let canic_host::PlacementPlan {
         capacity: Some(capacity),
         standby,
         mut workers,
         instances: None,
         shards,
         ..
-    }) = plan
+    } = plan
     else {
         panic!("expected independent worker grant");
     };

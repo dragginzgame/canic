@@ -124,10 +124,10 @@ pub fn list(
                 Asset::CreationRejected(_) => "creation rejected",
                 Asset::CreationNotSubmitted => "creation not submitted",
                 Asset::Empty(_) | Asset::Available(_, _) => {
-                    if pools.reserved_for_payment(index) {
-                        "reserved for payment"
-                    } else {
+                    if pools.available_spare(index, asset).is_some() {
                         "ready"
+                    } else {
+                        "reserved for payment"
                     }
                 }
                 Asset::Claimed(_, _) => "claimed",
@@ -364,7 +364,8 @@ fn log_surplus(pools: &super::Pools) {
     let ready = pools
         .standby
         .iter()
-        .filter(|(_, asset)| available(asset).is_some())
+        .enumerate()
+        .filter(|(index, (_, asset))| pools.available_spare(*index, asset).is_some())
         .count();
     if ready > usize::from(policy.minimum_available) {
         canic::logging::record(

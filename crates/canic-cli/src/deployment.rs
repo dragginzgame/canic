@@ -4,7 +4,7 @@ use crate::{
     args::{DeploymentStage, FleetCommand, PlacementStage},
     progress, status,
 };
-use canic_host::{ApplyOutcome, Error, FleetPlanning, Result, deployment};
+use canic_host::{Error, FleetPlanning, Result, deployment};
 use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
@@ -119,8 +119,7 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             loop {
                 let result =
                     deployment::apply_bootstrap(journal, fleet, &digest, identity, icp).await?;
-                let complete = matches!(&result,ApplyOutcome::Fleet{store:Some(_),children,..} if children.iter().all(|c|matches!(c.outcome,ApplyOutcome::Complete(_))));
-                if complete {
+                if result.bootstrap_complete() {
                     if !guided {
                         return Ok(output(
                             serde_json::json!(result),
@@ -157,12 +156,10 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
                 "No placement pools declared.\n".into(),
             ));
         };
-        let (_, text) = status::plan_preview(&review.terms, journal)?;
+        let text = status::placement_terms(&review.terms)?;
         let text = format!(
             "{}Placement digest: {}\nSetup signing deadline (Unix ns): {}\n",
-            text.trim_end_matches("\nOffline review only. No operation submitted.\n"),
-            review.operation,
-            review.expires_at_ns
+            text, review.operation, review.expires_at_ns
         );
         if review.needs_new_review {
             let next = progress::next(command, &review.operation, "discard", Some(identity));

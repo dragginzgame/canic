@@ -29,7 +29,7 @@ worker identities remain in the [retired profile declaration](../../qualificatio
 using the unchanged root journal. Explicit read-only inspection is:
 
 ```sh
-canic fleet status --config qualification/fixtures/profile/canic.toml --manager rk6n2-wyaaa-aaaad-qmoua-cai
+canic fleet status --config qualification/fixtures/profile/canic.toml
 ```
 
 This is historical fleet inspection, not the new demo. No live controller,

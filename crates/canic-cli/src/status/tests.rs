@@ -12,7 +12,7 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
         expires_at_ns: 123,
         minimum_import_cycles: 17.try_into().unwrap(),
     };
-    let plan = canic_host::FleetPlanning::PlacementPools(canic_host::PlacementPlan {
+    let plan = canic_host::PlacementPlan {
         pool_auth: Default::default(),
         routes: Default::default(),
         app: "miners".into(),
@@ -30,9 +30,8 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
             approval: policy,
             request: vec![],
         }),
-    });
-    let (operation, output) = plan_preview(&plan, Path::new(".")).unwrap();
-    assert!(operation.is_none());
+    };
+    let output = placement_terms(&plan).unwrap();
     for line in [
         "Placement approvals · miners/demo",
         "Network: IC mainnet",

@@ -220,23 +220,8 @@ pub(super) async fn observe(slot: ChildId, a: &Approval) -> Result<(), Failure> 
             }
         }
         Phase::StopIssued | Phase::StartIssued => {
-            let value = upgrade::inspect(a).await?;
             let start = s.phase == Phase::StartIssued;
-            let hash = if start {
-                &a.module_hash
-            } else {
-                &a.previous_module
-            };
-            if value.module_hash.as_deref() != Some(hash.as_slice())
-                || value.status
-                    != if start {
-                        RuntimeStatus::Running
-                    } else {
-                        RuntimeStatus::Stopped
-                    }
-            {
-                return Err(Failure::Mismatch);
-            }
+            upgrade::inspect_runtime(a, start).await?;
             mutate(slot, |s| {
                 s.phase = if start {
                     Phase::Started

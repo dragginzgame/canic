@@ -403,13 +403,7 @@ pub(crate) fn build_for_type(
     if !features.is_empty() {
         command.arg("--features").arg(features.join(","));
     }
-    let output = crate::process::capture(
-        &mut command,
-        8 * 1024 * 1024,
-        1024 * 1024,
-        Duration::from_secs(600),
-    )
-    .map_err(cargo_failure)?;
+    let output = build_output(&mut command)?;
     let path = selected_wasm(&output, package_id)?;
     let bytes = crate::store::read(&path, MAX_ARTIFACT_BYTES)?;
     let artifact = admit_bounded(&bytes, MAX_ARTIFACT_BYTES)?;
@@ -602,14 +596,34 @@ fn read_metadata(
     Ok((methods, report))
 }
 
-fn selected_wasm(output: &[u8], package_id: &str) -> Result<PathBuf> {
-    let mut paths = Vec::new();
-    for line in output
+pub(crate) fn build_output(command: &mut Command) -> Result<Vec<u8>> {
+    crate::process::capture(
+        command,
+        8 * 1024 * 1024,
+        1024 * 1024,
+        Duration::from_secs(600),
+    )
+    .map_err(cargo_failure)
+}
+
+pub(crate) fn compiler_artifacts(output: &[u8]) -> impl Iterator<Item = Result<serde_json::Value>> {
+    output
         .split(|b| *b == b'\n')
         .filter(|line| !line.is_empty())
-    {
-        let value: serde_json::Value = serde_json::from_slice(line).map_err(supplier)?;
-        if value["reason"] == "compiler-artifact" && value["package_id"] == package_id {
+        .filter_map(
+            |line| match serde_json::from_slice::<serde_json::Value>(line) {
+                Ok(record) if record["reason"] == "compiler-artifact" => Some(Ok(record)),
+                Ok(_) => None,
+                Err(error) => Some(Err(supplier(error))),
+            },
+        )
+}
+
+fn selected_wasm(output: &[u8], package_id: &str) -> Result<PathBuf> {
+    let mut paths = Vec::new();
+    for record in compiler_artifacts(output) {
+        let value = record?;
+        if value["package_id"] == package_id {
             let files = value["filenames"]
                 .as_array()
                 .ok_or_else(|| Error::Invalid("Cargo artifact missing filenames".into()))?;

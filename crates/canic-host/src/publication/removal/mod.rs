@@ -37,10 +37,7 @@ pub struct RemovalReceipt {
 
 pub(crate) fn validate(plan: &Plan, value: &PublicationRemoval) -> Result<()> {
     super::validate(plan, &value.publication)?;
-    if value.publication_operation.len() != 64
-        || crate::decode_hash(&value.publication_operation).is_err()
-        || value.publication_operation != value.publication_operation.to_ascii_lowercase()
-    {
+    if !store::is_operation_id(&value.publication_operation) {
         return Err(Error::Invalid(
             "removal requires an exact publication operation".into(),
         ));
@@ -71,28 +68,7 @@ fn same_release(left: &Plan, right: &Plan, publication: &Publication) -> bool {
 // Only top-level operation directories are removal owners. Nested fleet publications
 // are still fenced by network/Store/release, not by application names or directory shape.
 fn plans(journal: &Path) -> Result<Vec<(String, Plan)>> {
-    let (ids, issues) = crate::fleet::operation_ids(journal, true)?;
-    if !issues.is_empty() {
-        return Err(Error::Blocked(
-            "repair unreadable journal evidence before changing releases".into(),
-        ));
-    }
-    ids.into_iter()
-        .filter_map(|id| {
-            let dir = journal.join(&id);
-            match crate::fleet_plan::exists(&dir) {
-                Ok(true) => None,
-                Ok(false) => Some((|| {
-                    let plan: Plan = store::json(&dir.join("plan.json"))?;
-                    if plan.digest()? != id {
-                        return Err(Error::Invalid("retained plan digest mismatch".into()));
-                    }
-                    Ok((id, plan))
-                })()),
-                Err(error) => Some(Err(error)),
-            }
-        })
-        .collect()
+    plan::standalone_plans(journal, plan::load_header)
 }
 
 /// Every removal of this release must be an explicitly settled predecessor.
@@ -413,17 +389,15 @@ pub(crate) async fn apply(
 }
 
 pub(crate) fn status(dir: &Path, plan: &Plan, bytes: &[u8]) -> Result<crate::CanisterStatus> {
-    Ok(crate::CanisterStatus {
-        operation: plan.digest()?,
-        plan: plan.clone(),
-        effects: std::collections::BTreeMap::from([(
+    Ok(crate::CanisterStatus::from_effects(
+        plan.digest()?,
+        plan,
+        std::collections::BTreeMap::from([(
             "removal".into(),
             operation::attempt_state(&dir.join("removal"))?,
         )]),
-        receipt: None,
-        management: None,
-        detail: crate::StatusDetail::Removal {
+        crate::StatusDetail::Removal {
             removal: receipt(dir, plan, bytes)?,
         },
-    })
+    ))
 }

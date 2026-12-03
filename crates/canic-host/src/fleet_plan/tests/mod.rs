@@ -505,8 +505,8 @@ fn fleet_child_bound_is_explicit_before_artifact_reads_or_journal_creation() {
     }
 }
 
-#[test]
-fn fleet_refuses_unsupported_trees_conflicts_and_tampered_artifacts() {
+#[tokio::test]
+async fn fleet_refuses_unsupported_trees_conflicts_and_tampered_artifacts() {
     let (dir, selected) = fixture();
     let mut bad = selected.clone();
     bad.config
@@ -536,6 +536,18 @@ fn fleet_refuses_unsupported_trees_conflicts_and_tampered_artifacts() {
     assert!(load(&root, &id).is_err());
     std::fs::remove_file(root.join("child-1/plan.json")).unwrap();
     std::fs::write(root.join("child-1/module.wasm"), b"\0asm\x01\0\0\0\0").unwrap();
+    // A retry must re-admit the artifacts even with an existing approval marker.
+    store::put(&root.join("bootstrap-approved"), id.as_bytes()).unwrap();
+    let admission_error = load(&root, &id).unwrap_err().to_string();
+    let retry = crate::deployment::apply_bootstrap(
+        &dir.join("journal"),
+        &selected,
+        &id,
+        "operator",
+        Path::new("unused-signer"),
+    )
+    .await;
+    assert_eq!(retry.unwrap_err().to_string(), admission_error);
     assert!(crate::status(&dir.join("journal"), &id).is_err());
     assert!(
         !crate::fleet::inventory(&dir.join("journal"), false, crate::now().unwrap())
@@ -1037,17 +1049,21 @@ expires_at_ns = 9000000000000000000
     ] {
         fleet.config.canisters.get_mut(slot).unwrap().id = Some(id.into());
     }
-    let crate::PlacementPlan {
-        capacity: Some(capacity),
-        shards,
-        instances: Some(project),
-        singleton: Some(ledger),
-        ..
-    } = crate::config::sharding::placement_plan(
+    let (
+        crate::PlacementPlan {
+            capacity: Some(capacity),
+            shards,
+            instances: Some(project),
+            singleton: Some(ledger),
+            ..
+        },
+        _,
+    ) = crate::PlacementPlan::from_bindings(
         &dir.join("canic.toml"),
         &fleet,
         &input().signer,
         None,
+        crate::now().unwrap(),
         |_, _| {},
     )
     .unwrap()

@@ -248,6 +248,69 @@ pub fn custody(selected: Option<application::DeploymentSelector>) -> application
     child_evidence(selected)
 }
 
+struct ChildEvidence<'a> {
+    journal: &'a super::Journal,
+    sources: Option<&'a stored::Sources>,
+    lifecycle: Option<&'a application::Lifecycle>,
+}
+
+impl<'a> ChildEvidence<'a> {
+    fn new(journal: &'a super::Journal, artifact: &'a Artifact) -> Self {
+        Self {
+            journal,
+            sources: artifact.sources(),
+            lifecycle: match artifact {
+                Artifact::Application(_, lifecycle) => Some(lifecycle),
+                _ => None,
+            },
+        }
+    }
+
+    fn upgrade_artifacts(
+        &self,
+        index: usize,
+    ) -> (Option<&stored::Delivery>, Option<&application::Maintenance>) {
+        (
+            self.sources.and_then(|s| s.upgrades.get(index)),
+            self.lifecycle.and_then(|l| l.upgrades.get(index)),
+        )
+    }
+
+    fn selected(&self, request: &application::DeploymentSelector) -> application::ChildCustody {
+        let pinned = request.value.as_ref().and_then(|approval| {
+            self.journal
+                .upgrade_history()
+                .enumerate()
+                .find(|(_, status)| status.approval.as_ref() == Some(approval))
+        });
+        let (status, source, maintenance) = if let Some((index, status)) = pinned {
+            let (source, maintenance) = self.upgrade_artifacts(index);
+            if self.sources.is_some() {
+                assert!(source.is_some(), "retained upgrade source");
+            }
+            (Some(status.clone()), source.cloned(), maintenance.cloned())
+        } else {
+            (None, None, None)
+        };
+        application::ChildCustody {
+            slot: request.slot,
+            journal: canic_management_protocol::custody::Custody {
+                creation: self.journal.0.clone(),
+                upgrades: status.into_iter().collect(),
+            },
+            sources: self.sources.map(|s| stored::Sources {
+                creation: s.creation.clone(),
+                upgrades: source.into_iter().collect(),
+            }),
+            lifecycle: self.lifecycle.map(|l| application::Lifecycle {
+                upgrade_hooks: l.upgrade_hooks,
+                creation: l.creation.clone(),
+                upgrades: maintenance.into_iter().collect(),
+            }),
+        }
+    }
+}
+
 /// Observe child deployments. This endpoint grants no Root maintenance authority.
 /// # Panics
 /// Requires open Root storage.
@@ -258,47 +321,10 @@ pub fn child_evidence(selected: Option<application::DeploymentSelector>) -> appl
         if let Some(request) = selected {
             let slot = request.slot;
             assert!(slot.service_index().is_some(), "permanent service required");
-            let mut children = Vec::new();
-            if let Some(j) = state.journal.rows().get(&slot) {
-                let a = &state.artifact.rows()[&slot];
-                let pinned = request.value.as_ref().and_then(|approval| {
-                    j.2.iter()
-                        .chain(std::iter::once(&j.1))
-                        .enumerate()
-                        .find(|(_, u)| u.approval.as_ref() == Some(approval))
-                });
-                let sources = a
-                    .sources()
-                    .map(|s| canic_management_protocol::stored::Sources {
-                        creation: s.creation.clone(),
-                        upgrades: pinned
-                            .map(|(i, _)| s.upgrades[i].clone())
-                            .into_iter()
-                            .collect(),
-                    });
-                let lifecycle = if let Artifact::Application(_, l) = a {
-                    Some(application::Lifecycle {
-                        upgrade_hooks: l.upgrade_hooks,
-                        creation: l.creation.clone(),
-                        upgrades: pinned
-                            .and_then(|(i, _)| l.upgrades.get(i).cloned())
-                            .into_iter()
-                            .collect(),
-                    })
-                } else {
-                    None
-                };
-                children.push(application::ChildCustody {
-                    slot,
-                    journal: canic_management_protocol::custody::Custody {
-                        creation: j.0.clone(),
-                        upgrades: pinned.map(|(_, u)| u.clone()).into_iter().collect(),
-                    },
-                    sources,
-                    lifecycle,
-                });
+            let child = if let Some(journal) = state.journal.rows().get(&slot) {
+                ChildEvidence::new(journal, &state.artifact.rows()[&slot]).selected(&request)
             } else {
-                children.push(application::ChildCustody {
+                application::ChildCustody {
                     slot,
                     journal: canic_management_protocol::custody::Custody {
                         creation: Status::default(),
@@ -306,10 +332,10 @@ pub fn child_evidence(selected: Option<application::DeploymentSelector>) -> appl
                     },
                     sources: None,
                     lifecycle: None,
-                });
-            }
+                }
+            };
             return application::Custody {
-                children,
+                children: vec![child],
                 store_operation: state.metadata.maintenance.clone(),
                 store_history: vec![],
             };
@@ -319,11 +345,14 @@ pub fn child_evidence(selected: Option<application::DeploymentSelector>) -> appl
             .rows()
             .iter()
             .filter(|(id, _)| id.service_index().is_some())
-            .map(|(&slot, journal)| application::ChildCustody {
-                slot,
-                journal: journal.custody(),
-                sources: state.artifact.rows()[&slot].sources().cloned(),
-                lifecycle: lifecycle(slot),
+            .map(|(&slot, journal)| {
+                let child = ChildEvidence::new(journal, &state.artifact.rows()[&slot]);
+                application::ChildCustody {
+                    slot,
+                    journal: journal.custody(),
+                    sources: child.sources.cloned(),
+                    lifecycle: child.lifecycle.cloned(),
+                }
             })
             .collect();
         application::Custody {
@@ -480,32 +509,24 @@ pub fn custody_page(key: application::CustodyKey) -> application::CustodyPage {
             }
             Key::Child(slot) | Key::Upgrade(slot, _) => {
                 slot.service_index()?;
-                let j = state.journal.rows().get(&slot)?;
-                let a = state.artifact.rows().get(&slot)?;
-                let l = if let Artifact::Application(_, l) = a {
-                    Some(l)
-                } else {
-                    None
-                };
+                let journal = state.journal.rows().get(&slot)?;
+                let child = ChildEvidence::new(journal, state.artifact.rows().get(&slot)?);
                 if let Key::Upgrade(_, n) = key {
-                    let i = usize::try_from(n).ok()?;
-                    let status = if i == j.2.len() && j.1.approval.is_some() {
-                        &j.1
-                    } else {
-                        j.2.get(i)?
-                    };
+                    let index = usize::try_from(n).ok()?;
+                    let status = journal.upgrade_at(index)?;
+                    let (source, lifecycle) = child.upgrade_artifacts(index);
                     Some(Item::Upgrade {
                         status: Box::new(status.clone()),
-                        source: a.sources().and_then(|s| s.upgrades.get(i)).cloned(),
-                        lifecycle: l.and_then(|l| l.upgrades.get(i)).cloned(),
+                        source: source.cloned(),
+                        lifecycle: lifecycle.cloned(),
                     })
                 } else {
                     Some(Item::Child {
-                        creation: j.0.clone(),
-                        source: a.sources().map(|s| s.creation.clone()),
-                        upgrade_hooks: l.is_some_and(|l| l.upgrade_hooks),
-                        arguments: l.map(|l| l.creation.clone()),
-                        upgrades: (j.2.len() + usize::from(j.1.approval.is_some())) as u64,
+                        creation: journal.0.clone(),
+                        source: child.sources.map(|s| s.creation.clone()),
+                        upgrade_hooks: child.lifecycle.is_some_and(|l| l.upgrade_hooks),
+                        arguments: child.lifecycle.map(|l| l.creation.clone()),
+                        upgrades: journal.upgrade_history().count() as u64,
                     })
                 }
             }

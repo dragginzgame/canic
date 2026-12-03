@@ -102,10 +102,9 @@ Review the spending ceiling and deadline before submitting the refill policy.
 Set `IDENTITY` to the controller signer name and run these commands from the configured fleet directory.
 
 ```sh
-canic --json fleet plan --identity "$IDENTITY" > standby-pool-plan.json
-canic fleet call --canister root --identity "$IDENTITY" configure-subnet-capacity "$(jq -c '.capacity.approval' standby-pool-plan.json)"
-canic fleet call --canister root --identity "$IDENTITY" configure-standby "$(jq -c '.standby.approval' standby-pool-plan.json)"
-canic fleet call --canister root --identity "$IDENTITY" observe-standby
+canic fleet placement review --identity "$IDENTITY"
+canic fleet placement apply DIGEST --identity "$IDENTITY"
+canic fleet status
 ```
 
 The target counts ready spares once across the whole subnet fleet. Permanent

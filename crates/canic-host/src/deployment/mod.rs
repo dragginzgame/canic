@@ -12,18 +12,35 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{ffi::OsStr, path::Path};
 
+fn bootstrap_complete(
+    dir: &Path,
+    plan: &FleetPlan,
+    receipts: &std::collections::BTreeMap<String, Option<crate::Receipt>>,
+) -> Result<bool> {
+    let coordinator = match &plan.coordinator {
+        Some(c) => fleet_plan::coordinator_receipt(dir, c)?.is_some(),
+        None => true,
+    };
+    Ok(coordinator && receipts.values().all(Option::is_some))
+}
+
 fn original(journal: &Path, fleet: &SelectedFleet) -> Result<Option<(String, FleetPlan)>> {
-    let selected = original_for(journal, &fleet.app, &fleet.fleet, &fleet.config.network)?;
+    let selected = original_for(
+        journal,
+        &fleet.app,
+        &fleet.fleet,
+        Some(&fleet.config.network),
+    )?;
     if let Some((id, plan)) = &selected {
         fleet_plan::verify_artifacts(&journal.join(id), id, plan)?;
     }
     Ok(selected)
 }
-fn original_for(
+pub(crate) fn original_for(
     journal: &Path,
     app: &str,
     fleet: &str,
-    network: &crate::Network,
+    network: Option<&crate::Network>,
 ) -> Result<Option<(String, FleetPlan)>> {
     let (ids, issues) = crate::fleet::operation_ids(journal, true)?;
     if !issues.is_empty() {
@@ -34,12 +51,14 @@ fn original_for(
         let dir = journal.join(&id);
         if fleet_plan::exists(&dir)? {
             let value = fleet_plan::load_header(&dir, &id)?;
-            if value.root.network == *network
-                && value
-                    .root
-                    .deployment
-                    .as_ref()
-                    .is_some_and(|n| n.app == app && n.fleet == fleet)
+            if network.map_or_else(
+                || matches!(value.root.network, crate::Network::Local { .. }),
+                |n| &value.root.network == n,
+            ) && value
+                .root
+                .deployment
+                .as_ref()
+                .is_some_and(|n| n.app == app && n.fleet == fleet)
                 && !fleet_plan::cancelled(&dir, &id)?
                 && retained.replace((id, value)).is_some()
             {
@@ -106,31 +125,26 @@ fn root_enrollment(
     })
 }
 
-pub(crate) fn shard_pin(
-    journal: &Path,
+fn retained_shard_pin(
+    dir: &Path,
+    plan: &FleetPlan,
     fleet: &SelectedFleet,
     controller: &str,
-) -> Result<Option<[u8; 32]>> {
-    if !fleet.config.policy.has_attested_shards() {
-        return Ok(None);
-    }
-    let (id, plan) = original(journal, fleet)?
-        .ok_or_else(|| Error::Blocked("shard verifier requires the bootstrap role key".into()))?;
+) -> Result<[u8; 32]> {
     let root = plan
         .root
         .deployment
         .as_ref()
         .and_then(|d| fleet.config.canisters.get(&d.canister))
         .and_then(|s| s.id.as_ref());
-    let dir = journal.join(id);
-    let receipt = fleet_plan::root_receipt(&dir, &plan)?
+    let receipt = fleet_plan::root_receipt(dir, plan)?
         .ok_or_else(|| Error::Blocked("missing bootstrap Root receipt".into()))?;
     if controller != plan.root.signer || root != Some(&receipt.canister) {
         return Err(Error::Blocked(
             "shard verifier requires the approved controller and bootstrap Root".into(),
         ));
     }
-    fleet_plan::role_key::retained(&dir, &plan, &receipt).map(Some)
+    fleet_plan::role_key::retained(dir, plan, &receipt)
 }
 
 fn installed(
@@ -202,11 +216,7 @@ pub fn bootstrap(
                     )));
                 }
             }
-            let complete = receipts.values().all(Option::is_some)
-                && match &plan.coordinator {
-                    Some(c) => fleet_plan::coordinator_receipt(&dir, c)?.is_some(),
-                    None => true,
-                };
+            let complete = bootstrap_complete(&dir, &plan, &receipts)?;
             return Ok(if complete {
                 FleetPlanning::Unchanged { operation: id }
             } else {
@@ -265,7 +275,7 @@ pub async fn apply_bootstrap(
     if !marker(&dir.join("bootstrap-approved"), id)? {
         store::put(&dir.join("bootstrap-approved"), id.as_bytes())?;
     }
-    fleet_plan::execute(&dir, id, identity, icp, false).await
+    fleet_plan::execute(&dir, id, &plan, identity, icp, false).await
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -295,7 +305,8 @@ pub struct PlacementReview {
     /// Digest accepted by placement apply.
     pub operation: String,
     /// Bound grants including budgets, manifests, targets and policy deadlines.
-    pub terms: FleetPlanning,
+    #[serde(serialize_with = "serialize_terms")]
+    pub terms: crate::PlacementPlan,
     /// Exclusive deadline for signing new setup effects.
     pub expires_at_ns: u64,
     /// All ordered publication and direct-call approvals.
@@ -306,6 +317,13 @@ pub struct PlacementReview {
     pub complete: bool,
     /// The operator has initiated this exact approval.
     pub started: bool,
+}
+
+fn serialize_terms<S: serde::Serializer>(
+    terms: &crate::PlacementPlan,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    PlacementTerms::PlacementPools(terms).serialize(serializer)
 }
 
 fn marker(path: &Path, id: &str) -> Result<bool> {
@@ -372,9 +390,29 @@ fn report(journal: &Path, dir: &Path, parent: &str) -> Result<PlacementReview> {
             .ok_or_else(|| Error::Invalid("empty placement approval".into()))?
             .expires_at_ns,
         operation: id,
-        terms: FleetPlanning::PlacementPools(terms),
+        terms,
         steps: record.steps,
     })
+}
+
+fn retained_placement(
+    journal: &Path,
+    base: &Path,
+    parent: &str,
+) -> Result<Option<PlacementReview>> {
+    let dir = base.join("placement");
+    let approval = base.join("placement-approved");
+    if dir.try_exists().map_err(supplier)? {
+        let review = report(journal, &dir, parent)?;
+        marker(&approval, &review.operation)?;
+        Ok(Some(review))
+    } else if approval.try_exists().map_err(supplier)? {
+        Err(Error::Blocked(
+            "approved placement review is missing; restore its original journal".into(),
+        ))
+    } else {
+        Ok(None)
+    }
 }
 
 impl crate::PlacementPlan {
@@ -420,7 +458,7 @@ pub(crate) fn retained_local_window(
     fleet: &str,
     network: &crate::Network,
 ) -> Result<Option<u64>> {
-    let Some((id, _)) = original_for(journal, app, fleet, network)? else {
+    let Some((id, _)) = original_for(journal, app, fleet, Some(network))? else {
         return Ok(None);
     };
     let dir = journal.join(&id).join("placement");
@@ -445,90 +483,50 @@ pub fn placement(
     placement_review(journal, config, fleet, controller, None)
 }
 
-// The old JSON record wrote Wire byte strings as arrays. Restore their byte-string
-// representation at the three grant fields that own bounded install arguments.
-fn read_legacy_terms(path: &Path) -> Result<PlacementTerms<crate::PlacementPlan>> {
-    use serde_cbor::Value;
-
-    fn restore_bytes(value: &mut Value) -> Result<()> {
-        match value {
-            Value::Map(fields) => {
-                for (key, field) in fields {
-                    if matches!(key, Value::Text(name) if matches!(name.as_str(), "arguments" | "application" | "receiver"))
-                        && matches!(field, Value::Array(_))
-                    {
-                        let bytes =
-                            serde_cbor::value::from_value(std::mem::replace(field, Value::Null))
-                                .map_err(supplier)?;
-                        *field = Value::Bytes(bytes);
-                    } else {
-                        restore_bytes(field)?;
-                    }
-                }
-            }
-            Value::Array(values) => {
-                for item in values {
-                    restore_bytes(item)?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-    let original: serde_json::Value = store::json(path)?;
-    let mut value = serde_cbor::value::to_value(&original).map_err(supplier)?;
-    restore_bytes(&mut value)?;
-    let terms = serde_cbor::value::from_value(value).map_err(supplier)?;
-    if serde_json::to_value(&terms).map_err(supplier)? != original {
-        return Err(Error::Blocked(
-            "historical local placement terms differ after decoding".into(),
-        ));
-    }
-    Ok(terms)
-}
-
-// Older local starts retained the terms and individual operations before the shared stage existed.
-fn legacy_placement(
+// A missing legacy terms file cannot authorize replacing previously signed steps.
+fn refuse_legacy_placement(
+    config: &Path,
     local: &Path,
     journal: &Path,
-) -> Result<Option<(PlacementTerms<crate::PlacementPlan>, Vec<Plan>)>> {
-    let path = local.join("pool-approvals.json");
-    let bound = path.try_exists().map_err(supplier)?;
-    let (ids, issues) = crate::fleet::operation_ids(journal, false)?;
-    if !issues.is_empty() {
-        return Err(Error::Blocked(issues.join(", ")));
-    }
-    let mut prior = Vec::new();
-    for id in ids {
-        let path = journal.join(&id);
-        if fleet_plan::exists(&path)? {
-            continue;
-        }
-        let plan = plan::load_header(&path, &id)?;
-        if plan
-            .application_call()
-            .is_some_and(|c| c.command.first().is_some_and(|s| s == "fleet-start"))
-            || bound && plan.publication().is_some()
-        {
-            prior.push(plan);
-        }
-    }
-    if bound {
-        return Ok(Some((read_legacy_terms(&path)?, prior)));
-    }
+    fleet: &SelectedFleet,
+) -> Result<()> {
+    let refusal = || {
+        crate::local_fleet::reset_required(
+            config,
+            &fleet.app,
+            &fleet.fleet,
+            journal,
+            crate::local_fleet::LEGACY_PLACEMENT,
+        )
+    };
     let connection = local.join("connection.json");
-    if !prior.is_empty()
+    if local
+        .join("pool-approvals.json")
+        .try_exists()
+        .map_err(supplier)?
         || connection.try_exists().map_err(supplier)?
             && store::json::<serde_json::Value>(&connection)?
                 .get("placement_approvals")
                 .and_then(|v| v.as_array())
                 .is_some_and(|v| !v.is_empty())
     {
-        return Err(Error::Blocked(
-            "restore the original local pool-approvals.json".into(),
-        ));
+        return Err(refusal());
     }
-    Ok(None)
+    let (ids, issues) = crate::fleet::operation_ids(journal, false)?;
+    if !issues.is_empty() {
+        return Err(Error::Blocked(issues.join(", ")));
+    }
+    for id in ids {
+        let dir = journal.join(&id);
+        if !fleet_plan::exists(&dir)?
+            && plan::load_header(&dir, &id)?
+                .application_call()
+                .is_some_and(|c| c.command.first().is_some_and(|s| s == "fleet-start"))
+        {
+            return Err(refusal());
+        }
+    }
+    Ok(())
 }
 
 fn placement_review(
@@ -551,70 +549,46 @@ fn placement_review(
     }
     let base = held.operation(&parent)?;
     let bound = installed(&base, &parent, &bootstrap, fleet)?;
-    let dir = base.join("placement");
-    let approval = base.join("placement-approved");
-    if dir.try_exists().map_err(supplier)? {
-        let review = report(journal, &dir, &parent)?;
-        marker(&approval, &review.operation)?;
+    if let Some(review) = retained_placement(journal, &base, &parent)? {
         return Ok(Some(review));
     }
-    if approval.try_exists().map_err(supplier)? {
-        return Err(Error::Blocked(
-            "approved placement review is missing; restore its original journal".into(),
-        ));
-    }
+    let dir = base.join("placement");
     let local = crate::local_fleet::directory(config, &fleet.app, &fleet.fleet);
-    let legacy = if bootstrap.fleet_origin.is_none()
+    if bootstrap.fleet_origin.is_none()
         && matches!(fleet.config.network, crate::Network::Local { .. })
         && local.try_exists().map_err(supplier)?
     {
-        legacy_placement(&local, journal)?
-    } else {
-        None
-    };
+        refuse_legacy_placement(config, &local, journal, fleet)?;
+    }
     if coordinator.is_none()
         && bootstrap.coordinator.is_none()
         && bound.config.policy.dynamic_components().is_empty()
         && bound.config.standby_pool.is_none()
     {
-        if legacy.is_some() {
-            return Err(Error::Blocked(
-                "restore the original local placement declaration".into(),
-            ));
-        }
         return Ok(None);
     }
     let mut bound = bound;
-    bound.config.policy.begin_review_window(crate::now()?)?;
+    let now = crate::now()?;
+    bound.config.policy.begin_review_window(now)?;
     bootstrap.bind_retained_modules(&base, &mut bound)?;
     let mut artifacts = std::collections::BTreeMap::new();
-    let now = crate::now()?;
-    // An expired legacy grant can only be imported from a fully completed set of original steps.
-    let historical = legacy
-        .as_ref()
-        .filter(|(PlacementTerms::PlacementPools(terms), _)| !terms.expired_growth(now).is_empty());
-    let mut preview = if let Some((PlacementTerms::PlacementPools(terms), _)) = historical {
-        if terms.app != fleet.app
-            || terms.fleet != fleet.fleet
-            || terms.network != fleet.config.network
-            || terms.controller != controller
-        {
-            return Err(Error::Blocked(
-                "historical local placement belongs to a different fleet or operator".into(),
-            ));
-        }
-        terms.clone()
-    } else {
-        crate::config::sharding::placement_plan(
-            config,
-            &bound,
-            controller,
-            shard_pin(journal, &bound, controller)?,
-            |name, bytes| {
-                artifacts.insert(name.to_owned(), bytes);
-            },
-        )?
-    };
+    let pin = bound
+        .config
+        .policy
+        .has_attested_shards()
+        .then(|| retained_shard_pin(&base, &bootstrap, &bound, controller))
+        .transpose()?;
+    let (mut preview, signing_cap) = crate::PlacementPlan::from_bindings(
+        config,
+        &bound,
+        controller,
+        pin,
+        now,
+        |name, bytes| {
+            artifacts.insert(name.to_owned(), bytes);
+        },
+    )?;
+    let mut expires = (now + 3_600_000_000_000).min(signing_cap);
     preview.enrollment = if let Some(owner) = coordinator {
         Some(root_enrollment(
             &base,
@@ -625,48 +599,17 @@ fn placement_review(
     } else {
         enrollment(&base, &bootstrap)?
     };
-    if let Some((PlacementTerms::PlacementPools(terms), _)) = &legacy
-        && terms != &preview
-    {
-        return Err(Error::Blocked(
-            "placement differs from the retained local approvals".into(),
-        ));
-    }
-    let mut expires = now + 3_600_000_000_000;
-    if historical.is_none() {
-        for grant in bound.config.policy.pool_auth.values() {
-            expires = expires.min(grant.expires_at_ns);
-        }
-        for deadline in crate::config::sharding::placement_deadlines(&bound.config.policy)?.values()
-        {
-            expires = expires.min(*deadline);
-        }
-        if let Some(policy) = &bound.config.standby_pool {
-            expires = expires.min(crate::config::sharding::check_deadline(
-                "standby_pool",
-                Some(policy.expires_at_ns),
-                now,
-            )?);
-        }
+    if let Some(grant) = &preview.standby {
+        expires = expires.min(crate::config::sharding::check_deadline(
+            "standby_pool",
+            Some(grant.approval.expires_at_ns),
+            now,
+        )?);
     }
     let parent_dir = crate::output_publication::prepare(&base, 0o700)?;
     let (name, staged) = crate::staging_directory::allocate(&parent_dir, ".placement")?;
     let mut plans = Vec::new();
-    let steps = steps::prepare(config, &bound, controller, &preview, |name, manifest| {
-        if let Some((_, prior)) = historical {
-            let hash = crate::hex(&manifest.hash);
-            let old = prior
-                .iter()
-                .find(|p| {
-                    p.signer == controller
-                        && p.network == bound.config.network
-                        && p.artifact.sha256 == hash
-                        && p.publication()
-                            .is_some_and(|v| v.release == manifest.release)
-                })
-                .ok_or_else(|| Error::Blocked(format!("missing original publication of {name}")))?;
-            return plan::load_payload(&held.operation(&old.digest()?)?, old);
-        }
+    let steps = steps::prepare(config, &bound, controller, &preview, |name, _| {
         artifacts
             .remove(name)
             .ok_or_else(|| Error::Invalid(format!("missing inspected Wasm for {name}")))
@@ -674,15 +617,6 @@ fn placement_review(
     for (mut plan, bytes) in steps {
         plan.created_at_ns = now;
         plan.expires_at_ns = expires;
-        if let Some((_, prior)) = &legacy
-            && let Some(original) = prior.iter().find(|old| plan::same_authority(old, &plan))
-        {
-            plan = original.clone();
-        } else if historical.is_some() {
-            return Err(Error::Blocked(
-                "expired local placement lacks an original step".into(),
-            ));
-        }
         let digest = plan.digest()?;
         store::put_in(&staged, OsStr::new(&digest), &bytes)?;
         plans.push(plan);
@@ -700,13 +634,6 @@ fn placement_review(
         return Err(Error::Blocked(
             "placement digest was discarded; review again".into(),
         ));
-    }
-    if historical.is_some() {
-        verify_completed_steps(journal, &record.steps)?;
-        let digest = record.digest()?;
-        for marker in ["approved", "complete"] {
-            store::put_in(&staged, OsStr::new(marker), digest.as_bytes())?;
-        }
     }
     store::put_in(
         &staged,
@@ -801,6 +728,9 @@ pub async fn apply_placement(
     identity: &str,
     icp: &Path,
 ) -> Result<()> {
+    use canic::method::Contract;
+    use canic_management_protocol::coordinator::{EnrollFleetRoot, PrepareRootEnrollment};
+
     let held = Store::open(journal)?;
     let (parent, bootstrap) = original(journal, fleet)?
         .ok_or_else(|| Error::Blocked("missing bootstrap journal".into()))?;
@@ -849,67 +779,63 @@ pub async fn apply_placement(
             store::put(&prepared, operation.as_bytes())?;
         }
         if let Some(call) = step.application_call()
-            && !matches!(
-                call.method.as_str(),
-                "prepare_root_enrollment" | "enroll_fleet_root"
-            )
             && !location
                 .join("call/signed.json")
                 .try_exists()
                 .map_err(supplier)?
         {
-            let root = bootstrap
-                .root
-                .deployment
-                .as_ref()
-                .ok_or_else(|| Error::Invalid("missing bootstrap Root slot".into()))?;
-            let slot = step
-                .deployment
-                .as_ref()
-                .ok_or_else(|| Error::Invalid("missing placement target".into()))?;
-            let principal = |name: &str| {
-                bound
-                    .config
-                    .canisters
-                    .get(name)
-                    .and_then(|s| s.id.as_deref())
-                    .ok_or_else(|| Error::Blocked(format!("missing bootstrap receipt for {name}")))
-            };
-            if principal(&slot.canister)? != call.canister {
-                return Err(Error::Blocked(
-                    "placement target differs from bootstrap".into(),
-                ));
-            }
-            let (owner, module) = if slot == root {
-                (bootstrap.root.signer.as_str(), &bootstrap.root.artifact)
+            if matches!(
+                call.method.as_str(),
+                PrepareRootEnrollment::NAME | EnrollFleetRoot::NAME
+            ) {
+                steps::validate_enrollment(&step, call, terms.enrollment.as_ref()).await?;
             } else {
-                let child = bootstrap
-                    .children
-                    .iter()
-                    .find(|c| c.deployment == *slot)
-                    .ok_or_else(|| Error::Invalid("unknown placement target".into()))?;
-                (principal(&root.canister)?, &child.artifact)
-            };
-            let client = step.network.client()?;
-            let target = crate::network::principal(&call.canister)?;
-            operation::controllers(&client, target, owner).await?;
-            if operation::module(&client, target).await? != module.sha256 {
-                return Err(Error::Blocked(format!(
-                    "placement target {} differs from its installed module",
-                    slot.canister
-                )));
+                let root = bootstrap
+                    .root
+                    .deployment
+                    .as_ref()
+                    .ok_or_else(|| Error::Invalid("missing bootstrap Root slot".into()))?;
+                let slot = step
+                    .deployment
+                    .as_ref()
+                    .ok_or_else(|| Error::Invalid("missing placement target".into()))?;
+                let principal = |name: &str| {
+                    bound
+                        .config
+                        .canisters
+                        .get(name)
+                        .and_then(|s| s.id.as_deref())
+                        .ok_or_else(|| {
+                            Error::Blocked(format!("missing bootstrap receipt for {name}"))
+                        })
+                };
+                if principal(&slot.canister)? != call.canister {
+                    return Err(Error::Blocked(
+                        "placement target differs from bootstrap".into(),
+                    ));
+                }
+                let (owner, module) = if slot == root {
+                    (bootstrap.root.signer.as_str(), &bootstrap.root.artifact)
+                } else {
+                    let child = bootstrap
+                        .children
+                        .iter()
+                        .find(|c| c.deployment == *slot)
+                        .ok_or_else(|| Error::Invalid("unknown placement target".into()))?;
+                    (principal(&root.canister)?, &child.artifact)
+                };
+                let client = step.network.client()?;
+                let target = crate::network::principal(&call.canister)?;
+                operation::controllers(&client, target, owner).await?;
+                if operation::module(&client, target).await? != module.sha256 {
+                    return Err(Error::Blocked(format!(
+                        "placement target {} differs from its installed module",
+                        slot.canister
+                    )));
+                }
             }
         }
-        steps::apply(
-            journal,
-            &location,
-            &operation,
-            &step,
-            terms.enrollment.as_ref(),
-            identity,
-            icp,
-        )
-        .await?;
+        steps::apply(journal, &location, &operation, &step, identity, icp).await?;
     }
     if !marker(&dir.join("complete"), id)? {
         store::put(&dir.join("complete"), id.as_bytes())?;
@@ -965,27 +891,10 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
         }));
     };
     let base = journal.join(&id);
-    let coordinator_complete = match &plan.coordinator {
-        Some(c) => fleet_plan::coordinator_receipt(&base, c)?.is_some(),
-        None => true,
-    };
-    let complete = coordinator_complete
-        && fleet_plan::bootstrap_receipts(&base, &plan)?
-            .values()
-            .all(Option::is_some);
+    let complete =
+        bootstrap_complete(&base, &plan, &fleet_plan::bootstrap_receipts(&base, &plan)?)?;
     let approved = marker(&base.join("bootstrap-approved"), &id)?;
-    let placement_dir = base.join("placement");
-    let has_placement = placement_dir.try_exists().map_err(supplier)?;
-    if !has_placement
-        && base
-            .join("placement-approved")
-            .try_exists()
-            .map_err(supplier)?
-    {
-        return Err(Error::Blocked(
-            "approved placement review is missing; restore its original journal".into(),
-        ));
-    }
+    let review = retained_placement(journal, &base, &id)?;
     let subnets = if plan.coordinator.is_some() {
         subnet::additions(&base, &id)?
     } else {
@@ -994,18 +903,15 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
     if complete
         && subnets.is_empty()
         && !approved
-        && !has_placement
+        && review.is_none()
         && matches!(fleet.config.network, crate::Network::Local { .. })
     {
         return Ok(None);
     }
     let mut expired_growth = Vec::new();
-    let placement = if has_placement {
-        let r = report(journal, &placement_dir, &id)?;
+    let placement = if let Some(r) = review {
         if r.complete {
-            if let FleetPlanning::PlacementPools(terms) = r.terms {
-                expired_growth = terms.expired_growth(crate::now()?);
-            }
+            expired_growth = r.terms.expired_growth(crate::now()?);
             "complete"
         } else if r.needs_new_review {
             "unused review needs replacement"
@@ -1045,30 +951,136 @@ mod tests {
     use super::*;
 
     #[test]
-    fn historical_json_reopens_the_exact_bounded_install_bytes() {
-        let temp = crate::tests::temp_workspace();
-        let path = temp.path().join("pool-approvals.json");
-        let release = ic_wasm_store_protocol::Release {
-            name: "project".into(),
-            version: "1".into(),
+    fn retained_shard_pin_uses_the_exact_root_and_signed_key_receipt() {
+        use crate::{CanisterConfig, Network, Receipt, fleet_plan::role_key, signed};
+        use std::collections::BTreeMap;
+
+        let workspace = crate::tests::temp_workspace();
+        let config = workspace.path().join("canic.toml");
+        let journal = workspace.path().join("journal");
+        let module = "module.wasm";
+        std::fs::write(workspace.path().join(module), b"\0asm\x01\0\0\0").unwrap();
+        let mut fleet = crate::tests::selected_fleet(
+            "demo",
+            "local",
+            Network::Mainnet,
+            BTreeMap::from([
+                (
+                    "root".into(),
+                    CanisterConfig {
+                        canister_type: Some("root".into()),
+                        wasm: Some(module.into()),
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "store".into(),
+                    CanisterConfig {
+                        canister_type: Some("wasm-store".into()),
+                        parent: Some("root".into()),
+                        wasm: Some(module.into()),
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "app".into(),
+                    CanisterConfig {
+                        parent: Some("root".into()),
+                        wasm: Some(module.into()),
+                        ..Default::default()
+                    },
+                ),
+            ]),
+        );
+        let controller = signed::tests::controller();
+        let FleetPlanning::Create {
+            operation,
+            fleet_plan,
+        } = fleet_plan::plan_bootstrap(&journal, &config, &fleet, &controller).unwrap()
+        else {
+            panic!("new bootstrap");
         };
-        let manifest = crate::publication::release_manifest(release, b"wasm");
-        let mut record = serde_json::json!({
-            "action": "placement_pools", "app": "app", "fleet": "fleet",
-            "network": {"kind": "Mainnet"}, "controller": "owner", "routes": {},
-            "instances": {"request": [1,2], "approval": {
-                "root": "root", "hub": "hub", "component": "project",
-                "max_instances": 2, "creation_budget": 123, "expires_at_ns": u64::MAX,
-                "reference": {"upgrade_hooks": false, "store": "store", "manifest": manifest},
-                "arguments": [0, 128, 255]
-            }}
-        });
-        store::put_json(&path, &record).unwrap();
-        let reopened = read_legacy_terms(&path).unwrap();
-        assert_eq!(serde_json::to_value(reopened).unwrap(), record);
-        record["instances"]["approval"]["arguments"] = serde_json::json!([256]);
-        std::fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
-        assert!(read_legacy_terms(&path).is_err());
+        let dir = journal.join(operation);
+        let created = crate::tests::wire_fixture("created");
+        let root = operation::created(&fleet_plan.root, &created).unwrap();
+        std::fs::create_dir(dir.join("root/create")).unwrap();
+        store::put(&dir.join("root/create/reply.bin"), &created).unwrap();
+        store::put_json(
+            &dir.join("root/receipt.json"),
+            &Receipt {
+                operation: fleet_plan.root.digest().unwrap(),
+                canister: root.to_text(),
+                module_hash: fleet_plan.root.artifact.sha256.clone(),
+                controller: controller.clone(),
+            },
+        )
+        .unwrap();
+        fleet.config.canisters.get_mut("root").unwrap().id = Some(root.to_text());
+        assert!(retained_shard_pin(&dir, &fleet_plan, &fleet, &controller).is_err());
+
+        let call = signed::Call {
+            canister: root,
+            effective: root,
+            method: role_key::METHOD,
+            args: role_key::request().unwrap(),
+        };
+        let signed =
+            signed::tests::signed_fixture(&fleet_plan.root, &call, fleet_plan.root.expires_at_ns);
+        std::fs::create_dir(dir.join("role-key")).unwrap();
+        store::put(&dir.join("role-key/signed.json"), &signed).unwrap();
+        let key = [17; 32];
+        let reply = canic::method::encode_frame(
+            &Ok::<_, canic::topology::attestation::RoleError>(
+                ic_wire::Bytes::<32>::new(key.to_vec()).unwrap(),
+            ),
+            canic::method::Frame {
+                method: ic_wire::method_id(role_key::METHOD),
+                direction: ic_wire::Direction::Response,
+            },
+            canic_management_protocol::LIMITS,
+        )
+        .unwrap();
+        store::put(&dir.join("role-key/reply.bin"), &reply).unwrap();
+
+        assert_eq!(
+            retained_shard_pin(&dir, &fleet_plan, &fleet, &controller).unwrap(),
+            key
+        );
+        assert!(retained_shard_pin(&dir, &fleet_plan, &fleet, "2vxsx-fae").is_err());
+        fleet.config.canisters.get_mut("root").unwrap().id =
+            Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into());
+        assert!(retained_shard_pin(&dir, &fleet_plan, &fleet, &controller).is_err());
+    }
+
+    #[test]
+    fn old_local_placement_evidence_fences_new_authority_even_without_its_terms_file() {
+        let temp = crate::tests::temp_workspace();
+        let local = temp.path();
+        let fleet = crate::tests::selected_fleet(
+            "app",
+            "local",
+            crate::Network::Mainnet,
+            Default::default(),
+        );
+        let config = local.join("canic.toml");
+        std::fs::write(&config, "[apps.app.fleets.local]\nnetwork={kind='Local'}").unwrap();
+        let journal = crate::config::journal_path(&config, "app", "local", None);
+        let terms = local.join("pool-approvals.json");
+        std::fs::write(&terms, b"unreadable original").unwrap();
+        let refused = || {
+            refuse_legacy_placement(&config, local, &journal, &fleet)
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(refused().contains("canic fleet reset --app app --fleet local"));
+        std::fs::remove_file(terms).unwrap();
+        store::put_json(
+            &local.join("connection.json"),
+            &serde_json::json!({"placement_approvals":[{"operation":"retained"}]}),
+        )
+        .unwrap();
+        assert!(refused().contains("canic fleet reset --app app --fleet local"));
+        assert!(!journal.exists());
     }
 
     #[test]
@@ -1108,7 +1120,7 @@ mod tests {
         assert_eq!(reopened.digest().unwrap(), expected);
         let PlacementTerms::PlacementPools(plan) = reopened.terms;
         assert_eq!(
-            serde_json::to_string(&FleetPlanning::PlacementPools(plan)).unwrap(),
+            serde_json::to_string(&PlacementTerms::PlacementPools(plan)).unwrap(),
             terms
         );
         assert!(

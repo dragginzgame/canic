@@ -20,6 +20,18 @@ mod operator;
 mod startup;
 pub use startup::{StartupProgress, start, start_with_progress};
 
+/// Repair the app's declared browser assets before opening its local frontend.
+/// # Errors
+/// Returns declaration, build or verification errors from the owning app.
+pub fn prepare_frontend(
+    path: &Path,
+    app: &str,
+    icp: &Path,
+    report: impl FnMut(&str),
+) -> Result<()> {
+    config::preparation::run(path, app, icp, true, report).map(|_| ())
+}
+
 pub(crate) fn directory(config: &Path, app: &str, fleet: &str) -> PathBuf {
     config
         .parent()
@@ -182,6 +194,15 @@ fn selection(
     fleet: Option<&str>,
 ) -> Result<(String, String, PathBuf, PathBuf)> {
     let config = config::load_fleet_declarations(path, app, fleet)?;
+    select_local(path, &config, app, fleet)
+}
+
+fn select_local(
+    path: &Path,
+    config: &Config,
+    app: Option<&str>,
+    fleet: Option<&str>,
+) -> Result<(String, String, PathBuf, PathBuf)> {
     let (app, def) = config.select_app(app)?;
     let (fleet, decl) = def.fleet_declaration(fleet)?;
     if !matches!(decl.network, FleetNetwork::Unbound(_)) || decl.lifetime.is_some() {
@@ -205,11 +226,34 @@ fn clear(dir: &Path, name: &str) -> Result<()> {
     }
 }
 
-fn interrupted(app: &str, fleet: &str) -> Error {
-    Error::Blocked(format!(
-        "local simulator shutdown was interrupted. To archive this fleet and start fresh, run:\n  canic fleet reset --app {app} --fleet {fleet}\n  canic fleet start --app {app} --fleet {fleet}"
-    ))
+fn archive_scope(path: &Path, app: &str, fleet: &str, journal: &Path) -> Result<()> {
+    if journal != config::journal_path(path, app, fleet, None) {
+        return Err(Error::Blocked(format!(
+            "{app}/{fleet} uses a custom journal; only fleet-owned default journals can be archived automatically"
+        )));
+    }
+    config::check_archive_paths(path, app, fleet, &[&directory(path, app, fleet), journal])
 }
+
+pub(crate) fn reset_required(
+    path: &Path,
+    app: &str,
+    fleet: &str,
+    journal: &Path,
+    reason: &str,
+) -> Error {
+    match archive_scope(path, app, fleet, journal) {
+        Ok(()) => Error::Blocked(format!(
+            "{reason}. To archive this fleet and start fresh, run:\n  canic fleet reset --app {app} --fleet {fleet}\n  canic fleet start --app {app} --fleet {fleet}"
+        )),
+        Err(scope) => Error::Blocked(format!(
+            "{reason}. Preserve the simulator state and journal together. Automatic archive unavailable: {scope}"
+        )),
+    }
+}
+
+pub(crate) const LEGACY_PLACEMENT: &str = "legacy local placement approvals require a fresh fleet";
+const INTERRUPTED: &str = "local simulator shutdown was interrupted";
 
 const ARCHIVED_JOURNAL: &str = "archived-journal";
 
@@ -232,12 +276,7 @@ pub fn reset(
     confirm: impl FnOnce(&str, &str) -> Result<bool>,
 ) -> Result<PathBuf> {
     let (app, fleet, dir, journal) = selection(path, app, fleet)?;
-    if journal != config::journal_path(path, &app, &fleet, None) {
-        return Err(Error::Blocked(format!(
-            "{app}/{fleet} uses a custom journal; only fleet-owned default journals can be archived automatically"
-        )));
-    }
-    config::check_archive_paths(path, &app, &fleet, &[&dir, &journal])?;
+    archive_scope(path, &app, &fleet, &journal)?;
     if !exists(&dir)? && !exists(&journal)? {
         return Err(Error::Invalid(format!(
             "{app}/{fleet} has no local state to archive"
@@ -318,7 +357,7 @@ pub fn set_running(
     require_complete_reset(&dir, &app, &fleet)?;
     let current = state(&dir)?;
     if current == Some("interrupted") {
-        return Err(interrupted(&app, &fleet));
+        return Err(reset_required(path, &app, &fleet, &journal, INTERRUPTED));
     }
     if running && current == Some("running") {
         return Ok(report("running"));
@@ -361,8 +400,18 @@ pub fn set_running(
             .map_err(supplier)?;
         loop {
             if let Some(exit) = child.try_wait().map_err(supplier)? {
+                let diagnostic = store::read(&log_path, 4096)
+                    .ok()
+                    .filter(|bytes| !bytes.is_empty())
+                    .map(|bytes| {
+                        format!(
+                            ": {}",
+                            ic_host_text::escape(String::from_utf8_lossy(&bytes).trim())
+                        )
+                    })
+                    .unwrap_or_default();
                 return Err(Error::Blocked(format!(
-                    "local simulator exited ({exit}); see {}",
+                    "local simulator exited ({exit}){diagnostic}; see {}",
                     log_path.display()
                 )));
             }
@@ -388,7 +437,7 @@ pub fn set_running(
         std::thread::sleep(Duration::from_millis(100));
     }
     if exists(&dir.join("dirty"))? {
-        return Err(interrupted(&app, &fleet));
+        return Err(reset_required(path, &app, &fleet, &journal, INTERRUPTED));
     }
     Ok(report("stopped"))
 }
@@ -433,6 +482,26 @@ mod observation_tests {
         let resumed = reset(&path, None, None, |_, _| Ok(true)).unwrap();
         assert!(resumed.join(ARCHIVED_JOURNAL).join("receipt").exists());
     }
+    #[test]
+    fn interrupted_custom_journal_explains_why_it_must_be_preserved() {
+        let workspace = crate::tests::temp_workspace();
+        let path = workspace.path().join("canic.toml");
+        fs::write(
+            &path,
+            "[apps.demo.fleets.local]\nnetwork = {kind='Local'}\njournal = 'shared'\n",
+        )
+        .unwrap();
+        let (_, _, dir, _) = selection(&path, None, None).unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("dirty"), []).unwrap();
+        let reason = set_running(&path, None, None, false)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(reason.contains("uses a custom journal"));
+        assert!(!reason.contains("run:"));
+    }
+
     #[test]
     fn status_can_observe_a_running_fleet_after_placement_edits() {
         let workspace = crate::tests::temp_workspace();

@@ -63,7 +63,7 @@ pub struct PublicationProgress {
 
 pub(crate) fn validate(plan: &Plan, publication: &Publication) -> Result<()> {
     if let Some(id) = &publication.after_removal
-        && (id.len() != 64 || crate::decode_hash(id).is_err() || id != &id.to_ascii_lowercase())
+        && !store::is_operation_id(id)
     {
         return Err(Error::Invalid(
             "restoration requires an exact removal operation".into(),
@@ -587,14 +587,12 @@ pub(crate) fn status(
         effects.insert(step, operation::attempt_state(&path)?);
     }
     let publication = receipt(dir, plan, digest, &expected)?;
-    Ok(crate::CanisterStatus {
-        operation: digest.into(),
-        plan: plan.clone(),
+    Ok(crate::CanisterStatus::from_effects(
+        digest.into(),
+        plan,
         effects,
-        receipt: None,
-        management: None,
-        detail: crate::StatusDetail::Publication {
+        crate::StatusDetail::Publication {
             publication: publication.map(Box::new),
         },
-    })
+    ))
 }

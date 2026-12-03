@@ -596,7 +596,7 @@ pub(super) async fn dispatch_runtime_transition(
     mgmt::decode_empty_response(&reply, MANAGEMENT_LIMITS).map_err(|_| Failure::InvalidReply)
 }
 
-async fn observe_runtime(slot: ChildId, a: &Approval, start: bool) -> Result<(), Failure> {
+pub(super) async fn inspect_runtime(a: &Approval, start: bool) -> Result<CanisterStatus, Failure> {
     let value = inspect(a).await?;
     let (hash, state) = if start {
         (a.module_hash, RuntimeStatus::Running)
@@ -606,6 +606,11 @@ async fn observe_runtime(slot: ChildId, a: &Approval, start: bool) -> Result<(),
     if value.module_hash.as_deref() != Some(hash.as_slice()) || value.status != state {
         return Err(Failure::Mismatch);
     }
+    Ok(value)
+}
+
+async fn observe_runtime(slot: ChildId, a: &Approval, start: bool) -> Result<(), Failure> {
+    let value = inspect_runtime(a, start).await?;
     // Starting increments the version, and subsequent application execution can
     // increment it further. Keep the earlier installation observation unchanged.
     if start

@@ -70,7 +70,7 @@ pub(super) fn prepare(
     let methods = artifact::exported_methods(&root_bytes)?;
     if !selected.config.policy.attestation_receivers.is_empty()
         && [
-            "prepare_role_key",
+            super::role_key::METHOD,
             "issue_role_proof",
             "close_role_issuance",
             "observe_child_deployments",

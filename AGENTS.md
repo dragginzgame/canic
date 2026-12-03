@@ -78,6 +78,29 @@ installer, never by editing installed bytes.
   Apps may have zero fleets;
   initialize apps independently and declare networks only through fleet setup.
 
+## Keeping deployment simple
+
+- Give each deployment decision one owner. `fleet deploy`, `fleet start` and
+  individual stage commands should call the same code to decide whether bootstrap
+  completed, which placement was approved and whether an interrupted call may resume.
+- Match recovery to the consequence. A lost reply to a paid creation requires
+  retained evidence before another debit. A missing browser bundle can be rebuilt.
+  A developer can explicitly archive a disposable local fleet with `fleet reset`.
+  For a compatibility path, name the fleet that needs it, the supported versions
+  and the condition for removing it.
+- Justify a new CLI option by the operator decision it exposes, a feature flag by
+  the supported build that needs it, and a journal file by the failure it makes
+  safe to recover from.
+- Check the prerequisites for the requested outcome before installation where
+  possible. Canic checks the simulator. The app owns its frontend build and
+  sign-in setup. For changes to `fleet start --open`, use a demo with empty
+  generated directories and verify that both the page and its JavaScript load.
+- At release review, use the existing LOC report to inspect production growth by
+  subsystem separately from tests. Look for duplicate decisions and extra operator
+  steps during fresh deployment, interrupted deployment, local reset
+  and restart, and opening the frontend. Treat a routine journey that now requires
+  editing a journal or finding a file under `target/` as a regression to investigate.
+
 ## Ownership and retained-state contracts
 
 Read the owning contract before changing an operation; preserve its exact authority,

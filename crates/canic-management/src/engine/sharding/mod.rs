@@ -160,8 +160,7 @@ impl Pools {
             .standby
             .iter()
             .enumerate()
-            .filter(|(index, _)| !self.reserved_for_payment(*index))
-            .filter_map(|(index, (_, asset))| Some((index, standby::available(asset)?)))
+            .filter_map(|(index, (_, asset))| Some((index, self.available_spare(index, asset)?)))
             .min_by_key(|(_, (id, balance))| (balance.is_none(), *balance, *id))
         {
             Ok(Acquisition::Reserve { index, principal })
@@ -170,6 +169,14 @@ impl Pools {
         } else {
             Ok(Acquisition::Create)
         }
+    }
+
+    fn available_spare(
+        &self,
+        index: usize,
+        asset: &canic::sharding::standby::Asset,
+    ) -> Option<(Principal, Option<u128>)> {
+        standby::available(asset).filter(|_| !self.reserved_for_payment(index))
     }
 
     fn reserved_for_payment(&self, index: usize) -> bool {
