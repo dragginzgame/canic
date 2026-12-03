@@ -450,12 +450,16 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
 }
 
 async fn scheduled(pic: &ic_testkit::pocket_ic::nonblocking::PocketIc) -> String {
-    (pic.get_time().await.as_nanos_since_unix_epoch() / 1_000_000_000 + 60).to_string()
+    (pic.get_time().await.as_nanos_since_unix_epoch() / 1_000_000_000 + 30).to_string()
 }
 
 async fn advance_to_dispatch(pic: &ic_testkit::pocket_ic::nonblocking::PocketIc, dispatch: &str) {
-    pic.stop_progress().await;
     let dispatch = Duration::from_secs(dispatch.parse().unwrap());
+    // The CLI signs using wall time. Advancing several schedules ahead of it
+    // eventually expires fresh ingress on the simulator.
+    let wall_time = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+    tokio::time::sleep(dispatch.saturating_sub(wall_time)).await;
+    pic.stop_progress().await;
     let current = Duration::from_nanos(pic.get_time().await.as_nanos_since_unix_epoch());
     pic.advance_time(dispatch.saturating_sub(current) + Duration::from_secs(1))
         .await;
