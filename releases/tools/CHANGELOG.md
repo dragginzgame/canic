@@ -2,6 +2,16 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## Unreleased
+
+Fleet adoption checks snapshot memory before transferring control. Placement and installation planning reuse the inspected Wasm and its digest. Fleet status checks the upgrade chain once per slot and identifies an exhausted observation budget.
+
+From a configured fleet, inspect its current state.
+
+```sh
+canic fleet status
+```
+
 ## [0.299.0] - 2026-12-03
 
 ### 🧪 Testing

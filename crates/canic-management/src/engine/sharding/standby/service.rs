@@ -28,7 +28,7 @@ pub(in crate::engine::sharding) fn validate_reservations(pools: &Pools) {
         let raw = slot.index() as u32;
         assert!(
             match asset {
-                Asset::Issued => source == &Source::Service(raw),
+                Asset::Issued | Asset::CreationRejected(_) => source == &Source::Service(raw),
                 Asset::ReservedChild(_, id) => *id == raw,
                 Asset::Claimed(_, claim) => claim.slot == raw,
                 _ => false,
@@ -56,12 +56,8 @@ pub async fn reserve_service(
             if original != &terms {
                 return Err(Refusal::Binding);
             }
-            let principal = match &state.pools.standby[*index as usize].1 {
-                Asset::Issued => None,
-                Asset::ReservedChild(id, _) | Asset::Claimed(id, _) => Some(id.to_text()),
-                _ => panic!("service reservation custody"),
-            };
-            return Ok(Reservation::Existing(principal));
+            return reservation_result(&state.pools.standby[*index as usize].1)
+                .map(Reservation::Existing);
         }
         if maintenance {
             return Err(Refusal::Occupied);
@@ -132,9 +128,21 @@ pub async fn reserve_service(
         Reservation::Dispatch(index) => index,
     };
     let raw = slot.index() as u32;
-    let id = create_for_issued_row(index, Source::Service(raw), CREATION_CYCLES, |id| {
+    match create_for_issued_row(index, Source::Service(raw), CREATION_CYCLES, |id| {
         Asset::ReservedChild(id, raw)
     })
-    .await;
-    Ok(id.ok().map(|principal| principal.to_text()))
+    .await
+    {
+        Ok(outcome) => reservation_result(&outcome),
+        Err(_) => Ok(None),
+    }
+}
+
+pub(super) fn reservation_result(asset: &Asset) -> Result<Option<String>, Refusal> {
+    match asset {
+        Asset::Issued => Ok(None),
+        Asset::CreationRejected(code) => Err(Refusal::CreationRejected(*code)),
+        Asset::ReservedChild(id, _) | Asset::Claimed(id, _) => Ok(Some(id.to_text())),
+        _ => panic!("service reservation custody"),
+    }
 }

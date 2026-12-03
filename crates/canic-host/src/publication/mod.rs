@@ -206,9 +206,18 @@ pub(crate) fn manifest(plan: &Plan, bytes: &[u8]) -> Result<protocol::Manifest> 
 }
 
 pub(crate) fn release_manifest(release: protocol::Release, bytes: &[u8]) -> protocol::Manifest {
+    let hash = protocol::digest(bytes);
+    manifest_with_digest(release, bytes, hash)
+}
+
+pub(crate) fn manifest_with_digest(
+    release: protocol::Release,
+    bytes: &[u8],
+    hash: [u8; 32],
+) -> protocol::Manifest {
     protocol::Manifest {
         release,
-        hash: protocol::digest(bytes),
+        hash,
         bytes: bytes.len() as u64,
         chunks: bytes
             .chunks(protocol::CHUNK_BYTES)

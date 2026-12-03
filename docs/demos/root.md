@@ -300,6 +300,8 @@ canic fleet apply "$OPERATION" --identity "$OPERATOR"
 
 If only A is installed, B remains bound to its slot until an operator approves its installation. The installed fixed-peer test checks both immutable peers and sole Root custody after a Root upgrade between installs. The Relay workload needs a pinned supplier fixture with its install codec and a separately authorized queue, delivery and consumption driver. [Managed Relay qualification](https://github.com/dragginzgame/canic/issues/123)
 
+A definitive management rejection consumes its original creation approval and releases the held subnet slot. An exact replay returns the rejection code. An unknown outcome or unreadable principal keeps the slot issued across restart.
+
 The legacy pool regressions retained pending handoffs and observed uncertain creation without readmission. The permanent reservation uses the same custody rule. An empty canister with an assigned peer identity stays out of standby circulation. [Legacy release regressions at 377fbceb](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-control-plane/src/ops/canister_pool/tests/release/mod.rs)
 
 ## Inspect the starter inputs

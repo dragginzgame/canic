@@ -585,11 +585,11 @@ pub(crate) fn reply_fault(method: u64) -> bool {
     )
 }
 
-fn failure(_error: SubmitError) -> Failure {
+pub(crate) fn failure(_error: SubmitError) -> Failure {
     Failure::Uncertain
 }
 
-fn response(completion: Completion) -> Result<Vec<u8>, Failure> {
+pub(crate) fn response(completion: Completion) -> Result<Vec<u8>, Failure> {
     match completion.into_parts().0 {
         Outcome::Reply(bytes) => Ok(bytes),
         Outcome::Rejected(rejection) => Err(Failure::Rejected(rejection.code())),

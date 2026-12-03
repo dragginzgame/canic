@@ -2,6 +2,12 @@
 
 Canic builds Internet Computer applications and manages their fleets. An app declares its canisters, build recipes and parent relationships in `canic.toml`. Each fleet binds that app to a network and keeps its own deployment journal. For a managed fleet, Root controls installations and the versioned Wasm Store holds the approved releases.
 
+## Start here
+
+- **Run a fleet.** Start the counter, open its fleet console and stop or resume the local simulator. [Local walkthrough](#install-and-try-the-local-fleet)
+- **Build an app.** Declare canister types and build inputs once, then select a fleet for deployment. [App and fleet setup](#initialize-an-app-and-fleet)
+- **Understand the design.** Follow the current operator contract and qualification evidence, or explore planned capabilities. [System design](docs/design/canic-system-design.md)
+
 ## Install and try the local fleet
 
 From this checkout, with Rustup and the repository's pinned Rust toolchain installed:

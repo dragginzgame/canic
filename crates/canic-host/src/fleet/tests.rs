@@ -160,6 +160,17 @@ fn automatic_root_observations_keep_exact_networks_and_deduplicate_explicit_sele
     assert_eq!(select_managers(&matching, &one, &explicit).unwrap(), one);
 }
 
+fn check_slot_report(
+    operations: &[FleetOperation],
+    network: &str,
+    manager: &str,
+    slot: ChildId,
+    report: &canic_management_protocol::Status,
+) -> Result<()> {
+    let chain = slot_upgrades(operations, network, manager, slot);
+    check_report(operations, network, manager, slot, &chain, report)
+}
+
 #[test]
 fn root_reports_cannot_substitute_another_approval_or_a_self_child() {
     let operation = root_operation(Network::Mainnet);
@@ -169,18 +180,18 @@ fn root_reports_cannot_substitute_another_approval_or_a_self_child() {
     let operations = [operation];
     let before = serde_json::to_value(&operations).unwrap();
     let mut report = canic_management_protocol::Status::default();
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
     report.phase = canic_management_protocol::Phase::Scheduled;
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
     report.approval = Some(approval.clone());
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
     report.approval.as_mut().unwrap().module_hash = [9; 32];
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
     report.approval = Some(approval);
     report.worker = Some(root.clone());
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_err());
     report.worker = Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into());
-    assert!(check_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
+    assert!(check_slot_report(&operations, &network, &root, ChildId::FIRST, &report).is_ok());
     assert_eq!(serde_json::to_value(&operations).unwrap(), before);
     assert!(operations[0].canister.is_none());
     assert!(!operations[0].receipt_retained);
@@ -209,8 +220,12 @@ fn single_slot_root_reports_check_the_explicit_first_slot() {
         {
             let operations = std::slice::from_ref(&operation);
             let before = serde_json::to_value(operations).unwrap();
-            assert!(check_report(operations, &network, &manager, ChildId::FIRST, &report).is_err());
-            assert!(check_report(operations, &network, &manager, ChildId::SECOND, &report).is_ok());
+            assert!(
+                check_slot_report(operations, &network, &manager, ChildId::FIRST, &report).is_err()
+            );
+            assert!(
+                check_slot_report(operations, &network, &manager, ChildId::SECOND, &report).is_ok()
+            );
             assert_eq!(serde_json::to_value(operations).unwrap(), before);
         }
     }
@@ -365,13 +380,13 @@ fn upgrade_target_also_constrains_creation_report_inventory() {
         ..Default::default()
     };
     let operations = [operation];
-    assert!(check_report(&operations, &network, &manager, ChildId::FIRST, &report).is_ok());
+    assert!(check_slot_report(&operations, &network, &manager, ChildId::FIRST, &report).is_ok());
     report.approval.as_mut().unwrap().module_hash = [8; 32];
-    assert!(check_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
+    assert!(check_slot_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
     report.approval.as_mut().unwrap().module_hash =
         operations[0].upgrade().unwrap().previous_module;
     report.worker = Some("r7inp-6aaaa-aaaaa-aaabq-cai".into());
-    assert!(check_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
+    assert!(check_slot_report(&operations, &network, &manager, ChildId::FIRST, &report).is_err());
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -383,15 +398,20 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     let client = network.client().unwrap();
     let future = tokio::time::Instant::now() + Duration::from_secs(5);
     assert!(
-        observe_upgrade(&[], &id, &root, ChildId::FIRST, &client, future)
-            .await
-            .is_none()
+        observe_upgrade(
+            &slot_upgrades(&[], &id, &root, ChildId::FIRST),
+            &root,
+            ChildId::FIRST,
+            &client,
+            future
+        )
+        .await
+        .is_none()
     );
     let operations = [operation];
     assert!(
         observe_upgrade(
-            &operations,
-            "another-network",
+            &slot_upgrades(&operations, "another-network", &root, ChildId::FIRST),
             &root,
             ChildId::FIRST,
             &client,
@@ -402,8 +422,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     );
     assert!(
         observe_upgrade(
-            &operations,
-            &id,
+            &slot_upgrades(&operations, &id, "another-root", ChildId::FIRST),
             "another-root",
             ChildId::FIRST,
             &client,
@@ -414,8 +433,7 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     );
     let before = serde_json::to_value(&operations).unwrap();
     let expired = observe_upgrade(
-        &operations,
-        &id,
+        &slot_upgrades(&operations, &id, &root, ChildId::FIRST),
         &root,
         ChildId::FIRST,
         &client,
@@ -424,13 +442,24 @@ async fn unselected_exhausted_or_ambiguous_upgrade_observations_never_query() {
     .await
     .unwrap();
     assert!(expired.reported.is_none());
-    assert!(expired.observation_error.is_some());
+    assert!(
+        expired
+            .observation_error
+            .unwrap()
+            .contains("budget exhausted")
+    );
     assert_eq!(serde_json::to_value(&operations).unwrap(), before);
     let [operation] = operations;
     let ambiguous = [operation, upgrade_operation(network.clone())];
-    let unknown = observe_upgrade(&ambiguous, &id, &root, ChildId::FIRST, &client, future)
-        .await
-        .unwrap();
+    let unknown = observe_upgrade(
+        &slot_upgrades(&ambiguous, &id, &root, ChildId::FIRST),
+        &root,
+        ChildId::FIRST,
+        &client,
+        future,
+    )
+    .await
+    .unwrap();
     assert!(unknown.reported.is_none());
     assert!(unknown.observation_error.is_some());
 }

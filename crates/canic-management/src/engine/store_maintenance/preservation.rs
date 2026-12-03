@@ -1,5 +1,5 @@
 //! One read per continuation. Root retains a cursor and digest, never Store's catalog or bytes.
-use super::{Call, Failure, Phase, Status, Wait, change, store, target};
+use super::{Failure, Phase, Status, Wait, change, store, target};
 use canic_management_protocol::{store_maintenance::Preservation, stored::STORE_LIMITS};
 
 pub(super) fn validate(record: &Status) {
@@ -54,36 +54,18 @@ pub(super) async fn capture(record: &Status) -> Result<(), Failure> {
         attempt: record.approval.attempt.clone(),
         after: scan(record).as_ref().and_then(|value| value.after.clone()),
     };
-    let bytes = canic::method::encode_frame(
-        &request,
-        canic::method::Frame {
+    let bytes = crate::publication::encode_store_request(method, &request, STORE_LIMITS)
+        .map_err(|_| Failure::InvalidReply)?;
+    let page: Result<store::preservation::Page, store::Error> =
+        crate::publication::send_store_request(
+            target(&record.approval),
+            "observe_preservation",
             method,
-            direction: ic_wire::Direction::Request,
-        },
-        STORE_LIMITS,
-    )
-    .expect("preservation request");
-    let reply = Call::new(
-        target(&record.approval),
-        "observe_preservation",
-        Wait::Bounded { seconds: 5 },
-    )
-    .owned_args(bytes)
-    .execute()
-    .await
-    .map_err(super::super::failure)
-    .and_then(super::super::response)?;
-    let encoding = canic::method::Frame {
-        method,
-        direction: ic_wire::Direction::Response,
-    };
-    let page = canic::method::decode_frame::<Result<store::preservation::Page, store::Error>>(
-        &reply,
-        encoding,
-        STORE_LIMITS,
-    )
-    .map_err(|_| Failure::InvalidReply)?
-    .map_err(|_| Failure::Mismatch)?;
+            bytes,
+            Wait::Bounded { seconds: 5 },
+        )
+        .await?;
+    let page = page.map_err(|_| Failure::Mismatch)?;
     if !page.catalog.quota.valid()
         || page.catalog.releases > page.catalog.quota.releases
         || page.catalog.reserved_bytes > page.catalog.quota.reserved_bytes

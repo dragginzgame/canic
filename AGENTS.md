@@ -13,14 +13,19 @@ installer, never by editing installed bytes.
   policy, authority, migration and failure recovery. Resolve scope and material
   design decisions together, then record the agreed outcome in the existing
   subsystem notes before implementation. Accepted roadmap scope alone does not
-  replace this session.
+  replace this session. For example, introducing automatic replacement after an
+  uncertain creation requires a session about who may authorize another debit.
+  Fixing a status query to report an already-defined outcome is ordinary work
+  within the accepted contract and can proceed directly.
 - Derive Canic from user outcomes and platform constraints. Legacy Canic represents
   four years of engineering evidence, not mandatory feature parity. The current
   design is also revisable. Before substantive subsystem work, inspect the relevant
   `canic-legacy` implementation, regression tests and Git history read-only. Identify
   the failure it solved and changed assumptions; reuse sound solutions and applicable
   regressions. Record the revision, paths and decision in the existing subsystem
-  notes. Reuse prior research when it covers the same question and revision.
+  notes. A note identifying the predecessor revision, relevant paths, failure
+  and resulting design choice suffices for a follow-up on the same question.
+  Revisit the evidence when the question, predecessor or assumptions change.
 - Read the affected sections of the accepted
   [system design](docs/design/canic-system-design.md) before changing their contracts.
   Its [scope register](docs/design/canic-system-design.md#17-complete-capability-disposition-register)

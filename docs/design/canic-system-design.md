@@ -1,5 +1,7 @@
 # Canic system design
 
+For shipped commands and tested fleet behavior, start with the [current command contract](#current-command-contract) and [qualification guide](../../qualification/README.md). For planned work, see the [delivery plan](#16-delivery-plan-with-deletion-gates), [deferred ideas](#18-deferred-ideas-and-paused-slices) and [open design decisions](#19-decisions-required-before-implementation).
+
 Status: accepted architectural basis; implementation is working toward M2, with narrow M3 autonomy and preservation paths qualified. See the [current qualification scope](../../qualification/README.md) and [dated evidence](../qualification/history.md). Retiring milestone names from test packages does not declare a milestone gate complete.
 Date: 2026-11-14. Domain/configuration consistency reviewed against the implemented CLI; see the [review evidence](../qualification/history.md#domain-and-configuration-review).
 

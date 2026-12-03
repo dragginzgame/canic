@@ -386,6 +386,7 @@ fn check_report(
     network_id: &str,
     manager: &str,
     slot: ChildId,
+    upgrades: &SlotUpgrades<'_>,
     report: &canic_management_protocol::Status,
 ) -> Result<()> {
     if report
@@ -408,10 +409,11 @@ fn check_report(
     {
         return Err(Error::Invalid("Root report differs from retained child approval; reported child not admitted to inventory".into()));
     }
-    let upgrades = ordered_upgrades(operations, network_id, manager, slot);
-    validate_upgrade_order(&upgrades)?;
+    let first = upgrades
+        .first
+        .map_err(|reason| Error::Invalid(reason.into()))?;
     if !empty
-        && upgrades.first().is_some_and(|(_, approval)| {
+        && first.is_some_and(|approval| {
             report.worker.as_ref() != Some(&approval.child)
                 || report
                     .approval
@@ -452,12 +454,18 @@ type RetainedUpgrade<'a> = (
     &'a canic_management_protocol::upgrade::Approval,
 );
 
-fn ordered_upgrades<'a>(
+struct SlotUpgrades<'a> {
+    first:
+        std::result::Result<Option<&'a canic_management_protocol::upgrade::Approval>, &'static str>,
+    tip: Option<RetainedUpgrade<'a>>,
+}
+
+fn slot_upgrades<'a>(
     operations: &'a [FleetOperation],
     network_id: &str,
     manager: &str,
     slot: ChildId,
-) -> Vec<RetainedUpgrade<'a>> {
+) -> SlotUpgrades<'a> {
     let mut matching: Vec<_> = operations
         .iter()
         .filter(|op| op.network_id == network_id && op.slot == Some(slot))
@@ -465,17 +473,24 @@ fn ordered_upgrades<'a>(
         .filter(|(_, approval)| approval.manager == manager)
         .collect();
     matching.sort_by_key(|(_, approval)| approval.execute_at_ns);
-    matching
+    SlotUpgrades {
+        first: validate_upgrade_order(&matching).map(|()| matching.first().map(|(_, a)| *a)),
+        tip: matching.last().copied(),
+    }
 }
 
-fn validate_upgrade_order(operations: &[RetainedUpgrade<'_>]) -> Result<()> {
+fn validate_upgrade_order(
+    operations: &[RetainedUpgrade<'_>],
+) -> std::result::Result<(), &'static str> {
     for [(operation, previous), (_, next)] in operations.array_windows() {
         if !operation.receipt_retained
             || previous.child != next.child
             || previous.module_hash != next.previous_module
             || previous.execute_at_ns >= next.execute_at_ns
         {
-            return Err(Error::Invalid("multiple retained upgrades do not form a completed predecessor chain; no upgrade queried".into()));
+            return Err(
+                "multiple retained upgrades do not form a completed predecessor chain; no upgrade queried",
+            );
         }
     }
     Ok(())
@@ -505,49 +520,46 @@ async fn query_status<I: serde::Serialize, O: serde::de::DeserializeOwned>(
 }
 
 async fn observe_upgrade(
-    operations: &[FleetOperation],
-    network_id: &str,
+    upgrades: &SlotUpgrades<'_>,
     manager: &str,
     slot: ChildId,
     client: &ic_platform::native::ReadClient,
     deadline: tokio::time::Instant,
 ) -> Option<FleetUpgrade> {
-    let matching = ordered_upgrades(operations, network_id, manager, slot);
-    // Observe only the tip of a proven local chain; historical rows remain in inventory.
-    let (operation, approval) = *matching.last()?;
-    let result = if let Err(error) = validate_upgrade_order(&matching) {
-        Err(error)
-    } else if tokio::time::Instant::now() >= deadline {
-        Err(Error::Blocked(
-            "manager observation budget exhausted; upgrade not observed".into(),
-        ))
+    let (operation, approval) = upgrades.tip?;
+    let result = if let Err(reason) = upgrades.first {
+        Err(Error::Invalid(reason.into()).to_string())
     } else {
-        tokio::time::timeout_at(deadline, async {
-            let selector = children::StatusRequest::Upgrade(children::Request {
-                slot,
-                value: Some(approval.clone()),
-            });
-            let children::ObservedStatus::Upgrade(report) = query_status(
-                client,
-                manager,
-                "child_status",
-                children::READ_STATUS,
-                &selector,
-            )
-            .await?
-            else {
-                return Err(Error::Invalid("expected child upgrade status".into()));
-            };
-            check_upgrade_report(approval, &report)?;
-            Ok(report)
-        })
+        budgeted_observation(
+            deadline,
+            Duration::from_secs(5),
+            "manager observation budget exhausted; upgrade not observed",
+            "upgrade observation timed out",
+            async {
+                let selector = children::StatusRequest::Upgrade(children::Request {
+                    slot,
+                    value: Some(approval.clone()),
+                });
+                let children::ObservedStatus::Upgrade(report) = query_status(
+                    client,
+                    manager,
+                    "child_status",
+                    children::READ_STATUS,
+                    &selector,
+                )
+                .await?
+                else {
+                    return Err(Error::Invalid("expected child upgrade status".into()));
+                };
+                check_upgrade_report(approval, &report)?;
+                Ok(report)
+            },
+        )
         .await
-        .map_err(|_| Error::Blocked("upgrade observation timed out".into()))
-        .and_then(|value| value)
     };
     let (reported, observation_error) = match result {
         Ok(report) => (Some(report), None),
-        Err(error) => (None, Some(error.to_string().chars().take(500).collect())),
+        Err(error) => (None, Some(error)),
     };
     // Public upgrade reports never add identities or mutate operation custody.
     Some(FleetUpgrade {
@@ -879,27 +891,29 @@ pub async fn fleet_with_identity(
             if let Some(index) = &mut discovery {
                 *index += 1;
             }
-            let budget = owner_deadline
-                .saturating_duration_since(tokio::time::Instant::now())
-                .min(Duration::from_secs(5));
-            let report = tokio::time::timeout(budget, async {
-                let children::ObservedStatus::Creation(report) = query_status(
-                    &client,
-                    &manager,
-                    "child_status",
-                    children::READ_STATUS,
-                    &children::StatusRequest::Creation(id),
-                )
-                .await?
-                else {
-                    return Err(Error::Invalid("expected child creation status".into()));
-                };
-                check_report(&operations, &network_id, &manager, id, &report)?;
-                Ok::<_, Error>(report)
-            })
-            .await
-            .map_err(|_| Error::Blocked("manager observation timed out".into()))
-            .and_then(|value| value);
+            let upgrades = slot_upgrades(&operations, &network_id, &manager, id);
+            let report = budgeted_observation(
+                owner_deadline,
+                Duration::from_secs(5),
+                "manager observation budget exhausted; creation not observed",
+                "manager observation timed out",
+                async {
+                    let children::ObservedStatus::Creation(report) = query_status(
+                        &client,
+                        &manager,
+                        "child_status",
+                        children::READ_STATUS,
+                        &children::StatusRequest::Creation(id),
+                    )
+                    .await?
+                    else {
+                        return Err(Error::Invalid("expected child creation status".into()));
+                    };
+                    check_report(&operations, &network_id, &manager, id, &upgrades, &report)?;
+                    Ok::<_, Error>(report)
+                },
+            )
+            .await;
             if report.as_ref().map_or(true, empty_report) {
                 discovery = None;
                 if !requested {
@@ -919,17 +933,9 @@ pub async fn fleet_with_identity(
                     }
                     (Some(report), None)
                 }
-                Err(error) => (None, Some(error.to_string().chars().take(500).collect())),
+                Err(error) => (None, Some(error)),
             };
-            let upgrade = observe_upgrade(
-                &operations,
-                &network_id,
-                &manager,
-                id,
-                &client,
-                owner_deadline,
-            )
-            .await;
+            let upgrade = observe_upgrade(&upgrades, &manager, id, &client, owner_deadline).await;
             managers.push(FleetManager {
                 slot: id,
                 network_id: network_id.clone(),

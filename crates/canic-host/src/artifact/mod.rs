@@ -178,7 +178,7 @@ pub fn installed_endpoints(path: &Path, module_hash: &str) -> Result<Vec<WasmEnd
 // Inspection promises the embedded details. Fleet planning only needs callable exports.
 fn inspected_methods(bytes: &[u8]) -> Result<Vec<WasmEndpoint>> {
     check_wasm_header_and_size(bytes, MAX_ARTIFACT_BYTES)?;
-    Ok(read_metadata(bytes, true)?.0)
+    Ok(read_metadata(bytes, true, &mut |_| Ok(()))?.0)
 }
 
 fn callable_export(export: wasmparser::Export<'_>) -> Option<(&'static str, &str)> {
@@ -196,7 +196,10 @@ fn callable_export(export: wasmparser::Export<'_>) -> Option<(&'static str, &str
 }
 
 pub(crate) fn upgrade_hooks(bytes: &[u8]) -> Result<bool> {
-    let methods = exported_methods(bytes)?;
+    hooks_from_exports(&exported_methods(bytes)?)
+}
+
+pub(crate) fn hooks_from_exports(methods: &[WasmEndpoint]) -> Result<bool> {
     let mode = |name| methods.iter().find(|m| m.name == name).map(|m| m.mode);
     match (mode("canic_prepare_upgrade"), mode("canic_finish_upgrade")) {
         (None,None) => Ok(false),
@@ -207,7 +210,7 @@ pub(crate) fn upgrade_hooks(bytes: &[u8]) -> Result<bool> {
 
 pub(crate) fn exported_methods(bytes: &[u8]) -> Result<Vec<WasmEndpoint>> {
     check_wasm_header_and_size(bytes, MAX_ARTIFACT_BYTES)?;
-    Ok(read_metadata(bytes, false)?.0)
+    Ok(read_metadata(bytes, false, &mut |_| Ok(()))?.0)
 }
 
 // Macro-expanded Rust paths may carry spaces, line breaks and the mount's internal prefix.
@@ -448,7 +451,7 @@ struct CompiledMetadata {
 
 // Read module and endpoint ownership markers from the exact Wasm selected for publication.
 fn compiled_metadata(bytes: &[u8]) -> Result<CompiledMetadata> {
-    Ok(read_metadata(bytes, false)?.1)
+    Ok(read_metadata(bytes, false, &mut |_| Ok(()))?.1)
 }
 
 struct EndpointRecord<'a> {
@@ -492,9 +495,18 @@ impl<'a> EndpointRecord<'a> {
     }
 }
 
+pub(crate) fn placement_exports(
+    bytes: &[u8],
+    mut check_pool: impl FnMut(&str) -> Result<()>,
+) -> Result<Vec<WasmEndpoint>> {
+    check_wasm_header_and_size(bytes, MAX_ARTIFACT_BYTES)?;
+    Ok(read_metadata(bytes, false, &mut check_pool)?.0)
+}
+
 fn read_metadata(
     bytes: &[u8],
     inspect_endpoints: bool,
+    check_pool: &mut dyn FnMut(&str) -> Result<()>,
 ) -> Result<(Vec<WasmEndpoint>, CompiledMetadata)> {
     use std::collections::{BTreeMap, BTreeSet};
     use wasmparser::{Parser, Payload};
@@ -506,6 +518,10 @@ fn read_metadata(
     for payload in Parser::new(0).parse_all(bytes) {
         match payload.map_err(supplier)? {
             Payload::CustomSection(section) => {
+                if let Some(requirement) = section.name().strip_prefix("canic:pool:") {
+                    check_pool(requirement)?;
+                    continue;
+                }
                 if let Some(key) = section.name().strip_prefix("canic:endpoint:v1:") {
                     let (mode, name) = key
                         .split_once(':')
@@ -533,9 +549,7 @@ fn read_metadata(
                         recorder = true;
                         continue;
                     }
-                    name if name.starts_with("canic:module:")
-                        || name.starts_with("canic:pool:") =>
-                    {
+                    name if name.starts_with("canic:module:") => {
                         continue;
                     }
                     name if inspect_endpoints && name.starts_with("canic:") => {

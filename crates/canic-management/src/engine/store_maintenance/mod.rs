@@ -12,7 +12,7 @@ use ic_platform_protocol::{
     management::{self as mgmt, CanisterArgs, CanisterStatus},
     management_snapshots::Status as RuntimeStatus,
 };
-use ic_platform_runtime::call::{Call, Wait};
+use ic_platform_runtime::call::Wait;
 use ic_platform_types::Principal;
 use ic_wasm_store_protocol as store;
 pub use installation::{activate, install};
@@ -327,15 +327,8 @@ async fn gate(approval: &Approval, command: store::AdmissionCommand) -> Result<(
 }
 
 fn admission_frame(command: &store::AdmissionCommand) -> Vec<u8> {
-    canic::method::encode_frame(
-        command,
-        canic::method::Frame {
-            method: store::ADMISSION,
-            direction: ic_wire::Direction::Request,
-        },
-        STORE_LIMITS,
-    )
-    .expect("admission request")
+    crate::publication::encode_store_request(store::ADMISSION, command, STORE_LIMITS)
+        .expect("admission request")
 }
 
 async fn admission(
@@ -344,21 +337,15 @@ async fn admission(
     closed: bool,
 ) -> Result<(), Failure> {
     let bytes = admission_frame(&command);
-    let reply = Call::new(target(approval), "admission", Wait::Bounded { seconds: 5 })
-        .owned_args(bytes)
-        .execute()
-        .await
-        .map_err(super::failure)
-        .and_then(super::response)?;
-    let result: Result<Option<store::Admission>, store::Error> = canic::method::decode_frame(
-        &reply,
-        canic::method::Frame {
-            method: store::ADMISSION,
-            direction: ic_wire::Direction::Response,
-        },
-        STORE_LIMITS,
-    )
-    .map_err(|_| Failure::InvalidReply)?;
+    let result: Result<Option<store::Admission>, store::Error> =
+        crate::publication::send_store_request(
+            target(approval),
+            "admission",
+            store::ADMISSION,
+            bytes,
+            Wait::Bounded { seconds: 5 },
+        )
+        .await?;
     let expected = store::Admission {
         attempt: approval.attempt.clone(),
         owner: api::canister_self().as_slice().to_vec(),

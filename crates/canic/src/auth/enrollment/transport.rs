@@ -1,31 +1,17 @@
 //! Fixed enrollment transport; Platform owns execution and Wire owns codecs.
 use super::{Error, LIMITS};
-use ic_platform_runtime::raw;
-use ic_wire::{Direction, Encoding};
 use serde::{Serialize, de::DeserializeOwned};
 
 /// Raw header/size admission; the containing authority owns its access guard.
 pub fn admit<const ID: u64>() -> Result<(), String> {
-    if !(11..=LIMITS.bytes).contains(&raw::msg_arg_data_size()) {
-        return Err("enrollment frame size".into());
-    }
-    let mut header = [0; 11];
-    raw::msg_arg_data_copy(&mut header, 0);
-    ic_wire::validate_request_header(ID, &header).map_err(|e| e.to_string())
+    crate::frame::admit(ID, LIMITS, "enrollment frame size")
 }
 
 /// Decode an admitted complete request; malformed input traps before mutation.
 /// # Errors
 /// Refuses malformed or over-budget input; the endpoint traps this refusal.
 pub fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_wire::Error> {
-    crate::wire::decode(
-        bytes,
-        Encoding::Frame {
-            method: ID,
-            direction: Direction::Request,
-        },
-        LIMITS,
-    )
+    crate::frame::decode(bytes, ID, LIMITS)
 }
 
 /// Encode in the handler's transaction. Failure traps rather than returning a
@@ -33,14 +19,7 @@ pub fn decode<T: DeserializeOwned, const ID: u64>(bytes: &[u8]) -> Result<T, ic_
 /// # Errors
 /// Refuses unencodable or over-budget replies; the endpoint traps this refusal.
 pub fn encode<T: Serialize, const ID: u64>(value: T) -> Result<Vec<u8>, ic_wire::Error> {
-    crate::wire::encode(
-        &value,
-        Encoding::Frame {
-            method: ID,
-            direction: Direction::Response,
-        },
-        LIMITS,
-    )
+    crate::frame::encode(&value, ID, LIMITS)
 }
 
 /// Require the current IC controller before beginning any refresh work.

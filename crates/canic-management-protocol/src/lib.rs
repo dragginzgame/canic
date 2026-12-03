@@ -137,6 +137,8 @@ pub enum Refusal {
     Time,
     /// Insufficient liquid cycles for attachment plus reserve.
     Reserve,
+    /// Management definitively rejected the reserved service creation.
+    CreationRejected(u32),
 }
 
 /// Hash exact artifact or management argument bytes.

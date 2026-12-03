@@ -83,9 +83,7 @@ pub fn decode_frame<'de, T: serde::Deserialize<'de>>(
 /// Traps the current IC message or panics when executing a native handler.
 #[doc(hidden)]
 #[cfg(feature = "endpoints")]
-pub fn fail(error: impl std::fmt::Debug) -> ! {
-    ic_platform_runtime::system::trap(&format!("endpoint refused: {error:?}"))
-}
+pub use crate::frame::fail;
 
 /// Default Wire budgets for application requests and replies.
 pub const LIMITS: Limits = Limits {

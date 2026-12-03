@@ -1,5 +1,5 @@
 //! Artifact delivery under the existing child journal. Store bytes never enter Root.
-use super::{MANAGEMENT_LIMITS, STATE, State, failure, management, response};
+use super::{MANAGEMENT_LIMITS, STATE, State, management};
 use crate::storage::Artifact;
 use canic_management_protocol::{
     Failure, Refusal, children::ChildId, stored, stored::STORE_LIMITS,
@@ -8,10 +8,7 @@ use ic_platform_protocol::{
     management::CanisterArgs,
     management_chunks::{self as chunks, ChunkHash},
 };
-use ic_platform_runtime::{
-    call::{Call, Wait},
-    system as api,
-};
+use ic_platform_runtime::{call::Wait, system as api};
 use ic_platform_types::Principal;
 use ic_wasm_store_protocol as store;
 use serde::{Serialize, de::DeserializeOwned};
@@ -203,34 +200,18 @@ pub(super) async fn call<T: Serialize, R: DeserializeOwned>(
     id: u64,
     input: &T,
 ) -> Result<R, Failure> {
-    let bytes = canic::method::encode_frame(
-        input,
-        canic::method::Frame {
-            method: id,
-            direction: ic_wire::Direction::Request,
-        },
-        STORE_LIMITS,
-    )
-    .expect("Store request");
-    let reply = Call::new(
+    // Pin intent can already be staged in this message. A local encoding failure
+    // must roll it back before a caller can observe an issued pin.
+    let bytes =
+        crate::publication::encode_store_request(id, input, STORE_LIMITS).expect("Store request");
+    crate::publication::send_store_request(
         Principal::from_text(&source.reference.store).expect("Store principal"),
         method,
+        id,
+        bytes,
         Wait::Unbounded,
     )
-    .owned_args(bytes)
-    .execute()
     .await
-    .map_err(failure)
-    .and_then(response)?;
-    canic::method::decode_frame(
-        &reply,
-        canic::method::Frame {
-            method: id,
-            direction: ic_wire::Direction::Response,
-        },
-        STORE_LIMITS,
-    )
-    .map_err(|_| Failure::InvalidReply)
 }
 
 /// Pending pins dispatch once. Issued pins can only be reconstructed by observation.
@@ -294,40 +275,28 @@ pub(super) async fn dispatch_upload(
         assert_eq!(source.state, stored::PinState::Retained);
         assert!(source.cache_deadline.is_none(), "one cache preparation");
         let deadline = expires.min(api::time().saturating_add(300_000_000_000));
-        mutate(slot, upgrade, |s| s.cache_deadline = Some(deadline));
-        canic::method::encode_frame(
+        let bytes = crate::publication::encode_store_request(
+            store::PREPARE_CACHE,
             &store::PrepareCache {
                 pin: source.pin(),
                 expires_at_ns: deadline,
             },
-            canic::method::Frame {
-                method: store::PREPARE_CACHE,
-                direction: ic_wire::Direction::Request,
-            },
             STORE_LIMITS,
         )
-        .expect("Store cache request")
+        .map_err(|_| Failure::InvalidReply)?;
+        mutate(slot, upgrade, |s| s.cache_deadline = Some(deadline));
+        bytes
     };
     issue(&bytes);
-    let reply = Call::new(
-        Principal::from_text(&source.reference.store).expect("Store principal"),
-        "prepare_cache",
-        Wait::Unbounded,
-    )
-    .owned_args(bytes)
-    .execute()
-    .await
-    .map_err(failure)
-    .and_then(response)?;
-    let ready: Result<store::CacheReady, store::CacheError> = canic::method::decode_frame(
-        &reply,
-        canic::method::Frame {
-            method: store::PREPARE_CACHE,
-            direction: ic_wire::Direction::Response,
-        },
-        STORE_LIMITS,
-    )
-    .map_err(|_| Failure::InvalidReply)?;
+    let ready: Result<store::CacheReady, store::CacheError> =
+        crate::publication::send_store_request(
+            Principal::from_text(&source.reference.store).expect("Store principal"),
+            "prepare_cache",
+            store::PREPARE_CACHE,
+            bytes,
+            Wait::Unbounded,
+        )
+        .await?;
     let ready = ready.map_err(|_| Failure::Uncertain)?;
     if ready.pin != source.pin() || ready.uploaded as usize > store::MAX_CHUNKS {
         return Err(Failure::Mismatch);

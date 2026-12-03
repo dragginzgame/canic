@@ -106,7 +106,6 @@ pub(super) fn prepare(
                 &selected.wasm_path(config_path, name, None)?,
                 artifact::MAX_ARTIFACT_BYTES,
             )?;
-            crate::config::sharding::check_pool_requirements(&bytes, name, selected)?;
             Ok(bytes)
         })
         .collect::<Result<_>>()?;
@@ -178,23 +177,32 @@ pub(super) fn prepare(
             })
             .transpose()?;
 
+        let bytes = &child_bytes[index];
+        let methods = artifact::placement_exports(bytes, |binding| {
+            crate::config::sharding::check_pool_requirement(binding, component, selected)
+        })?;
+        let upgrade_hooks = artifact::hooks_from_exports(&methods)?;
+        let hash = ic_wasm_store_protocol::digest(bytes);
+        let version = crate::hex(&hash);
         Ok(FleetChild {
-            upgrade_hooks: artifact::upgrade_hooks(&child_bytes[index])?,
+            upgrade_hooks,
             slot: ChildId::service(index).ok_or_else(invalid)?,
             deployment: name(children[index].0),
             parent: CreatedCanister {
                 operation: String::new(),
             },
-            artifact: artifact::admit_bounded(&child_bytes[index], artifact::MAX_ARTIFACT_BYTES)?,
-            release: {
-                crate::publication::release_manifest(
-                    ic_wasm_store_protocol::Release {
-                        name: children[index].0.clone(),
-                        version: artifact::digest(&child_bytes[index]),
-                    },
-                    &child_bytes[index],
-                )
+            artifact: crate::artifact::Artifact {
+                sha256: version.clone(),
+                bytes: bytes.len(),
             },
+            release: crate::publication::manifest_with_digest(
+                ic_wasm_store_protocol::Release {
+                    name: children[index].0.clone(),
+                    version,
+                },
+                bytes,
+                hash,
+            ),
             funding_operator_type: selected
                 .config
                 .funding_operator_type(children[index].0)

@@ -234,14 +234,13 @@ impl Adoption<'_> {
             .await?;
         let status = mgmt::decode_canister_status(&bytes, DECODE).map_err(Error::Decode)?;
         let resources = mgmt::decode_canister_resources(&bytes, DECODE).map_err(Error::Decode)?;
-        let floor = self.floor().get();
+        check_candidate_resources(id, &resources, self.floor().get())?;
         if status.status != snapshots::Status::Running
             || status.module_hash.is_some()
             || status.settings.controllers != [network::principal(&self.operator.principal)?]
-            || resources.cycles < floor.into()
         {
             return Err(Error::Blocked(format!(
-                "{id} must be empty, running, solely controlled by the operator and funded with at least {floor} cycles"
+                "{id} must be empty, running, solely controlled by the operator"
             )));
         }
         let bytes = self
@@ -347,5 +346,45 @@ impl Adoption<'_> {
             self.managed(&dir, source, id).await?;
         }
         Ok(state)
+    }
+}
+
+fn check_candidate_resources(
+    id: Principal,
+    resources: &mgmt::CanisterResources,
+    floor: u64,
+) -> Result<()> {
+    if resources.memory_metrics.snapshots_size != 0_u64.into() {
+        return Err(Error::Blocked(format!("{id} holds snapshot memory")));
+    }
+    if resources.cycles < floor.into() {
+        return Err(Error::Blocked(format!(
+            "{id} must be funded with at least {floor} cycles"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn funded_candidate_must_also_have_empty_snapshot_memory() {
+        let id = Principal::from_slice(&[1, 1]);
+        let mut resources = mgmt::CanisterResources {
+            memory_metrics: mgmt::SnapshotMemory {
+                snapshots_size: 0_u64.into(),
+            },
+            cycles: 100_u64.into(),
+        };
+        check_candidate_resources(id, &resources, 100).unwrap();
+        resources.memory_metrics.snapshots_size = 1_u64.into();
+        assert!(
+            check_candidate_resources(id, &resources, 100)
+                .unwrap_err()
+                .to_string()
+                .contains("snapshot memory")
+        );
     }
 }

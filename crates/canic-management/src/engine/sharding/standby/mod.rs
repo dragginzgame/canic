@@ -8,7 +8,7 @@ use canic::sharding::{
     standby::{Asset, Refill, Source},
 };
 use canic_management_protocol::{
-    CREATION_CYCLES, children::ChildId, stored::MAX_STANDBY_POOL_ENTRIES,
+    CREATION_CYCLES, Failure, children::ChildId, stored::MAX_STANDBY_POOL_ENTRIES,
 };
 use ic_platform_protocol::management as mgmt;
 use ic_platform_types::Principal;
@@ -87,6 +87,7 @@ pub fn list(
         {
             let state = match asset {
                 Asset::Issued => "creation issued",
+                Asset::CreationRejected(_) => "creation rejected",
                 Asset::Empty(_) | Asset::Available(_, _) => {
                     if pools.reserved_for_payment(index) {
                         "reserved for payment"
@@ -152,7 +153,7 @@ pub async fn refill(input: Refill) -> Result<Asset, StandbyPoolError> {
                 };
                 (approval.sequence == input.sequence).then(|| {
                     if approval == &input {
-                        Ok(asset.clone())
+                        refill_result(asset.clone())
                     } else {
                         Err(StandbyPoolError::ApprovalConflict(
                             "refill approval differs".into(),
@@ -218,11 +219,32 @@ async fn create_issued(index: usize, source: Source) -> Result<Asset, StandbyPoo
         unreachable!()
     };
     let cycles = input.cycles;
-    let id = create_for_issued_row(index, source, cycles, Asset::Empty)
+    let asset = create_for_issued_row(index, source, cycles, Asset::Empty)
         .await
-        .map_err(|e| StandbyPoolError::RefillIssued(format!("refill issued: {e}")))?;
+        .map_err(|error| StandbyPoolError::RefillIssued(format!("refill issued: {error:?}")))?;
+    let asset = refill_result(asset)?;
     STATE.with_borrow(|s| log_surplus(&s.as_ref().unwrap().pools));
-    Ok(Asset::Empty(id))
+    Ok(asset)
+}
+
+fn refill_result(asset: Asset) -> Result<Asset, StandbyPoolError> {
+    match asset {
+        Asset::CreationRejected(code) => Err(StandbyPoolError::CreationRejected(code)),
+        other => Ok(other),
+    }
+}
+
+fn creation_outcome(
+    reply: Result<Vec<u8>, Failure>,
+    asset: impl FnOnce(Principal) -> Asset,
+) -> Result<Asset, Failure> {
+    match reply {
+        Ok(bytes) => mgmt::decode_created(&bytes, MANAGEMENT_LIMITS)
+            .map(|created| asset(created.canister_id))
+            .map_err(|_| Failure::InvalidReply),
+        Err(Failure::Rejected(code)) => Ok(Asset::CreationRejected(code)),
+        Err(unknown) => Err(unknown),
+    }
 }
 
 // The caller has already retained the debit and its inventory row. An uncertain
@@ -232,21 +254,17 @@ async fn create_for_issued_row(
     source: Source,
     cycles: u64,
     asset: impl FnOnce(Principal) -> Asset,
-) -> Result<Principal, String> {
-    let bytes = management("create_canister", create_args(), u128::from(cycles))
-        .await
-        .map_err(|e| format!("{e:?}"))?;
-    let id = mgmt::decode_created(&bytes, MANAGEMENT_LIMITS)
-        .map_err(|_| "unreadable principal".to_string())?
-        .canister_id;
+) -> Result<Asset, Failure> {
+    let reply = management("create_canister", create_args(), u128::from(cycles)).await;
+    let outcome = creation_outcome(reply, asset)?;
     STATE.with_borrow_mut(|s| {
         let state = s.as_mut().expect("open Root");
         let entry = &mut state.pools.standby[index];
         assert_eq!(entry, &(source, Asset::Issued));
-        entry.1 = asset(id);
+        entry.1 = outcome.clone();
         state.pool.put(&Key::Standby(ordinal(index)), entry);
     });
-    Ok(id)
+    Ok(outcome)
 }
 
 pub(in crate::engine) fn claimed(slot: ChildId) -> Option<Principal> {
@@ -501,4 +519,31 @@ pub fn reserve_child(
             .put(&Key::Standby(ordinal(index)), &pools.standby[index]);
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod creation_tests {
+    use super::*;
+
+    #[test]
+    fn definitive_refusal_releases_capacity_and_replays_for_each_owner() {
+        let mut pools = super::super::Pools::default();
+        pools.standby.push((Source::Service(1), Asset::Issued));
+        assert_eq!(pools.occupied_slots(), 1);
+        for reply in [Err(Failure::Uncertain), Ok(vec![])] {
+            assert!(creation_outcome(reply, Asset::Empty).is_err());
+        }
+        let rejected = creation_outcome(Err(Failure::Rejected(4)), Asset::Empty).unwrap();
+        pools.standby[0].1 = rejected.clone();
+        assert_eq!(pools.occupied_slots(), 0);
+        assert_eq!(
+            service::reservation_result(&rejected),
+            Err(canic_management_protocol::Refusal::CreationRejected(4))
+        );
+        assert_eq!(
+            refill_result(rejected),
+            Err(StandbyPoolError::CreationRejected(4))
+        );
+        assert_eq!(service::reservation_result(&Asset::Issued), Ok(None));
+    }
 }

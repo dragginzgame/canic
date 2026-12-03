@@ -1,4 +1,4 @@
-//! Framing for synchronous Blob and DB mounts.
+//! Framing for Canic endpoint mounts.
 use ic_platform_runtime::raw;
 use ic_wire::{Direction, Encoding, Error, Limits};
 use serde::{Serialize, de::DeserializeOwned};

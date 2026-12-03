@@ -22,67 +22,22 @@ pub async fn execute(input: Request) -> Reply {
     if crate::engine::store_maintenance::active() {
         return Err(Error::Maintenance);
     }
-    let (method, id, bytes, release) = match &input.command {
+    let wait = Wait::Bounded { seconds: 5 };
+    let (reply, release) = match &input.command {
         Command::Prepare(value) => (
-            "prepare",
-            store::PREPARE,
-            canic::method::encode_frame(
-                value,
-                canic::method::Frame {
-                    method: store::PREPARE,
-                    direction: ic_wire::Direction::Request,
-                },
-                STORE_LIMITS,
-            ),
+            store_call(target, "prepare", store::PREPARE, value, STORE_LIMITS, wait).await?,
             &value.release,
         ),
         Command::Put(value) => (
-            "put",
-            store::PUT,
-            canic::method::encode_frame(
-                value,
-                canic::method::Frame {
-                    method: store::PUT,
-                    direction: ic_wire::Direction::Request,
-                },
-                STORE_CHUNK_LIMITS,
-            ),
+            store_call(target, "put", store::PUT, value, STORE_CHUNK_LIMITS, wait).await?,
             &value.release,
         ),
         Command::Publish(value) => (
-            "publish",
-            store::PUBLISH,
-            canic::method::encode_frame(
-                value,
-                canic::method::Frame {
-                    method: store::PUBLISH,
-                    direction: ic_wire::Direction::Request,
-                },
-                STORE_LIMITS,
-            ),
+            store_call(target, "publish", store::PUBLISH, value, STORE_LIMITS, wait).await?,
             value,
         ),
     };
-    // No await separates controller/deadline admission from this one dispatch.
-    let bytes = bytes.map_err(|_| Error::Invalid)?;
-    let reply = Call::new(target, method, Wait::Bounded { seconds: 5 })
-        .owned_args(bytes)
-        .execute()
-        .await
-        .map_err(|_| Error::Uncertain)?;
-    let reply = match reply.into_parts().0 {
-        ic_platform_runtime::call::Outcome::Reply(bytes) => bytes,
-        _ => return Err(Error::Uncertain),
-    };
-    let reply: Result<store::Status, store::Error> = canic::method::decode_frame(
-        &reply,
-        canic::method::Frame {
-            method: id,
-            direction: ic_wire::Direction::Response,
-        },
-        STORE_LIMITS,
-    )
-    .map_err(|_| Error::Uncertain)?;
+    let reply: Result<store::Status, store::Error> = reply;
     let status = reply.map_err(Error::Store)?;
     if &status.manifest.release != release
         || matches!(&input.command, Command::Prepare(expected) if expected != &status.manifest)
@@ -138,8 +93,15 @@ pub async fn remove(
         Removal::Cancel => store::Remove::Cancel(input.manifest.clone()),
     };
     // A stalled Store may retain this call indefinitely; the caller stays blocked.
-    let reply: Result<store::Manifest, store::Error> =
-        store_call(target, "remove", store::REMOVE, &command, Wait::Unbounded).await?;
+    let reply: Result<store::Manifest, store::Error> = store_call(
+        target,
+        "remove",
+        store::REMOVE,
+        &command,
+        STORE_LIMITS,
+        Wait::Unbounded,
+    )
+    .await?;
     let removed = reply.map_err(Error::Store)?;
     if removed != input.manifest {
         return Err(Error::Uncertain);
@@ -257,6 +219,7 @@ async fn store_admission_call(
         "admission",
         store::ADMISSION,
         command,
+        STORE_LIMITS,
         Wait::Bounded { seconds: 5 },
     )
     .await?;
@@ -272,6 +235,7 @@ async fn observation(
         "observe",
         store::OBSERVE,
         request,
+        STORE_LIMITS,
         Wait::Bounded { seconds: 5 },
     )
     .await?;
@@ -284,26 +248,44 @@ async fn store_call<T: serde::Serialize, R: serde::de::DeserializeOwned>(
     method: &'static str,
     id: u64,
     input: &T,
+    limits: ic_wire::Limits,
     wait: Wait,
 ) -> Result<R, Error> {
-    let bytes = canic::method::encode_frame(
+    let bytes = encode_store_request(id, input, limits).map_err(|_| Error::Invalid)?;
+    send_store_request(target, method, id, bytes, wait)
+        .await
+        .map_err(|_| Error::Uncertain)
+}
+
+pub(crate) fn encode_store_request<T: serde::Serialize>(
+    id: u64,
+    input: &T,
+    limits: ic_wire::Limits,
+) -> Result<Vec<u8>, ic_wire::Error> {
+    canic::method::encode_frame(
         input,
         canic::method::Frame {
             method: id,
             direction: ic_wire::Direction::Request,
         },
-        STORE_LIMITS,
+        limits,
     )
-    .map_err(|_| Error::Invalid)?;
-    let reply = Call::new(target, method, wait)
+}
+
+// Some callers journal these exact bytes before dispatch. Preserve management rejection evidence.
+pub(crate) async fn send_store_request<R: serde::de::DeserializeOwned>(
+    target: Principal,
+    method: &str,
+    id: u64,
+    bytes: Vec<u8>,
+    wait: Wait,
+) -> Result<R, canic_management_protocol::Failure> {
+    let completion = Call::new(target, method, wait)
         .owned_args(bytes)
         .execute()
         .await
-        .map_err(|_| Error::Uncertain)?;
-    let reply = match reply.into_parts().0 {
-        ic_platform_runtime::call::Outcome::Reply(bytes) => bytes,
-        _ => return Err(Error::Uncertain),
-    };
+        .map_err(crate::engine::failure)?;
+    let reply = crate::engine::response(completion)?;
     canic::method::decode_frame(
         &reply,
         canic::method::Frame {
@@ -312,5 +294,5 @@ async fn store_call<T: serde::Serialize, R: serde::de::DeserializeOwned>(
         },
         STORE_LIMITS,
     )
-    .map_err(|_| Error::Uncertain)
+    .map_err(|_| canic_management_protocol::Failure::InvalidReply)
 }

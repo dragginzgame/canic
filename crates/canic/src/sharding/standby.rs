@@ -41,11 +41,14 @@ pub enum StandbyPoolError {
     WrongSubnet(String),
     /// The observed balance is below the approved floor.
     BalanceBelowMinimum(String),
+    /// Management definitively rejected the one authorized creation.
+    CreationRejected(u32),
 }
 
 impl std::fmt::Display for StandbyPoolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::CreationRejected(code) => write!(f, "standby creation rejected (code {code})"),
             Self::Unauthorized(message)
             | Self::InvalidApproval(message)
             | Self::ApprovalConflict(message)
@@ -124,6 +127,8 @@ pub enum Asset {
     Transfer(Principal, Principal, u64, TransferPhase),
     /// Empty principal permanently bound to this service slot pending install.
     ReservedChild(Principal, u32),
+    /// Management rejected this debit. Its original approval stays consumed.
+    CreationRejected(u32),
 }
 
 impl Asset {
@@ -131,7 +136,7 @@ impl Asset {
     #[must_use]
     pub const fn principal(&self) -> Option<Principal> {
         match self {
-            Self::Issued => None,
+            Self::Issued | Self::CreationRejected(_) => None,
             Self::ReservedChild(id, _)
             | Self::Transfer(id, ..)
             | Self::AwaitingRelease(id)

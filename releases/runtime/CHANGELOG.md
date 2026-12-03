@@ -2,6 +2,16 @@
 
 Root, the Canic runtime libraries, Dormant and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## Unreleased
+
+Root records a definitive standby creation rejection, returns its code on replay and releases the held subnet slot. Uncertain creation keeps its reservation. Endpoint mounts and Store callers share their frame handling.
+
+From a configured fleet, inspect the standby rows using its Root controller PEM.
+
+```sh
+canic fleet standby-pool --identity /path/to/controller.pem
+```
+
 ## [0.299.0] - 2026-12-03
 
 The optional Blob mount selects Blob Storage and Blob Wire 0.118.2. Embedding projects can follow the supplier’s [Cashier inspection and funding procedure](https://github.com/dragginzgame/ic-blob-storage/blob/v0.118.2/docs/operations/storage-inspection.md).

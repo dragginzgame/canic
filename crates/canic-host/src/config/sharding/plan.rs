@@ -5,14 +5,40 @@ use canic_management_protocol::{application::Arguments, stored};
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path};
 
-fn checked_wasm(selected: &SelectedFleet, config: &Path, component: &str) -> Result<Vec<u8>> {
+fn checked_wasm(
+    selected: &SelectedFleet,
+    config: &Path,
+    component: &str,
+    inspect_hooks: bool,
+) -> Result<(Vec<u8>, bool)> {
     let bytes = store::read(
         &selected.wasm_path(config, component, None)?,
         artifact::MAX_ARTIFACT_BYTES,
     )?;
-    if selected.config.funding_operator_type(component).is_some() {
+    let funding = selected.config.funding_operator_type(component).is_some();
+    if !funding && !inspect_hooks {
+        // Already installed services can have opaque inputs. Only their declared pool
+        // requirements participate in this placement approval.
+        const PREFIX: &str = "canic:pool:";
+        if bytes
+            .windows(PREFIX.len())
+            .any(|window| window == PREFIX.as_bytes())
+        {
+            for payload in wasmparser::Parser::new(0).parse_all(&bytes) {
+                if let wasmparser::Payload::CustomSection(section) = payload.map_err(supplier)?
+                    && let Some(binding) = section.name().strip_prefix(PREFIX)
+                {
+                    check_pool_requirement(binding, component, selected)?;
+                }
+            }
+        }
+        return Ok((bytes, false));
+    }
+    let methods = artifact::placement_exports(&bytes, |binding| {
+        check_pool_requirement(binding, component, selected)
+    })?;
+    if funding {
         use canic::method::Contract;
-        let methods = artifact::exported_methods(&bytes)?;
         for required in [
             stored::ConfigureChildFunding::NAME,
             stored::StopChildFunding::NAME,
@@ -30,8 +56,8 @@ fn checked_wasm(selected: &SelectedFleet, config: &Path, component: &str) -> Res
             }
         }
     }
-    check_pool_requirements(&bytes, component, selected)?;
-    Ok(bytes)
+    let hooks = inspect_hooks && artifact::hooks_from_exports(&methods)?;
+    Ok((bytes, hooks))
 }
 
 fn install_args(config: &Path, args: Option<&Path>) -> Result<Arguments> {
@@ -107,9 +133,7 @@ pub(crate) fn placement_plan(
     let deadlines = check_inputs(selected, config_path)?;
     use canic::{method::Contract, sharding::ConfigureShardRoutes};
     let mut manifest = |component: &str, release: &ic_wasm_store_protocol::Release| -> Result<_> {
-        let bytes = checked_wasm(selected, config_path, component)?;
-        artifact::check_wasm_header_and_size(&bytes, artifact::MAX_ARTIFACT_BYTES)?;
-        let hooks = artifact::upgrade_hooks(&bytes)?;
+        let (bytes, hooks) = checked_wasm(selected, config_path, component, true)?;
         let manifest = crate::publication::release_manifest(release.clone(), &bytes);
         inspected(component, bytes);
         Ok((manifest, hooks))
@@ -281,7 +305,7 @@ fn check_inputs<'a>(
             && !dynamic.contains(name.as_str())
             && !matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
         {
-            checked_wasm(selected, config_path, name)?;
+            checked_wasm(selected, config_path, name, false)?;
         }
     }
     Ok(deadlines)
@@ -390,50 +414,34 @@ fn standby_grant(
 }
 
 /// Match the requirements declared by each built app canister to this fleet and hub.
-pub(crate) fn check_pool_requirements(
-    bytes: &[u8],
+pub(crate) fn check_pool_requirement(
+    binding: &str,
     hub: &str,
     fleet: &SelectedFleet,
 ) -> Result<()> {
-    const PREFIX: &str = "canic:pool:";
-    // Historical plans also admit opaque Wasm. Parse sections only for potential consumers.
-    if !bytes
-        .windows(PREFIX.len())
-        .any(|window| window == PREFIX.as_bytes())
-    {
-        return Ok(());
-    }
-    for section in wasmparser::Parser::new(0).parse_all(bytes) {
-        let wasmparser::Payload::CustomSection(section) = section.map_err(supplier)? else {
-            continue;
-        };
-        let Some(binding) = section.name().strip_prefix(PREFIX) else {
-            continue;
-        };
-        let (kind, component) = binding.split_once(':').ok_or_else(|| {
-            Error::Invalid(format!("{hub} has malformed pool requirement {binding:?}"))
-        })?;
-        let declared = match kind {
-            "shard" => fleet
-                .config
-                .policy
-                .shard_pools
-                .iter()
-                .any(|pool| pool.component == component),
-            "worker" => fleet
-                .config
-                .policy
-                .worker_pools
-                .iter()
-                .any(|pool| pool.component == component),
-            _ => false,
-        };
-        if !declared || parent(&fleet.config.canisters, component)? != hub {
-            return Err(Error::Invalid(format!(
-                "hub {hub:?} requires {kind} pool {component:?} in fleet {:?}; declare that pool with {hub:?} as its component's parent",
-                fleet.fleet
-            )));
-        }
+    let (kind, component) = binding.split_once(':').ok_or_else(|| {
+        Error::Invalid(format!("{hub} has malformed pool requirement {binding:?}"))
+    })?;
+    let declared = match kind {
+        "shard" => fleet
+            .config
+            .policy
+            .shard_pools
+            .iter()
+            .any(|pool| pool.component == component),
+        "worker" => fleet
+            .config
+            .policy
+            .worker_pools
+            .iter()
+            .any(|pool| pool.component == component),
+        _ => false,
+    };
+    if !declared || parent(&fleet.config.canisters, component)? != hub {
+        return Err(Error::Invalid(format!(
+            "hub {hub:?} requires {kind} pool {component:?} in fleet {:?}; declare that pool with {hub:?} as its component's parent",
+            fleet.fleet
+        )));
     }
     Ok(())
 }
