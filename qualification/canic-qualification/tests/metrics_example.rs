@@ -18,8 +18,8 @@ use std::{path::Path, time::Duration};
 async fn controller_observes_only_committed_updates_in_this_incarnation() {
     let artifacts =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/examples/metrics/artifacts");
-    let wasm = std::fs::read(artifacts.join("app.wasm")).expect("run make metrics-test");
-    let codec = artifacts.join("app.client");
+    let wasm = std::fs::read(artifacts.join("metrics.wasm")).expect("run make metrics-test");
+    let codec = artifacts.join("metrics.client");
     let mut server = Server::start(
         PreparedServer::check(&canic_qualification::server_directory())
             .expect("run make qualification-setup"),
