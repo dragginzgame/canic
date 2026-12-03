@@ -188,7 +188,7 @@ fn app_and_fleet_initialization_preserve_evidence_and_refuse_conflicts() {
 }
 
 #[test]
-fn app_definition_bounds_apply_to_resolved_fleets_before_publication() {
+fn app_definitions_can_grow_across_fleets() {
     let root = directory();
     let path = root.join("canic.toml");
     let mut c = declaration(&config());
@@ -201,10 +201,17 @@ fn app_definition_bounds_apply_to_resolved_fleets_before_publication() {
             .insert(format!("fleet-{i}"), app.fleets["demo"].clone());
     }
     init_config(&path, &c).unwrap();
-    let before = std::fs::read(&path).unwrap();
-    assert!(add_app_canister(&path, "hello", "extra", CanisterDefinition::default()).is_err());
-    assert!(init_fleet(&path, "hello", "extra", Network::Mainnet).is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), before);
+    add_app_canister(&path, "hello", "extra", CanisterDefinition::default()).unwrap();
+    init_fleet(&path, "hello", "extra", Network::Mainnet).unwrap();
+    let edited = load_config(&path).unwrap();
+    assert!(edited.apps["hello"].canisters.contains_key("extra"));
+    assert!(edited.apps["hello"].canisters.contains_key("slot-31"));
+    assert_eq!(edited.apps["hello"].fleets.len(), 5);
+}
+
+#[test]
+fn app_and_fleet_count_bounds_apply_before_publication() {
+    let root = directory();
     let mut many = declaration(&config());
     let app = many.apps.get_mut("hello").unwrap();
     app.canisters.clear();
