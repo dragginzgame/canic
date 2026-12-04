@@ -64,7 +64,10 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
         fleet: config,
         journal: state_dir,
         ..
-    } = args.scope.resolve()?;
+    } = args
+        .scope
+        .selection
+        .resolve_slot(args.scope.state_dir.as_deref(), args.canister.as_deref())?;
     let controller = match (&args.controller, &args.identity) {
         (Some(controller), None) => controller.clone(),
         (None, Some(identity)) => canic_host::signing_principal(identity, &args.signer.icp_bin)?,
@@ -98,6 +101,7 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
                     digest,
                     "apply",
                     args.identity.as_deref(),
+                    config.config.policy.subnet_instance.as_deref(),
                 ));
             }
             return Ok(Output::Text(text));
@@ -158,6 +162,7 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
             &digest,
             "apply",
             args.identity.as_deref(),
+            config.config.policy.subnet_instance.as_deref(),
         ));
         return Ok(Output::Text(text));
     }

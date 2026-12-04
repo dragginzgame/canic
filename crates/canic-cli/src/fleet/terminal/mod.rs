@@ -35,7 +35,27 @@ pub(crate) fn render(
     } else {
         "Canic fleet\n".into()
     };
+    if !snapshot.subnets.is_empty() {
+        if let Some(port) = snapshot
+            .configuration
+            .as_ref()
+            .and_then(|f| f.frontend_port)
+        {
+            writeln!(
+                output,
+                "Frontend: http://localhost:{port}/ · {}",
+                super::frontend_state(snapshot)
+            )
+            .expect("String write");
+        }
+        output.push_str(&super::subnet_summary(snapshot));
+        write_wallet(&mut output, snapshot);
+        return output;
+    }
     if let Some(config) = &snapshot.configuration {
+        if let Some(instance) = &config.config.policy.subnet_instance {
+            writeln!(output, "Subnet instance: {}", escape(instance)).expect("String write");
+        }
         if let Some(stages) = &snapshot.stages {
             writeln!(
                 output,
@@ -51,10 +71,18 @@ pub(crate) fn render(
                 )
                 .expect("String write");
             }
-            for subnet in &stages.subnets {
+            for subnet in stages
+                .subnets
+                .iter()
+                .filter(|_| config.config.policy.subnet_instance.is_none())
+            {
                 writeln!(
                     output,
-                    "Subnet {} · Root {} · Store {} · enrollment {}",
+                    "Subnet {}{} · Root {} · Store {} · enrollment {}",
+                    subnet
+                        .instance
+                        .as_ref()
+                        .map_or_else(String::new, |n| format!("{} · ", escape(n))),
                     escape(&subnet.subnet),
                     escape(subnet.root.as_deref().unwrap_or("pending")),
                     escape(subnet.store.as_deref().unwrap_or("pending")),
@@ -252,31 +280,7 @@ pub(crate) fn render(
             output.push_str("  Retained maintenance evidence does not establish current Store admission or readiness.\n");
         }
     }
-    if let Some(wallet) = &snapshot.wallet {
-        writeln!(
-            output,
-            "\nWallet: {} (uncertified mainnet balances)",
-            escape(&wallet.principal)
-        )
-        .expect("writing to String");
-        for (label, balance) in [("ICP", &wallet.icp), ("Cycles ledger", &wallet.cycles)] {
-            writeln!(
-                output,
-                "  {label}: {}",
-                escape(balance.display.as_deref().unwrap_or("UNKNOWN"))
-            )
-            .expect("writing to String");
-            if let Some(error) = &balance.observation_error {
-                writeln!(output, "    Observation: {}", escape(error)).expect("writing to String");
-            }
-        }
-        writeln!(
-            output,
-            "  Receive ICP: {}\n  Ledger balances exclude cycles held by canisters.",
-            escape(&wallet.icp_address)
-        )
-        .expect("writing to String");
-    }
+    write_wallet(&mut output, snapshot);
     if !links.is_empty() {
         output.push_str("\nDeclared routes (not verified on-chain):\n");
         for link in links {
@@ -339,6 +343,34 @@ pub(crate) fn render(
     }
 
     output
+}
+
+fn write_wallet(output: &mut String, snapshot: &Fleet) {
+    if let Some(wallet) = &snapshot.wallet {
+        writeln!(
+            output,
+            "\nWallet: {} (uncertified mainnet balances)",
+            escape(&wallet.principal)
+        )
+        .expect("writing to String");
+        for (label, balance) in [("ICP", &wallet.icp), ("Cycles ledger", &wallet.cycles)] {
+            writeln!(
+                output,
+                "  {label}: {}",
+                escape(balance.display.as_deref().unwrap_or("UNKNOWN"))
+            )
+            .expect("writing to String");
+            if let Some(error) = &balance.observation_error {
+                writeln!(output, "    Observation: {}", escape(error)).expect("writing to String");
+            }
+        }
+        writeln!(
+            output,
+            "  Receive ICP: {}\n  Ledger balances exclude cycles held by canisters.",
+            escape(&wallet.icp_address)
+        )
+        .expect("writing to String");
+    }
 }
 
 fn manager_notes(manager: &canic_host::FleetManager, details: bool) -> String {

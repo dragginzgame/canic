@@ -1393,9 +1393,15 @@ top_up_children = [{ child = "project_registry", below_cycles = 100, amount_cycl
     let Output::Text(text) = crate::catalog::fleet_show(&path, None, None, false).unwrap() else {
         panic!("expected fleet table");
     };
-    assert!(text.contains(
-        "Eligible for parent top-ups: root → project_registry (below 100 cycles, add 200)\n"
-    ));
+    assert!(text.contains("PARENT TOP-UP (cycles)"));
+    assert!(
+        text.lines()
+            .any(|row| row.contains("project_registry") && row.ends_with("+200 below 100"))
+    );
+    assert!(
+        text.lines()
+            .any(|row| row.contains("└─ project ") && row.trim_end().ends_with('—'))
+    );
     let Output::Json(json) = crate::catalog::fleet_show(&path, None, None, true).unwrap() else {
         panic!("expected declared configuration");
     };

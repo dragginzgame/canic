@@ -30,6 +30,7 @@ pub(crate) fn next(
     digest: &str,
     action: &str,
     identity: Option<&str>,
+    instance: Option<&str>,
 ) -> String {
     let mut parts = vec!["canic".into(), "fleet".into()];
     match command {
@@ -51,6 +52,7 @@ pub(crate) fn next(
         for (flag, value) in [
             ("--app", scope.selection.app.as_deref()),
             ("--fleet", scope.selection.fleet.as_deref()),
+            ("--subnet", scope.selection.subnet.as_deref().or(instance)),
         ] {
             if let Some(value) = value {
                 parts.extend([flag.into(), quote(value)]);
@@ -63,15 +65,8 @@ pub(crate) fn next(
         FleetCommand::Placement(s) => Some(s.operator()),
         _ => None,
     };
-    if let Some(operator) = operator {
-        for (flag, value) in [
-            ("--subnet", &operator.subnet),
-            ("--local-routing-canister", &operator.local_routing_canister),
-        ] {
-            if let Some(value) = value {
-                parts.extend([flag.into(), quote(value)]);
-            }
-        }
+    if let Some(value) = operator.and_then(|op| op.local_routing_canister.as_ref()) {
+        parts.extend(["--local-routing-canister".into(), quote(value)]);
     }
     if matches!(action, "apply" | "reconcile" | "discard") {
         parts.extend(["--identity".into(), quote(identity.unwrap_or("IDENTITY"))]);
@@ -140,15 +135,8 @@ fn build_row(label: String, item: &BuiltCanister, mount_width: usize) -> [String
 pub(crate) fn built(built: &[BuiltCanister]) -> String {
     use Alignment::{Left, Right};
 
-    let ordered = crate::topology::labeled(
-        built,
-        |item| (item.canister.as_str(), item.parent.as_deref()),
-        |item| {
-            item.canister_type
-                .as_deref()
-                .and_then(crate::topology::infrastructure_badge)
-        },
-    );
+    let mut ordered: Vec<_> = built.iter().collect();
+    ordered.sort_by_key(|item| &item.canister);
     let mount_width = built
         .iter()
         .filter_map(parenthesized_count)
@@ -156,7 +144,14 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
         .map_or(0, |n| n.to_string().len());
     let rows: Vec<_> = ordered
         .iter()
-        .map(|(label, item)| build_row(label.clone(), item, mount_width))
+        .map(|item| {
+            let label = item
+                .canister_type
+                .as_deref()
+                .and_then(crate::topology::infrastructure_badge)
+                .unwrap_or(&item.canister);
+            build_row(label.into(), item, mount_width)
+        })
         .collect();
     let table = plain_table(
         &[
@@ -168,7 +163,7 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
     let table = crate::topology::color_rows(
         table,
         2,
-        ordered.iter().map(|(_, item)| {
+        ordered.iter().map(|item| {
             item.canister_type
                 .as_deref()
                 .and_then(crate::topology::infrastructure_badge)
@@ -327,7 +322,7 @@ pub(crate) fn applied(value: &ApplyOutcome, command: &FleetCommand) -> String {
         _ if complete => "status",
         _ => "apply",
     };
-    text.push_str(&next(command, digest, action, Some(identity)));
+    text.push_str(&next(command, digest, action, Some(identity), None));
     text
 }
 

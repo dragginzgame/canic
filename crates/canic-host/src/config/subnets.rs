@@ -1,0 +1,211 @@
+//! Project an instance onto the existing single-Root configuration and validation path.
+use super::{
+    AppConfig, CanisterBinding, Config, Error, FleetDeclaration, FleetNetwork, FleetPolicy,
+    Network, Result, SelectedFleet, name,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
+/// Direct application services and their descendants under one Root.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubnetTemplate {
+    /// Direct services to install. Descendants require instance placement policy.
+    pub services: Vec<String>,
+}
+
+/// An exact subnet and its operator-approved service and growth policy.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubnetInstance {
+    /// Application-owned subnet template.
+    pub template: String,
+    /// Exact target subnet principal.
+    pub subnet: String,
+    /// Simulator route on this additional subnet of an explicitly bound local network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_routing_canister: Option<String>,
+    /// Optional standby maintenance policy on this instance's Root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standby_pool: Option<super::StandbyPoolConfig>,
+    /// Receiver enrollments scoped to this Root.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auth: Vec<crate::AuthConfig>,
+    /// Independent service install inputs and creation allowances for this instance.
+    #[serde(flatten)]
+    pub policy: FleetPolicy,
+}
+
+impl AppConfig {
+    pub(super) fn validate_templates(&self, app: &str) -> Result<()> {
+        for (template, declaration) in &self.subnet_templates {
+            name(template)?;
+            let mut seen = BTreeSet::new();
+            if declaration.services.is_empty() {
+                return Err(Error::Invalid(format!(
+                    "apps.{app}.subnet_templates.{template}.services requires at least one direct service"
+                )));
+            }
+            for service in &declaration.services {
+                if !seen.insert(service)
+                    || !self.canisters.get(service).is_some_and(|c| {
+                        c.canister_type.as_deref() != Some("wasm-store")
+                            && c.parent
+                                .as_ref()
+                                .and_then(|p| self.canisters.get(p))
+                                .is_some_and(|p| p.canister_type.as_deref() == Some("root"))
+                    })
+                {
+                    return Err(Error::Invalid(format!(
+                        "apps.{app}.subnet_templates.{template}.services contains {service:?}; expected distinct direct application services"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn project_instance(
+        &self,
+        fleet: &FleetDeclaration,
+        instance: &str,
+    ) -> Result<(Self, FleetDeclaration)> {
+        let target = fleet.subnets.get(instance).ok_or_else(|| {
+            Error::Invalid(format!(
+                "unknown subnet instance {instance:?}; expected a name in the fleet subnets table"
+            ))
+        })?;
+        let template = self.subnet_templates.get(&target.template).ok_or_else(|| {
+            Error::Invalid(format!(
+                "subnets.{instance}.template = {:?} must name an app subnet template",
+                target.template
+            ))
+        })?;
+        let mut slots = self.canisters.clone();
+        slots.retain(|name, slot| {
+            if matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store")) {
+                return true;
+            }
+            let mut ancestor = Some(name);
+            while let Some(key) = ancestor {
+                if template.services.contains(key) {
+                    return true;
+                }
+                ancestor = self.canisters.get(key).and_then(|c| c.parent.as_ref());
+            }
+            false
+        });
+        let root = slots
+            .iter()
+            .find(|(_, c)| c.canister_type.as_deref() == Some("root"))
+            .ok_or_else(|| Error::Invalid("missing supplied Root".into()))?
+            .0
+            .clone();
+        let mut declaration = fleet.clone();
+        declaration.subnets.clear();
+        declaration.initial_subnet = None;
+        declaration.standby_pool.clone_from(&target.standby_pool);
+        declaration.auth.clone_from(&target.auth);
+        declaration.policy = target.policy.clone();
+        declaration.policy.subnet_instance = Some(instance.to_owned());
+        declaration
+            .policy
+            .coordinator
+            .clone_from(&fleet.policy.coordinator);
+        declaration.canisters.insert(
+            root,
+            CanisterBinding {
+                id: None,
+                subnet: Some(target.subnet.clone()),
+            },
+        );
+        Ok((
+            Self {
+                canisters: slots,
+                fleets: BTreeMap::new(),
+                subnet_templates: BTreeMap::new(),
+            },
+            declaration,
+        ))
+    }
+
+    pub(super) fn validate_instances(
+        &self,
+        app: &str,
+        fleet: &str,
+        declaration: &FleetDeclaration,
+    ) -> Result<()> {
+        if !declaration
+            .initial_subnet
+            .as_ref()
+            .is_some_and(|n| declaration.subnets.contains_key(n))
+        {
+            return Err(Error::Invalid(format!(
+                "initial_subnet = {:?} must name a declared subnet instance",
+                declaration.initial_subnet
+            )));
+        }
+        let shared = FleetPolicy {
+            coordinator: declaration.policy.coordinator.clone(),
+            ..Default::default()
+        };
+        if shared != declaration.policy
+            || !declaration.canisters.is_empty()
+            || !declaration.auth.is_empty()
+            || declaration.standby_pool.is_some()
+        {
+            return Err(Error::Invalid("named subnet instances require their own installation and placement terms; only coordinator is shared".into()));
+        }
+        if declaration.subnets.len() > 1 && shared.coordinator.is_none() {
+            return Err(Error::Invalid(
+                "multiple subnet instances require a fleet coordinator".into(),
+            ));
+        }
+        let mut targets = BTreeSet::new();
+        for (instance, target) in &declaration.subnets {
+            name(instance)?;
+            let local_addition = matches!(
+                declaration.network,
+                FleetNetwork::Bound(Network::Local { .. })
+            ) && declaration.initial_subnet.as_ref() != Some(instance);
+            if !matches!(declaration.network, FleetNetwork::Bound(_))
+                || local_addition != target.local_routing_canister.is_some()
+            {
+                return Err(Error::Invalid(format!(
+                    "subnets.{instance} requires a bound network; supply local_routing_canister only for additional simulator subnets"
+                )));
+            }
+            if let Some(route) = &target.local_routing_canister {
+                crate::network::principal(route)?;
+            }
+            let subnet = crate::network::placement_subnet(&target.subnet)?;
+            if !targets.insert(subnet) || target.policy.coordinator.is_some() {
+                return Err(Error::Invalid(format!(
+                    "subnets.{instance} requires a unique canonical subnet principal and fleet-owned coordinator; supplied {:?}",
+                    target.subnet
+                )));
+            }
+            let (mut projected, config) = self.project_instance(declaration, instance)?;
+            projected.fleets.insert(fleet.into(), config);
+            Config {
+                apps: BTreeMap::from([(app.into(), projected)]),
+            }
+            .validate()
+            .map_err(|e| Error::Invalid(format!("subnets.{instance}: {e}")))?;
+        }
+        Ok(())
+    }
+
+    /// Resolve the named instance for deployment using its subnet-local service names.
+    /// # Errors
+    /// Refuses undeclared instances or invalid network and policy bindings.
+    pub fn select_subnet(&self, fleet: &SelectedFleet, instance: &str) -> Result<SelectedFleet> {
+        let (_, declaration) = self.fleet_declaration(Some(&fleet.fleet))?;
+        let (projected, config) = self.project_instance(declaration, instance)?;
+        Ok(SelectedFleet {
+            config: projected.resolve(&config)?,
+            ..fleet.clone()
+        })
+    }
+}

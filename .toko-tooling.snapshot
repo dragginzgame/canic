@@ -1,9 +1,9 @@
 # Toko Tooling snapshot v1
-# version	0.47.7
+# version	0.48.0
 # layout	vendor
 format	1
 source	https://crates.io/crates/toko-tooling
-revision	7c5c3b933f0dfd2991fccb69e2b792f8b5327cc36043deab48564eba64d0b8fb
+revision	a73d38ce9a33eff950531361883711950517e472c5fa2047dc5105bcb97b0eb6
 # entrypoint	TOKO-TOOLING.md
 # entrypoint	vendor/toko-tooling/make/consumer.mk
 # entrypoint	vendor/toko-tooling/make/cargo-dependencies.mk
@@ -35,7 +35,7 @@ file	f8762150035cfb78ff48ef9c43f803356bfe7ae1748489472f9e5377cb6b0feb	x	vendor/t
 file	578a5f7217e378280fe378328d39e4b7dcea653bd868159b57362461bd4e8555	x	vendor/toko-tooling/scripts/ci/verify-file-checksum.sh
 file	aec8dfcff940adbf7ca69d0e9edb4cd31b65648e1deef299ffb194e94e64c536	x	vendor/toko-tooling/scripts/ci/verify-toko-tooling-snapshot.sh
 file	da86464696f4f600f034566cef732aa680dc9c577e534519c71ee3d07172a875	-	vendor/toko-tooling/scripts/dev/toko-tooling.sh
-file	85acf1dd722a00daa6c0bbd7edaf49255285e10085829e9d9b3da6f886fca4b9	-	vendor/toko-tooling/make/tools.mk
+file	3f2ab8c186a78cc1d39823e6c764a00424fef1e23a6196e8360edb80478bb942	-	vendor/toko-tooling/make/tools.mk
 file	0410d920b4e6f7aa7cc420aa157b287405168bd2ed51996b7b4302e15cf389c2	-	vendor/toko-tooling/make/rust-format.mk
 file	46077e4508b98e086e9772ac107b759bb251b3671aa965311c51b35dd71aef8d	x	vendor/toko-tooling/scripts/dev/install-git-hooks.sh
 file	f6ecd07a9577b0b307d2bef6c8185125c611e05732c119c63bb474cbf50e18d5	-	vendor/toko-tooling/make/execution.mk
@@ -57,8 +57,8 @@ file	6209a1e0b83b149b199dd8f0918c227957c5113227670f29e0e42a48925a7058	x	vendor/t
 file	d2af55669733017cc5d0588d313331de201d165d04693394e16f0596a2d524f5	x	vendor/toko-tooling/scripts/dev/install-host-tools.sh
 file	a7a828df9acfda0c615bd3bc234f6725dc0faa146cc81c677ee340429ad00bb8	x	vendor/toko-tooling/scripts/dev/install-ic-tools.sh
 file	5327cdf29404378b34ce1e3795195d63518f41ef5b06450eea8dddf6c41b2971	x	vendor/toko-tooling/scripts/dev/install-rust-tools.sh
-file	8ed1a21d2da3aa2ce9d35c623e46dd4d27a577d7161873e11834b58fd5fc4948	x	vendor/toko-tooling/scripts/dev/cloc.sh
-file	6830accbd4895c4fa2e75eff81fde8a5902cfbd78baab199351fbaa747cd3c35	x	vendor/toko-tooling/scripts/dev/toko-cloc
+file	9c0ad94a09cfb925e36c2d06f45ff95e745cf6debfedfa3bb1be76b0f6a7af5a	x	vendor/toko-tooling/scripts/dev/cloc.sh
+file	e39cce794cc8e1a58953911b793a09781ad125cb1c9a5fe1140bd72d95048575	x	vendor/toko-tooling/scripts/dev/tcloc
 file	476e5bd1acf2033b75eed5eed080e4d306fa81bc3519eef7b79239294ab637e2	x	vendor/toko-tooling/scripts/ci/run-validation-targets.sh
 file	473ae747605d6fd7982e2295c214f5f15e4c592677294a17531b08a0a777f899	x	vendor/toko-tooling/scripts/ci/check-format-tools.sh
 file	f3478ec454feb711fd2ad23d6c85b7b97110158f9c55293b68ed58e4781fd918	x	vendor/toko-tooling/scripts/ci/run-formatting.sh
@@ -80,7 +80,7 @@ file	ebf236f1db579744a13bc995ec1c58c2ee87e34caed23088a6d9b75e638dd27f	x	vendor/t
 file	d788c3d2615990dda192abf74f1f6b7e639fefcecaa728a1fc2491d310bb32c5	-	vendor/toko-tooling/ci/ic-tools.tsv
 file	9f90cc097e9c81a0ad3e574a55c53e6301d65a5f1129a3a9fba0b7f2cff32c40	-	vendor/toko-tooling/scripts/dev/cargo-tool-build.sh
 file	f06fab74d51ec386133feeda6cd26509e8a9797ae14d93afdf5fb7369b0141a0	-	vendor/toko-tooling/scripts/dev/tool-store-maintenance.pl
-file	8ec5b16e667a0c57e1b7c16693f3f3b93ba14036229cbabf45e08a8040426ce1	-	vendor/toko-tooling/scripts/dev/cloc-classify.pl
+file	0d210131b622bed5fc82383c5788e30597dd25b168de0aa9d40b25f01ad5e051	-	vendor/toko-tooling/scripts/dev/cloc-classify.pl
 file	c8693a4bc058f31c1592c86e7037f0ed02a9719a8a0269038e0a45e16ca93c0b	-	vendor/toko-tooling/scripts/ci/validation-input-checkpoint.pl
 file	1fd11f64f7698c1b5b17049d2b1551daba3af33bbdaba92228d7fc1f743e9055	-	vendor/toko-tooling/scripts/ci/release-validation-plan.pl
 file	ce27820fc6256fc417d3606dfcc8b850256c3f36a1a29132be587d49aceb82d4	-	vendor/toko-tooling/scripts/ci/RustSource.pm

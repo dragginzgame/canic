@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "canic-cli"
-version = "0.303.1"
+version = "0.304.0"
 dependencies = [
  "canic",
  "canic-host",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "canic-host"
-version = "0.303.1"
+version = "0.304.0"
 dependencies = [
  "base64 0.23.1",
  "canic",
@@ -466,9 +466,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.12.0"
+version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
+checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -1089,9 +1089,9 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "flate2"
@@ -1460,9 +1460,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage"
-version = "0.118.3"
+version = "0.118.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f05662721ccdbc0afe4fdbdd5c87611b526d5710ec288cd5b85db4f1dd74aa5a"
+checksum = "b95265a4f8a5404571a54abe9677733c75375c0644876fc47e12b3c0dfd49ffb"
 dependencies = [
  "ic-logging",
  "ic-metrics",
@@ -1475,9 +1475,9 @@ dependencies = [
 
 [[package]]
 name = "ic-blob-storage-wire"
-version = "0.118.3"
+version = "0.118.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ea3f16dd90da71af309d7158234facb528e928b88f2be55b9dc3e443e096c75"
+checksum = "1fc739fcb97ee33098e038fd2496b8a8b3aed730cd8ab0cbe700814c2dedb607"
 dependencies = [
  "ic-blob-storage",
  "ic-platform-types",
@@ -1500,9 +1500,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db"
-version = "0.53.1"
+version = "0.53.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c4a0953b2874d5a319530f639b9671100691c7979545b65b30ddd8acf6f7893"
+checksum = "fe6bc1731a85f18c9aefcc940e190936d9536879bcbe31b3d7b170aa237056ba"
 dependencies = [
  "ctor",
  "ethnum",
@@ -1521,9 +1521,9 @@ dependencies = [
 
 [[package]]
 name = "ic-db-macros"
-version = "0.53.1"
+version = "0.53.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d353c570e8bafd130879e891fa1f088e237a0be9c83cd5c19f5a83c4c330ac83"
+checksum = "711da89a0475db492a607a9a39909d521c721029180e468cdb9efae0f35b8b06"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3451,9 +3451,9 @@ dependencies = [
 
 [[package]]
 name = "toko-tooling"
-version = "0.47.7"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c5c3b933f0dfd2991fccb69e2b792f8b5327cc36043deab48564eba64d0b8fb"
+checksum = "a73d38ce9a33eff950531361883711950517e472c5fa2047dc5105bcb97b0eb6"
 
 [[package]]
 name = "toml"

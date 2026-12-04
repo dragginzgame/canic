@@ -15,6 +15,8 @@ pub(crate) struct SourceConfig<F = FleetDeclaration> {
 #[serde(deny_unknown_fields)]
 #[serde(bound(deserialize = "F: Deserialize<'de>"))]
 pub(crate) struct SourceApp<F = FleetDeclaration> {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub subnet_templates: BTreeMap<String, super::SubnetTemplate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_prepare: Option<super::preparation::Preparation>,
     #[serde(default)]
@@ -65,6 +67,7 @@ impl TryFrom<SourceConfig> for Config {
         let mut apps = BTreeMap::new();
         for (name, source) in source.apps {
             let mut app = AppConfig {
+                subnet_templates: source.subnet_templates,
                 canisters: source.canisters,
                 fleets: source.fleets,
             };

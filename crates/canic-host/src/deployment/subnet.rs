@@ -34,12 +34,44 @@ impl SubnetDeployment {
         subnet: &str,
         route: Option<&str>,
     ) -> Result<Self> {
+        Self::open_target(journal, fleet, operator, subnet, route, None)
+    }
+
+    /// Deploy the service topology and approved placement policy of a resolved subnet instance.
+    /// # Errors
+    /// Requires an exact target subnet and the original coordinated fleet journal.
+    pub fn open_instance(
+        journal: &Path,
+        initial: &SelectedFleet,
+        fleet: &SelectedFleet,
+        operator: &str,
+        route: Option<&str>,
+    ) -> Result<Self> {
+        let root = fleet.config.infrastructure_slot("root")?;
+        let subnet = fleet.config.canisters[root]
+            .subnet
+            .as_deref()
+            .ok_or_else(|| Error::Invalid("subnet instance requires a target principal".into()))?;
+        Self::open_target(journal, fleet, operator, subnet, route, Some(initial))
+    }
+
+    fn open_target(
+        journal: &Path,
+        fleet: &SelectedFleet,
+        operator: &str,
+        subnet: &str,
+        route: Option<&str>,
+        initial: Option<&SelectedFleet>,
+    ) -> Result<Self> {
         crate::network::placement_subnet(subnet)?;
         let owner = store::Store::open(journal)?;
         let (parent, plan) = original(journal, fleet)?.ok_or_else(|| {
             Error::Blocked("adding a subnet requires the original coordinated fleet journal".into())
         })?;
-        if plan.root.signer != operator || plan.fleet_origin.is_some() {
+        if plan.root.signer != operator
+            || plan.fleet_origin.is_some()
+            || !plan.belongs(initial.unwrap_or(fleet))
+        {
             return Err(Error::Blocked(
                 "adding a subnet requires the original fleet operator and journal".into(),
             ));
@@ -73,22 +105,23 @@ impl SubnetDeployment {
             )),
             (Network::Mainnet, None) => {}
         }
-        let policy = &fleet.config.policy;
-        fleet.config.policy = crate::FleetPolicy {
-            coordinator: policy.coordinator.clone(),
-            subnet_child_limit: policy.subnet_child_limit,
-            allow_large_subnet: policy.allow_large_subnet,
-            ..Default::default()
-        };
-        fleet.config.standby_pool = None;
-        fleet.config.auth.clear();
-        fleet
-            .config
-            .canisters
-            .retain(|_, slot| matches!(slot.canister_type.as_deref(), Some("wasm-store" | "root")));
-        for slot in fleet.config.canisters.values_mut() {
-            slot.id = None;
-            slot.subnet = Some(subnet.to_owned());
+        if initial.is_none() {
+            let policy = &fleet.config.policy;
+            fleet.config.policy = crate::FleetPolicy {
+                coordinator: policy.coordinator.clone(),
+                subnet_child_limit: policy.subnet_child_limit,
+                allow_large_subnet: policy.allow_large_subnet,
+                ..Default::default()
+            };
+            fleet.config.standby_pool = None;
+            fleet.config.auth.clear();
+            fleet.config.canisters.retain(|_, slot| {
+                matches!(slot.canister_type.as_deref(), Some("wasm-store" | "root"))
+            });
+            for slot in fleet.config.canisters.values_mut() {
+                slot.id = None;
+                slot.subnet = Some(subnet.to_owned());
+            }
         }
         let journal = base.join(format!("subnet-{subnet}"));
         let reservation = base.join(format!("subnet-{subnet}.json"));
@@ -105,6 +138,16 @@ impl SubnetDeployment {
             }
             Some((id, Box::new(retained)))
         } else {
+            if let Some(instance) = &fleet.config.policy.subnet_instance
+                && (plan.subnet_instance.as_ref() == Some(instance)
+                    || additions(&base, &parent)?
+                        .iter()
+                        .any(|r| r.instance.as_ref() == Some(instance) && r.subnet != subnet))
+            {
+                return Err(Error::Blocked(format!(
+                    "subnet instance {instance} already has a reservation on another subnet"
+                )));
+            }
             None
         };
         Ok(Self {
@@ -150,7 +193,8 @@ impl SubnetDeployment {
                     "the original subnet approval was cancelled".into(),
                 ));
             }
-            return Ok(if fleet_plan::store_receipt(&dir, plan)?.is_some() {
+            let receipts = fleet_plan::bootstrap_receipts(&dir, plan)?;
+            return Ok(if super::bootstrap_complete(&dir, plan, &receipts)? {
                 super::BootstrapReview::Unchanged {
                     operation: id.clone(),
                 }
@@ -202,9 +246,69 @@ impl SubnetDeployment {
     }
 }
 
+/// Resolve a named instance against its retained bootstrap before operating on its journal.
+/// # Errors
+/// Refuses missing reservations and differences in origin, network, target or service roster.
+pub fn installed_instance(
+    journal: &Path,
+    initial: &SelectedFleet,
+    app: &crate::config::AppConfig,
+    name: &str,
+) -> Result<(SelectedFleet, PathBuf)> {
+    let declaration = &app.fleets[&initial.fleet];
+    let mut selected = app.select_subnet(initial, name)?;
+    let (origin, primary) = super::original_for(
+        journal,
+        &initial.app,
+        &initial.fleet,
+        Some(&initial.config.network),
+    )?
+    .ok_or_else(|| Error::Blocked("missing original fleet installation".into()))?;
+    if !primary.belongs(initial) || primary.fleet_origin.is_some() {
+        return Err(Error::Blocked(
+            "initial subnet differs from retained installation".into(),
+        ));
+    }
+    let (dir, id, plan) = if declaration.initial_subnet.as_deref() == Some(name) {
+        (journal.to_path_buf(), origin, primary)
+    } else {
+        let target = &declaration.subnets[name];
+        if let (
+            Network::Local {
+                routing_canister, ..
+            },
+            Some(route),
+        ) = (&mut selected.config.network, &target.local_routing_canister)
+        {
+            routing_canister.clone_from(route);
+        }
+        let base = journal.join(&origin);
+        let reservation = base.join(format!("subnet-{}.json", target.subnet));
+        if !reservation.try_exists().map_err(supplier)? {
+            return Err(Error::Blocked(format!(
+                "subnet {name} awaits bootstrap review"
+            )));
+        }
+        let id = read_reservation(&reservation)?;
+        let nested = base.join(format!("subnet-{}", target.subnet));
+        let plan = fleet_plan::load_header(&nested.join(&id), &id)?;
+        if plan.fleet_origin.as_ref() != Some(&origin) || !plan.belongs(&selected) {
+            return Err(Error::Blocked(format!(
+                "subnet {name} differs from its retained reservation"
+            )));
+        }
+        (nested, id, plan)
+    };
+    let receipts = fleet_plan::bootstrap_receipts(&dir.join(&id), &plan)?;
+    Ok((super::bind_receipts(selected, &id, &receipts)?, dir))
+}
+
 /// Additional subnet receipts held by the original fleet journal.
 #[derive(Debug, serde::Serialize)]
 pub struct SubnetStatus {
+    /// Configured instance owning this subnet, when deployed from a template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
     /// Target subnet of the approved installation.
     pub subnet: String,
     /// Installed principal from Root's creation receipt.
@@ -241,6 +345,7 @@ pub(super) fn additions(base: &Path, origin: &str) -> Result<Vec<SubnetStatus>> 
         }
         let enrolled = super::retained_placement(&journal, &dir, &id)?.is_some_and(|r| r.complete);
         statuses.push(SubnetStatus {
+            instance: plan.subnet_instance.clone(),
             subnet: subnet.into(),
             root: fleet_plan::root_receipt(&dir, &plan)?.map(|r| r.canister),
             store: fleet_plan::store_receipt(&dir, &plan)?.map(|r| r.canister),

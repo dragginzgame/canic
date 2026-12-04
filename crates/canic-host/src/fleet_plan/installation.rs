@@ -277,6 +277,7 @@ pub(super) fn prepare(
         })
         .transpose()?;
     let plan = FleetPlan {
+        subnet_instance: selected.config.policy.subnet_instance.clone(),
         fleet_origin: fleet_origin.map(str::to_owned),
         coordinator: coordinator.map(Box::new),
         shard_verifier: selected.config.policy.has_attested_shards(),

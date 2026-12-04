@@ -58,6 +58,7 @@ pub(super) fn lock_path(path: &Path) -> PathBuf {
 pub fn init_app(path: &Path, app: &str) -> Result<Config> {
     name(app)?;
     let definition = AppConfig {
+        subnet_templates: Default::default(),
         canisters: BTreeMap::new(),
         fleets: BTreeMap::new(),
     };
@@ -73,6 +74,7 @@ pub fn init_app(path: &Path, app: &str) -> Result<Config> {
                 config.apps.insert(
                     app.into(),
                     SourceApp {
+                        subnet_templates: Default::default(),
                         canisters: Default::default(),
                         local_prepare: None,
                         fleets: Default::default(),
@@ -138,6 +140,8 @@ fn add_fleet(path: &Path, app: &str, fleet: &str, network: FleetNetwork) -> Resu
             definition.fleets.insert(
                 fleet.into(),
                 FleetDeclaration {
+                    initial_subnet: None,
+                    subnets: Default::default(),
                     local_placement_window_secs: None,
                     local_frontend: None,
                     local_fixture: None,

@@ -102,7 +102,7 @@ fn follow_up_retains_scope_and_quotes_shell_input() {
     let crate::args::Commands::Fleet(command) = cli.command else {
         panic!("fleet")
     };
-    let output = next(&command, "digest", "apply", Some("operator"));
+    let output = next(&command, "digest", "apply", Some("operator"), None);
     assert!(output.contains("--config 'project'\"'\"'s app/canic.toml'"));
     assert!(output.contains("--state-dir 'journal path' --app demo --fleet mainnet"));
     assert!(output.contains("--identity operator --icp-bin 'signer path'"));
@@ -144,7 +144,11 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     };
     let table = built(std::slice::from_ref(&build));
     assert!(!table.contains("PARENT"));
-    assert!(table.contains("user_shard (parent: user_hub)"));
+    assert!(
+        table
+            .lines()
+            .any(|row| row.split_whitespace().take(2).eq(["user_shard", "0.7.1"]))
+    );
     assert!(table.contains("EPS  MODS"));
     assert!(table.contains("7 (3)  auth,db"));
     assert_eq!(build_row(String::new(), &build, 2)[4], "7 ( 3)");
@@ -208,7 +212,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         assert!(
             built(std::slice::from_ref(&store))
                 .lines()
-                .any(|row| row.starts_with(&format!("{badge} (parent: user_hub)")))
+                .any(|row| row.split_whitespace().next() == Some(badge))
         );
     }
     store.canister = "artifacts".into();
@@ -228,14 +232,23 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
     );
     let row = table
         .lines()
-        .find(|row| row.starts_with("├─ [WASM_STORE]"))
+        .find(|row| row.starts_with("[WASM_STORE]"))
         .unwrap();
     assert!(row.contains("14 (14)  n/a"));
     assert!(row.contains("14 (14)"));
     assert!(row.contains("0.8.0"));
     assert!(row.contains("wasm_store.wasm"));
     assert_eq!(row.matches("[WASM_STORE]").count(), 1);
-    assert!(table.find("user_hub").unwrap() < table.find("└─ user_shard").unwrap());
+    assert!(
+        table
+            .lines()
+            .position(|r| r.starts_with("user_hub "))
+            .unwrap()
+            < table
+                .lines()
+                .position(|r| r.starts_with("user_shard "))
+                .unwrap()
+    );
     assert!(!table.contains("COMMAND CODEC"));
     assert!(!table.contains("artifacts/user_shard.codec"));
 }

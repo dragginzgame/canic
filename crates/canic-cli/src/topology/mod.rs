@@ -52,7 +52,7 @@ pub(crate) fn type_label(canister_type: &str) -> &str {
     infrastructure_badge(canister_type).unwrap_or(canister_type)
 }
 
-/// Order report records by declared parent, retaining context for filtered builds.
+/// Order report records by declared parent, retaining context for filtered reports.
 pub(crate) fn labeled<'a, T>(
     records: &'a [T],
     slot: impl Fn(&'a T) -> (&'a str, Option<&'a str>),

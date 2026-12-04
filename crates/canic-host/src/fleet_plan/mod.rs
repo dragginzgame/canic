@@ -151,6 +151,8 @@ pub struct FleetStore {
 /// One fleet Root, its Wasm Store and permanent application children under the approved subnet limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FleetPlan {
+    /// Fleet-local instance name bound to the approved subnet.
+    pub subnet_instance: Option<String>,
     /// Original fleet bootstrap digest for a subnet infrastructure addition.
     pub fleet_origin: Option<String>,
     /// One operator-controlled Coordinator installation for this coordinated fleet.
@@ -219,6 +221,9 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
+        if self.subnet_instance.is_some() {
+            return "canic:managed-install/subnet-instance.v1";
+        }
         if self.fleet_origin.is_some() {
             return "canic:managed-install/add-subnet.v1";
         }
@@ -253,6 +258,12 @@ impl FleetPlan {
     }
 
     fn validate(&self) -> Result<()> {
+        if let Some(instance) = &self.subnet_instance {
+            crate::config::name(instance)?;
+            if self.root.action.root_subnet().is_none() {
+                return Err(invalid());
+            }
+        }
         let root_operation = self.root.digest()?;
         let root = self.root.deployment.as_ref().ok_or_else(invalid)?;
         if let Some(c) = &self.coordinator {
@@ -286,11 +297,12 @@ impl FleetPlan {
                 "fleet creation debit {total} cycles exceeds 100T across Root, Store and Coordinator"
             )));
         }
-        if self.fleet_origin.is_some() != self.children.is_empty()
+        if (self.fleet_origin.is_none() && self.children.is_empty())
             || self.fleet_origin.as_ref().is_some_and(|id| {
                 crate::decode_hash(id).is_err()
                     || self.coordinator.is_some()
-                    || self.shard_verifier
+                    || (self.subnet_instance.is_none()
+                        && (!self.children.is_empty() || self.shard_verifier))
                     || !matches!(
                         self.root.action,
                         crate::PlanAction::CreateRootOnSubnet {
@@ -438,6 +450,24 @@ impl FleetPlan {
             name.app == selection.app
                 && name.fleet == selection.fleet
                 && self.root.network == selection.config.network
+                && self.subnet_instance == selection.config.policy.subnet_instance
+                && (self.subnet_instance.is_none()
+                    || (selection
+                        .config
+                        .canisters
+                        .get(&name.canister)
+                        .and_then(|c| c.subnet.as_deref())
+                        == self.root.action.root_subnet()
+                        && selection
+                            .config
+                            .canisters
+                            .iter()
+                            .filter(|(_, c)| {
+                                c.parent.as_ref() == Some(&name.canister)
+                                    && c.canister_type.as_deref() != Some("wasm-store")
+                            })
+                            .map(|(slot, _)| slot)
+                            .eq(self.children.iter().map(|c| &c.deployment.canister))))
         })
     }
 
@@ -493,7 +523,8 @@ impl FleetPlan {
         definition: &FleetChild,
         owner: &mut ManagedOwner,
     ) -> Result<()> {
-        owner.child_evidence_only = self.prepares_role_key();
+        // A subnet instance can already hold placement capacity during service installation.
+        owner.child_evidence_only = self.subnet_instance.is_some() || self.prepares_role_key();
         let application = definition.receiver.as_ref().map_or_else(
             || definition.install_input.clone().unwrap_or_default(),
             |input| input.application.clone(),
@@ -1306,24 +1337,6 @@ pub(crate) fn bootstrap_receipts(
     slots.insert(root.canister.clone(), root_receipt);
     slots.insert(value.store.deployment.canister.clone(), store_receipt);
     Ok(slots)
-}
-
-pub(crate) fn installed_ids(
-    dir: &Path,
-    id: &str,
-    plan: &FleetPlan,
-) -> Result<std::collections::BTreeMap<String, String>> {
-    bootstrap_receipts(dir, plan)?
-        .into_iter()
-        .map(|(slot, receipt)| {
-            let receipt = receipt.ok_or_else(|| {
-                Error::Blocked(format!(
-                    "bootstrap {id} needs installation receipts for {slot}; resume bootstrap apply"
-                ))
-            })?;
-            Ok((slot, receipt.canister))
-        })
-        .collect()
 }
 
 pub(crate) fn status(dir: &Path, id: &str) -> Result<crate::FleetStatus> {

@@ -20,6 +20,10 @@ for entry in root-faults:canic-root:fault-injection store-candidate:ic-wasm-stor
     "$cli" artifact build --package "${rest%%:*}" --features "${rest#*:}" --json > "target/publication/$name.json"
     cp -- "$(jq -r .wasm "target/publication/$name.json")" "target/publication/$name.wasm"
 done
+if [[ $# == 0 || "${1:-}" == staged_deployment* ]]; then
+    "$cli" artifact build --manifest qualification/Cargo.toml --package canic-directory-witness --features placement,funding --output target/publication/registry.wasm --json > target/publication/registry.json
+    "$cli" artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --features session-mount --output target/publication/receiver.wasm --json > target/publication/receiver.json
+fi
 if [[ $# == 0 || "${1:-}" == role_fleet* ]]; then
     "$cli" artifact build --manifest qualification/Cargo.toml --package canic-directory-witness --features role-probe --output target/publication/role-hub.wasm --json > target/publication/role-hub.json
 fi

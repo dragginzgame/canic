@@ -12,11 +12,17 @@ pub(super) async fn observe(
     let Some(id) = root_binding(selected, operations.iter())? else {
         return Ok(None);
     };
-    let network = &selected.config.network;
+    observe_root(&selected.config.network, &id).await
+}
+
+pub(super) async fn observe_root(
+    network: &crate::Network,
+    id: &str,
+) -> Result<Option<SpareCounts>> {
     let request = ReadStandbyStatus::encode_request(&()).map_err(supplier)?;
     let reply = network::query(
         &network.client()?,
-        network::principal(&id)?,
+        network::principal(id)?,
         ReadStandbyStatus::NAME,
         &request,
     )

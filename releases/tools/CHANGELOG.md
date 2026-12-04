@@ -2,6 +2,36 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.0] - 2026-12-04
+
+### 🛠️ Operator tools
+
+- `canic app build` lists selected Wasm recipes alphabetically. `canic fleet show` displays the fleet-wide Coordinator once and groups declared services under each subnet Root. [#215 — Flatten the app build summary and show subnet topology](https://github.com/dragginzgame/canic/issues/215)
+- From a configured workspace, `canic fleet show` shows the parent top-up amount and balance threshold on each eligible child’s row.
+- Define app subnet templates and deploy named fleet instances with separate Roots,
+  Stores, services and placement approvals. The fleet declares its initial instance.
+  See the [subnet configuration example](../../docs/design/canic-system-design.md#infrastructure-canister-types). [#214 — Qualify subnet-local registry and Root groups under one Coordinator](https://github.com/dragginzgame/canic/issues/214)
+- Both workspaces adopt Toko Tooling 0.48.0 and lock IC DB 0.53.3.
+
+With the example configured, artifacts built and the operator identity funded,
+review and deploy all instances interactively, or review one additional subnet offline
+after the initial installation and enrollment:
+
+```sh
+canic fleet deploy --app toko --fleet production --identity operator
+canic fleet bootstrap review --app toko --fleet production --subnet projects_eu --identity operator
+```
+
+For a deployed fleet, compare each Root's installed service receipts, ready spares
+and active retirements. Select an instance for its tree or a controller-signed inventory.
+
+```sh
+canic fleet status --app toko --fleet production
+canic fleet status --app toko --fleet production --subnet projects_eu
+canic fleet standby-pool --app toko --fleet production --subnet projects_eu --identity operator.pem
+canic fleet retiring --app toko --fleet production --subnet projects_eu --identity operator.pem
+```
+
 ## [0.303.1] - 2026-12-04
 
 ### 🧪 Testing

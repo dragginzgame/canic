@@ -1,7 +1,7 @@
 //! Operator-reviewed stages for one managed fleet installation.
 pub(crate) mod steps;
 pub(crate) mod subnet;
-pub use subnet::{SubnetDeployment, SubnetStatus};
+pub use subnet::{SubnetDeployment, SubnetStatus, installed_instance};
 
 use crate::{
     ApplyOutcome, Error, FleetPlan, FleetPlanning, Plan, Result, SelectedFleet, application,
@@ -153,8 +153,20 @@ fn installed(
     plan: &FleetPlan,
     fleet: &SelectedFleet,
 ) -> Result<SelectedFleet> {
-    let mut bound = fleet.clone();
-    let receipts = fleet_plan::installed_ids(dir, id, plan)?;
+    let receipts = fleet_plan::bootstrap_receipts(dir, plan)?;
+    if let Some((slot, _)) = receipts.iter().find(|(_, receipt)| receipt.is_none()) {
+        return Err(Error::Blocked(format!(
+            "bootstrap {id} needs installation receipts for {slot}; resume bootstrap apply"
+        )));
+    }
+    bind_receipts(fleet.clone(), id, &receipts)
+}
+
+fn bind_receipts(
+    mut bound: SelectedFleet,
+    id: &str,
+    receipts: &std::collections::BTreeMap<String, Option<crate::Receipt>>,
+) -> Result<SelectedFleet> {
     if let Some(name) = receipts
         .keys()
         .find(|name| !bound.config.canisters.contains_key(*name))
@@ -164,7 +176,10 @@ fn installed(
         )));
     }
     for (name, slot) in &mut bound.config.canisters {
-        let retained = receipts.get(name);
+        let retained = receipts
+            .get(name)
+            .and_then(Option::as_ref)
+            .map(|r| &r.canister);
         if slot.id.as_ref().is_some_and(|v| Some(v) != retained) {
             return Err(Error::Blocked(format!(
                 "declared {name} principal differs from bootstrap {id}"
@@ -226,7 +241,8 @@ pub fn bootstrap(
     {
         let held = Store::open(journal)?;
         if let Some((id, plan)) = original(journal, fleet)? {
-            if plan.root.signer != controller || plan.fleet_origin.is_some() {
+            if !plan.belongs(fleet) || plan.root.signer != controller || plan.fleet_origin.is_some()
+            {
                 return Err(Error::Blocked(
                     "resume requires the original fleet and operator".into(),
                 ));

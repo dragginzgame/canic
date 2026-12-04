@@ -17,7 +17,7 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
         config,
         fleet: selected,
         journal,
-    } = selection.resolve(state_dir.as_deref())?;
+    } = selection.resolve_slot(state_dir.as_deref(), Some(canister))?;
     let (_, app) = config.select_app(Some(&selected.app))?;
     let definition = app
         .canisters

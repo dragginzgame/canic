@@ -325,7 +325,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 )
             }
             CanisterCommand::PlanSnapshotReaders { name, selection } => {
-                let resolved = selection.resolve(None)?;
+                let resolved = selection.resolve_slot(None, Some(name))?;
                 Ok(serde_json::json!(
                     resolved.fleet.snapshot_readers(&resolved.journal, name)?
                 ))
@@ -336,7 +336,7 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 expires_at_ns,
                 selection,
             } => {
-                let fleet = selection.resolve(None)?.fleet;
+                let fleet = selection.resolve_slot(None, Some(name))?.fleet;
                 let approval = fleet
                     .config
                     .child_funding(name, *budget_cycles, *expires_at_ns)?;
@@ -668,6 +668,32 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                 warning: discrepancy,
             } = scope.resolve_status()?;
             let session = canic_host::InspectionSession::new(identity.as_deref())?;
+            let catalog = if scope.selection.subnet.is_none()
+                && let Some(fleet) = &configuration
+                && fleet.config.policy.subnet_instance.is_some()
+            {
+                Some(canic_host::load_fleet_config(
+                    &config_path,
+                    Some(&fleet.app),
+                    Some(&fleet.fleet),
+                )?)
+            } else {
+                None
+            };
+            if let (Some(c), Some(f)) = (&catalog, &configuration)
+                && c.apps[&f.app].fleets[&f.fleet].subnets.len() > 1
+                && (canister.is_some() || *details || identity.is_some() || !link.is_empty())
+            {
+                let names = c.apps[&f.app].fleets[&f.fleet]
+                    .subnets
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Err(Error::Invalid(format!(
+                    "select --subnet from {names} for detailed fleet inspection"
+                )));
+            }
             let collect = || async {
                 let mut snapshot = fleet::collect(
                     &config_path,
@@ -677,6 +703,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                     configuration.as_ref(),
                 )
                 .await?;
+                if let (Some(c), Some(f)) = (&catalog, &configuration)
+                    && c.apps[&f.app].fleets[&f.fleet].subnets.len() > 1
+                {
+                    snapshot.subnets =
+                        canic_host::observe_subnets(&c.apps[&f.app], f, &state_dir).await;
+                }
                 snapshot.placement_warning.clone_from(&discrepancy);
                 Ok(snapshot)
             };

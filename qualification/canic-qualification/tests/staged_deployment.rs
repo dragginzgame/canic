@@ -350,9 +350,393 @@ async fn bootstrap_then_publish_and_apply_placement() {
         .success()
     );
     assert!(!extra_dir.exists());
+    // A fresh operator journal deploys and replays a named registry instance on each subnet.
+    let mut registry = config["apps"]["test"]["fleets"]["test"]["registry"].clone();
+    registry["singleton"] = json!({"component":"project_ledger","release":{"name":"project_ledger","version":"1"},"maximum":2,"creation_budget":"2T"});
+    let network = config["apps"]["test"]["fleets"]["test"]["network"].clone();
+    let mut policy = config["apps"]["test"]["fleets"]["test"]["receiver_policy"].clone();
+    policy["types"] = json!(["issuer", "project_ledger"]);
+    policy["issuer"] = json!({"service":"issuer"});
+    let app = &mut config["apps"]["test"];
+    for name in ["registry", "project"] {
+        app["canisters"][name]["wasm"] = json!(assets.join("registry.wasm"));
+    }
+    app["canisters"]["issuer"] =
+        json!({"parent":"root","type":"issuer","wasm":assets.join("receiver.wasm")});
+    app["canisters"]["project_ledger"] =
+        json!({"parent":"project","type":"project_ledger","wasm":assets.join("receiver.wasm")});
+    app["subnet_templates"] =
+        json!({"home":{"services":["registry","issuer"]},"projects":{"services":["registry"]}});
+    app["fleets"]["test"] = json!({
+        "network":network,"coordinator":{},"journal":"template-journal","initial_subnet":"west",
+        "subnets":{"west":{"template":"home","subnet":subnet,"registry":registry,"subnet_child_limit":8,"receiver_policy":policy}}
+    });
+    std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
+    guided(b"yes\nyes\n");
+    let initial = ok(&["bootstrap", "review"]);
+    let installed = ok(&["bootstrap", "apply", initial["operation"].as_str().unwrap()]);
+    let child = |receipts: &Value, name: &str| {
+        CanisterId::from_text(
+            receipts["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == name)
+                .unwrap()["outcome"]["canister"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let issuer = child(&installed, "issuer");
+    let west_project = exercise_project(
+        pic,
+        child(&installed, "registry"),
+        CanisterId::from_text(installed["root"]["canister"].as_str().unwrap()).unwrap(),
+        issuer,
+        &subnet,
+    )
+    .await;
+    policy["issuer"] = json!(issuer.to_text());
+    policy["types"] = json!(["project_ledger"]);
+    config["apps"]["test"]["fleets"]["test"]["subnets"]["east"] = json!({"template":"projects","subnet":other_subnet,"local_routing_canister":route,"registry":registry,"subnet_child_limit":8,"receiver_policy":policy});
+    std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
+    let east = ok(&["bootstrap", "review", "--subnet", "east"]);
+    let east_id = east["operation"].as_str().unwrap();
+    let east_dir = path
+        .join("template-journal")
+        .join(initial["operation"].as_str().unwrap())
+        .join(format!("subnet-{other_subnet}"))
+        .join(east_id);
+    let root_receipt = east_dir.join("root/receipt.json");
+    // Interrupt signing of the next effect after the paid Root is installed.
+    use std::os::unix::fs::PermissionsExt;
+    let gate = path.join("interrupt-signer");
+    std::fs::write(
+        &gate,
+        "#!/bin/sh\nif test -f \"$ROOT_RECEIPT\"; then exit 71; fi\nexec \"$REAL_SIGNER\" \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let interrupted = Command::new(std::env::var_os("CANIC_CLI").unwrap())
+        .current_dir(path)
+        .env("ICP_HOME", &home)
+        .env("ROOT_RECEIPT", &root_receipt)
+        .env("REAL_SIGNER", &signer)
+        .args([
+            "fleet",
+            "bootstrap",
+            "apply",
+            east_id,
+            "--subnet",
+            "east",
+            "--identity",
+            "operator",
+            "--icp-bin",
+        ])
+        .arg(gate)
+        .output()
+        .unwrap();
+    assert!(!interrupted.status.success());
+    let paid: Value = serde_json::from_slice(&std::fs::read(&root_receipt).unwrap()).unwrap();
+    assert!(!east_dir.join("store/receipt.json").exists());
+    write_project(pic, west_project, 43).await;
+    assert_eq!(
+        ok(&["bootstrap", "review", "--subnet", "east"])["operation"],
+        east_id
+    );
+    let output = guided(b"yes\nyes\n");
+    assert!(output.contains("east: Placement complete"), "{output}");
+    let replay = guided(b"");
+    assert!(replay.contains("east: Placement complete"), "{replay}");
+    let completed = ok(&["bootstrap", "apply", east_id, "--subnet", "east"]);
+    assert_eq!(completed["root"]["canister"], paid["canister"]);
+    assert_eq!(
+        completed["store"]["canister"],
+        ok(&["bootstrap", "apply", east_id, "--subnet", "east"])["store"]["canister"]
+    );
+    write_project(pic, west_project, 44).await;
+    let summary = status();
+    let rows = summary["subnets"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for (row, name, services) in [(&rows[0], "east", 1), (&rows[1], "west", 2)] {
+        assert_eq!(row["instance"], name);
+        assert_eq!(row["installed_services"], services);
+        assert_eq!(row["counts"]["ready"], 0);
+        assert_eq!(row["counts"]["retiring"], 0);
+    }
+    let inspect = |args: &[&str]| {
+        Command::new(std::env::var_os("CANIC_CLI").unwrap())
+            .current_dir(path)
+            .arg("fleet")
+            .args(args)
+            .args(["--json", "--fleet", "test"])
+            .output()
+            .unwrap()
+    };
+    let readers = |args: &[&str]| {
+        let result = inspect(args);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    assert_eq!(
+        readers(&[
+            "canister",
+            "plan-snapshot-readers",
+            "registry",
+            "--subnet",
+            "east"
+        ])["root"],
+        paid["canister"]
+    );
+    assert_eq!(
+        readers(&["canister", "plan-snapshot-readers", "issuer"])["root"],
+        installed["root"]["canister"]
+    );
+    let ambiguous = inspect(&["canister", "plan-snapshot-readers", "registry"]);
+    assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("east, west"));
+    let export = Command::new(&signer)
+        .current_dir(path)
+        .env("ICP_HOME", &home)
+        .args(["identity", "export", "operator"])
+        .output()
+        .unwrap();
+    assert!(export.status.success());
+    std::fs::write(path.join("controller.pem"), export.stdout).unwrap();
+    for command in ["retiring", "standby-pool"] {
+        let ambiguous = inspect(&[command, "--identity", "controller.pem"]);
+        assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("east, west"));
+        let scoped = inspect(&[command, "--identity", "controller.pem", "--subnet", "east"]);
+        assert!(
+            scoped.status.success(),
+            "{}",
+            String::from_utf8_lossy(&scoped.stderr)
+        );
+    }
+    let detail = inspect(&["status", "--subnet", "east"]);
+    assert!(
+        detail.status.success(),
+        "{}",
+        String::from_utf8_lossy(&detail.stderr)
+    );
+    let detail: Value = serde_json::from_slice(&detail.stdout).unwrap();
+    assert!(
+        detail["canisters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["canister"] == completed["root"]["canister"])
+    );
+    assert!(
+        detail["canisters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["canister"] != installed["root"]["canister"])
+    );
+    let east_root = CanisterId::from_text(paid["canister"].as_str().unwrap()).unwrap();
+    let controller = pic.get_controllers(east_root).await[0];
+    pic.stop_canister(east_root, Some(controller))
+        .await
+        .unwrap();
+    let degraded = status();
+    assert_eq!(degraded["subnets"][0]["root"], paid["canister"]);
+    assert!(degraded["subnets"][0]["counts"].is_null());
+    assert!(degraded["subnets"][0]["error"].is_string());
+    assert_eq!(degraded["subnets"][1]["counts"]["ready"], 0);
+    pic.start_canister(east_root, Some(controller))
+        .await
+        .unwrap();
+    let show = Command::new(std::env::var_os("CANIC_CLI").unwrap())
+        .current_dir(path)
+        .args(["fleet", "show", "--fleet", "test"])
+        .output()
+        .unwrap();
+    assert!(show.status.success());
+    let text = String::from_utf8(show.stdout).unwrap();
+    assert_eq!(text.matches("[COORDINATOR]").count(), 1);
+    assert_eq!(text.matches("[ROOT]").count(), 2);
+    assert!(text.contains("Declared subnet east") && text.contains("Declared subnet west"));
+    let coordinator =
+        CanisterId::from_text(installed["coordinator"]["canister"].as_str().unwrap()).unwrap();
+    let controller = pic.get_controllers(coordinator).await[0];
+    pic.stop_canister(coordinator, Some(controller))
+        .await
+        .unwrap();
+    let mut registries = std::collections::BTreeSet::new();
+    for (instance, target) in [("west", &subnet), ("east", &other_subnet)] {
+        let bootstrap = ok(&["bootstrap", "review", "--subnet", instance]);
+        assert_eq!(bootstrap["action"], "unchanged");
+        let receipts = ok(&[
+            "bootstrap",
+            "apply",
+            bootstrap["operation"].as_str().unwrap(),
+            "--subnet",
+            instance,
+        ]);
+        let registry = child(&receipts, "registry");
+        let local_root =
+            CanisterId::from_text(receipts["root"]["canister"].as_str().unwrap()).unwrap();
+        if instance == "east" {
+            exercise_project(pic, registry, local_root, issuer, target).await;
+        } else {
+            write_project(pic, west_project, 45).await;
+        }
+        assert!(registries.insert(registry));
+        assert_eq!(pic.get_subnet(registry).await.unwrap().to_text(), *target);
+        assert_eq!(
+            ok(&["placement", "review", "--subnet", instance])["complete"],
+            true
+        );
+    }
+    let instance = &mut config["apps"]["test"]["fleets"]["test"]["subnets"]["east"];
+    instance["subnet"] = json!("rrkah-fqaaa-aaaaa-aaaaq-cai");
+    std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
+    let moved = run(&["bootstrap", "review", "--subnet", "east"]);
+    assert!(!moved.status.success());
+    assert!(
+        String::from_utf8_lossy(&moved.stderr)
+            .contains("already has a reservation on another subnet")
+    );
     assert_eq!(
         owner.close(Duration::from_secs(10)).await,
         ic_testkit::server::Deletion::Attempted
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
+}
+
+// Exercise local creation, a project write and the ledger receiver guard.
+async fn exercise_project(
+    pic: &ic_testkit::pocket_ic::nonblocking::PocketIc,
+    registry: CanisterId,
+    root: CanisterId,
+    issuer: CanisterId,
+    subnet: &str,
+) -> CanisterId {
+    use canic::sharding::{
+        Placement,
+        payment::{Payment, Refusal},
+    };
+    let frame = |name: &str, direction| canic::method::Frame {
+        method: ic_wire::method_id(name),
+        direction,
+    };
+    let request = |name| frame(name, ic_wire::Direction::Request);
+    let response = |name| frame(name, ic_wire::Direction::Response);
+    let limits = canic::sharding::LIMITS;
+    let anonymous = CanisterId::anonymous();
+    pic.add_cycles(registry, 5_000_000_000_000).await;
+    let until = Instant::now() + Duration::from_secs(90);
+    let project = loop {
+        let bytes = canic::method::encode_frame(
+            &(None::<String>, 1_u8),
+            request("place"),
+            canic::method::LIMITS,
+        )
+        .unwrap();
+        let reply = pic
+            .update_call(registry, anonymous, "place", bytes)
+            .await
+            .unwrap();
+        let placed: Result<Placement, String> =
+            canic::method::decode_frame(&reply, response("place"), limits).unwrap();
+        if let Placement::Assigned(_, id) = placed.unwrap() {
+            break CanisterId::from_text(id).unwrap();
+        }
+        assert!(Instant::now() < until, "project placement timed out");
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    };
+    pic.add_cycles(project, 5_000_000_000_000).await;
+    let fund = async |amount: u128| {
+        let bytes = canic::method::encode_frame(
+            &(2_000_000_000_000_u128, amount),
+            request("fund_ledger"),
+            limits,
+        )
+        .unwrap();
+        let reply = pic
+            .update_call(project, root, "fund_ledger", bytes)
+            .await
+            .unwrap();
+        canic::method::decode_frame::<Result<Payment, Refusal>>(
+            &reply,
+            response("fund_ledger"),
+            limits,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let Payment::Quoted(quote) = fund(0).await else {
+        panic!("expected ledger quote")
+    };
+    let mut paid = fund(quote.creation_fee + quote.working_cycles).await;
+    let ledger = loop {
+        if let Payment::Placed(Placement::Assigned(_, id), _) = paid {
+            break CanisterId::from_text(id).unwrap();
+        }
+        assert!(
+            Instant::now() < until,
+            "ledger placement timed out: {paid:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        paid = fund(0).await;
+    };
+    for child in [project, ledger] {
+        assert_eq!(pic.get_subnet(child).await.unwrap().to_text(), subnet);
+        assert_eq!(pic.get_controllers(child).await, [root]);
+    }
+    write_project(pic, project, 42).await;
+    let args =
+        canic::method::encode_frame(&(), request("restored"), canic::method::LIMITS).unwrap();
+    let reply = pic
+        .query_call(ledger, issuer, "restored", args.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        canic::method::decode_frame::<Option<bool>>(
+            &reply,
+            response("restored"),
+            canic::method::LIMITS
+        )
+        .unwrap(),
+        Some(false)
+    );
+    assert!(
+        pic.query_call(ledger, registry, "restored", args)
+            .await
+            .is_err()
+    );
+    project
+}
+
+async fn write_project(
+    pic: &ic_testkit::pocket_ic::nonblocking::PocketIc,
+    project: CanisterId,
+    value: u64,
+) {
+    let frame = |direction| canic::method::Frame {
+        method: ic_wire::method_id("write_value"),
+        direction,
+    };
+    let args = canic::method::encode_frame(
+        &value,
+        frame(ic_wire::Direction::Request),
+        canic::method::LIMITS,
+    )
+    .unwrap();
+    let reply = pic
+        .update_call(project, CanisterId::anonymous(), "write_value", args)
+        .await
+        .unwrap();
+    canic::method::decode_frame::<Result<(), String>>(
+        &reply,
+        frame(ic_wire::Direction::Response),
+        canic::method::LIMITS,
+    )
+    .unwrap()
+    .unwrap();
 }

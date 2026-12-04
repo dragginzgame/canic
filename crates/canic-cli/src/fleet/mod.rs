@@ -33,6 +33,59 @@ fn frontend_state(snapshot: &Fleet) -> &'static str {
     }
 }
 
+fn subnet_summary(snapshot: &Fleet) -> String {
+    use ic_host_text::{
+        Alignment::{Left, Right},
+        plain_table,
+    };
+    let coordinator = snapshot
+        .operations
+        .iter()
+        .find(|op| {
+            op.deployment
+                .as_ref()
+                .is_some_and(|d| d.canister == "coordinator")
+        })
+        .and_then(|op| op.canister.as_deref())
+        .unwrap_or("pending");
+    let rows = snapshot
+        .subnets
+        .iter()
+        .map(|s| {
+            [
+                s.instance.clone(),
+                s.subnet.clone(),
+                s.root.clone().unwrap_or_else(|| "unknown".into()),
+                s.installed_services
+                    .map_or_else(|| "unknown".into(), |n| n.to_string()),
+                s.counts
+                    .as_ref()
+                    .map_or_else(|| "unknown".into(), |n| n.ready.to_string()),
+                s.counts
+                    .as_ref()
+                    .map_or_else(|| "unknown".into(), |n| n.retiring.to_string()),
+                s.error.clone().unwrap_or_default(),
+            ]
+        })
+        .collect::<Vec<_>>();
+    format!(
+        "Coordinator: {coordinator}\n{}\n",
+        plain_table(
+            &[
+                "INSTANCE",
+                "SUBNET",
+                "ROOT",
+                "INSTALLED SERVICES",
+                "STANDBY READY",
+                "RETIRING",
+                "OBSERVATION"
+            ],
+            &rows,
+            &[Left, Left, Left, Right, Right, Right, Left]
+        )
+    )
+}
+
 fn spare_summary(snapshot: &Fleet) -> String {
     let configured = snapshot
         .configuration
@@ -113,6 +166,18 @@ fn declared_routes(snapshot: &Fleet, links: &[crate::args::RouteLink]) -> Result
 fn render(snapshot: &Fleet, routes: &str) -> String {
     let index = ReportIndex::new(snapshot);
     let mut html = include_str!("header.html").to_owned();
+    if !snapshot.subnets.is_empty()
+        && let Some(config) = &snapshot.configuration
+    {
+        write!(
+            html,
+            "<h1>{} / {}</h1><pre>{}</pre><h2>Initial subnet details</h2>",
+            escape(&config.app),
+            escape(&config.fleet),
+            escape(&subnet_summary(snapshot))
+        )
+        .expect("String write");
+    }
     write!(html,
         "<header><p class=eyebrow>CANIC / FLEET OBSERVATION</p><h1>Your deployment fleet</h1><p>Snapshot collected <time data-ns=\"{}\">{} Unix seconds</time>. Regenerate the report to refresh.</p></header><div class=summary><strong>{} canisters</strong><strong>{} operations</strong><strong>{} inventory issues</strong></div><p class=scope>Scope: local deployment journal and explicitly selected observations. Certified module and controller reads are sampled separately. Canister cycle balances and running/stopped status are not observed.</p>",
         snapshot.finished_at_ns, snapshot.finished_at_ns / 1_000_000_000,
@@ -357,8 +422,16 @@ fn status_command(snapshot: &Fleet, operation: &str) -> String {
         || format!("canic fleet status --state-dir JOURNAL {operation}"),
         |config| {
             format!(
-                "canic fleet status --app {} --fleet {} {operation}",
-                config.app, config.fleet
+                "canic fleet status --app {} --fleet {}{} {operation}",
+                config.app,
+                config.fleet,
+                config
+                    .config
+                    .policy
+                    .subnet_instance
+                    .as_ref()
+                    .map(|n| format!(" --subnet {n}"))
+                    .unwrap_or_default()
             )
         },
     )

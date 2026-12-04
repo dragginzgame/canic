@@ -446,6 +446,73 @@ service count is zero. Placement of services is a separate approval. Enrollment
 uses the existing fleet Coordinator and the verified principal of the new Root.
 The original deployment journal and its operator own every addition. One reservation per target subnet retains the original creation and spending exposure through interruption.
 
+**Subnet templates.** Define reusable subtrees on the app. A template selects
+direct services by slot name and includes their descendants from the existing app
+tree. Root and Store are supplied. The operator declares each instance on the fleet,
+selects the initial instance explicitly and gives every instance an exact subnet
+principal. The initial bootstrap owns the original journal. Additional instances
+use that journal’s existing per-subnet reservations. An instance’s registry
+starts empty. Its own placement approval authorizes future projects on its Root.
+
+Fleet status groups named subnet instances using the original operator journal.
+Each instance's Root supplies its own standby and retiring counts. A failed
+observation leaves that row unknown. Operators select an instance for detailed
+inventory and maintenance. Application directories own routing between services.
+Reading a report never activates membership or resumes creation.
+
+For an app declaring `project_directory` and `project_registry` directly under
+Root, and `project` under `project_registry`, the following shows the fleet
+declaration. Replace both principal placeholders and choose a future deadline.
+
+```toml
+[apps.toko.subnet_templates.directory]
+services = ["project_directory"]
+
+[apps.toko.subnet_templates.projects]
+services = ["project_registry"]
+
+[apps.toko.fleets.production]
+network = { kind = "Mainnet" }
+initial_subnet = "home"
+
+[apps.toko.fleets.production.coordinator]
+
+[apps.toko.fleets.production.subnets.home]
+template = "directory"
+subnet = "<fiduciary subnet principal>"
+
+[apps.toko.fleets.production.subnets.projects_eu]
+template = "projects"
+subnet = "<project subnet principal>"
+
+[apps.toko.fleets.production.subnets.projects_eu.registry]
+component = "project"
+root = "root"
+store = "store"
+release = { name = "project", version = "1" }
+max_instances = 2
+creation_budget = "2T"
+expires_at_ns = 1893456000000000000
+```
+
+To expand, add another named `projects` instance with its own principal,
+budget and deadline. Guided deploy visits the initial instance first and then
+the remaining names alphabetically. Declining an approval stops the sequence.
+Use `--subnet projects_eu` on deploy or an individual bootstrap or placement
+command to select just that instance. On an explicitly bound simulator network,
+an additional instance also declares its `local_routing_canister`. On mainnet,
+supply the actual subnet principal. Service names are local to each instance.
+When several subnets share a credential issuer, install the named issuer service
+on the initial subnet first. Read its installed principal from that bootstrap’s
+service receipts. In each additional instance’s `receiver_policy`, set `issuer`
+to that exact principal and use the same `network_id` and `audience_id`. Each
+instance approves its own receiver grants. A service reference such as
+`issuer = { service = "user_hub" }` selects a service in that instance.
+
+The Coordinator records Root membership and the application directory owns
+routing to its registries. The [predecessor membership regression](https://github.com/dragginzgame/canic-legacy/blob/377fbce/qualification/canic-tests/src/pic/fleet_registry/baseline/tests/root_membership/mod.rs)
+covers the distinction between declared topology and active membership.
+
 ### Repository and workspace boundary
 
 Keep Canic's CLI, Host, management contracts and runtime orchestration in one product workspace. CLI depends on Host, Host depends on passive Contracts, and the application runtime depends on Contracts and selected suppliers. Host communicates with deployed canisters through contracts without depending on their runtime implementations. Add role crates when the topology requires separately compiled artifacts, and adapter crates with their first complete consumer journey.
@@ -731,8 +798,8 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | Observe | `canic fleet status`, `canic fleet status --watch`, `canic fleet view REPORT` |
 | Call the application or inspect the wallet | `canic fleet call --canister SLOT --identity USER COMMAND`, `canic wallet PRINCIPAL` |
 
-App build reports combine declared parent slots with the completed recipe's
-elapsed time and the exact built Wasm. Canic's DB and Auth macros emit named
+App build reports list selected targets alphabetically with the recipe’s elapsed
+time and the exact built Wasm. Fleet show displays declared parentage. Canic's DB and Auth macros emit named
 custom sections for mount discovery. Build reads those markers from the bytes
 it hashes and publishes. Missing markers leave the module list unreported.
 Markers describe build composition without establishing readiness or authority.

@@ -16,6 +16,77 @@ use serde::Serialize;
 use std::{collections::BTreeMap, path::Path, time::Duration};
 pub use stores::FleetStoreMaintenance;
 
+/// One named subnet's retained installation and live reserve observation.
+#[derive(Debug, Serialize)]
+pub struct SubnetObservation {
+    /// Operator-declared instance.
+    pub instance: String,
+    /// Exact target subnet.
+    pub subnet: String,
+    /// Installed Root from its receipt.
+    pub root: Option<String>,
+    /// Direct application services with installation receipts.
+    pub installed_services: Option<usize>,
+    /// Live ready spares and retirements, when the Root answered.
+    pub counts: Option<canic_management_protocol::stored::SpareCounts>,
+    /// Reason a row is partial.
+    pub error: Option<String>,
+}
+
+/// Observe named instances independently, using the fleet's original journal.
+/// # Errors
+/// Returns partial rows for unavailable installations or Roots.
+pub async fn observe_subnets(
+    app: &crate::config::AppConfig,
+    initial: &crate::SelectedFleet,
+    journal: &Path,
+) -> Vec<SubnetObservation> {
+    let mut rows = Vec::new();
+    for (instance, target) in &app.fleets[&initial.fleet].subnets {
+        let mut row = SubnetObservation {
+            instance: instance.clone(),
+            subnet: target.subnet.clone(),
+            root: None,
+            installed_services: None,
+            counts: None,
+            error: None,
+        };
+        let result: Result<()> = async {
+            let (selected, _) =
+                crate::deployment::installed_instance(journal, initial, app, instance)?;
+            let slot = selected.config.infrastructure_slot("root")?;
+            let root = selected.config.canisters[slot]
+                .id
+                .as_deref()
+                .ok_or_else(|| Error::Blocked("awaiting Root installation".into()))?;
+            row.root = Some(root.into());
+            row.installed_services = Some(
+                selected
+                    .config
+                    .canisters
+                    .values()
+                    .filter(|c| {
+                        c.parent.as_deref() == Some(slot)
+                            && c.canister_type.as_deref() != Some("wasm-store")
+                            && c.id.is_some()
+                    })
+                    .count(),
+            );
+            row.counts = tokio::time::timeout(
+                Duration::from_secs(2),
+                spares::observe_root(&selected.config.network, root),
+            )
+            .await
+            .map_err(|_| Error::Blocked("Root observation timed out".into()))??;
+            Ok(())
+        }
+        .await;
+        row.error = result.err().map(|e| e.to_string());
+        rows.push(row);
+    }
+    rows
+}
+
 /// Read-only observations selected by a local journal and optional configuration.
 #[derive(Debug, Serialize)]
 pub struct Fleet {
@@ -50,6 +121,9 @@ pub struct Fleet {
     pub frontend_listening: Option<bool>,
     /// Anonymous Root query. Absent when the fleet has no observed reserve.
     pub spare_counts: Option<canic_management_protocol::stored::SpareCounts>,
+    /// Per-instance observations in a fleet-wide report.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subnets: Vec<SubnetObservation>,
     /// Optional, explicitly selected mainnet default wallet; separate from canister balances.
     pub wallet: Option<crate::Wallet>,
 }
@@ -1013,6 +1087,7 @@ pub async fn fleet_with_identity(
         metrics,
         stores,
         spare_counts,
+        subnets: Vec::new(),
         wallet: None,
     })
 }

@@ -609,6 +609,9 @@ pub(crate) fn fleet_preview(
         );
         writeln!(modules, "Coordinator module: {}", c.artifact.sha256).expect("String write");
     }
+    if let Some(name) = &plan.subnet_instance {
+        writeln!(modules, "Subnet instance: {name}").expect("String write");
+    }
     if let canic_host::PlanAction::CreateRootOnSubnet { subnet, .. } = &plan.root.action {
         writeln!(modules, "Root subnet: {subnet}").expect("String write");
     }
@@ -756,12 +759,21 @@ pub(crate) fn utc(ns: u64) -> String {
 }
 
 fn cycles(value: u64) -> String {
+    let amount = compact_cycles(value);
+    if value < 1_000_000_000 {
+        format!("{amount} cycles")
+    } else {
+        format!("{amount} cycles ({value})")
+    }
+}
+
+pub(crate) fn compact_cycles(value: u64) -> String {
     let (divisor, width, unit) = if value >= 1_000_000_000_000 {
         (1_000_000_000_000, 12, "T")
     } else if value >= 1_000_000_000 {
         (1_000_000_000, 9, "B")
     } else {
-        return format!("{value} cycles");
+        return value.to_string();
     };
     // Budgets are exact amounts: never round a fractional unit up to more authority.
     let fraction = format!("{:0width$}", value % divisor);
@@ -772,5 +784,5 @@ fn cycles(value: u64) -> String {
     } else {
         format!("{whole}.{fraction}")
     };
-    format!("{amount}{unit} cycles ({value})")
+    format!("{amount}{unit}")
 }

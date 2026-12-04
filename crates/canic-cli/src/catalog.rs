@@ -98,6 +98,42 @@ pub(crate) fn fleet_show(
     let config = canic_host::load_fleet_declarations(path, app, fleet)?;
     let (app, definition) = config.select_app(app)?;
     let (fleet, declaration) = definition.fleet_declaration(fleet)?;
+    if let Some(initial) = &declaration.initial_subnet {
+        let base = config.select(Some(app), Some(fleet))?;
+        let mut views = serde_json::json!(declaration);
+        let mut text = format!(
+            "{app} / {fleet} · {}\n",
+            network_label(&declaration.network)
+        );
+        if declaration.policy.coordinator.is_some() {
+            text.push_str("\n[COORDINATOR] · fleet-wide\n");
+        }
+        for (name, instance) in &declaration.subnets {
+            let selected = definition.select_subnet(&base, name)?;
+            if json {
+                views["subnets"][name]["canisters"] = serde_json::json!(selected.config.canisters);
+            } else {
+                let initial = if name == initial { " · initial" } else { "" };
+                let title = format!(
+                    "Declared subnet {name} · {} · {}{initial}",
+                    instance.template, instance.subnet
+                );
+                text.push('\n');
+                text.push_str(&render_slots(
+                    &title,
+                    &selected.config.canisters,
+                    &instance.policy,
+                ));
+            }
+        }
+        return Ok(if json {
+            Output::Json(
+                serde_json::json!({"app":app,"fleet":fleet,"config":views,"config_path":path}),
+            )
+        } else {
+            Output::Text(text)
+        });
+    }
     let slots = definition.resolve_slots(declaration)?;
     if json {
         let mut config = serde_json::json!(declaration);
@@ -123,19 +159,36 @@ pub(crate) fn fleet_show(
         "{app} / {fleet} · {}\nFrontend: {frontend}\nStandby pool: {standby}",
         network_label(&declaration.network)
     );
-    render_slots(&title, &slots, declaration)
+    let title = if declaration.policy.coordinator.is_some() {
+        let subnet = slots
+            .values()
+            .find(|s| s.canister_type.as_deref() == Some("root"))
+            .and_then(|root| root.subnet.as_deref())
+            .unwrap_or("selected at creation");
+        format!("{title}\n[COORDINATOR] · fleet-wide\nDeclared Root subnet: {subnet}")
+    } else {
+        title
+    };
+    Ok(Output::Text(render_slots(
+        &title,
+        &slots,
+        &declaration.policy,
+    )))
 }
 
 fn render_slots(
     title: &str,
     canisters: &std::collections::BTreeMap<String, canic_host::CanisterConfig>,
-    declaration: &canic_host::FleetDeclaration,
-) -> Result<Output> {
+    policy: &canic_host::FleetPolicy,
+) -> String {
     if canisters.is_empty() {
-        return Ok(Output::Text(format!(
-            "{title}\n\nNo canisters defined.\n\n"
-        )));
+        return format!("{title}\n\nNo canisters defined.\n\n");
     }
+    let top_ups: std::collections::BTreeMap<_, _> = policy
+        .top_up_children
+        .iter()
+        .map(|rule| (rule.child.as_str(), rule))
+        .collect();
     let rows: Vec<_> = crate::topology::rows(
         canisters
             .iter()
@@ -148,13 +201,23 @@ fn render_slots(
             format!("{prefix}{slot}"),
             crate::topology::type_label(config.canister_type.as_deref().unwrap_or("—")).into(),
             config.id.clone().unwrap_or_else(|| "—".into()),
+            top_ups.get(slot).map_or_else(
+                || "—".into(),
+                |rule| {
+                    format!(
+                        "+{} below {}",
+                        crate::status::compact_cycles(rule.amount_cycles),
+                        crate::status::compact_cycles(rule.below_cycles)
+                    )
+                },
+            ),
         ]
     })
     .collect();
     let table = plain_table(
-        &["CANISTER", "TYPE", "PRINCIPAL"],
+        &["CANISTER", "TYPE", "PRINCIPAL", "PARENT TOP-UP (cycles)"],
         &rows,
-        &[Alignment::Left; 3],
+        &[Alignment::Left; 4],
     );
     let table = crate::topology::color_rows(
         table,
@@ -162,30 +225,7 @@ fn render_slots(
         rows.iter().map(|r| crate::topology::badge_color(&r[1])),
         crate::args::ColorMode::Auto.stdout(),
     );
-    let mut output = format!("{title}\n\n{table}\n\n");
-    if !declaration.policy.top_up_children.is_empty() {
-        let edges: Vec<_> = declaration
-            .policy
-            .top_up_children
-            .iter()
-            .map(|rule| {
-                let child = rule.child.as_str();
-                let parent = canisters[child]
-                    .parent
-                    .as_deref()
-                    .expect("validated direct child");
-                format!(
-                    "{parent} → {child} (below {} cycles, add {})",
-                    rule.below_cycles, rule.amount_cycles
-                )
-            })
-            .collect();
-        output.push_str(&format!(
-            "Eligible for parent top-ups: {}\n",
-            edges.join(", ")
-        ));
-    }
-    Ok(Output::Text(output))
+    format!("{title}\n\n{table}\n\n")
 }
 
 pub(crate) fn list(

@@ -583,4 +583,4 @@ To run just the threshold case with the local simulator prepared:
 bash scripts/dev/test-auth.sh threshold_credentials
 ```
 
-Run `bash scripts/dev/test-publication.sh staged_deployment` with the prepared simulator to exercise separate bootstrap and placement approvals through the CLI, including Store publication, registry configuration and replay.
+Run `bash scripts/dev/test-publication.sh staged_deployment` with the prepared simulator to exercise separate bootstrap and placement approvals through the CLI, including Store publication, registry configuration and replay. The same test deploys registries on two named subnets using one Coordinator and issuer. The first project remains writable while the next subnet bootstrap is interrupted after its Root installation. Replay uses the retained Root. With the Coordinator stopped, the second registry creates its project and ledger, and the original project continues serving writes. The test checks their placement, controllers, project writes and the issuer guard on each ledger.

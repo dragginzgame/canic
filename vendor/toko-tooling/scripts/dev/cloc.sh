@@ -12,15 +12,16 @@ if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then export TMPDIR="$PWD/$TMPDIR";
 
 usage() {
     cat <<'EOF'
-Usage: toko-cloc [options] [directory | crate[::module]]
+Usage: tcloc [options] [directory | crate[::module]]
 
-Count Rust LOC by category. Defaults to the current repository's product and
+Count Rust LOC by category and frontend LOC by repository. Defaults to the current repository's product and
 qualification workspaces, counting shared source paths once;
 a parent directory reports its sibling repositories.
 
 Options:
   -d N            Expand N levels below the selected scope (default: 0 = totals)
   --json          Full file counts and diagnostics for one repository/selection
+  --frontend      Rank tracked frontend files by code lines in one repository
   --docs          Rank tracked Markdown by nonblank lines in one repository
   --wide          Show full names instead of middle-truncated table labels
   --manifest PATH Count only the selected Cargo workspace
@@ -28,11 +29,11 @@ Options:
   -h, --help      Show this help
 
 Examples:
-  toko-cloc         Repository total only (same as -d 0)
-  toko-cloc ..      Sibling repository totals only
-  toko-cloc -d 1    Crates beneath the repository
-  toko-cloc -d 2 .. Sibling crates and their top-level modules
-  toko-cloc -d 1 my-crate::parser  Drill into one module
+  tcloc         Repository total only (same as -d 0)
+  tcloc ..      Sibling repository totals only
+  tcloc -d 1    Crates beneath the repository
+  tcloc -d 2 .. Sibling crates and their top-level modules
+  tcloc -d 1 my-crate::parser  Drill into one module
 
 ??? = unclassified LOC. Counting details: docs/fleet/fleet-tools.md
 EOF
@@ -83,6 +84,7 @@ report_repositories() (
         printf '\r%-*s' "$progress_width" "$progress" >&2
         progress_active=true
         result=n/a
+        frontend=null
         docs=null
         if ! git_root="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || [[ "$git_root" != "$repo" ]]; then
             result=ERROR
@@ -102,9 +104,12 @@ report_repositories() (
                 continue
             fi
             result=ERROR
+        elif ! frontend="$(perl "$ROOT/scripts/dev/cloc-classify.pl" --frontend "$repo" total)"; then
+            frontend=null
+            result=ERROR
         fi
         if [[ "$result" == ERROR ]]; then finish_progress; status=1; echo "error: unable to count $repo" >&2; fi
-        jq -cn --argjson docs "$docs" --arg name "$name" --arg status "$result" '{name:$name,docs:$docs,status:$status}' >> "$report_dir/rows"
+        jq -cn --argjson docs "$docs" --arg name "$name" --arg status "$result" --argjson frontend "$frontend" '{name:$name,docs:$docs,frontend:$frontend,status:$status}' >> "$report_dir/rows"
     done
     finish_progress
     [[ "$count" != 0 ]] || { echo "error: no Git checkouts found in $parent_root" >&2; exit 1; }
@@ -113,6 +118,7 @@ report_repositories() (
           (reduce .[] as $w ({library_app:0,tests:0,examples:0,benchmarks:0,build_tooling:0,unclassified:0,total:0};
             if $w.report then . as $sum | with_entries(.value += $w.report.totals[.key]) else . end))}
         | if all(.workspaces[]; .report == null) then .totals |= with_entries(.value="n/a") else . end
+        | .totals.frontend = ([.workspaces[] | (.report.totals.frontend // .frontend) | numbers] | if length > 0 then add else "n/a" end)
         | .totals.docs = ([.workspaces[].docs | numbers] | if length > 0 then add else "n/a" end)
     ' "$report_dir/rows" > "$report_dir/report.json"
     render_table "$report_dir/report.json"
@@ -121,7 +127,7 @@ report_repositories() (
 
 depth=0
 selected_manifest=''
-docs_only=false
+ranking=''
 json=false
 wide=false
 while [[ $# -gt 0 ]]; do
@@ -129,7 +135,7 @@ while [[ $# -gt 0 ]]; do
         -d)
             [[ $# -ge 2 && "$2" =~ ^(0|[1-9][0-9]*)$ && ${#2} -le 6 ]] || { usage >&2; exit 2; }
             depth="$2"; shift 2 ;;
-        --docs) docs_only=true; shift ;;
+        --docs|--frontend) [[ -z "$ranking" ]] || { usage >&2; exit 2; }; ranking="$1"; shift ;;
         --json) json=true; shift ;;
         --wide) wide=true; shift ;;
         --manifest)
@@ -180,10 +186,10 @@ resolve_directory() (
     printf '%s/.' "$PWD"
 )
 
-if [[ "$docs_only" == true ]]; then
+if [[ -n "$ranking" ]]; then
     [[ "$depth" == 0 && "$json" == false && -z "$selected_manifest" ]] || { usage >&2; exit 2; }
     docs_root="$(git -C "${1:-.}" rev-parse --show-toplevel)"
-    exec perl "$ROOT/scripts/dev/cloc-classify.pl" --docs "$docs_root" ranking
+    exec perl "$ROOT/scripts/dev/cloc-classify.pl" "$ranking" "$docs_root" ranking
 fi
 if [[ -n "$selected_manifest" ]]; then
     case "$selected_manifest" in
@@ -227,6 +233,13 @@ case "$manifest_path" in
     "$repo_root/"*) ;;
     *) echo 'error: selected workspace must belong to the selected checkout' >&2; exit 1 ;;
 esac
+if [[ ! -e "$manifest_path" && ! -L "$manifest_path" && -e "$repo_root/.git" && -z "$selection" && -z "$selected_manifest" ]]; then
+    frontend="$(perl "$ROOT/scripts/dev/cloc-classify.pl" --frontend "$repo_root" total)"
+    report="$(jq -cn --arg root "$repo_root" --argjson frontend "$frontend" '
+        {scope:"repository",root:$root,manifest:null,crates:[],files:[],diagnostics:[],totals:{frontend:$frontend}}')"
+    if [[ "$json" == true ]]; then printf '%s\n' "$report"; else render_table <(printf '%s\n' "$report"); fi
+    exit 0
+fi
 if [[ ! -f "${manifest_path}" ]]; then
     echo "error: Cargo workspace manifest not found: ${manifest_path}" >&2
     exit 1
@@ -277,6 +290,11 @@ fi
 if [[ -n "$selection" ]]; then
     perl "$ROOT/scripts/dev/cloc-classify.pl" --select "$FILE_LIST_DIR/report.json" "$selection" > "$FILE_LIST_DIR/selected.json"
     mv "$FILE_LIST_DIR/selected.json" "$FILE_LIST_DIR/report.json"
+fi
+if [[ -z "$selection" && -z "$selected_manifest" && -e "$repo_root/.git" ]]; then
+    frontend="$(perl "$ROOT/scripts/dev/cloc-classify.pl" --frontend "$repo_root" total)"
+    jq --argjson frontend "$frontend" '.totals.frontend = $frontend' "$FILE_LIST_DIR/report.json" > "$FILE_LIST_DIR/frontend.json"
+    mv "$FILE_LIST_DIR/frontend.json" "$FILE_LIST_DIR/report.json"
 fi
 if [[ "$json" == true ]]; then
     cat "$FILE_LIST_DIR/report.json"

@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use JSON::PP;
 use File::Find;
+use File::Temp qw(tempfile);
 use File::Basename qw(dirname basename);
 use Cwd qw(abs_path);
 use Digest::SHA qw(sha256_hex);
@@ -27,9 +28,15 @@ sub read_file {
 sub write_file { open my $f, '>', $_[0] or die "write $_[0]: $!\n"; print {$f} $_[1]; close $f or die $!; }
 sub zero { return {map {$_ => 0} (@categories, 'total')}; }
 sub add { my ($to,$from)=@_; $to->{$_} += $from->{$_} for (@categories,'total'); }
+sub display_count {
+    my $value = shift // 'n/a';
+    $value =~ s/(?<=\d)(?=(?:\d{3})+\z)/,/g;
+    return $value;
+}
 sub safe_label { my $s=shift; $s =~ s/([\x00-\x1f\x7f])/sprintf('\\x%02x',ord($1))/ge; return $s; }
 
-if (($ARGV[0] // '') eq '--docs') {
+if (($ARGV[0] // '') =~ /\A--(?:docs|frontend)\z/) {
+    my $frontend = $ARGV[0] eq '--frontend';
     my (undef, $root, $mode) = @ARGV;
     chdir $root or die "enter $root: $!\n";
     my %shared;
@@ -37,8 +44,11 @@ if (($ARGV[0] // '') eq '--docs') {
         my $snapshot = read_file('.toko-tooling.snapshot');
         $shared{$1} = 1 while $snapshot =~ /^file\t[^\t\n]+\t[^\t\n]+\t([^\n]+)$/mg;
     }
-    open my $tracked, '-|', 'git', 'ls-files', '--stage', '-z', '--', ':(icase,glob)**/*.md'
-        or die "list tracked Markdown: $!\n";
+    my @extensions = $frontend ? qw(js jsx mjs cjs ts tsx mts cts html htm css scss sass less vue svelte astro) : qw(md);
+    my @patterns = map { ":(icase,glob)**/*.$_" } @extensions;
+    my @sources;
+    open my $tracked, '-|', 'git', 'ls-files', '--stage', '-z', '--', @patterns
+        or die "list tracked files: $!\n";
     my %counts;
     my $total = 0;
     while (defined(my $entry = do { local $/ = "\0"; scalar <$tracked> })) {
@@ -46,19 +56,43 @@ if (($ARGV[0] // '') eq '--docs') {
         next unless $entry =~ /^100(?:644|755) \w+ 0\t(.*)$/s;
         my $path = $1;
         next if $shared{$path} || $path =~ m{(?:^|/)(?:vendor|third[_-]party|node_modules|target|generated|licenses?)/}i;
-        next if basename($path) =~ /^(?:licen[cs]e|copying|changelog)(?:[._-]|$)/i;
+        next if !$frontend && basename($path) =~ /^(?:licen[cs]e|copying|changelog)(?:[._-]|$)/i;
         next unless -f $path && abs_path($path) eq "$root/$path";
+        if ($frontend) {
+            next if $path =~ m{(?:^|/)(?:build|dist|bundle|coverage|backend|server|tools|ci|\.github|\.next|\.tools)/}i;
+            next if $path =~ m{(?:^|/)scripts/}i && $path !~ m{(?:^|/)(?:frontend|browser|client|ui|web|public|assets)/}i;
+            next if $path =~ /(?:\.min\.(?:css|js)|\.config\.[cm]?[jt]s)\z/i;
+            die "frontend path contains a line break\n" if $path =~ /[\r\n]/;
+            push @sources, "./$path";
+            next;
+        }
         my $content = read_file($path);
         my $lines = grep { /\S/ } split /\n/, $content;
         $counts{$path} = $lines;
         $total += $lines;
     }
     close $tracked or die "git ls-files failed\n";
+    if (@sources) {
+        my ($list, $name) = tempfile(UNLINK => 1, TMPDIR => 1);
+        print {$list} "$_\n" for @sources;
+        close $list or die "write frontend file list: $!\n";
+        open my $result, '-|', 'cloc', "--list-file=$name", '--skip-uniqueness', '--by-file', '--json'
+            or die "start cloc: $!\n";
+        my $output = do { local $/; <$result> };
+        close $result or die "frontend cloc failed\n";
+        my $report = length($output // '') ? $json->decode($output) : {};
+        for my $path (@sources) {
+            my $relative = substr($path, 2);
+            my $lines = ($report->{$path} // $report->{$relative} // {})->{code} // 0;
+            $counts{$relative} = $lines;
+            $total += $lines;
+        }
+    }
     if ($mode eq 'total') { print "$total\n"; }
     else {
         print "lines\tpath\n";
         for my $path (sort { $counts{$b} <=> $counts{$a} || $a cmp $b } keys %counts) {
-            print "$counts{$path}\t", safe_label($path), "\n";
+            print display_count($counts{$path}), "\t", safe_label($path), "\n";
         }
     }
     exit;
@@ -191,7 +225,7 @@ if (($ARGV[0] // '') eq '--table') {
     }
     binmode STDOUT, ':encoding(UTF-8)';
     my @rows;
-    for my $w (@{$r->{workspaces} // [{name=>basename(dirname($r->{manifest})),report=>$r}]}) {
+    for my $w (@{$r->{workspaces} // [{name=>basename($r->{root} // dirname($r->{manifest})),report=>$r}]}) {
         if ($w->{report}) {
             $w->{report}{totals}{docs} = $w->{docs};
             my $label=safe_label($w->{report}{selection} // $w->{name});
@@ -211,21 +245,30 @@ if (($ARGV[0] // '') eq '--table') {
                     push @rows,@modules;
                 }
             }
-        } else { push @rows, [safe_label($w->{name}), {(map {$_=>$w->{status}} (@categories,'total')), docs=>$w->{docs}},32]; }
+        } else { push @rows, [safe_label($w->{name}), {(map {$_=>$w->{status}} (@categories,'total')), docs=>$w->{docs},frontend=>$w->{frontend}},32]; }
     }
     my $colour=-t STDOUT && !length($ENV{NO_COLOR} // '') && ($ENV{TERM} // '') ne 'dumb';
     my $aggregate=exists $r->{workspaces};
     push @rows, [$r->{partial} ? 'TOTAL (partial)' : 'TOTAL', $r->{totals}] if $aggregate;
     my @keys=(@categories,'total');
     my @titles=('app/lib','tests','examples','bench','tooling','???','total');
+    if (exists $r->{totals}{frontend}) {
+        $titles[-1] = 'rust';
+        push @keys, 'frontend';
+        push @titles, 'frontend';
+    }
     if ($aggregate && exists $r->{totals}{docs}) { push @keys, 'docs'; push @titles, 'docs'; }
     my @gaps=('     ',map {'  '} 1..$#keys);
+    for my $i (1..$#keys) {
+        $gaps[$i] = ' | ' if exists $r->{totals}{frontend} &&
+            ($keys[$i] eq 'total' || $keys[$i] eq 'frontend');
+    }
     my @widths=map {length($_)} @titles;
     my $width=length('workspace/crate');
     for my $row (@rows) {
         $width=length($row->[0]) if length($row->[0])>$width;
         for my $i (0..$#keys) {
-            my $n=length($row->[1]{$keys[$i]} // 'n/a');
+            my $n=length(display_count($row->[1]{$keys[$i]}));
             $widths[$i]=$n if $n>$widths[$i];
         }
     }
@@ -253,7 +296,7 @@ if (($ARGV[0] // '') eq '--table') {
         print $rows[$i][0];
         print "\e[0m" if defined $code;
         print ' ' x ($width-length($rows[$i][0]));
-        for my $j (0..$#keys) {printf '%s%*s', $gaps[$j],$widths[$j],$rows[$i][1]{$keys[$j]} // 'n/a';}
+        for my $j (0..$#keys) {printf '%s%*s', $gaps[$j],$widths[$j],display_count($rows[$i][1]{$keys[$j]});}
         print "\n";
     }
     exit;

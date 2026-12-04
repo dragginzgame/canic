@@ -66,6 +66,7 @@ fn oversized_refresh_cannot_replace_the_current_page() {
         stages: None,
         placement_warning: None,
         frontend_listening: None,
+        subnets: Vec::new(),
         spare_counts: None,
         stores: vec![],
         wallet: None,

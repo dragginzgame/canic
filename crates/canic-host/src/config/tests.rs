@@ -329,10 +329,13 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
         apps: BTreeMap::from([(
             selected.app.clone(),
             AppConfig {
+                subnet_templates: Default::default(),
                 canisters,
                 fleets: BTreeMap::from([(
                     selected.fleet.clone(),
                     FleetDeclaration {
+                        initial_subnet: None,
+                        subnets: Default::default(),
                         local_placement_window_secs: None,
                         local_frontend: None,
                         local_fixture: None,
@@ -2070,4 +2073,109 @@ second_root = { subnet = "rrkah-fqaaa-aaaaa-aaaaq-cai" }
             .to_string()
             .contains("multiple top-level canisters")
     );
+}
+
+#[test]
+fn subnet_templates_scope_services_and_creation_authority_per_instance() {
+    let workspace = crate::tests::temp_workspace();
+    let path = workspace.path().join("canic.toml");
+    let mut source = String::from(
+        r#"
+[apps.demo.canisters.directory]
+parent = "root"
+[apps.demo.canisters.registry]
+parent = "root"
+[apps.demo.canisters.project]
+parent = "registry"
+[apps.demo.subnet_templates.directory]
+services = ["directory"]
+[apps.demo.subnet_templates.projects]
+services = ["registry"]
+[apps.demo.fleets.prod]
+network = { kind = "Mainnet" }
+initial_subnet = "home"
+[apps.demo.fleets.prod.coordinator]
+[apps.demo.fleets.prod.subnets.home]
+template = "directory"
+subnet = "rrkah-fqaaa-aaaaa-aaaaq-cai"
+"#,
+    );
+    for (name, subnet, budget) in [
+        ("east", "r7inp-6aaaa-aaaaa-aaabq-cai", "2T"),
+        ("west", "ryjl3-tyaaa-aaaaa-aaaba-cai", "4T"),
+    ] {
+        use std::fmt::Write;
+        writeln!(
+            source,
+            r#"
+[apps.demo.fleets.prod.subnets.{name}]
+template = "projects"
+subnet = "{subnet}"
+[apps.demo.fleets.prod.subnets.{name}.registry]
+component = "project"
+root = "root"
+store = "store"
+release = {{ name = "project", version = "1" }}
+max_instances = 2
+creation_budget = "{budget}"
+expires_at_ns = 9000000000000000000
+"#
+        )
+        .unwrap();
+    }
+    std::fs::write(&path, &source).unwrap();
+    let config = load_fleet_config(&path, Some("demo"), Some("prod")).unwrap();
+    let initial = config.select(None, None).unwrap();
+    assert_eq!(
+        initial
+            .config
+            .canisters
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["directory", "root", "store"]
+    );
+    assert!(initial.config.policy.registry.is_none());
+    for (instance, budget) in [("east", 2_000_000_000_000), ("west", 4_000_000_000_000)] {
+        let selected = config.apps["demo"]
+            .select_subnet(&initial, instance)
+            .unwrap();
+        assert_eq!(
+            selected
+                .config
+                .canisters
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["project", "registry", "root", "store"]
+        );
+        assert_eq!(
+            selected.config.policy.registry.unwrap().creation_budget,
+            budget
+        );
+    }
+    for (from, to, reason) in [
+        ("[apps.demo.fleets.prod.coordinator]", "", "coordinator"),
+        (
+            "initial_subnet = \"home\"",
+            "initial_subnet = \"absent\"",
+            "initial_subnet",
+        ),
+        (
+            "ryjl3-tyaaa-aaaaa-aaaba-cai",
+            "r7inp-6aaaa-aaaaa-aaabq-cai",
+            "unique",
+        ),
+        (
+            "template = \"projects\"",
+            "template = \"unknown\"",
+            "template",
+        ),
+    ] {
+        std::fs::write(&path, source.replace(from, to)).unwrap();
+        let err = load_fleet_declarations(&path, None, None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(reason), "{err}");
+    }
 }

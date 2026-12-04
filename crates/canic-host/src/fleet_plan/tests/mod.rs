@@ -74,6 +74,47 @@ fn create(dir: &Path, selected: &SelectedFleet) -> Result<(String, FleetPlan)> {
 }
 
 #[test]
+fn subnet_service_approval_binds_the_target_and_resumes_the_same_installation() {
+    let (dir, mut fleet) = fixture();
+    fleet.config.policy.subnet_instance = Some("projects_eu".into());
+    let subnet = "rrkah-fqaaa-aaaaa-aaaaq-cai";
+    fleet.config.canisters.get_mut("root").unwrap().subnet = Some(subnet.into());
+    let journal = dir.join("journal");
+    let origin = "cd".repeat(32);
+    let review = || {
+        plan_subnet(
+            &journal,
+            &dir.join("canic.toml"),
+            &fleet,
+            &input().signer,
+            &origin,
+        )
+    };
+    let FleetPlanning::Create {
+        operation,
+        fleet_plan,
+    } = review().unwrap()
+    else {
+        panic!("expected a new subnet installation")
+    };
+    assert_eq!(
+        fleet_plan.contract(),
+        "canic:managed-install/subnet-instance.v1"
+    );
+    assert_eq!(fleet_plan.root.action.root_subnet(), Some(subnet));
+    assert_eq!(fleet_plan.children[0].deployment.canister, "app");
+    assert_eq!(fleet_plan.fleet_origin.as_deref(), Some(origin.as_str()));
+    assert!(fleet_plan.coordinator.is_none());
+    let FleetPlanning::Create {
+        operation: replay, ..
+    } = review().unwrap()
+    else {
+        panic!("expected the retained approval")
+    };
+    assert_eq!(replay, operation);
+}
+
+#[test]
 fn installed_history_only_needs_the_header_of_an_unrelated_call() {
     let (dir, fleet) = fixture();
     let (_, bootstrap) = create(&dir, &fleet).unwrap();

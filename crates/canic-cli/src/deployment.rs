@@ -36,42 +36,132 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
     if guided && (json || !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal()) {
         return Err(Error::Invalid("guided deploy requires an interactive terminal; use fleet bootstrap review/apply and fleet placement review/apply for automation".into()));
     }
-    let crate::args::ResolvedFleet {
-        path,
-        fleet,
-        journal,
-        ..
-    } = operator.scope.resolve()?;
+    let resolved = operator
+        .scope
+        .selection
+        .base
+        .resolve(operator.scope.state_dir.as_deref())?;
     let identity = &operator.identity;
+    let controller = canic_host::signing_principal(identity, &operator.signer.icp_bin)?;
+    let fleet = &resolved.fleet;
+    let app = &resolved.config.apps[&fleet.app];
+    let declaration = &app.fleets[&fleet.fleet];
+    let mut targets = Vec::new();
+    if let Some(initial) = &declaration.initial_subnet {
+        if operator.local_routing_canister.is_some() {
+            return Err(Error::Invalid(
+                "a declared subnet instance owns its local_routing_canister in canic.toml".into(),
+            ));
+        }
+        if let Some(instance) = &operator.scope.selection.subnet {
+            targets.push((
+                instance,
+                app.select_subnet(fleet, instance)?,
+                instance != initial,
+            ));
+        } else {
+            targets.push((initial, fleet.clone(), false));
+            if guided {
+                for instance in declaration.subnets.keys().filter(|i| *i != initial) {
+                    targets.push((instance, app.select_subnet(fleet, instance)?, true));
+                }
+            }
+        }
+    }
+    let execute = async |fleet: &canic_host::SelectedFleet,
+                         addition: Option<deployment::SubnetDeployment>| {
+        run_stage(
+            command,
+            json,
+            operator,
+            &resolved,
+            fleet,
+            &controller,
+            addition,
+        )
+        .await
+    };
+    if targets.is_empty() {
+        let addition = operator
+            .scope
+            .selection
+            .subnet
+            .as_deref()
+            .map(|s| {
+                deployment::SubnetDeployment::open(
+                    &resolved.journal,
+                    fleet,
+                    &controller,
+                    s,
+                    operator.local_routing_canister.as_deref(),
+                )
+            })
+            .transpose()?;
+        return execute(fleet, addition).await.map(|(output, _)| output);
+    }
+    let mut results = String::new();
+    for (name, selected, additional) in targets {
+        if guided {
+            eprintln!(
+                "Subnet instance {name} · {}",
+                declaration.subnets[name].subnet
+            );
+        }
+        let addition = additional
+            .then(|| {
+                deployment::SubnetDeployment::open_instance(
+                    &resolved.journal,
+                    fleet,
+                    &selected,
+                    &controller,
+                    declaration.subnets[name].local_routing_canister.as_deref(),
+                )
+            })
+            .transpose()?;
+        let (output, complete) = execute(&selected, addition).await?;
+        if !guided {
+            return Ok(output);
+        }
+        if let Output::Text(message) = output {
+            results.push_str(&format!("{name}: {message}"));
+        }
+        if !complete {
+            break;
+        }
+    }
+    Ok(Output::Text(results))
+}
+
+async fn run_stage(
+    command: &FleetCommand,
+    json: bool,
+    operator: &crate::args::DeploymentArgs,
+    resolved: &crate::args::ResolvedFleet,
+    fleet: &canic_host::SelectedFleet,
+    controller: &str,
+    addition: Option<deployment::SubnetDeployment>,
+) -> Result<(Output, bool)> {
+    let identity = &operator.identity;
+    let guided = matches!(command, FleetCommand::Deploy(_));
+    let path = resolved.path.as_path();
     let icp = &operator.signer.icp_bin;
-    let controller = canic_host::signing_principal(identity, icp)?;
-    let addition = operator
-        .subnet
-        .as_deref()
-        .map(|subnet| {
-            deployment::SubnetDeployment::open(
-                &journal,
-                &fleet,
-                &controller,
-                subnet,
-                operator.local_routing_canister.as_deref(),
-            )
-        })
-        .transpose()?;
     let (journal, fleet) = addition
         .as_ref()
-        .map_or((journal.as_path(), &fleet), |subnet| {
+        .map_or((resolved.journal.as_path(), fleet), |subnet| {
             (subnet.journal(), subnet.fleet())
         });
     let output = |value: serde_json::Value, text: String| {
-        if json {
-            Output::Json(value)
-        } else {
-            Output::Text(text)
-        }
+        (
+            if json {
+                Output::Json(value)
+            } else {
+                Output::Text(text)
+            },
+            true,
+        )
     };
     if let FleetCommand::Placement(PlacementStage::Discard { digest, .. }) = command {
-        deployment::discard_placement(journal, fleet, digest, &controller)?;
+        deployment::discard_placement(journal, fleet, digest, controller)?;
         return Ok(output(
             serde_json::json!({"operation":digest,"discarded":true}),
             format!("Discarded unused placement review {digest}.\n"),
@@ -83,9 +173,9 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             Some(digest.clone())
         } else {
             let review = if let Some(subnet) = &addition {
-                subnet.bootstrap(&path)?
+                subnet.bootstrap(path)?
             } else {
-                deployment::bootstrap(journal, &path, fleet, &controller)?
+                deployment::bootstrap(journal, path, fleet, controller)?
             };
             match &review {
                 BootstrapReview::Create {
@@ -94,13 +184,14 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
                 } => {
                     let text = status::fleet_preview(operation, fleet_plan, journal)?;
                     if !guided {
-                        let next = progress::next(command, operation, "apply", Some(identity));
+                        let next =
+                            progress::next(command, operation, "apply", Some(identity), None);
                         return Ok(output(serde_json::json!(review), format!("{text}{next}")));
                     }
                     eprintln!("Bootstrap\n{text}");
                     if !deployment::bootstrap_started(journal, operation)? && !confirm("bootstrap")?
                     {
-                        return Ok(Output::Text("Bootstrap awaiting approval.\n".into()));
+                        return Ok((Output::Text("Bootstrap awaiting approval.\n".into()), false));
                     }
                     Some(operation.clone())
                 }
@@ -150,9 +241,9 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
         digest.clone()
     } else {
         let review = if let Some(subnet) = &addition {
-            subnet.placement(&path)?
+            subnet.placement(path)?
         } else {
-            deployment::placement(journal, &path, fleet, &controller)?
+            deployment::placement(journal, path, fleet, controller)?
         };
         let Some(review) = review else {
             return Ok(output(
@@ -166,7 +257,7 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             text, review.operation, review.expires_at_ns
         );
         if review.needs_new_review {
-            let next = progress::next(command, &review.operation, "discard", Some(identity));
+            let next = progress::next(command, &review.operation, "discard", Some(identity), None);
             let message =
                 format!("{text}This unused review has too little time left to sign.{next}");
             return if guided {
@@ -176,18 +267,18 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             };
         }
         if !guided {
-            let next = progress::next(command, &review.operation, "apply", Some(identity));
+            let next = progress::next(command, &review.operation, "apply", Some(identity), None);
             return Ok(output(serde_json::json!(review), format!("{text}{next}")));
         }
         if review.complete {
-            return Ok(Output::Text(format!(
-                "Placement complete ({}).\n",
-                review.operation
-            )));
+            return Ok((
+                Output::Text(format!("Placement complete ({}).\n", review.operation)),
+                true,
+            ));
         }
         eprintln!("{text}");
         if !review.started && !confirm("placement")? {
-            return Ok(Output::Text("Placement awaiting approval.\n".into()));
+            return Ok((Output::Text("Placement awaiting approval.\n".into()), false));
         }
         review.operation
     };

@@ -12,6 +12,8 @@ pub use edit::{
 mod funding;
 mod snapshots;
 pub use snapshots::SnapshotConfig;
+mod subnets;
+pub use subnets::{SubnetInstance, SubnetTemplate};
 mod supplied;
 pub(super) use supplied::{SourceApp, SourceConfig};
 pub(crate) mod sharding;
@@ -43,6 +45,9 @@ pub struct Config {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
+    /// Reusable application service subtrees for named fleet subnets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub subnet_templates: BTreeMap<String, SubnetTemplate>,
     /// Reusable canister definitions shared by every fleet of this app.
     pub canisters: BTreeMap<String, CanisterDefinition>,
     /// Named deployments; an application can be defined and built without any.
@@ -201,6 +206,9 @@ const fn default_coordinator_cycles() -> u64 {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetPolicy {
+    /// Derived instance identity for an exact subnet deployment approval.
+    #[serde(skip)]
+    pub subnet_instance: Option<String>,
     /// Reviewed Auth terms keyed by the exact placement component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pool_auth: BTreeMap<String, crate::PoolAuthConfig>,
@@ -267,6 +275,12 @@ pub struct LocalFrontend {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetDeclaration {
+    /// Named subnet instance that owns the original fleet bootstrap journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_subnet: Option<String>,
+    /// Operator-selected template instances with independent placement approvals.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub subnets: BTreeMap<String, SubnetInstance>,
     /// Override the default seven-day window for first-start local shard and registry approvals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_placement_window_secs: Option<u64>,
@@ -499,6 +513,7 @@ impl Config {
                 }
             }
             validate_canisters(&definition.resolve_canisters(&BTreeMap::new()))?;
+            definition.validate_templates(app)?;
             if definition.fleets.len() > 16 {
                 return Err(Error::Invalid(format!(
                     "apps.{app} has {} fleets; maximum is 16",
@@ -513,6 +528,12 @@ impl Config {
                     }
                     other => other,
                 };
+                if !config.subnets.is_empty() || config.initial_subnet.is_some() {
+                    definition
+                        .validate_instances(app, fleet, config)
+                        .map_err(context)?;
+                    continue;
+                }
                 for pool in &config.policy.worker_pools {
                     if pool.local_no_expiry
                         && (pool.expires_at_ns.is_some()
@@ -763,6 +784,10 @@ impl AppConfig {
     }
 
     fn resolve(&self, fleet: &FleetDeclaration) -> Result<FleetConfig> {
+        if let Some(initial) = &fleet.initial_subnet {
+            let (app, declaration) = self.project_instance(fleet, initial)?;
+            return app.resolve(&declaration);
+        }
         let FleetNetwork::Bound(network) = &fleet.network else {
             return Err(Error::Invalid(
                 "local fleet requires its simulator URL, trust anchor and routing binding; use canic fleet start for a managed local fleet".into(),
@@ -787,6 +812,10 @@ impl AppConfig {
         &self,
         fleet: &FleetDeclaration,
     ) -> Result<BTreeMap<String, CanisterConfig>> {
+        if let Some(initial) = &fleet.initial_subnet {
+            let (app, declaration) = self.project_instance(fleet, initial)?;
+            return app.resolve_slots(&declaration);
+        }
         if let Some((slot, _)) = fleet
             .canisters
             .iter()
@@ -1460,6 +1489,7 @@ pub fn load_fleet_declarations(
         apps: BTreeMap::from([(
             app.clone(),
             supplied::SourceApp {
+                subnet_templates: definition.subnet_templates.clone(),
                 canisters: definition.canisters.clone(),
                 local_prepare: None,
                 fleets: BTreeMap::from([(fleet.clone(), declaration)]),

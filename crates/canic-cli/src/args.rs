@@ -123,7 +123,7 @@ pub(super) struct FleetScope {
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
     #[command(flatten)]
-    pub(super) selection: CanisterConfigArgs,
+    pub(super) selection: RootSelection,
 }
 
 pub(super) struct ResolvedFleet {
@@ -158,6 +158,7 @@ impl FleetScope {
             && self.selection.config.config.is_none()
             && self.selection.app.is_none()
             && self.selection.fleet.is_none()
+            && self.selection.subnet.is_none()
         {
             return Ok(StatusScope {
                 path: PathBuf::new(),
@@ -173,6 +174,14 @@ impl FleetScope {
             self.selection.fleet.as_deref(),
         )?;
         let journal = journal_path(&path, &selected, self.state_dir.as_deref());
+        let (selected, journal) = if let Some(name) = &self.selection.subnet {
+            let config =
+                canic_host::load_fleet_config(&path, Some(&selected.app), Some(&selected.fleet))?;
+            let app = &config.apps[&selected.app];
+            canic_host::deployment::installed_instance(&journal, &selected, app, name)?
+        } else {
+            (selected, journal)
+        };
         Ok(StatusScope {
             path,
             fleet: Some(selected),
@@ -326,7 +335,7 @@ pub(super) enum FleetCommand {
     #[command(group(clap::ArgGroup::new("candidates").args(["principals", "file"]).required(true)))]
     Adopt {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         /// Existing canister principals on the Root's subnet.
         #[arg(value_name="PRINCIPAL", num_args=1..)]
         principals: Vec<String>,
@@ -462,7 +471,7 @@ pub(super) enum FleetCommand {
     /// List retiring canisters and their progress toward standby.
     Retiring {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         /// Sign the query with this Root controller's PEM.
         #[arg(long, value_name = "PEM")]
         identity: PathBuf,
@@ -470,7 +479,7 @@ pub(super) enum FleetCommand {
     /// List Root's standby inventory with each principal, source and current state.
     StandbyPool {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         /// Sign the query with this Root controller's PEM.
         #[arg(long, value_name = "PEM")]
         identity: PathBuf,
@@ -547,7 +556,7 @@ pub(super) enum FleetCommand {
 #[derive(Args)]
 pub(super) struct CallArgs {
     #[command(flatten)]
-    pub(super) selection: CanisterConfigArgs,
+    pub(super) selection: RootSelection,
     /// Override the selected fleet's application-call journal.
     #[arg(long)]
     pub(super) state_dir: Option<PathBuf>,
@@ -576,7 +585,23 @@ pub(super) struct CanisterConfigArgs {
     pub(super) fleet: Option<String>,
 }
 
-impl CanisterConfigArgs {
+#[derive(Args)]
+pub(super) struct RootSelection {
+    #[command(flatten)]
+    pub(super) base: CanisterConfigArgs,
+    /// Select a declared subnet instance. Infrastructure-only deployment also accepts a subnet principal.
+    #[arg(long, value_name = "SUBNET")]
+    pub subnet: Option<String>,
+}
+
+impl std::ops::Deref for RootSelection {
+    type Target = CanisterConfigArgs;
+    fn deref(&self) -> &Self::Target {
+        &self.base
+    }
+}
+
+impl RootSelection {
     pub(super) fn inventory_target(
         &self,
     ) -> canic_host::Result<(canic_host::SelectedFleet, std::path::PathBuf)> {
@@ -587,9 +612,77 @@ impl CanisterConfigArgs {
             self.fleet.as_deref(),
         )?;
         let journal = fleet.journal_path(&path);
-        Ok((fleet, journal))
+        if fleet.config.policy.subnet_instance.is_none() && self.subnet.is_none() {
+            return Ok((fleet, journal));
+        }
+        let config =
+            canic_host::load_fleet_config(&path, self.app.as_deref(), self.fleet.as_deref())?;
+        let r = self.scoped(
+            ResolvedFleet {
+                path,
+                config,
+                fleet,
+                journal,
+            },
+            None,
+        )?;
+        Ok((r.fleet, r.journal))
     }
+    fn scoped(
+        &self,
+        mut r: ResolvedFleet,
+        slot: Option<&str>,
+    ) -> canic_host::Result<ResolvedFleet> {
+        let app = &r.config.apps[&r.fleet.app];
+        let d = &app.fleets[&r.fleet.fleet];
+        if d.subnets.is_empty() && self.subnet.is_none() {
+            return Ok(r);
+        }
+        let names = d
+            .subnets
+            .keys()
+            .filter(|name| {
+                slot.is_none_or(|s| {
+                    app.select_subnet(&r.fleet, name)
+                        .is_ok_and(|f| f.config.canisters.contains_key(s))
+                })
+            })
+            .collect::<Vec<_>>();
+        let name = match (self.subnet.as_deref(), names.as_slice()) {
+            (Some(n), _) => n,
+            (None, [n]) => n,
+            (None, []) => {
+                return Err(canic_host::Error::Invalid(format!(
+                    "no subnet declares slot {slot:?}"
+                )));
+            }
+            _ => {
+                return Err(canic_host::Error::Invalid(format!(
+                    "select --subnet from {}",
+                    names.into_iter().cloned().collect::<Vec<_>>().join(", ")
+                )));
+            }
+        };
+        (r.fleet, r.journal) =
+            canic_host::deployment::installed_instance(&r.journal, &r.fleet, app, name)?;
+        Ok(r)
+    }
+    pub(super) fn resolve_slot(
+        &self,
+        dir: Option<&std::path::Path>,
+        slot: Option<&str>,
+    ) -> canic_host::Result<ResolvedFleet> {
+        self.scoped(self.base.resolve(dir)?, slot)
+    }
+    pub(super) fn resolve(
+        &self,
+        dir: Option<&std::path::Path>,
+    ) -> canic_host::Result<ResolvedFleet> {
+        self.resolve_slot(dir, None)
+    }
+}
 
+impl CanisterConfigArgs {
     pub(super) fn resolve(
         &self,
         state_dir: Option<&std::path::Path>,
@@ -626,7 +719,7 @@ pub(super) enum CanisterCommand {
         /// Child component whose snapshots will be readable.
         name: String,
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
     },
     /// Prepare a finite top-up approval from the declared direct funding edge.
     PlanFunding {
@@ -639,15 +732,12 @@ pub(super) enum CanisterCommand {
         #[arg(long)]
         expires_at_ns: u64,
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
     },
 }
 
 #[derive(Args)]
 pub(super) struct DeploymentArgs {
-    /// Add or resume Root and Wasm Store on this subnet of an existing coordinated fleet.
-    #[arg(long, value_name = "SUBNET")]
-    pub subnet: Option<String>,
     /// Local simulator routing principal on the additional subnet.
     #[arg(long, requires = "subnet", value_name = "PRINCIPAL")]
     pub local_routing_canister: Option<String>,
@@ -723,7 +813,7 @@ pub(super) enum FleetAuthCommand {
     /// Retain the fleet's exact Auth grant; sends nothing.
     Plan {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         /// Named receiver slot. Required when several grants are declared.
@@ -738,7 +828,7 @@ pub(super) enum FleetAuthCommand {
         #[arg(value_name = "CONFIGURATION_OPERATION")]
         operation: String,
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         #[arg(long)]
         state_dir: Option<PathBuf>,
     },
@@ -749,7 +839,7 @@ pub(super) enum FleetArtifactCommand {
     /// List local publication approvals and validated completion; not the live Store catalog.
     List {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         /// Override the selected fleet's journal directory.
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -760,7 +850,7 @@ pub(super) enum FleetArtifactCommand {
     /// Plan exact removal from an independent publication; sends nothing.
     PlanRemoval {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         /// Original standalone publication approval.
@@ -773,7 +863,7 @@ pub(super) enum FleetArtifactCommand {
     /// Plan same-content restoration after the original removal settles and expires; sends nothing.
     PlanRestoration {
         #[command(flatten)]
-        selection: CanisterConfigArgs,
+        selection: RootSelection,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         /// Original removal approval with its successful retained reply.
