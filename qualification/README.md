@@ -23,7 +23,7 @@ suites have additional prerequisites in their respective guides.
 | Profile ownership and autonomous growth regressions | `make profile-test`, `make growth-test` |
 | Metrics and notebook examples | `make metrics-test`, `make notebook-test` |
 
-The [qualification history](../docs/qualification/history.md) records dated results and
+The [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md) records dated results and
 inputs. Each runner selects its own cases and features.
 
 ## Application-owned IC DB
@@ -32,14 +32,14 @@ inputs. Each runner selects its own cases and features.
 
 ## Managed local startup
 
-The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. Toko Tooling 0.47.1 selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](../docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
+The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. Toko Tooling 0.47.1 selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
 
 ## Root-managed peer installation and recovery
 
 - For two named singletons, Root installs each service independently. Each per-child `--install-args` file contains its own `ServiceInstall` name, role and application arguments. Root publishes the service after readiness. Both canisters can use the local directory to resolve the opposite name. If installation pauses after the first service, resume the existing operation and install the second in its own slot. The first can report ready while peer-dependent work waits for directory delivery. `bash scripts/dev/test-store.sh directory` exercises Root publication, a missed delivery and a subsequent authenticated peer call.
 - The installed DB-role singleton test declares its dedicated project as the recurring payer for its ledger. Root installs the project with the DB nonce and operator binding, the project reports ready, and only the installed operator passes funding administration. The project buys and recovers its ledger after a lost acknowledgement. Run `bash scripts/dev/test-store.sh db-roles`.
 - Relay qualification uses the exact crates.io release in the qualification lockfile. The directory suite runs a native two-peer test that reopens both Canic storage allocations after a lost acknowledgement. Run it alone with `cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --test relay`. The published library archive does not ship the installed demo canister.
-- To exercise upgrades through Root and Store, prepare PocketIC with `make qualification-setup`, then run `bash scripts/dev/test-store.sh relay` from the Canic root. The private Canic fixture is derived from the [Relay counter](https://github.com/dragginzgame/ic-relay/tree/v0.2.3/qualification) and builds against the registry release in the qualification lock. The request generator uses the installed counter’s typed contract. The test fills the pending outbox, upgrades both named services, then retries delivery and checks that the counter stays at one. [Installed evidence](../docs/qualification/history.md#ic-relay-026--2026-12-03)
+- To exercise upgrades through Root and Store, prepare PocketIC with `make qualification-setup`, then run `bash scripts/dev/test-store.sh relay` from the Canic root. The private Canic fixture is derived from the [Relay counter](https://github.com/dragginzgame/ic-relay/tree/v0.2.3/qualification) and builds against the registry release in the qualification lock. The request generator uses the installed counter’s typed contract. The test fills the pending outbox, upgrades both named services, then retries delivery and checks that the counter stays at one. [Installed evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#ic-relay-026--2026-12-03)
 - For applications that require a peer principal **at install time**, `bash scripts/dev/test-store.sh sharding` reserves two permanent principals for the same Wasm, refuses a swapped target, reopens Root after installing the first peer, and installs the second under fresh approval. The fixed-peer fixture checks both init bindings.
 - `bash scripts/dev/test-store.sh db-roles` upgrades a populated Auth-wrapped DB service on a fleet with an active shard pool. Root installs a distinct compatible module with empty reopen arguments. The test checks sole custody, the existing project reservation and authenticated shard lookup.
 - `make growth-test` checks restart after IC install rejection and expiry before install dispatch. `make blob-test` exercises a pooled catalog, separate approval to reopen admission, and preservation of the existing asset.
@@ -372,7 +372,7 @@ qualification package. The two probe implementations remain intentionally
 isolated. Delete one only after product regressions cover its remaining cases.
 The [Root guide](../docs/demos/root.md) covers ordinary two-child deployments.
 The [runtime placement witness](#runtime-shard-placement) covers shared shards and dedicated projects under one nine-child subnet ceiling. Dated decisions and measured results
-live in [qualification history](../docs/qualification/history.md).
+live in [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).
 
 ## Management-effect boundaries
 
@@ -681,7 +681,7 @@ need to inspect a fenced database can handle IC DB's open result directly.
 
 `make db-test` includes a populated supplier-created predecessor and checks
 allocation IDs, adjacent bytes, strict reopen and schema refusal. The
-[installed Toko shard test](../docs/qualification/history.md#retained-toko-shard-store)
+[installed Toko shard test](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#retained-toko-shard-store)
 also checked hub-only admission across a Wasm upgrade.
 
 ### Threshold browser issuer

@@ -4832,7 +4832,7 @@ Keep original plans and signed attempts, including interrupted-install recovery.
 The generated `starter/mainnet` demo now runs this transition: Root and app keep
 their identities, then the maintained Root upgrades the greeting app. Local
 qualification covers interruption recovery; the mainnet run verifies the normal
-path. See the [retained journey evidence](../docs/qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade).
+path. See the [retained journey evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade).
 
 ### ▶️ Try it
 

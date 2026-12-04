@@ -115,15 +115,16 @@ pub(super) fn plan(
         latest_id,
         pending,
     } = history;
+    let changed: Vec<_> = changed_children(&children, &desired).collect();
+    let root_matches = desired.root.artifact.sha256 == root_module;
+    let store_matches = desired.store.artifact.sha256 == store_binding.module;
     if let Some((operation, plan)) = pending {
         let selected = desired
             .children
             .iter()
             .position(|c| plan.deployment.as_ref() == Some(&c.deployment));
         let child_matches = selected.is_some_and(|i| desired.children[i].artifact == plan.artifact)
-            && changed_children(&children, &desired).all(|i| Some(i) == selected);
-        let root_matches = desired.root.artifact.sha256 == root_module;
-        let store_matches = desired.store.artifact.sha256 == store_binding.module;
+            && changed.iter().copied().all(|i| Some(i) == selected);
         let result = match &plan.action {
             PlanAction::CreateChild(_) if child_matches && root_matches && store_matches => {
                 FleetPlanning::AddChild { operation, plan }
@@ -134,14 +135,14 @@ pub(super) fn plan(
             PlanAction::UpgradeStore { .. }
                 if desired.store.artifact == plan.artifact
                     && root_matches
-                    && changed_children(&children, &desired).next().is_none() =>
+                    && changed.is_empty() =>
             {
                 FleetPlanning::Upgrade { operation, plan }
             }
             PlanAction::MaintainRoot { .. }
                 if desired.root.artifact == plan.artifact
                     && store_matches
-                    && changed_children(&children, &desired).next().is_none() =>
+                    && changed.is_empty() =>
             {
                 FleetPlanning::Maintenance { operation, plan }
             }
@@ -156,12 +157,8 @@ pub(super) fn plan(
     if desired.root.created_at_ns <= last_created {
         return Err(invalid());
     }
-    let changed: Vec<_> = changed_children(&children, &desired).collect();
     if let Some(selected) = desired.children.get(children.len()) {
-        if !changed.is_empty()
-            || desired.root.artifact.sha256 != root_module
-            || desired.store.artifact.sha256 != store_binding.module
-        {
+        if !changed.is_empty() || !root_matches || !store_matches {
             return Err(Error::Blocked(
                 "add a child and change existing artifacts in separate reviewed windows".into(),
             ));
@@ -206,10 +203,10 @@ pub(super) fn plan(
         let (operation, plan) = plan::publish_locked(store, addition, &bytes.1[children.len()])?;
         return Ok(FleetPlanning::AddChild { operation, plan });
     }
-    if desired.store.artifact.sha256 != store_binding.module {
+    if !store_matches {
         let sequence = store_history.len() + usize::from(store_operation.is_some()) + 1;
 
-        if !changed.is_empty() || desired.root.artifact.sha256 != root_module {
+        if !changed.is_empty() || !root_matches {
             return Err(Error::Blocked(
                 "change Store, Root and child artifacts in separate reviewed windows".into(),
             ));
@@ -261,7 +258,7 @@ pub(super) fn plan(
         let (operation, plan) = plan::publish_locked(store, upgrade, bytes.2)?;
         return Ok(FleetPlanning::Upgrade { operation, plan });
     }
-    if desired.root.artifact.sha256 != root_module {
+    if !root_matches {
         if !changed.is_empty() {
             return Err(Error::Blocked(
                 "change Root and child artifacts in separate reviewed maintenance windows".into(),

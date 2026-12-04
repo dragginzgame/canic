@@ -6,7 +6,7 @@ mkdir -p "$root/target"
 fixture=$(mktemp -d "$root/target/publication-groups.XXXXXX")
 cd "$fixture"
 git init -q
-mkdir -p scripts/ci ci bin target/server vendor/toko-tooling/scripts/ci
+mkdir -p scripts/ci scripts/dev ci bin target/server vendor/toko-tooling/scripts/ci
 cp "$root"/{Makefile,Cargo.lock} .
 mkdir qualification
 cp "$root/qualification/Cargo.lock" qualification/
@@ -25,6 +25,11 @@ case "$1" in
     version) echo 1.0.0 ;;
     *) exit 97 ;;
 esac
+STUB
+# Simulator admission is a separate preflight test. Exercise the check-only call here.
+cat > scripts/dev/prepare-server.sh <<'STUB'
+set -eu
+[[ $# == 1 && $1 == check && -x "$IC_TESTKIT_SERVER_DIRECTORY/pocket-ic" ]]
 STUB
 cat > bin/cargo <<'STUB'
 #!/usr/bin/env bash

@@ -143,21 +143,14 @@ pub(super) fn prepare(
                     max_children: limit,
                     allow_large_subnet: selected.config.policy.allow_large_subnet,
                 }),
-            cycles: cycles
-                .map(|total| {
-                    total
-                        .checked_sub(selected.config.policy.coordinator_cycles().unwrap_or(0))
-                        .ok_or_else(invalid)
-                })
-                .transpose()?
-                .or_else(|| {
-                    (children.len() as u64 + 2)
-                        .checked_mul(1_000_000_000_000)?
-                        .checked_add(STORE_CYCLES)
-                })
-                .ok_or_else(invalid)?
-                .checked_sub(STORE_CYCLES)
-                .ok_or_else(invalid)?,
+            cycles: match cycles {
+                Some(total) => total
+                    .checked_sub(selected.config.policy.coordinator_cycles().unwrap_or(0))
+                    .and_then(|remaining| remaining.checked_sub(STORE_CYCLES)),
+                None => (children.len() as u64 + 2)
+                    .checked_mul(canic_management_protocol::CREATION_CYCLES),
+            }
+            .ok_or_else(invalid)?,
         }
         .with_root_subnet(slots[root_name].subnet.as_deref()),
         created_at_ns: now,

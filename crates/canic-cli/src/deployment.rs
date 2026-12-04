@@ -4,7 +4,10 @@ use crate::{
     args::{DeploymentStage, FleetCommand, PlacementStage},
     progress, status,
 };
-use canic_host::{Error, FleetPlanning, Result, deployment};
+use canic_host::{
+    Error, Result,
+    deployment::{self, BootstrapReview},
+};
 use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
@@ -84,15 +87,16 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             } else {
                 deployment::bootstrap(journal, &path, fleet, &controller)?
             };
-            let (operation, text) = status::plan_preview(&review, journal)?;
-            if !guided {
-                let next = operation.map_or_else(String::new, |id| {
-                    progress::next(command, id, "apply", Some(identity))
-                });
-                return Ok(output(serde_json::json!(review), format!("{text}{next}")));
-            }
             match &review {
-                FleetPlanning::Create { operation, .. } => {
+                BootstrapReview::Create {
+                    operation,
+                    fleet_plan,
+                } => {
+                    let text = status::fleet_preview(operation, fleet_plan, journal)?;
+                    if !guided {
+                        let next = progress::next(command, operation, "apply", Some(identity));
+                        return Ok(output(serde_json::json!(review), format!("{text}{next}")));
+                    }
                     eprintln!("Bootstrap\n{text}");
                     if !deployment::bootstrap_started(journal, operation)? && !confirm("bootstrap")?
                     {
@@ -100,14 +104,13 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
                     }
                     Some(operation.clone())
                 }
-                FleetPlanning::Unchanged { operation } => {
-                    eprintln!("Bootstrap complete ({operation}).");
+                BootstrapReview::Unchanged { operation } => {
+                    let text = format!("Bootstrap complete ({operation}).");
+                    if !guided {
+                        return Ok(output(serde_json::json!(review), format!("{text}\n")));
+                    }
+                    eprintln!("{text}");
                     None
-                }
-                _ => {
-                    return Err(Error::Blocked(
-                        "bootstrap requires installation or retained completion".into(),
-                    ));
                 }
             }
         };
@@ -115,27 +118,28 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             if let Some(subnet) = &addition {
                 subnet.check_bootstrap(&digest)?;
             }
-            let until = std::time::Instant::now() + Duration::from_secs(180);
-            loop {
-                let result =
-                    deployment::apply_bootstrap(journal, fleet, &digest, identity, icp).await?;
-                if result.bootstrap_complete() {
-                    if !guided {
-                        return Ok(output(
-                            serde_json::json!(result),
-                            format!("Bootstrap complete ({digest}).\n"),
-                        ));
-                    }
-                    eprintln!("Bootstrap complete ({digest}).");
-                    break;
-                }
-                if std::time::Instant::now() >= until {
-                    return Err(Error::Blocked(format!(
-                        "bootstrap {digest} is pending; resume the same deployment"
-                    )));
-                }
-                tokio::time::sleep(Duration::from_secs(1)).await;
+            let result = deployment::wait_for_bootstrap(
+                journal,
+                fleet,
+                &digest,
+                identity,
+                icp,
+                Duration::from_secs(180),
+                Duration::from_secs(1),
+            )
+            .await?;
+            if !result.bootstrap_complete() {
+                return Err(Error::Blocked(format!(
+                    "bootstrap {digest} is pending; resume the same deployment"
+                )));
             }
+            if !guided {
+                return Ok(output(
+                    serde_json::json!(result),
+                    format!("Bootstrap complete ({digest}).\n"),
+                ));
+            }
+            eprintln!("Bootstrap complete ({digest}).");
         }
     }
     let digest = if let FleetCommand::Placement(PlacementStage::Stage(DeploymentStage::Apply {

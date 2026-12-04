@@ -176,7 +176,7 @@ canic fleet status --app starter
 ```
 
 The greeting is `Hello from upgraded Canic, team!`. Keep `starter/.canic/` for
-recovery. The [journey record](../qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade)
+recovery. The [journey record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade)
 contains the exact operations, artifact hashes and funding evidence. The creation
 walkthrough below is for a fresh project; the existing demo needs no new creation.
 
@@ -192,7 +192,7 @@ canic fleet init mainnet --app starter --network ic
 canic app build --app starter
 cd starter
 canic app canister list --app starter
-canic fleet canister list --app starter --fleet mainnet
+canic fleet show --app starter --fleet mainnet
 ```
 
 Initialization writes only local files. `--source` owns a new config inside that
@@ -496,7 +496,7 @@ and Wasm definitions but starts with no canister identities or journal:
 ```sh
 canic fleet init second --network ic
 canic fleet list
-canic fleet canister list --fleet second
+canic fleet show --fleet second
 ```
 
 With two fleets, select `--fleet NAME` on each deployment or observation command.

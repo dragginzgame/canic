@@ -34,4 +34,4 @@ canic fleet status --config qualification/fixtures/profile/canic.toml
 
 This is historical fleet inspection, not the new demo. No live controller,
 canister, retained operation or spending allowance was changed by moving these
-fixtures. Original observations remain in the [qualification history](../qualification/history.md).
+fixtures. Original observations remain in the [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).

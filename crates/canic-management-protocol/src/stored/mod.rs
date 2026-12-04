@@ -510,10 +510,30 @@ impl canic::method::Contract for RetireReleasedChild {
     type Output = Result<RetirementPhase, canic::sharding::standby::StandbyPoolError>;
 }
 
-/// A finite recurring debit approved for one directly installed service.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ChildFunding {
+// WireSchema rejects Serde's map-only deny_unknown_fields attribute. Share the
+// fields so the strict grant decoder and its positional schema cannot drift.
+macro_rules! child_funding {
+    ($($fields:tt)*) => {
+        /// A finite recurring debit approved for one directly installed service.
+        #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct ChildFunding { $($fields)* }
+
+        #[cfg(feature = "inspection")]
+        impl ic_wire::typescript::Wire for ChildFunding {
+            fn schema(context: &mut ic_wire::typescript::SchemaContext)
+                -> Result<serde_json::Value, ic_wire::typescript::GenerationError>
+            {
+                #[allow(dead_code, reason = "Only the field types are inspected")]
+                #[derive(ic_wire::WireSchema)]
+                struct Layout { $($fields)* }
+                Layout::schema(context)
+            }
+        }
+    };
+}
+
+child_funding! {
     /// Principal that owns the cycles.
     pub parent: ic_platform_types::Principal,
     /// Exact child installation and declared component.
@@ -532,6 +552,7 @@ pub struct ChildFunding {
 
 /// Refusal or unresolved outcome of an ongoing parent-to-child funding operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum FundingError {
     /// Caller lacks authority for this funding edge.
     Unauthorized,
@@ -581,6 +602,7 @@ impl std::error::Error for FundingError {}
 
 /// Controller decision for a child funded directly by Root.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub enum ChildFundingChange {
     /// Approve a finite budget or observe the existing approval.
     Configure(ChildFunding),
@@ -612,6 +634,7 @@ impl canic::method::Contract for ConfigureChildFunding {
 
 /// The lifetime exposure and outcome of the latest payment.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct ChildFundingStatus {
     /// Includes the amount of any unresolved deposit.
     pub charged_cycles: u64,

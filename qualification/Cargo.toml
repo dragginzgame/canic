@@ -52,14 +52,14 @@ example-user-directory-schema = { path = "../apps/examples/user-directory/schema
 example-user-directory-shard = { path = "../apps/examples/user-directory/shard" }
 ic-auth = { version = "0.57.0", features = ["receiver-stable", "ed25519-verification"] }
 ic-auth-protocol-types = "0.45.0"
-ic-db = "0.52.0"
+ic-db = "0.53.0"
 ic-host-artifacts = { version = "0.80.3", default-features = false }
 ic-host-process = { version = "0.81.0", default-features = false }
 ic-platform-crypto = { package = "ic-platform", version = "0.35.1", default-features = false, features = ["ed25519"] }
 ic-platform-protocol = { version = "0.3.12", default-features = false }
 ic-platform-runtime = { version = "0.23.31", default-features = false, features = ["entrypoint-macros", "system-raw"] }
 ic-platform-types = { version = "0.21.6", default-features = false }
-ic-relay = "=0.2.6"
+ic-relay = "=0.2.7"
 ic-storage = "0.80.0"
 ic-testkit = { version = "0.111.0", default-features = false, features = ["managed-server"] }
 ic-timers = "0.46.13"
@@ -72,7 +72,7 @@ serde_json = "1.0.154"
 sha2 = "0.11.1"
 tempfile = { version = "3.27.0", default-features = false }
 tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }
-toko-tooling = "=0.47.4"
+toko-tooling = "=0.47.6"
 toml = "1.2.1"
 wasmparser = { version = "0.263.0", default-features = false, features = ["std", "validate", "features"] }
 wat = "1.263.0"

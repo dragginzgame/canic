@@ -337,7 +337,7 @@ fn terminal_distinguishes_unknown_wallet_balance_and_uncertified_manager() {
     for expected in [
         "No known canisters",
         "Manager report (uncertified",
-        "no second creation is authorized",
+        "No second creation is authorized",
         "0.00000000 ICP",
         "Cycles ledger: UNKNOWN",
         "ledger unavailable",

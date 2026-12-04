@@ -11,6 +11,9 @@ use ic_storage::DefaultMemoryImpl;
 mod evacuation;
 #[cfg(feature = "funding")]
 mod funding;
+#[cfg(all(test, feature = "funding", feature = "inspection"))]
+#[path = "funding/inspection.rs"]
+mod funding_inspection;
 #[cfg(feature = "funding")]
 extern crate canic_paid_fixture as _;
 mod peer;

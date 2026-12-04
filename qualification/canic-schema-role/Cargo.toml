@@ -28,7 +28,7 @@ admit-copy-target = ["copy-target"]
 copy-target = ["blob-receiver"]
 blob-receiver = ["receiver", "canic/blob"]
 receiver = ["canic/stateful-role", "canic/role-attestation"]
-inspection = ["canic/inspection"]
+inspection = ["canic/inspection", "canic-management-protocol?/inspection"]
 
 [dependencies]
 canic = { workspace = true, features = ["db-store"] }

@@ -26,7 +26,7 @@ scratch=$(mktemp -d target/root/starter.XXXXXX)
 git init --quiet "$scratch"
 "$cli" app init starter --source "$scratch/project" --canic-source "$root" --json > "$scratch/initialized.json"
 "$cli" fleet init mainnet --app starter --network ic --config "$scratch/project/canic.toml" --json > "$scratch/fleet.json"
-"$cli" fleet canister list --config "$scratch/project/canic.toml" --json > "$scratch/definitions.json"
+"$cli" fleet show --config "$scratch/project/canic.toml" --json > "$scratch/definitions.json"
 "$cli" app build --json --config "$scratch/project/canic.toml" > "$scratch/built.json"
 cargo fmt --all --manifest-path "$scratch/project/Cargo.toml" -- --check
 cargo clippy --locked --manifest-path "$scratch/project/Cargo.toml" --target wasm32-unknown-unknown -- -D warnings

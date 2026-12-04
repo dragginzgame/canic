@@ -1,5 +1,5 @@
 //! Independent worker allowance. Ordinals are permanent within the approved pool.
-use super::{Key, Pools, STATE, api, create, ordinal, placement, validate_pool_install};
+use super::{Key, Pools, STATE, api, create, ordinal, resolve_claim, validate_pool_install};
 use canic::sharding::{Allocation, Placement};
 use canic_management_protocol::{Refusal, children::ChildId, stored};
 use serde::{Deserialize, Serialize};
@@ -194,20 +194,12 @@ pub(super) fn resolve_worker(
             .expect("calling hub must own requested worker pool");
         if let Some(claim) = workers.claims.get(index) {
             let slot = claim.slot;
-            let allocation = Allocation {
-                slot: slot.index() as u32,
-                generation: claim.generation,
-            };
-            if claim.returned || state.pools.withdrawn(slot) {
-                return Err(Placement::Unavailable(allocation, claim.principal.clone()));
-            }
-            return Err(placement::resolve(
-                allocation,
+            return Err(resolve_claim(
+                state,
+                slot,
+                claim.generation,
                 claim.principal.as_deref(),
-                state.artifact.rows()[&slot]
-                    .sources()
-                    .map(|s| s.creation.operation),
-                &state.journal.rows()[&slot].0,
+                claim.returned || state.pools.withdrawn(slot),
             ));
         }
         if !reserve {

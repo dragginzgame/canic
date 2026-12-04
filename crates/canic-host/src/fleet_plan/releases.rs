@@ -37,7 +37,7 @@ impl FleetPlan {
         store: &Receipt,
         slot: ChildId,
     ) -> Result<Plan> {
-        let child = self.child_plan(root, store, slot)?;
+        let child = self.child_plan(root, store, slot, None)?;
         let source = child.management().map(|o| &o.source).ok_or_else(invalid)?;
         publication_plan(&child, source)
     }

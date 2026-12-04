@@ -186,7 +186,7 @@ The mutable sibling checkout stays read-only and is not a Cargo input.
 The input recorder resolves the supplier via locked Cargo metadata, requires
 the same registry archive in both locks, and records library hashes and consumer locks
 before/after each installed run. Release evidence is recorded in the
-[qualification history](../qualification/history.md).
+[qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).
 
 Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire` 0.118.2 with IC Wire 0.34.6. The supplier owns both directional budgets and the endpoint schemas. Blob Storage owns the Postcard persistence format. Use fresh Blob backing for 0.118.0. The predecessor qualification checks that a refused upgrade preserves the previous stable bytes and references.
 The older input hashes below describe their dated run.

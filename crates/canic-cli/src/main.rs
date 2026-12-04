@@ -342,14 +342,6 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                     .child_funding(name, *budget_cycles, *expires_at_ns)?;
                 Ok(serde_json::json!(approval))
             }
-            CanisterCommand::List { selection } => {
-                return catalog::canisters(
-                    &selection.config.path(selection.app.as_deref())?,
-                    selection.app.as_deref(),
-                    selection.fleet.as_deref(),
-                    cli.json,
-                );
-            }
         },
         FleetCommand::Init {
             name,
@@ -577,14 +569,8 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             selection,
             identity,
         } => {
-            let path = selection.config.path(selection.app.as_deref())?;
-            let (fleet, _) = canic_host::local_fleet::select_for_status(
-                &path,
-                selection.app.as_deref(),
-                selection.fleet.as_deref(),
-            )?;
-            let rows =
-                canic_host::fleet_retiring(&fleet, &fleet.journal_path(&path), identity).await?;
+            let (fleet, journal) = selection.inventory_target()?;
+            let rows = canic_host::fleet_retiring(&fleet, &journal, identity).await?;
             if cli.json {
                 return Ok(Output::Json(serde_json::json!(rows)));
             }
@@ -621,14 +607,8 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             selection,
             identity,
         } => {
-            let path = selection.config.path(selection.app.as_deref())?;
-            let (fleet, _) = canic_host::local_fleet::select_for_status(
-                &path,
-                selection.app.as_deref(),
-                selection.fleet.as_deref(),
-            )?;
-            let rows = canic_host::fleet_standby_pool(&fleet, &fleet.journal_path(&path), identity)
-                .await?;
+            let (fleet, journal) = selection.inventory_target()?;
+            let rows = canic_host::fleet_standby_pool(&fleet, &journal, identity).await?;
             if cli.json {
                 return Ok(Output::Json(serde_json::json!(rows)));
             }

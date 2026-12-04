@@ -2,6 +2,23 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.303.0] - 2026-12-04
+
+### ✨ Features
+
+- Root reads the retained slot generation and creation journal through the same lookup for shard, registry, singleton and worker placement. Each pool still enforces its own caller and availability checks.
+- Applications inspecting child funding endpoints can enable `canic-management-protocol/inspection` alongside their actor’s inspection feature. The grant, status, refusal and receipt types supply their own Wire layouts. [Canic #209 — Expose the child funding Wire layouts from their owning types](https://github.com/dragginzgame/canic/issues/209)
+
+To check the five mounted funding contracts locally, run
+
+```sh
+cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --features funding,inspection --lib mounted_funding_contracts
+```
+
+### 📦 Dependencies
+
+- Both workspaces select IC DB 0.53.0 and Wire 0.34.8. The locked runtime also uses Blob Storage 0.118.3, Storage 0.80.10, Platform 0.35.3, Timers 0.46.24, Jobs 0.40.4, Entropy 0.7.6, Logging 0.26.5 and Metrics 0.30.28. Peer recovery qualification uses Relay 0.2.7.
+
 ## [0.302.1] - 2026-12-03
 
 ### 🛠️ Operator tools

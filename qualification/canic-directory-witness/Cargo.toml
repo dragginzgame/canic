@@ -21,6 +21,7 @@ funding = [
     "dep:canic-management-protocol",
     "dep:ic-timers",
 ]
+inspection = ["canic/inspection", "canic-management-protocol?/inspection"]
 placement = ["canic/sharding", "ic-platform-types/principal-self-authenticating"]
 role-probe = ["canic/auth", "canic/role-attestation", "dep:canic-directory-protocol"]
 
@@ -38,6 +39,7 @@ ic-wire.workspace = true
 
 [dev-dependencies]
 ic-relay.workspace = true
+serde_json.workspace = true
 toko-tooling.workspace = true
 
 [lints]

@@ -169,6 +169,26 @@ fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
 
 #[test]
 fn fleet_creation_ceiling_includes_every_operator_debit() {
+    let (dir, selected) = fixture();
+    let FleetPlanning::Create {
+        fleet_plan: default,
+        ..
+    } = plan_fleet(
+        &dir.join("journal"),
+        &dir.join("canic.toml"),
+        &selected,
+        &input().signer,
+        None,
+        None,
+    )
+    .unwrap()
+    else {
+        panic!("expected default bootstrap")
+    };
+    assert_eq!(
+        default.root.creation_cycles(),
+        3 * canic_management_protocol::CREATION_CYCLES
+    );
     let (dir, mut selected) = fixture();
     selected.config.policy.subnet_child_limit = Some(16);
     selected.config.policy.coordinator = Some(crate::CoordinatorConfig {
@@ -191,6 +211,7 @@ fn fleet_creation_ceiling_includes_every_operator_debit() {
         )
     };
     let cap = canic_management_protocol::MAX_CREATION_BUDGET;
+    assert!(plan(20_000_000_000_000 + STORE_CYCLES - 1).is_err());
     assert!(plan(cap + 1).unwrap_err().to_string().contains("100T"));
     let FleetPlanning::Create { fleet_plan, .. } = plan(cap).unwrap() else {
         panic!("expected bootstrap")
@@ -275,7 +296,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
         controller: receipt.canister.clone(),
     };
     let child = value
-        .child_plan(&receipt, &store_receipt, ChildId::FIRST)
+        .child_plan(&receipt, &store_receipt, ChildId::FIRST, None)
         .unwrap();
     assert_eq!(
         child.management().unwrap().source.manifest.release.version,
@@ -283,7 +304,11 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
     );
     let mut wrong = store_receipt;
     wrong.operation = "00".repeat(32);
-    assert!(value.child_plan(&receipt, &wrong, ChildId::FIRST).is_err());
+    assert!(
+        value
+            .child_plan(&receipt, &wrong, ChildId::FIRST, None)
+            .is_err()
+    );
     assert!(path.join("store/module.wasm").exists());
     assert!(!path.join("store/plan.json").exists());
     let mut invalid = value;
@@ -336,7 +361,7 @@ fn fleet_upgrade_requires_completion_and_never_reopens_or_substitutes_authority(
     .unwrap();
     store::put_json(&path.join("root/receipt.json"), &root).unwrap();
     let child = fleet
-        .child_plan(&root, &store_output(&fleet, &root), ChildId::FIRST)
+        .child_plan(&root, &store_output(&fleet, &root), ChildId::FIRST, None)
         .unwrap();
     store::put_json(&path.join("child-1/plan.json"), &child).unwrap();
     let receipt = Receipt {
@@ -527,7 +552,12 @@ async fn fleet_refuses_unsupported_trees_conflicts_and_tampered_artifacts() {
         controller: value.root.signer.clone(),
     };
     let child = value
-        .child_plan(&receipt, &store_output(&value, &receipt), ChildId::FIRST)
+        .child_plan(
+            &receipt,
+            &store_output(&value, &receipt),
+            ChildId::FIRST,
+            None,
+        )
         .unwrap();
     store::put_json(&root.join("child-1/plan.json"), &child).unwrap();
     // An invented child plan without Root result custody is never admitted.
@@ -661,10 +691,10 @@ fn two_child_approval_retains_slot_mapping_and_cancels_only_before_preparation()
         controller: fleet.root.signer.clone(),
     };
     let first = fleet
-        .child_plan(&root, &store_output(&fleet, &root), ChildId::FIRST)
+        .child_plan(&root, &store_output(&fleet, &root), ChildId::FIRST, None)
         .unwrap();
     let second = fleet
-        .child_plan(&root, &store_output(&fleet, &root), ChildId::SECOND)
+        .child_plan(&root, &store_output(&fleet, &root), ChildId::SECOND, None)
         .unwrap();
     assert_eq!(
         first.management().unwrap().slot,
@@ -904,11 +934,11 @@ fn local_receiver_plan_binds_policy_and_arguments_to_the_original_root() {
     std::fs::write(dir.join("app.args"), b"changed").unwrap();
     assert!(matches!(plan(), Err(Error::Blocked(_))));
     let child = fleet_plan
-        .resolved_child(
-            &dir.join("journal").join(operation),
+        .child_plan(
             &root,
             &store_output(&fleet_plan, &root),
             ChildId::FIRST,
+            Some(&dir.join("journal").join(operation)),
         )
         .unwrap();
     let args =
@@ -940,11 +970,11 @@ fn service_install_uses_only_the_original_approved_bytes() {
         controller: fleet.root.signer.clone(),
     };
     let plan = fleet
-        .resolved_child(
-            &dir.join("journal").join(operation),
+        .child_plan(
             &root,
             &store_output(&fleet, &root),
             ChildId::FIRST,
+            Some(&dir.join("journal").join(operation)),
         )
         .unwrap();
     assert_eq!(plan.management().unwrap().arguments.as_slice(), b"original");
@@ -1021,7 +1051,7 @@ expires_at_ns = 9000000000000000000
             .to_string()
             .contains("shard_pool.expires_at_ns = 1 has expired")
     );
-    let FleetPlanning::Create {
+    let crate::deployment::BootstrapReview::Create {
         operation,
         fleet_plan,
     } = plan(&fleet).unwrap()
@@ -1037,7 +1067,7 @@ expires_at_ns = 9000000000000000000
         ["app", "registry"]
     );
     assert!(
-        matches!(plan(&fleet).unwrap(), FleetPlanning::Create { operation: replay, .. } if replay == operation)
+        matches!(plan(&fleet).unwrap(), crate::deployment::BootstrapReview::Create { operation: replay, .. } if replay == operation)
     );
     for (slot, id) in [
         ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),

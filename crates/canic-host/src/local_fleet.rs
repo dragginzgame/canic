@@ -252,7 +252,6 @@ pub(crate) fn reset_required(
     }
 }
 
-pub(crate) const LEGACY_PLACEMENT: &str = "legacy local placement approvals require a fresh fleet";
 const INTERRUPTED: &str = "local simulator shutdown was interrupted";
 
 const ARCHIVED_JOURNAL: &str = "archived-journal";

@@ -358,7 +358,7 @@ pub(super) enum FleetCommand {
         #[arg(value_name = "OPERATION")]
         digest: String,
     },
-    /// Bind existing canister IDs or list this fleet's app-defined slots; local config only.
+    /// Bind canister IDs and plan funding or snapshot access for a fleet slot.
     #[command(subcommand)]
     Canister(CanisterCommand),
     /// Add a fleet using the app's definitions, with no existing IDs; deploys nothing.
@@ -577,6 +577,19 @@ pub(super) struct CanisterConfigArgs {
 }
 
 impl CanisterConfigArgs {
+    pub(super) fn inventory_target(
+        &self,
+    ) -> canic_host::Result<(canic_host::SelectedFleet, std::path::PathBuf)> {
+        let path = self.config.path(self.app.as_deref())?;
+        let (fleet, _) = canic_host::local_fleet::select_for_status(
+            &path,
+            self.app.as_deref(),
+            self.fleet.as_deref(),
+        )?;
+        let journal = fleet.journal_path(&path);
+        Ok((fleet, journal))
+    }
+
     pub(super) fn resolve(
         &self,
         state_dir: Option<&std::path::Path>,
@@ -605,11 +618,6 @@ pub(super) enum CanisterCommand {
         /// Existing canister to observe on this fleet's network; does not verify control or deploy.
         #[arg(long, value_name = "PRINCIPAL")]
         id: String,
-        #[command(flatten)]
-        selection: CanisterConfigArgs,
-    },
-    /// List local slots and explicitly configured IDs; does not inspect deployments or journals.
-    List {
         #[command(flatten)]
         selection: CanisterConfigArgs,
     },

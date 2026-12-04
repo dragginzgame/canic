@@ -8,6 +8,7 @@ pub const RETAINED_RECEIPTS: usize = 64;
 
 /// Successful deposit on the immutable payer/child edge identified in the report.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct FundingReceipt {
     /// Original attempt number, starting at one.
     pub sequence: u64,
@@ -19,6 +20,7 @@ pub struct FundingReceipt {
 
 /// Settlement history for one immutable operating grant.
 #[derive(Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
 pub struct FundingReceipts {
     /// Principal that confirmed the deposits.
     pub payer: Principal,

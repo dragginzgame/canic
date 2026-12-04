@@ -40,12 +40,7 @@ pub(super) async fn validate_enrollment(
             &e.coordinator_module,
         ),
     ] {
-        crate::operation::controllers(&client, id, &step.signer).await?;
-        if crate::operation::module(&client, id).await? != *module {
-            return Err(Error::Blocked(format!(
-                "installed module for {id} differs from enrollment approval"
-            )));
-        }
+        crate::operation::verify_install(&client, id, &step.signer, module).await?;
     }
     let target = if call.method == PrepareRootEnrollment::NAME {
         &e.coordinator
@@ -141,6 +136,19 @@ pub(crate) fn prepare(
         }))
         .chain(singleton.map(|(g, r)| (&r.component, &g.approval.reference.manifest, &g.request)));
     let mut steps = Vec::new();
+    let call_plan = |slot: &str, target: String, method: &str, component: &str, arguments| {
+        application::call_plan(
+            fleet,
+            slot,
+            target,
+            controller.into(),
+            vec!["fleet-start".into(), method.into(), component.into()],
+            application::Request {
+                method: method.into(),
+                arguments,
+            },
+        )
+    };
     if let Some(e) = &terms.enrollment {
         use canic_management_protocol::coordinator::{
             CoordinatorBinding, EnrollFleetRoot as Enroll, Enrollment,
@@ -169,17 +177,7 @@ pub(crate) fn prepare(
                 Enroll::encode_request(&binding).map_err(supplier)?,
             ),
         ] {
-            steps.push(application::call_plan(
-                fleet,
-                slot,
-                target.clone(),
-                controller.into(),
-                vec!["fleet-start".into(), method.into(), slot.into()],
-                application::Request {
-                    method: method.into(),
-                    arguments,
-                },
-            )?);
+            steps.push(call_plan(slot, target.clone(), method, slot, arguments)?);
         }
     }
     for (name, manifest, _) in grants.clone() {
@@ -209,17 +207,7 @@ pub(crate) fn prepare(
             .get(slot)
             .and_then(|s| s.id.clone())
             .ok_or_else(|| Error::Invalid(format!("missing installed identity for {slot}")))?;
-        steps.push(application::call_plan(
-            fleet,
-            slot,
-            target,
-            controller.into(),
-            vec!["fleet-start".into(), method.into(), component.into()],
-            application::Request {
-                method: method.into(),
-                arguments: args.to_vec(),
-            },
-        )?);
+        steps.push(call_plan(slot, target, method, component, args.to_vec())?);
         Ok(())
     };
     if let Some(g) = capacity {

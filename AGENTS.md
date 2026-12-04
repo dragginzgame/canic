@@ -30,8 +30,7 @@ installer, never by editing installed bytes.
   [system design](docs/design/canic-system-design.md) before changing their contracts.
   Its [scope register](docs/design/canic-system-design.md#17-complete-capability-disposition-register)
   governs implementation admission. Current qualification scope belongs in
-  [qualification/README.md](qualification/README.md); dated evidence belongs in
-  [qualification history](docs/qualification/history.md). Neither release numbers
+  [qualification/README.md](qualification/README.md). Record shipped changes in the owning changelog. Neither release numbers
   nor renamed test packages establish milestone completion.
 - Preserve App → Fleets → Canisters. App definitions own shared canister types, parent
   relationships and build inputs; fleets bind networks and deployed identities.

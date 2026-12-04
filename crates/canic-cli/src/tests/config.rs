@@ -1,8 +1,14 @@
 use super::*;
 use clap::Parser as _;
 
-fn checkout_fixture(parent: &std::path::Path, prefix: &str) -> PathBuf {
-    let root = crate::tests::directory(parent, prefix).unwrap();
+fn checkout_fixture(prefix: &str) -> PathBuf {
+    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("target/init-cli-tests");
+    std::fs::create_dir_all(&parent).unwrap();
+    let root = crate::tests::directory(&parent, prefix).unwrap();
     std::fs::write(root.join(".git"), "gitdir: /test-worktree").unwrap();
     root
 }
@@ -60,6 +66,16 @@ fn local_initialization_requires_explicit_root_subnet() {
     );
 }
 
+struct ConfigFile(PathBuf);
+
+impl ConfigFile {
+    async fn json(&self, args: &[&str]) -> serde_json::Value {
+        let mut args = args.to_vec();
+        args.extend(["--config", self.0.to_str().unwrap()]);
+        json(&args).await
+    }
+}
+
 async fn json(args: &[&str]) -> serde_json::Value {
     let cli =
         Cli::try_parse_from(["canic", "--json"].into_iter().chain(args.iter().copied())).unwrap();
@@ -97,15 +113,9 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
         assert_eq!(entries(), files);
     }
 
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "selectors");
-    let path = root.join("canic.toml");
-    let config = path.to_str().unwrap();
+    let root = checkout_fixture("selectors");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let report = root.join("report.html");
     let journal = root.join("journal");
     let deployment_commands: [&[&str]; 6] = [
@@ -131,53 +141,48 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
             "increment",
         ],
     ];
-    json(&["app", "init", "hello", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "mainnet",
-        "--app",
-        "hello",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    json(&["app", "canister", "add", "backend", "--config", config]).await;
-    let app = json(&["app", "canister", "list", "--config", config]).await;
+    fixture.json(&["app", "init", "hello"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "mainnet",
+            "--app",
+            "hello",
+            "--network",
+            "ic",
+        ])
+        .await;
+    fixture.json(&["app", "canister", "add", "backend"]).await;
+    let app = fixture.json(&["app", "canister", "list"]).await;
     assert_eq!(app["app"], "hello");
     assert_eq!(
         app,
-        json(&[
-            "app", "canister", "list", "--app", "hello", "--config", config
-        ])
-        .await
+        fixture
+            .json(&["app", "canister", "list", "--app", "hello"])
+            .await
     );
-    let bound = json(&[
-        "fleet", "canister", "bind", "backend", "--id", "aaaaa-aa", "--config", config,
-    ])
-    .await;
+    let bound = fixture
+        .json(&["fleet", "canister", "bind", "backend", "--id", "aaaaa-aa"])
+        .await;
     assert_eq!(bound["configuration"]["app"], "hello");
     assert_eq!(bound["configuration"]["fleet"], "mainnet");
     assert_eq!(
-        json(&["fleet", "canister", "list", "--config", config]).await,
-        json(&[
-            "fleet", "canister", "list", "--app", "hello", "--fleet", "mainnet", "--config",
-            config,
-        ])
-        .await
+        fixture.json(&["fleet", "show"]).await,
+        fixture
+            .json(&["fleet", "show", "--app", "hello", "--fleet", "mainnet"])
+            .await
     );
     for args in [
         vec!["app", "canister", "add", "extra", "--app", "typo"],
         vec!["fleet", "init", "extra", "--network", "ic", "--app", "typo"],
-        vec!["fleet", "canister", "list", "--app", "typo"],
+        vec!["fleet", "show", "--app", "typo"],
         vec!["fleet", "list", "--app", "typo"],
     ] {
-        refuses(&path, &args, "select --app from: hello").await;
+        refuses(path, &args, "select --app from: hello").await;
     }
     refuses(
-        &path,
+        path,
         &[
             "fleet", "canister", "bind", "backend", "--id", "aaaaa-aa", "--fleet", "typo",
         ],
@@ -192,65 +197,54 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
         ] {
             let mut args = command.to_vec();
             args.extend(["--state-dir", journal.to_str().unwrap(), selector, "typo"]);
-            refuses(&path, &args, message).await;
+            refuses(path, &args, message).await;
         }
     }
 
-    let staging = json(&[
-        "fleet",
-        "init",
-        "staging",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
+    let staging = fixture
+        .json(&["fleet", "init", "staging", "--network", "ic"])
+        .await;
     assert_eq!(staging["configuration"]["app"], "hello");
     assert_eq!(staging["configuration"]["fleet"], "staging");
-    json(&["app", "canister", "add", "worker", "--config", config]).await;
-    let app = json(&["app", "canister", "list", "--config", config]).await;
+    fixture.json(&["app", "canister", "add", "worker"]).await;
+    let app = fixture.json(&["app", "canister", "list"]).await;
     assert!(app["canisters"].get("worker").is_some());
     for args in [
-        vec!["fleet", "canister", "list"],
+        vec!["fleet", "show"],
         vec!["fleet", "canister", "bind", "worker", "--id", "aaaaa-aa"],
     ] {
-        refuses(&path, &args, "select --fleet from: mainnet, staging").await;
+        refuses(path, &args, "select --fleet from: mainnet, staging").await;
     }
     for command in deployment_commands {
         let mut args = command.to_vec();
         args.extend(["--state-dir", journal.to_str().unwrap()]);
-        refuses(&path, &args, "select --fleet from: mainnet, staging").await;
+        refuses(path, &args, "select --fleet from: mainnet, staging").await;
     }
-    let staging = json(&[
-        "fleet", "canister", "list", "--fleet", "staging", "--config", config,
-    ])
-    .await;
-    assert_eq!(staging["configuration"]["fleet"], "staging");
+    let staging = fixture.json(&["fleet", "show", "--fleet", "staging"]).await;
+    assert_eq!(staging["fleet"], "staging");
 
-    json(&["app", "init", "other", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "othernet",
-        "--app",
-        "other",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
+    fixture.json(&["app", "init", "other"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "othernet",
+            "--app",
+            "other",
+            "--network",
+            "ic",
+        ])
+        .await;
     for args in [
         vec!["app", "canister", "list"],
         vec!["app", "canister", "add", "extra"],
         vec!["fleet", "init", "extra", "--network", "ic"],
-        vec!["fleet", "canister", "list", "--fleet", "staging"],
+        vec!["fleet", "show", "--fleet", "staging"],
         vec![
             "fleet", "canister", "bind", "worker", "--id", "aaaaa-aa", "--fleet", "staging",
         ],
     ] {
-        refuses(&path, &args, "select --app from: hello, other").await;
+        refuses(path, &args, "select --app from: hello, other").await;
     }
     for command in deployment_commands {
         let mut args = command.to_vec();
@@ -260,22 +254,19 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
             "--fleet",
             "staging",
         ]);
-        refuses(&path, &args, "select --app from: hello, other").await;
+        refuses(path, &args, "select --app from: hello, other").await;
     }
-    let listed = json(&[
-        "fleet", "canister", "list", "--app", "other", "--config", config,
-    ])
-    .await;
-    assert_eq!(listed["configuration"]["fleet"], "othernet");
+    let listed = fixture.json(&["fleet", "show", "--app", "other"]).await;
+    assert_eq!(listed["fleet"], "othernet");
     assert_eq!(
-        json(&["app", "list", "--config", config]).await["apps"]
+        fixture.json(&["app", "list"]).await["apps"]
             .as_array()
             .unwrap()
             .len(),
         2
     );
     assert_eq!(
-        json(&["fleet", "list", "--config", config]).await["fleets"]
+        fixture.json(&["fleet", "list"]).await["fleets"]
             .as_array()
             .unwrap()
             .len(),
@@ -289,64 +280,55 @@ async fn selectors_infer_only_unique_apps_and_fleets() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "shared-app");
-    let path = root.join("canic.toml");
+    let root = checkout_fixture("shared-app");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let config = path.to_str().unwrap();
     std::fs::write(root.join("app.wasm"), b"\0asm\x01\0\0\0").unwrap();
-    json(&["app", "init", "hello", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "first",
-        "--app",
-        "hello",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    json(&[
-        "app",
-        "canister",
-        "add",
-        "backend",
-        "--app",
-        "hello",
-        "--type",
-        "worker",
-        "--wasm",
-        "app.wasm",
-        "--manifest",
-        "Cargo.toml",
-        "--package",
-        "hello-app",
-        "--config",
-        config,
-    ])
-    .await;
-    json(&[
-        "fleet",
-        "init",
-        "second",
-        "--app",
-        "hello",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    let listed = json(&[
-        "app", "canister", "list", "--app", "hello", "--config", config,
-    ])
-    .await;
+    fixture.json(&["app", "init", "hello"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "first",
+            "--app",
+            "hello",
+            "--network",
+            "ic",
+        ])
+        .await;
+    fixture
+        .json(&[
+            "app",
+            "canister",
+            "add",
+            "backend",
+            "--app",
+            "hello",
+            "--type",
+            "worker",
+            "--wasm",
+            "app.wasm",
+            "--manifest",
+            "Cargo.toml",
+            "--package",
+            "hello-app",
+        ])
+        .await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "second",
+            "--app",
+            "hello",
+            "--network",
+            "ic",
+        ])
+        .await;
+    let listed = fixture
+        .json(&["app", "canister", "list", "--app", "hello"])
+        .await;
     assert_eq!(listed["canisters"]["backend"]["wasm"], "app.wasm");
     assert_eq!(
         listed["canisters"]["backend"]["build"]["manifest"],
@@ -370,7 +352,7 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
         lines[2].split_whitespace().take(3).collect::<Vec<_>>(),
         ["hello", "2", "3"]
     );
-    let fleets = json(&["fleet", "list", "--app", "hello", "--config", config]).await;
+    let fleets = fixture.json(&["fleet", "list", "--app", "hello"]).await;
     assert!(
         fleets["fleets"]
             .as_array()
@@ -406,7 +388,9 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
             b"\0asm\x01\0\0\0"
         );
         let journal = root.join(".canic/apps/hello/fleets").join(fleet);
-        let configured = json(&["fleet", "status", id, "--config", config, "--fleet", fleet]).await;
+        let configured = fixture
+            .json(&["fleet", "status", id, "--fleet", fleet])
+            .await;
         assert_eq!(configured["operation"], id);
         assert_eq!(
             json(&[
@@ -465,33 +449,27 @@ async fn app_artifact_and_topology_are_shared_but_fleet_plans_remain_independent
 
 #[tokio::test(flavor = "current_thread")]
 async fn canister_declarations_retain_roles_and_parents_without_effect_authority() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "topology");
-    let path = root.join("canic.toml");
+    let root = checkout_fixture("topology");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let config = path.to_str().unwrap();
-    json(&["app", "init", "profiles", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "demo",
-        "--app",
-        "profiles",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    json(&[
-        "app", "canister", "add", "owner", "--type", "manager", "--app", "profiles", "--config",
-        config,
-    ])
-    .await;
+    fixture.json(&["app", "init", "profiles"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "demo",
+            "--app",
+            "profiles",
+            "--network",
+            "ic",
+        ])
+        .await;
+    fixture
+        .json(&[
+            "app", "canister", "add", "owner", "--type", "manager", "--app", "profiles",
+        ])
+        .await;
     let args = [
         "app", "canister", "add", "child", "--type", "worker", "--parent", "owner", "--app",
         "profiles", "--config", config,
@@ -504,7 +482,7 @@ async fn canister_declarations_retain_roles_and_parents_without_effect_authority
     assert_eq!(added["deployed"], false);
     assert!(!root.join(".canic").exists());
     let args = [
-        "fleet", "canister", "list", "--app", "profiles", "--fleet", "demo", "--config", config,
+        "fleet", "show", "--app", "profiles", "--fleet", "demo", "--config", config,
     ];
     let cli = Cli::try_parse_from(std::iter::once("canic").chain(args)).unwrap();
     let Output::Text(text) = Box::pin(run(&cli)).await.unwrap() else {
@@ -514,7 +492,7 @@ async fn canister_declarations_retain_roles_and_parents_without_effect_authority
     assert!(text.contains("manager"));
     let listed = json(&args).await;
     assert_eq!(
-        listed["configuration"]["config"]["canisters"]["child"],
+        listed["config"]["canisters"]["child"],
         added["configuration"]["apps"]["profiles"]["canisters"]["child"]
     );
     let app_list = Cli::try_parse_from([
@@ -525,57 +503,50 @@ async fn canister_declarations_retain_roles_and_parents_without_effect_authority
         panic!("expected app tree");
     };
     assert!(before.contains("└─ child"));
-    json(&[
-        "fleet",
-        "init",
-        "another",
-        "--app",
-        "profiles",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "another",
+            "--app",
+            "profiles",
+            "--network",
+            "ic",
+        ])
+        .await;
     let Output::Text(after) = run(&app_list).await.unwrap() else {
         panic!("expected app tree with multiple fleets");
     };
     assert_eq!(after, before);
-    let bytes = std::fs::read(&path).unwrap();
+    let bytes = std::fs::read(path).unwrap();
     let cli = Cli::try_parse_from([
         "canic", "app", "canister", "add", "other", "--parent", "missing", "--app", "profiles",
         "--config", config,
     ])
     .unwrap();
     assert!(Box::pin(run(&cli)).await.is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn app_init_adds_a_second_app_and_requires_explicit_selection() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "second-app");
-    let path = root.join("canic.toml");
+    let root = checkout_fixture("second-app");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let config = path.to_str().unwrap();
-    json(&["app", "init", "first", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "mainnet",
-        "--app",
-        "first",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    let first = canic_host::load_config(&path).unwrap().apps["first"].clone();
+    fixture.json(&["app", "init", "first"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "mainnet",
+            "--app",
+            "first",
+            "--network",
+            "ic",
+        ])
+        .await;
+    let first = canic_host::load_config(path).unwrap().apps["first"].clone();
     let args = ["app", "init", "second", "--config", config];
     let added = json(&args).await;
     assert_eq!(added["deployed"], false);
@@ -583,19 +554,18 @@ async fn app_init_adds_a_second_app_and_requires_explicit_selection() {
         added["configuration"]["apps"]["first"],
         serde_json::to_value(first).unwrap()
     );
-    json(&[
-        "fleet",
-        "init",
-        "mainnet",
-        "--app",
-        "second",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    let listed = json(&["app", "list", "--config", config]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "mainnet",
+            "--app",
+            "second",
+            "--network",
+            "ic",
+        ])
+        .await;
+    let listed = fixture.json(&["app", "list"]).await;
     assert_eq!(
         listed["apps"],
         serde_json::json!([{"app":"first", "fleets":1,"config_path":config}, {"app":"second", "fleets":1,"config_path":config}])
@@ -605,48 +575,32 @@ async fn app_init_adds_a_second_app_and_requires_explicit_selection() {
     ])
     .unwrap();
     assert!(matches!(run(&ambiguous).await, Err(Error::Invalid(_))));
-    let selected = json(&[
-        "fleet", "status", "--app", "second", "--fleet", "mainnet", "--config", config,
-    ])
-    .await;
+    let selected = fixture
+        .json(&["fleet", "status", "--app", "second", "--fleet", "mainnet"])
+        .await;
     assert_eq!(selected["configuration"]["app"], "second");
     assert_eq!(selected["canisters"], serde_json::json!([]));
-    let before = std::fs::read(&path).unwrap();
+    let before = std::fs::read(path).unwrap();
     let repeated = Cli::try_parse_from(["canic"].into_iter().chain(args)).unwrap();
     assert!(matches!(run(&repeated).await, Err(Error::Invalid(_))));
-    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(std::fs::read(path).unwrap(), before);
     assert!(!root.join(".canic").exists());
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn existing_canister_declaration_lists_exact_id_without_deployment_authority() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "existing-id");
-    let path = root.join("canic.toml");
+    let root = checkout_fixture("existing-id");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let config = path.to_str().unwrap();
-    json(&["app", "init", "hello", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "demo",
-        "--app",
-        "hello",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    for slot in ["existing", "another"] {
-        json(&[
-            "app", "canister", "add", slot, "--app", "hello", "--config", config,
-        ])
+    fixture.json(&["app", "init", "hello"]).await;
+    fixture
+        .json(&["fleet", "init", "demo", "--app", "hello", "--network", "ic"])
         .await;
+    for slot in ["existing", "another"] {
+        fixture
+            .json(&["app", "canister", "add", slot, "--app", "hello"])
+            .await;
     }
     let id = "rrkah-fqaaa-aaaaa-aaaaq-cai";
     let args = [
@@ -670,33 +624,27 @@ async fn existing_canister_declaration_lists_exact_id_without_deployment_authori
     };
     assert!(output.contains(&format!("Configured ID: {id}")));
     assert!(output.contains("Existence and control are not verified"));
-    let listed = json(&[
-        "fleet", "canister", "list", "--app", "hello", "--fleet", "demo", "--config", config,
-    ])
-    .await;
-    assert_eq!(
-        listed["configuration"]["config"]["canisters"]["existing"]["id"],
-        id
-    );
-    assert_eq!(listed["scope"], "local configuration only");
-    let before = std::fs::read(&path).unwrap();
+    let listed = fixture
+        .json(&["fleet", "show", "--app", "hello", "--fleet", "demo"])
+        .await;
+    assert_eq!(listed["config"]["canisters"]["existing"]["id"], id);
+    let before = std::fs::read(path).unwrap();
     assert!(Box::pin(run(&cli)).await.is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), before);
-    let added = json(&[
-        "fleet",
-        "canister",
-        "bind",
-        "another",
-        "--id",
-        "ryjl3-tyaaa-aaaaa-aaaba-cai",
-        "--app",
-        "hello",
-        "--fleet",
-        "demo",
-        "--config",
-        config,
-    ])
-    .await;
+    assert_eq!(std::fs::read(path).unwrap(), before);
+    let added = fixture
+        .json(&[
+            "fleet",
+            "canister",
+            "bind",
+            "another",
+            "--id",
+            "ryjl3-tyaaa-aaaaa-aaaba-cai",
+            "--app",
+            "hello",
+            "--fleet",
+            "demo",
+        ])
+        .await;
     assert_eq!(added["deployed"], false);
     assert_eq!(
         added["configuration"]["config"]["canisters"]["another"]["id"],
@@ -707,13 +655,7 @@ async fn existing_canister_declaration_lists_exact_id_without_deployment_authori
 
 #[tokio::test(flavor = "current_thread")]
 async fn declaration_messages_escape_paths_while_json_retains_original_paths() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "escaped-path");
+    let root = checkout_fixture("escaped-path");
     for structured in [false, true] {
         let app_dir = root.join(format!("config-{structured}-café\n\u{1b}[2J\u{202e}"));
         std::fs::create_dir(&app_dir).unwrap();
@@ -768,28 +710,22 @@ async fn declaration_messages_escape_paths_while_json_retains_original_paths() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "second-fleet");
-    let path = root.join("canic.toml");
+    let root = checkout_fixture("second-fleet");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let path = &fixture.0;
     let config = path.to_str().unwrap();
-    json(&["app", "init", "hello", "--config", config]).await;
-    json(&[
-        "fleet",
-        "init",
-        "mainnet",
-        "--app",
-        "hello",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
+    fixture.json(&["app", "init", "hello"]).await;
+    fixture
+        .json(&[
+            "fleet",
+            "init",
+            "mainnet",
+            "--app",
+            "hello",
+            "--network",
+            "ic",
+        ])
+        .await;
     let args = [
         "fleet",
         "init",
@@ -806,33 +742,31 @@ async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
     assert_eq!(result["configuration"]["app"], "hello");
     assert_eq!(result["configuration"]["fleet"], "staging");
     assert!(!root.join(".canic").exists());
-    let listed = json(&["fleet", "list", "--config", config, "--app", "hello"]).await;
+    let listed = fixture.json(&["fleet", "list", "--app", "hello"]).await;
     assert_eq!(listed["fleets"].as_array().unwrap().len(), 2);
-    let local = json(&[
-        "fleet",
-        "init",
-        "local",
-        "--app",
-        "hello",
-        "--network",
-        "local",
-        "--config",
-        config,
-    ])
-    .await;
+    let local = fixture
+        .json(&[
+            "fleet",
+            "init",
+            "local",
+            "--app",
+            "hello",
+            "--network",
+            "local",
+        ])
+        .await;
     assert_eq!(local["deployed"], false);
     assert_eq!(
-        json(&[
-            "fleet", "stop", "--app", "hello", "--fleet", "local", "--config", config
-        ])
-        .await["state"],
+        fixture
+            .json(&["fleet", "stop", "--app", "hello", "--fleet", "local"])
+            .await["state"],
         "stopped"
     );
     assert!(!root.join(".canic").exists());
-    let before = std::fs::read(&path).unwrap();
+    let before = std::fs::read(path).unwrap();
     let repeat = Cli::try_parse_from(std::iter::once("canic").chain(args)).unwrap();
     assert!(run(&repeat).await.is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(std::fs::read(path).unwrap(), before);
     for invalid in [
         vec!["fleet", "init", "--network", "ic"],
         vec!["fleet", "init", "missing-network", "--app", "hello"],
@@ -854,15 +788,9 @@ async fn fleet_init_adds_a_second_fleet_without_journals_or_network_calls() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn init_named_plan_and_inspection_share_config_without_network_effects() {
-    let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("target/init-cli-tests");
-    std::fs::create_dir_all(&parent).unwrap();
-    let root = checkout_fixture(&parent, "fleet");
-    let config = root.join("canic.toml");
-    let config = config.to_str().unwrap();
+    let root = checkout_fixture("fleet");
+    let fixture = ConfigFile(root.join("canic.toml"));
+    let config = fixture.0.to_str().unwrap();
     let init = ["app", "init", "--config", config, "hello"];
     let result = json(&init).await;
     assert_eq!(result["deployed"], false);
@@ -870,7 +798,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         result["configuration"]["apps"]["hello"]["fleets"],
         serde_json::json!({})
     );
-    let apps = json(&["app", "list", "--config", config]).await;
+    let apps = fixture.json(&["app", "list"]).await;
     assert_eq!(
         apps["apps"],
         serde_json::json!([{"app":"hello", "fleets":0,"config_path":config}])
@@ -903,17 +831,10 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
             .contains("no fleets configured")
     );
     assert!(!root.join(".canic").exists());
-    json(&[
-        "fleet",
-        "init",
-        "demo",
-        "--network",
-        "ic",
-        "--config",
-        config,
-    ])
-    .await;
-    let empty = json(&["fleet", "status", "--config", config]).await;
+    fixture
+        .json(&["fleet", "init", "demo", "--network", "ic"])
+        .await;
+    let empty = fixture.json(&["fleet", "status"]).await;
     assert_eq!(empty["configuration"]["fleet"], "demo");
     assert_eq!(empty["canisters"], serde_json::json!([]));
     assert!(!root.join(".canic").exists());
@@ -957,11 +878,11 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     assert!(run(&duplicate).await.is_err());
     assert_eq!(std::fs::read(config).unwrap(), before);
     let list_args = [
-        "fleet", "canister", "list", "--app", "hello", "--fleet", "demo", "--config", config,
+        "fleet", "show", "--app", "hello", "--fleet", "demo", "--config", config,
     ];
     let listed = json(&list_args).await;
     assert_eq!(
-        listed["configuration"]["config"]["canisters"]["backend"],
+        listed["config"]["canisters"]["backend"],
         serde_json::json!({})
     );
     let list = Cli::try_parse_from(std::iter::once("canic").chain(list_args)).unwrap();
@@ -969,7 +890,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         panic!("expected text")
     };
     assert!(text.contains("backend"));
-    assert!(text.starts_with("App: hello · Fleet: demo\n\nCANISTER"));
+    assert!(text.starts_with("hello / demo"));
     let mut declared = canic_host::load_config(std::path::Path::new(config)).unwrap();
     let args = [
         "fleet",
@@ -991,7 +912,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
             .join("plan.json")
             .exists()
     );
-    let status = json(&["fleet", "status", "--config", config, id]).await;
+    let status = fixture.json(&["fleet", "status", id]).await;
     assert_eq!(status["plan"]["deployment"]["app"], "hello");
     assert_eq!(status["effects"]["create"], "not_submitted");
     let status_cli =
@@ -1003,10 +924,7 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     assert!(text.contains("App: hello\nFleet: demo\nCanister slot: root"));
     assert!(text.contains("Not submitted"));
     assert!(text.contains("Receipt: none retained"));
-    assert_eq!(
-        json(&["fleet", "status", "--config", config, id]).await,
-        status
-    );
+    assert_eq!(fixture.json(&["fleet", "status", id]).await, status);
     let cli = Cli::try_parse_from([
         "canic", "fleet", "status", "--config", config, "--color", "never",
     ])
@@ -1019,15 +937,9 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
     assert!(!text.contains("canic fleet status"));
     assert!(text.contains("IC mainnet"));
     let report = root.join("fleet.html");
-    json(&[
-        "fleet",
-        "status",
-        "--config",
-        config,
-        "--html",
-        report.to_str().unwrap(),
-    ])
-    .await;
+    fixture
+        .json(&["fleet", "status", "--html", report.to_str().unwrap()])
+        .await;
     let html = std::fs::read_to_string(report).unwrap();
     assert!(html.contains("Fleet: demo"));
     assert!(html.contains("App: hello"));
@@ -1049,16 +961,16 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
         .unwrap()
         .journal = Some("original-journal".into());
     std::fs::write(config, toml::to_string_pretty(&declared).unwrap()).unwrap();
-    let adopted_status = json(&["fleet", "status", "--config", config, id]).await;
+    let adopted_status = fixture.json(&["fleet", "status", id]).await;
     assert_eq!(adopted_status, status);
     assert!(!root.join(".canic/apps/hello/fleets/demo").exists());
     let fleets = &mut declared.apps.get_mut("hello").unwrap().fleets;
     fleets.insert("staging".into(), fleets["demo"].clone());
     std::fs::write(config, toml::to_string_pretty(&declared).unwrap()).unwrap();
     let ambiguous = Cli::try_parse_from(["canic", "fleet", "status", "--config", config]).unwrap();
-    let listed = json(&["fleet", "list", "--config", config]).await;
+    let listed = fixture.json(&["fleet", "list"]).await;
     assert_eq!(listed["fleets"].as_array().unwrap().len(), 2);
-    let filtered = json(&["fleet", "list", "--config", config, "--app", "hello"]).await;
+    let filtered = fixture.json(&["fleet", "list", "--app", "hello"]).await;
     assert_eq!(filtered, listed);
     assert!(
         run(&ambiguous)
@@ -1068,10 +980,9 @@ async fn init_named_plan_and_inspection_share_config_without_network_effects() {
             .to_string()
             .contains("select --fleet")
     );
-    let other = json(&[
-        "fleet", "status", "--config", config, "--app", "hello", "--fleet", "staging",
-    ])
-    .await;
+    let other = fixture
+        .json(&["fleet", "status", "--app", "hello", "--fleet", "staging"])
+        .await;
     assert_eq!(other["configuration"]["app"], "hello");
     assert_eq!(other["configuration"]["fleet"], "staging");
     assert_eq!(other["operations"], serde_json::json!([]));
@@ -1252,11 +1163,10 @@ fn commands_reject_context_they_do_not_use() {
             "aaaaa-aa", "--type", "worker",
         ],
         vec!["fleet", "canister", "add", "backend", "--app", "hello"],
-        vec!["fleet", "canister", "list", "--network", "ic"],
+        vec!["fleet", "show", "--network", "ic"],
         vec![
             "fleet",
-            "canister",
-            "list",
+            "show",
             "--app",
             "hello",
             "--fleet",
@@ -1480,21 +1390,21 @@ top_up_children = [{ child = "project_registry", below_cycles = 100, amount_cycl
 "#,
     )
     .unwrap();
-    let Output::Text(text) = crate::catalog::canisters(&path, None, None, false).unwrap() else {
+    let Output::Text(text) = crate::catalog::fleet_show(&path, None, None, false).unwrap() else {
         panic!("expected fleet table");
     };
     assert!(text.contains(
         "Eligible for parent top-ups: root → project_registry (below 100 cycles, add 200)\n"
     ));
-    let Output::Json(json) = crate::catalog::canisters(&path, None, None, true).unwrap() else {
+    let Output::Json(json) = crate::catalog::fleet_show(&path, None, None, true).unwrap() else {
         panic!("expected declared configuration");
     };
     assert_eq!(
-        json["configuration"]["config"]["top_up_children"],
+        json["config"]["top_up_children"],
         serde_json::json!([{ "child": "project_registry", "below_cycles": 100, "amount_cycles": 200 }])
     );
     assert_eq!(
-        json["configuration"]["config"]["canisters"]["project"]["parent"],
+        json["config"]["canisters"]["project"]["parent"],
         "project_registry"
     );
     assert!(!dir.join(".canic").exists());

@@ -20,7 +20,7 @@ selects both supplier packages and the matching Store protocol.
 
 Both workspaces select the published Store 0.15.2 runtime and protocol. Root uses IC Wire 0.34.5. Root uses the frame budgets published by the Store protocol for metadata and chunk transfer. The separately built Store runtime selects Wire 0.34.3 in its packaged lockfile. Install a fresh Store. The 0.15.0 runtime uses new stable artifact and settings records and refuses upgrades from 0.14.x and earlier. The following evidence applies to Store 0.6.0.
 A local Root-managed upgrade from 0.5.2 preserved the populated Store’s stable
-memory. [Qualification record](../qualification/history.md#wasm-store-052-to-060--2026-11-21)
+memory. [Qualification record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#wasm-store-052-to-060--2026-11-21)
 
 Store 0.6.0 used Storage 0.78 for its four named allocations. A fleet with the 0.3.3
 Store on Storage 0.74.1 must retain its qualified executable. Installing 0.4.0 over that directory traps during upgrade.

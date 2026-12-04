@@ -166,6 +166,7 @@ check-wire-endpoints:
 	bash vendor/toko-tooling/scripts/ci/check-api-baseline.sh apps/examples/user-directory/wire-baseline/user-directory -- \
 		cargo run --locked --quiet --manifest-path qualification/Cargo.toml -p canic-qualification --features inspection --example user_directory_manifests --
 	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --features inspection --test inspection
+	cargo test --locked --manifest-path qualification/Cargo.toml -p canic-directory-witness --features funding,inspection --lib mounted_funding_contracts
 	bash scripts/dev/test-wire-starter.sh
 	bash scripts/dev/test-wire-conformance.sh
 

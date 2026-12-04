@@ -175,6 +175,45 @@ fn installed(
     Ok(bound)
 }
 
+/// An original installation approval or its verified completion.
+#[derive(Debug, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum BootstrapReview {
+    /// Installation may be applied under this approval.
+    Create {
+        /// Digest of the original approval.
+        operation: String,
+        /// Bound installation inputs.
+        fleet_plan: Box<FleetPlan>,
+    },
+    /// All permanent installation receipts have been verified.
+    Unchanged {
+        /// Digest of the completed bootstrap.
+        operation: String,
+    },
+}
+
+impl TryFrom<FleetPlanning> for BootstrapReview {
+    type Error = Error;
+
+    fn try_from(plan: FleetPlanning) -> Result<Self> {
+        match plan {
+            FleetPlanning::Create {
+                operation,
+                fleet_plan,
+            } => Ok(Self::Create {
+                operation,
+                fleet_plan,
+            }),
+            FleetPlanning::Unchanged { operation } => Ok(Self::Unchanged { operation }),
+            _ => Err(Error::Blocked(
+                "bootstrap requires its original installation approval; inspect fleet status"
+                    .into(),
+            )),
+        }
+    }
+}
+
 /// Review only the permanent installation, reusing its retained digest on restart.
 /// # Errors
 /// Refuses conflicting identity, artifacts, configuration, or incomplete bindings.
@@ -183,7 +222,7 @@ pub fn bootstrap(
     config: &Path,
     fleet: &SelectedFleet,
     controller: &str,
-) -> Result<FleetPlanning> {
+) -> Result<BootstrapReview> {
     {
         let held = Store::open(journal)?;
         if let Some((id, plan)) = original(journal, fleet)? {
@@ -218,9 +257,9 @@ pub fn bootstrap(
             }
             let complete = bootstrap_complete(&dir, &plan, &receipts)?;
             return Ok(if complete {
-                FleetPlanning::Unchanged { operation: id }
+                BootstrapReview::Unchanged { operation: id }
             } else {
-                FleetPlanning::Create {
+                BootstrapReview::Create {
                     operation: id,
                     fleet_plan: Box::new(plan),
                 }
@@ -237,13 +276,7 @@ pub fn bootstrap(
             "bootstrap requires a fresh fleet or its original installation journal".into(),
         ));
     }
-    match fleet_plan::plan_bootstrap(journal, config, fleet, controller)? {
-        review @ (FleetPlanning::Create { .. } | FleetPlanning::Unchanged { .. }) => Ok(review),
-        _ => Err(Error::Blocked(
-            "bootstrap already exists with different installation inputs; inspect fleet status"
-                .into(),
-        )),
-    }
+    fleet_plan::plan_bootstrap(journal, config, fleet, controller)?.try_into()
 }
 
 /// Apply only an original bootstrap approval for the selected fleet.
@@ -276,6 +309,29 @@ pub async fn apply_bootstrap(
         store::put(&dir.join("bootstrap-approved"), id.as_bytes())?;
     }
     fleet_plan::execute(&dir, id, &plan, identity, icp, false).await
+}
+
+/// Apply or resume one bootstrap digest until complete or the wait window elapses.
+/// The last outcome can still be pending. Its original approval remains resumable.
+/// # Errors
+/// Propagates bootstrap verification and execution failures.
+pub async fn wait_for_bootstrap(
+    journal: &Path,
+    fleet: &SelectedFleet,
+    id: &str,
+    identity: &str,
+    icp: &Path,
+    timeout: std::time::Duration,
+    interval: std::time::Duration,
+) -> Result<ApplyOutcome> {
+    let start = std::time::Instant::now();
+    loop {
+        let outcome = apply_bootstrap(journal, fleet, id, identity, icp).await?;
+        if outcome.bootstrap_complete() || start.elapsed() >= timeout {
+            return Ok(outcome);
+        }
+        tokio::time::sleep(interval).await;
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -483,8 +539,9 @@ pub fn placement(
     placement_review(journal, config, fleet, controller, None)
 }
 
-// A missing legacy terms file cannot authorize replacing previously signed steps.
-fn refuse_legacy_placement(
+// Both journal generations can leave these records. Without their placement review,
+// the presence of any startup step fences a new approval, even before signing.
+fn refuse_orphaned_local_placement(
     config: &Path,
     local: &Path,
     journal: &Path,
@@ -496,7 +553,7 @@ fn refuse_legacy_placement(
             &fleet.app,
             &fleet.fleet,
             journal,
-            crate::local_fleet::LEGACY_PLACEMENT,
+            "found local placement evidence without its original review",
         )
     };
     let connection = local.join("connection.json");
@@ -558,7 +615,7 @@ fn placement_review(
         && matches!(fleet.config.network, crate::Network::Local { .. })
         && local.try_exists().map_err(supplier)?
     {
-        refuse_legacy_placement(config, &local, journal, fleet)?;
+        refuse_orphaned_local_placement(config, &local, journal, fleet)?;
     }
     if coordinator.is_none()
         && bootstrap.coordinator.is_none()
@@ -826,13 +883,7 @@ pub async fn apply_placement(
                 };
                 let client = step.network.client()?;
                 let target = crate::network::principal(&call.canister)?;
-                operation::controllers(&client, target, owner).await?;
-                if operation::module(&client, target).await? != module.sha256 {
-                    return Err(Error::Blocked(format!(
-                        "placement target {} differs from its installed module",
-                        slot.canister
-                    )));
-                }
+                operation::verify_install(&client, target, owner, &module.sha256).await?;
             }
         }
         steps::apply(journal, &location, &operation, &step, identity, icp).await?;
@@ -1068,7 +1119,7 @@ mod tests {
         let terms = local.join("pool-approvals.json");
         std::fs::write(&terms, b"unreadable original").unwrap();
         let refused = || {
-            refuse_legacy_placement(&config, local, &journal, &fleet)
+            refuse_orphaned_local_placement(&config, local, &journal, &fleet)
                 .unwrap_err()
                 .to_string()
         };
@@ -1081,6 +1132,27 @@ mod tests {
         .unwrap();
         assert!(refused().contains("canic fleet reset --app app --fleet local"));
         assert!(!journal.exists());
+        std::fs::remove_file(local.join("connection.json")).unwrap();
+        let held = Store::open(&journal).unwrap();
+        refuse_orphaned_local_placement(&config, local, &journal, &fleet).unwrap();
+        let (step, bytes) = application::call_plan(
+            &fleet,
+            "root",
+            "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+            crate::tests::input().signer,
+            vec![
+                "fleet-start".into(),
+                "configure_standby".into(),
+                "root".into(),
+            ],
+            application::Request {
+                method: "configure_standby".into(),
+                arguments: Vec::new(),
+            },
+        )
+        .unwrap();
+        steps::retain(&held, step, &bytes).unwrap();
+        assert!(refused().contains("canic fleet reset --app app --fleet local"));
     }
 
     #[test]

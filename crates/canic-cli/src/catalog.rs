@@ -89,33 +89,6 @@ pub(crate) fn app_show(path: &Path, app: Option<&str>, json: bool) -> Result<Out
     )))
 }
 
-pub(crate) fn canisters(
-    path: &Path,
-    app: Option<&str>,
-    fleet: Option<&str>,
-    json: bool,
-) -> Result<Output> {
-    let config = canic_host::load_fleet_declarations(path, app, fleet)?;
-    let (app, definition) = config.select_app(app)?;
-    let (fleet, declaration) = definition.fleet_declaration(fleet)?;
-    let canisters = definition.resolve_slots(declaration)?;
-    if json {
-        let configuration = match declaration.network {
-            FleetNetwork::Bound(_) => serde_json::json!(config.select(Some(app), Some(fleet))?),
-            FleetNetwork::Unbound(_) => {
-                let mut declared = serde_json::json!(declaration);
-                declared["canisters"] = serde_json::json!(canisters);
-                serde_json::json!({"app":app, "fleet":fleet, "config":declared})
-            }
-        };
-        return Ok(Output::Json(serde_json::json!({
-            "scope":"local configuration only", "config_path":path, "configuration":configuration,
-        })));
-    }
-    let title = format!("App: {app} · Fleet: {fleet}");
-    render_slots(&title, &canisters, declaration)
-}
-
 pub(crate) fn fleet_show(
     path: &Path,
     app: Option<&str>,

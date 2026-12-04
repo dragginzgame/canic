@@ -240,7 +240,7 @@ pub(super) fn child_completion(
     if !path.join("plan.json").try_exists().map_err(supplier)? {
         return Ok(None);
     }
-    let child = fleet.resolved_child(dir, root, store.ok_or_else(invalid)?, index)?;
+    let child = fleet.child_plan(root, store.ok_or_else(invalid)?, index, Some(dir))?;
     Ok(completed(&path, &child)?.map(|receipt| (child, receipt)))
 }
 
@@ -325,12 +325,16 @@ pub(super) fn load(
     ordered.sort_by_key(|(_, value)| value.created_at_ns);
     let mut last_created = fleet.root.created_at_ns;
     let mut latest_id = id.to_owned();
-    let mut pending = None;
-    for (operation, value) in &ordered {
-        if value.created_at_ns <= last_created {
+    let mut ordered = ordered.into_iter().peekable();
+    while let Some(&(operation, value)) = ordered.peek() {
+        if value.created_at_ns <= last_created
+            || value.network != fleet.root.network
+            || value.signer != fleet.root.signer
+        {
             return Err(invalid());
         }
         last_created = value.created_at_ns;
+        let path = store.operation(operation)?;
         if let PlanAction::CreateChild(owner) = &value.action {
             let name = value.deployment.as_ref().ok_or_else(invalid)?;
             if owner.root != root
@@ -342,24 +346,18 @@ pub(super) fn load(
                 || children
                     .iter()
                     .any(|c| c.plan.deployment == value.deployment)
-                || value.network != fleet.root.network
-                || value.signer != fleet.root.signer
                 || owner.source.store != store_binding
                 || owner.source.maintenance.as_ref()
                     != store_operation.as_ref().map(|s| &s.approval.attempt)
             {
                 return Err(invalid());
             }
-            let path = store.operation(operation)?;
             if let Some(receipt) = completed(&path, value)? {
                 children.push(Child::retained(&path, value.clone(), receipt)?);
-                latest_id = operation.clone();
-                continue;
+            } else {
+                break;
             }
-            pending = Some((operation.clone(), value.clone()));
-            break;
-        }
-        if let Some(owner) = value.store_upgrade_root() {
+        } else if let Some(owner) = value.store_upgrade_root() {
             let binding = &mut store_binding;
             if value.store_upgrade_sequence().ok_or_else(invalid)?
                 != (store_history.len() + usize::from(store_operation.is_some()) + 1) as u64
@@ -368,25 +366,18 @@ pub(super) fn load(
                 || value.target() != Some(&binding.canister)
                 || value.previous_module() != Some(&binding.module)
                 || value.deployment.as_ref() != Some(&fleet.store.deployment)
-                || value.network != fleet.root.network
-                || value.signer != fleet.root.signer
             {
                 return Err(invalid());
             }
-            if let Some((receipt, evidence)) =
-                crate::store_upgrade::receipt(&store.operation(operation)?, value)?
-            {
+            if let Some((receipt, evidence)) = crate::store_upgrade::receipt(&path, value)? {
                 binding.module = receipt.module_hash;
                 if let Some(previous) = store_operation.replace(evidence) {
                     store_history.push(previous);
                 }
-                latest_id = operation.clone();
-                continue;
+            } else {
+                break;
             }
-            pending = Some((operation.clone(), value.clone()));
-            break;
-        }
-        if let Some(expected) = value.maintenance() {
+        } else if let Some(expected) = value.maintenance() {
             if value.maintenance_store()
                 != Some(&store_custody(
                     &children,
@@ -398,78 +389,72 @@ pub(super) fn load(
                     .iter()
                     .eq(children.iter().map(|child| &child.custody))
                 || value.deployment != fleet.root.deployment
-                || value.network != fleet.root.network
-                || value.signer != fleet.root.signer
                 || value.target() != Some(&root)
                 || value.previous_module() != Some(&root_module)
             {
                 return Err(invalid());
             }
-            if completed(&store.operation(operation)?, value)?.is_none() {
-                pending = Some((operation.clone(), value.clone()));
+            if completed(&path, value)?.is_none() {
                 break;
             }
             root_module = value.artifact.sha256.clone();
-            latest_id = operation.clone();
-            continue;
+        } else {
+            let index = children
+                .iter()
+                .position(|c| c.plan.deployment == value.deployment)
+                .ok_or_else(invalid)?;
+            let child = &mut children[index];
+            if value.network != child.plan.network
+                || value.signer != child.plan.signer
+                || value.target() != Some(&child.receipt.canister)
+                || value.creation_cycles() != 0
+                || !value
+                    .management()
+                    .zip(child.plan.management())
+                    .is_some_and(|(new, old)| {
+                        new.root == old.root
+                            && new.root_module == root_module
+                            && new.slot == old.slot
+                            && new.source.store == store_binding
+                            && new.source.maintenance.as_ref()
+                                == store_operation.as_ref().map(|s| &s.approval.attempt)
+                            && new.execute_at_ns > child.dispatch
+                    })
+                || value.previous_module() != Some(&child.module)
+            {
+                return Err(Error::Invalid(
+                    "upgrade history is not an ordered child/slot/code chain".into(),
+                ));
+            }
+            let retained = managed::upgrade::evidence_with_source(&path, value)?;
+            let evidence = retained.as_ref().map(|(status, _)| status);
+            if let (Some(old), Some(new)) =
+                (child.version, evidence.and_then(|s| s.previous_version))
+                && new < old
+            {
+                return Err(invalid());
+            }
+            if checked_receipt(&path, value, |receipt| {
+                Ok(evidence
+                    .is_some_and(|s| s.phase == canic_management_protocol::upgrade::Phase::Ready)
+                    && value.target() == Some(&receipt.canister))
+            })?
+            .is_none()
+            {
+                break;
+            }
+            child.module = value.artifact.sha256.clone();
+            child.dispatch = value.management().expect("validated owner").execute_at_ns;
+            child.version = evidence.and_then(|s| s.observed_version);
+            let (evidence, source) = retained.ok_or_else(invalid)?;
+            child.sources.upgrades.push(source.ok_or_else(invalid)?);
+            child.custody.upgrades.push(evidence);
         }
-        let index = children
-            .iter()
-            .position(|c| c.plan.deployment == value.deployment)
-            .ok_or_else(invalid)?;
-        let child = &mut children[index];
-        if value.network != child.plan.network
-            || value.signer != child.plan.signer
-            || value.target() != Some(&child.receipt.canister)
-            || value.creation_cycles() != 0
-            || !value
-                .management()
-                .zip(child.plan.management())
-                .is_some_and(|(new, old)| {
-                    new.root == old.root
-                        && new.root_module == root_module
-                        && new.slot == old.slot
-                        && new.source.store == store_binding
-                        && new.source.maintenance.as_ref()
-                            == store_operation.as_ref().map(|s| &s.approval.attempt)
-                        && new.execute_at_ns > child.dispatch
-                })
-            || value.previous_module() != Some(&child.module)
-        {
-            return Err(Error::Invalid(
-                "upgrade history is not an ordered child/slot/code chain".into(),
-            ));
-        }
-        let path = store.operation(operation)?;
-        let retained = managed::upgrade::evidence_with_source(&path, value)?;
-        let evidence = retained.as_ref().map(|(status, _)| status);
-        if let (Some(old), Some(new)) = (child.version, evidence.and_then(|s| s.previous_version))
-            && new < old
-        {
-            return Err(invalid());
-        }
-        if checked_receipt(&path, value, |receipt| {
-            Ok(evidence
-                .is_some_and(|s| s.phase == canic_management_protocol::upgrade::Phase::Ready)
-                && value.target() == Some(&receipt.canister))
-        })?
-        .is_none()
-        {
-            pending = Some((operation.clone(), value.clone()));
-            break;
-        }
-        child.module = value.artifact.sha256.clone();
-        child.dispatch = value.management().expect("validated owner").execute_at_ns;
-        child.version = evidence.and_then(|s| s.observed_version);
-        let (evidence, source) = retained.ok_or_else(invalid)?;
-        child.sources.upgrades.push(source.ok_or_else(invalid)?);
-        child.custody.upgrades.push(evidence);
         latest_id = operation.clone();
+        ordered.next();
     }
-    if pending
-        .as_ref()
-        .is_some_and(|(id, _)| ordered.last().is_some_and(|(last, _)| last != id))
-    {
+    let pending = ordered.next().cloned();
+    if ordered.next().is_some() {
         return Err(Error::Invalid(
             "an unfinished fleet operation has a successor".into(),
         ));

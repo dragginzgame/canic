@@ -343,60 +343,37 @@ pub(crate) fn render(
 
 fn manager_notes(manager: &canic_host::FleetManager, details: bool) -> String {
     let mut output = String::new();
-    if let Some(status) = &manager.reported {
-        if details {
-            writeln!(
-                output,
-                "  Create/upload/install attempts: {}/{}/{}; child: {}",
-                status.attempts[0],
-                status.attempts[1],
-                status.attempts[2],
-                escape(status.worker.as_deref().unwrap_or("unresolved"))
-            )
-            .expect("writing to String");
-        }
-        if status.phase == canic_host::ManagementPhase::CreateIssued {
-            output.push_str("  Creation unresolved; no second creation is authorized.\n");
-        }
-        if let Some(failure) = &status.failure {
-            writeln!(output, "  Failure: {failure:?}").expect("writing to String");
-        }
+    if details && let Some(status) = &manager.reported {
+        writeln!(
+            output,
+            "  Create/upload/install attempts: {}/{}/{}; child: {}",
+            status.attempts[0],
+            status.attempts[1],
+            status.attempts[2],
+            escape(status.worker.as_deref().unwrap_or("unresolved"))
+        )
+        .expect("writing to String");
     }
-    if let Some(error) = &manager.observation_error {
-        writeln!(output, "  Observation: {}", escape(error)).expect("writing to String");
+    for warning in super::manager_warnings(manager) {
+        writeln!(output, "  {}", escape(&warning)).expect("writing to String");
     }
     if let Some(upgrade) = &manager.upgrade {
-        if let Some(status) = &upgrade.reported {
-            let phase = if status.approval.is_none() {
-                "not admitted".into()
-            } else {
-                format!("{:?}", status.phase)
-            };
-            writeln!(output, "  Upgrade: {phase}").expect("writing to String");
-            if details {
-                writeln!(
-                    output,
-                    "  Upload/install attempts: {}/{}; version: {} → {}",
-                    status.attempts[0],
-                    status.attempts[1],
-                    status
-                        .previous_version
-                        .map_or_else(|| "unknown".into(), |v| v.to_string()),
-                    status
-                        .observed_version
-                        .map_or_else(|| "unknown".into(), |v| v.to_string())
-                )
-                .expect("writing to String");
-            }
-            if let Some(failure) = &status.failure {
-                writeln!(output, "  Upgrade failure: {failure:?}").expect("writing to String");
-            }
-        } else {
-            output.push_str("  Upgrade: UNKNOWN\n");
-        }
-        if let Some(error) = &upgrade.observation_error {
-            writeln!(output, "  Upgrade observation: {}", escape(error))
-                .expect("writing to String");
+        writeln!(output, "  Upgrade: {}", super::upgrade_phase(upgrade))
+            .expect("writing to String");
+        if details && let Some(status) = &upgrade.reported {
+            writeln!(
+                output,
+                "  Upload/install attempts: {}/{}; version: {} → {}",
+                status.attempts[0],
+                status.attempts[1],
+                status
+                    .previous_version
+                    .map_or_else(|| "unknown".into(), |v| v.to_string()),
+                status
+                    .observed_version
+                    .map_or_else(|| "unknown".into(), |v| v.to_string())
+            )
+            .expect("writing to String");
         }
         if details {
             writeln!(

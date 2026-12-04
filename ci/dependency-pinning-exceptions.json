@@ -3,8 +3,8 @@
     "file": "qualification/Cargo.toml",
     "rule": "cargo-exact",
     "subject": "ic-relay",
-    "value": "=0.2.3",
-    "reason": "The peer qualification fixtures and workload frames use the matching reviewed Relay v0.2.3 source.",
+    "value": "=0.2.7",
+    "reason": "Peer recovery qualification fixes the registry release so both installed peers and the request generator use the same reviewed Relay frames.",
     "evidence": "qualification/README.md"
   }
 ]

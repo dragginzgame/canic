@@ -1,10 +1,10 @@
 //! Start and verify a persistent fleet through the existing deployment journal.
 use super::{exists, select_local, set_running};
-use crate::{Error, FleetPlanning, Network, Result, SelectedFleet, store, supplier};
+use crate::{Error, Network, Result, SelectedFleet, deployment::BootstrapReview, store, supplier};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// Progress from the active local startup operation.
@@ -95,7 +95,7 @@ async fn start_inner(
             &app,
             &fleet,
             &journal,
-            super::LEGACY_PLACEMENT,
+            "legacy local placement approvals require a fresh fleet",
         ));
     }
     super::require_complete_reset(&dir, &app, &fleet)?;
@@ -223,31 +223,25 @@ async fn start_inner(
     stage(StartupProgress::Working("Plan initial installation"));
     let (operation, pending) =
         match crate::deployment::bootstrap(&journal, path, &selected, &controller)? {
-            FleetPlanning::Create { operation, .. } => (operation, true),
-            FleetPlanning::Unchanged { operation } => (operation, false),
-            _ => {
-                return Err(Error::Blocked(
-                    "fleet deployment changed; review the explicit operation with canic fleet plan"
-                        .into(),
-                ));
-            }
+            BootstrapReview::Create { operation, .. } => (operation, true),
+            BootstrapReview::Unchanged { operation } => (operation, false),
         };
     if pending {
         stage(StartupProgress::Stage("Install fleet canisters"));
-        let deadline = Instant::now() + Duration::from_secs(90);
-        loop {
-            let outcome =
-                crate::deployment::apply_bootstrap(&journal, &selected, &operation, &identity, icp)
-                    .await?;
-            if outcome.bootstrap_complete() {
-                break;
-            }
-            if Instant::now() >= deadline {
-                return Err(Error::Blocked(format!(
-                    "installation {operation} pending; rerun fleet start to resume"
-                )));
-            }
-            tokio::time::sleep(Duration::from_millis(350)).await;
+        let result = crate::deployment::wait_for_bootstrap(
+            &journal,
+            &selected,
+            &operation,
+            &identity,
+            icp,
+            Duration::from_secs(90),
+            Duration::from_millis(350),
+        )
+        .await?;
+        if !result.bootstrap_complete() {
+            return Err(Error::Blocked(format!(
+                "installation {operation} pending; rerun fleet start to resume"
+            )));
         }
     } else {
         stage(StartupProgress::Stage("Reuse retained fleet installation"));
@@ -418,12 +412,13 @@ async fn installed_services(
         } else {
             root_id
         };
-        let (hash, controllers) = crate::fleet::observe(&client, target).await?;
-        if hash != installed[name].module || controllers != [expected] {
-            return Err(Error::Blocked(format!(
-                "{name} differs from its approved Wasm or controller; inspect fleet status"
-            )));
-        }
+        crate::operation::verify_install(
+            &client,
+            crate::network::principal(target)?,
+            expected,
+            &installed[name].module,
+        )
+        .await?;
     }
     stage(StartupProgress::Checks {
         stage: "Verify installed canisters",

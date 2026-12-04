@@ -2,6 +2,24 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.303.0] - 2026-12-04
+
+### 🛠️ Operator tools
+
+- Local startup and guided deployment share bootstrap polling and certified installation checks. Bootstrap review returns the original creation approval or its verified completion. Browser and terminal reports use the same upgrade phases and unresolved creation warnings. From a configured workspace, inspect current progress with `canic fleet status`.
+- Use `fleet show` for declared topology, bindings, frontend and standby policy. This replaces `fleet canister list`. Scripts can read slots from `.config.canisters` in the existing `fleet show` JSON. Fleet planning resolves child installation terms before validation and compares desired artifacts once across fresh planning and resume.
+
+From a workspace with a declared counter fleet, inspect its configuration offline:
+
+```sh
+canic fleet show --app counter --fleet local
+canic fleet show --app counter --fleet local --json
+```
+
+### 📦 Dependencies
+
+- Fleet builds select the Wasm Store runtime and protocol at 0.15.4. Host selects Query Topology 0.110.17. Release preparation uses the standalone ic-cargo-metadata 0.1.4 editor with Toko Tooling 0.47.6.
+
 ## [0.302.2] - 2026-12-03
 
 ### 🛠️ Operator tools

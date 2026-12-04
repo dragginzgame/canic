@@ -310,7 +310,8 @@ impl FleetPlan {
                 crate::PlanAction::Create { .. } | crate::PlanAction::CreateRootOnSubnet { .. }
             )
             || matches!(self.root.action, crate::PlanAction::Create {bootstrap: Some(policy), ..} | crate::PlanAction::CreateRootOnSubnet {bootstrap: Some(policy), ..} if policy.services as usize != self.children.len())
-            || self.root.creation_cycles() / 1_000_000_000_000 <= self.children.len() as u64
+            || self.root.creation_cycles() / canic_management_protocol::CREATION_CYCLES
+                <= self.children.len() as u64
             || self
                 .children
                 .iter()
@@ -447,26 +448,36 @@ impl FleetPlan {
             .is_some_and(|root| root.app == name.app && root.fleet == name.fleet)
     }
 
-    fn child_plan(&self, receipt: &Receipt, store: &Receipt, slot: ChildId) -> Result<Plan> {
+    fn child_plan(
+        &self,
+        receipt: &Receipt,
+        store: &Receipt,
+        slot: ChildId,
+        installation: Option<&Path>,
+    ) -> Result<Plan> {
         let child = self.child(slot)?;
         self.verify_root_receipt(receipt)?;
+        let mut owner = ManagedOwner {
+            child_evidence_only: false,
+            arguments: Vec::new(),
+            upgrade_hooks: child.upgrade_hooks,
+            reserved_child: None,
+            upgrade_attempt: None,
+            source: self.source(receipt, store, slot)?,
+            slot,
+            root: receipt.canister.clone(),
+            root_module: self.root.artifact.sha256.clone(),
+            execute_at_ns: child.execute_at_ns,
+        };
+        if let Some(dir) = installation {
+            self.resolve_child_install(dir, receipt, child, &mut owner)?;
+        }
         let plan = Plan {
             version: plan::APPROVAL_VERSION,
             network: self.root.network.clone(),
             signer: self.root.signer.clone(),
             artifact: child.artifact.clone(),
-            action: crate::PlanAction::CreateChild(ManagedOwner {
-                child_evidence_only: false,
-                arguments: Vec::new(),
-                upgrade_hooks: child.upgrade_hooks,
-                reserved_child: None,
-                upgrade_attempt: None,
-                source: self.source(receipt, store, slot)?,
-                slot,
-                root: receipt.canister.clone(),
-                root_module: self.root.artifact.sha256.clone(),
-                execute_at_ns: child.execute_at_ns,
-            }),
+            action: crate::PlanAction::CreateChild(owner),
             created_at_ns: self.root.created_at_ns,
             expires_at_ns: self.root.expires_at_ns,
             deployment: Some(child.deployment.clone()),
@@ -475,21 +486,14 @@ impl FleetPlan {
         Ok(plan)
     }
 
-    fn resolved_child(
+    fn resolve_child_install(
         &self,
         dir: &Path,
         receipt: &Receipt,
-        store: &Receipt,
-        slot: ChildId,
-    ) -> Result<Plan> {
-        let mut plan = self.child_plan(receipt, store, slot)?;
-        if self.prepares_role_key()
-            && let crate::PlanAction::CreateChild(owner) = &mut plan.action
-        {
-            owner.child_evidence_only = true;
-            plan.validate()?;
-        }
-        let definition = self.child(slot)?;
+        definition: &FleetChild,
+        owner: &mut ManagedOwner,
+    ) -> Result<()> {
+        owner.child_evidence_only = self.prepares_role_key();
         let application = definition.receiver.as_ref().map_or_else(
             || definition.install_input.clone().unwrap_or_default(),
             |input| input.application.clone(),
@@ -514,9 +518,7 @@ impl FleetPlan {
         } else {
             None
         };
-        if self.issuer_service.as_ref() == Some(&definition.deployment.canister)
-            && let crate::PlanAction::CreateChild(owner) = &mut plan.action
-        {
+        if self.issuer_service.as_ref() == Some(&definition.deployment.canister) {
             owner.reserved_child.clone_from(&reserved);
             owner.child_evidence_only = true;
         }
@@ -543,14 +545,11 @@ impl FleetPlan {
         } else {
             definition.service_install(&self.root.signer, application)?
         };
-        if let Some(arguments) = arguments
-            && let crate::PlanAction::CreateChild(owner) = &mut plan.action
-        {
+        if let Some(arguments) = arguments {
             owner.child_evidence_only = true;
             owner.arguments = arguments;
-            plan.validate()?;
         }
-        Ok(plan)
+        Ok(())
     }
 
     pub(crate) fn store_plan(&self, receipt: &Receipt) -> Result<Plan> {
@@ -658,7 +657,7 @@ pub(crate) fn verify_artifacts(dir: &Path, id: &str, value: &FleetPlan) -> Resul
             )),
         };
         if planned {
-            let expected = value.resolved_child(dir, root, store, index)?;
+            let expected = value.child_plan(root, store, index, Some(dir))?;
             if plan::load_header(&path, &expected.digest()?)? != expected {
                 return Err(invalid());
             }
@@ -1267,7 +1266,7 @@ pub(crate) async fn execute(
             &definition.release,
             true,
         )?;
-        let child = value.resolved_child(dir, &root, &store, index)?;
+        let child = value.child_plan(&root, &store, index, Some(dir))?;
         let outcome = run(&dir.join(record::child_leaf(index)), &child, MISSING_CHILD).await?;
         outcomes.push(crate::operation::ChildOutcome {
             name: definition.deployment.canister.clone(),
@@ -1453,7 +1452,7 @@ fn retained_child_plan(dir: &Path, value: &FleetPlan, index: ChildId) -> Result<
     }
     let root = root_receipt(dir, value)?.ok_or_else(invalid)?;
     let store = store_receipt(dir, value)?.ok_or_else(invalid)?;
-    value.resolved_child(dir, &root, &store, index).map(Some)
+    value.child_plan(&root, &store, index, Some(dir)).map(Some)
 }
 
 fn retained_store_plan(dir: &Path, value: &FleetPlan) -> Result<Option<Plan>> {

@@ -1,6 +1,6 @@
 //! A ready registry instance can acquire its own child under one immutable grant.
 use super::super::{Artifact, State};
-use super::{STATE, api, create, delivery, payment, placement};
+use super::{STATE, api, create, delivery, payment, resolve_claim};
 use canic::sharding::{Allocation, Placement};
 use canic_management_protocol::application::Arguments;
 use canic_management_protocol::{Phase, Refusal, children::ChildId, stored};
@@ -149,16 +149,12 @@ pub(super) fn request(canister_type: &str, paid: Option<payment::Settlement>) ->
         }
         if let Some(&(slot, generation)) = r.children.get(&parent.generation) {
             let journal = &state.journal.rows()[&slot].0;
-            return Err(placement::resolve(
-                Allocation {
-                    slot: slot.index() as u32,
-                    generation,
-                },
+            return Err(resolve_claim(
+                state,
+                slot,
+                generation,
                 journal.worker.as_deref(),
-                state.artifact.rows()[&slot]
-                    .sources()
-                    .map(|s| s.creation.operation),
-                journal,
+                false,
             ));
         }
         if r.children.len() >= r.grant.maximum as usize {

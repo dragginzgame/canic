@@ -420,7 +420,7 @@ login table refuses a new slot even when the receiver has spare session capacity
 One issuer with 10,000 accounts using one device slot each needs 10,000 rows.
 Eight used slots per account would need 80,000. The installed test qualified
 10,000 single-slot accounts with at most 32 active sessions. See the
-[0.51 checkpoint measurement](../qualification/history.md#ic-auth-051-stable-receivers--2026-11-26)
+[0.51 checkpoint measurement](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#ic-auth-051-stable-receivers--2026-11-26)
 before choosing a larger limit.
 
 Canic reopens the receiver with its saved install policy. Editing fleet TOML
@@ -730,7 +730,7 @@ only passive contracts; `auth-enrollment` selects `receiver-stable` and
 `ed25519-verification`. Only the qualification application's issuer additionally
 selects `issuer-stable` and Platform's local signing API. No sibling edits, source copies or supplier publication
 are required. The exact tested artifact is recorded in
-[qualification history](../qualification/history.md).
+[qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).
 
 Application signing and the native test verifier now select registry Platform
 0.35.1's `ed25519` capability as `ic-platform-crypto`. Enrollment and the qualification issuer both call `canic::entropy::fresh(300)`.

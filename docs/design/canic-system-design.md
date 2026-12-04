@@ -2,8 +2,8 @@
 
 For shipped commands and tested fleet behavior, start with the [current command contract](#current-command-contract) and [qualification guide](../../qualification/README.md). For planned work, see the [delivery plan](#16-delivery-plan-with-deletion-gates), [deferred ideas](#18-deferred-ideas-and-paused-slices) and [open design decisions](#19-decisions-required-before-implementation).
 
-Status: accepted architectural basis; implementation is working toward M2, with narrow M3 autonomy and preservation paths qualified. See the [current qualification scope](../../qualification/README.md) and [dated evidence](../qualification/history.md). Retiring milestone names from test packages does not declare a milestone gate complete.
-Date: 2026-11-14. Domain/configuration consistency reviewed against the implemented CLI; see the [review evidence](../qualification/history.md#domain-and-configuration-review).
+Status: accepted architectural basis; implementation is working toward M2, with narrow M3 autonomy and preservation paths qualified. See the [current qualification scope](../../qualification/README.md) and [dated evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md). Retiring milestone names from test packages does not declare a milestone gate complete.
+Date: 2026-11-14. Domain/configuration consistency reviewed against the implemented CLI; see the [review evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#domain-and-configuration-review).
 
 Naming: Canic is this fresh rewrite. Legacy Canic is the predecessor now hosted
 as [canic-legacy](https://github.com/dragginzgame/canic-legacy). Historical package
@@ -331,7 +331,7 @@ and artifact custody budgets. The installed CLI qualifies both children through
 creation, independent upgrades, recovery and fleet views. Root maintenance
 compares complete custody for all service slots, including Empty. General trees and
 subtree operations remain unqualified. See the
-[managed-child evidence](../qualification/history.md#managed-child-cli-approval).
+[managed-child evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#managed-child-cli-approval).
 
 Host accepts version 1 approvals with an explicit operation contract. The contract
 also separates approval digests across fleet plans, Root and Store operations,
@@ -596,6 +596,7 @@ writing. The mutation history includes `0940d5223cf6a0ddc4ded8ff66e6eeea41d49b45
 TOML remained the source contract through these application-model changes.
 Retain the rewrite's smaller discovery scope and typed validation; use the
 supplier's syntax-aware editing rather than legacy line-oriented mutation.
+The declaration tree is read through `fleet show`. It resolves configured slots even before a local network is bound. Live inventory remains under `fleet status`, `fleet standby-pool` and `fleet retiring`.
 Regression coverage preserves malformed-input refusal, existing-source integrity,
 duplicate identities, symlink exclusion and unchanged retained authority.
 
@@ -616,6 +617,9 @@ Toko’s fixture uses the selected ICP identity to supply simulator-only cycles 
 The six runnable examples use their checked-in app declarations. From the repository root, the operator selects an example with `--app`, starts its persistent local fleet with `canic fleet start`, and serves the shared console with `canic fleet status --serve`. Restart reuses its simulator identities, install inputs and original finite pool approvals. Each named application service may supply bounded install bytes through `service_install_args`. The fleet plan retains those exact bytes before Root exists, applies the selected receiver or service envelope at installation and refuses a changed input on replan. The legacy local startup and trust review below applies to these same persistence boundaries.
 
 Persistent local shard and registry fleets default to a seven-day growth window. A fleet can set `local_placement_window_secs` to 301–604800 seconds. Absolute declarations require deadlines for every shard and registry. First startup binds the operator, duration and covered terms. The placement review fixes the absolute deadline for those grants and the registry singleton. Persistent local fleets such as Toko local that were first started with a placement window by Host 0.286.0 through 0.300.x may have a first-start deadline in controller.json. Host 0.301.0 introduced review-time deadlines. Keep the earlier reader while these local fleets are supported. Remove it when the last such fleet has been explicitly archived or retired. Reopening an earlier record must preserve its original deadline. A completed fleet can restart after expiry and report its expired grants. Growth requires separate authorization. An operator can discard an unused placement review under the original journal lock, preserving its digest and bytes. A retained or prepared step fences replacement. A separate fleet gets its own binding. Worker pools normally require an absolute deadline. A persistent local worker pool can explicitly set `local_no_expiry = true` to give its hub the lifetime worker and cycle allowances with the maximum representable IC timestamp. Restart preserves those approved limits. Standby approvals retain their existing deadlines. The operator can inspect the bound deadline in local startup output and the connection record. The legacy placement review at `377fbceb` below covers durable allocation identity. Installation-relative authority belongs to the current local Host, which owns the operator binding and journal.
+
+Local Host 0.302.1 (commit `339291c`) replaced the old placement importer with a refusal. When the placement review is missing, a saved pool approval, a nonempty connection approval list, or a journaled startup call is sufficient to block a fresh review. Modern placement steps also use the `fleet-start` command record. This check covers interrupted installations independently of their age. A normal restart uses its retained review first. An operator can archive a disposable local fleet with `fleet reset`; a custom journal outside the archive scope must be preserved with its simulator state.
+
 
 During local startup, Canic submits the signed calls and reports deployment progress. It forwards interactive signer prompts and failures. Pass `-v` or `--verbose` to `canic fleet start` to see ICP’s full sign-only transcript. Canic owns the ICP transcript rules and signed-request validation. Interactive child execution belongs in `ic-host-process`. Canic uses the foreground runner in `ic-host-process` 0.81.7. The runner inherits stdin and preserves the signer’s stdout redirect to stderr, so `--json` stdout contains only the CLI result. Canic observes signer stderr separately and forwards prompts as they arrive. [IC Tooling #21](https://github.com/dragginzgame/ic-tooling/issues/21)
 
@@ -748,7 +752,7 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | List local declarations | `canic app list`, `canic fleet list`, optionally `--app APP` for fleets |
 | Add a deployment declaration | `canic fleet init FLEET --app APP --network NETWORK` resolves the app definitions with no existing-ID bindings, without creating canisters or journals |
 | Define reusable canisters | `canic app canister add SLOT --app APP [--type TYPE] [--parent SLOT] [--wasm PATH]`, `canic app canister list --app APP`; app-owned topology and artifact inputs, shared by all fleets |
-| Bind and list deployment identities | `canic fleet canister bind SLOT --app APP --fleet FLEET --id PRINCIPAL`, `canic fleet canister list --app APP --fleet FLEET`; observation declarations only, never controller or deployment approval; unknown definitions, occupied bindings and conflicting membership refuse |
+| Bind and list deployment identities | `canic fleet canister bind SLOT --app APP --fleet FLEET --id PRINCIPAL`, `canic fleet show --app APP --fleet FLEET`; observation declarations only, never controller or deployment approval; unknown definitions, occupied bindings and conflicting membership refuse |
 | Review and execute a starter fleet or one deployment | `canic fleet plan --controller PRINCIPAL` selects fleet creation, publication or the next installation approval; `--canister SLOT` selects one deployment; `canic fleet apply DIGEST` resumes that exact approval |
 | Investigate or continue the original operation | `canic fleet status DIGEST`, `canic fleet apply DIGEST` |
 | Inspect fleet declarations offline | `canic fleet show` |
@@ -1477,7 +1481,7 @@ a state cascade cannot install code or imply an atomic distributed upgrade.
 
 First qualify two sibling branches, a grandchild, repeated types, a failed/lost
 reply and retry, stale delivery, upgrade recovery and concurrent child admission.
-The [legacy evaluation](../qualification/history.md#cascading-and-workflow-scope-review)
+The [legacy evaluation](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#cascading-and-workflow-scope-review)
 records source/history evidence and the differences needing new qualification.
 
 ### Memory and scheduling
@@ -2310,7 +2314,7 @@ and test adapter alignment in [IC Tooling #359](https://github.com/dragginzgame/
 
 The first local Canic implementation now explicitly mounts Root and profile-manager
 management methods through `canic_management::mount_endpoints!`, using the existing
-Platform hooks and Wire codec API. Its [installed evidence](../qualification/history.md#endpoint-composition-ownership-decision)
+Platform hooks and Wire codec API. Its [installed evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#endpoint-composition-ownership-decision)
 covers admission and reply rollback. This fixed management adapter does not yet
 supply general actor declarations or catalogue generation; supplier retirement
 remains separate work.
@@ -2650,7 +2654,7 @@ Root/Store/app creation, multiple coexisting versions, interrupted upload/resume
 hash/version conflicts, quota exhaustion, cache reconstruction, pin/deletion
 races, operator-absent installation and independent Root/Store maintenance.
 Adapt the applicable legacy regression cases recorded in the
-[Store decision evidence](../qualification/history.md#versioned-wasm-store-decision-2026-11-15).
+[Store decision evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#versioned-wasm-store-decision-2026-11-15).
 Integrate through the existing fleet plan/apply/status owners, not a second
 deployment engine or an unqualified set of parallel CLI commands.
 
@@ -3269,7 +3273,7 @@ Record accepted workload bounds before claiming scale: occupied subnets, physica
 
 These are implementation milestones after design acceptance, not a version allocation or authorization to release the old repository. Each is a coherent outcome with its own narrow checks and a team-usable result. Deliver runnable increments within milestones instead of withholding the CLI until the architecture is complete. M0 produces a concrete walkthrough and small executable provider experiments; M1 completes the first product deployment loop. Do not create a package or framework solely to prepare for a later milestone.
 
-The [M0 decision and evidence record](../qualification/history.md) scopes the initial investigation. Section 17 governs admission: a later milestone names a possible delivery boundary, not permission to implement every integration with a documented owner.
+The [M0 decision and evidence record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md) scopes the initial investigation. Section 17 governs admission: a later milestone names a possible delivery boundary, not permission to implement every integration with a documented owner.
 
 The first fleet CLI finish line is M2: initialize an app/fleet, build and review
 one plan for its declared tree, apply it, repeat with no unnecessary effects,

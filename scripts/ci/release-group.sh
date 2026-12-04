@@ -12,7 +12,7 @@ case "$group" in
 esac
 metadata_editor() {
     bash vendor/toko-tooling/scripts/dev/install-rust-tools.sh "$@" --consumer "$PWD" \
-        --package ic-build --version 0.84.1 --bin ic-build-release-metadata --profile debug --features cli
+        --package ic-cargo-metadata --version 0.1.4 --bin ic-cargo-metadata --profile debug
 }
 
 case "$1" in

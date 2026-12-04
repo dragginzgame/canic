@@ -1,8 +1,6 @@
 //! Add infrastructure on another subnet under the original operator's fleet lock.
 use super::{Enrollment, PlacementReview, enrollment, original, placement_review};
-use crate::{
-    Error, FleetPlan, FleetPlanning, Network, Result, SelectedFleet, fleet_plan, store, supplier,
-};
+use crate::{Error, FleetPlan, Network, Result, SelectedFleet, fleet_plan, store, supplier};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
@@ -133,7 +131,7 @@ impl SubnetDeployment {
     /// Review the original bounded infrastructure installation.
     /// # Errors
     /// Refuses a changed or missing reservation.
-    pub fn bootstrap(&self, config: &Path) -> Result<FleetPlanning> {
+    pub fn bootstrap(&self, config: &Path) -> Result<super::BootstrapReview> {
         let retained = match &self.retained {
             Some(retained) => Some(Cow::Borrowed(retained)),
             // The same handle may have published the reservation on a previous review.
@@ -153,33 +151,28 @@ impl SubnetDeployment {
                 ));
             }
             return Ok(if fleet_plan::store_receipt(&dir, plan)?.is_some() {
-                FleetPlanning::Unchanged {
+                super::BootstrapReview::Unchanged {
                     operation: id.clone(),
                 }
             } else {
                 let (operation, fleet_plan) = retained.into_owned();
-                FleetPlanning::Create {
+                super::BootstrapReview::Create {
                     operation,
                     fleet_plan,
                 }
             });
         }
-        let review = fleet_plan::plan_subnet(
+        let review: super::BootstrapReview = fleet_plan::plan_subnet(
             &self.journal,
             config,
             &self.fleet,
             &self.operator,
             &self.parent,
-        )?;
+        )?
+        .try_into()?;
         let id = match &review {
-            FleetPlanning::Create { operation, .. } | FleetPlanning::Unchanged { operation } => {
-                operation
-            }
-            _ => {
-                return Err(Error::Blocked(
-                    "subnet bootstrap requires its original creation approval".into(),
-                ));
-            }
+            super::BootstrapReview::Create { operation, .. }
+            | super::BootstrapReview::Unchanged { operation } => operation,
         };
         store::put_json(&self.reservation, id)?;
         Ok(review)

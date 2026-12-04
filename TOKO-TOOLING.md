@@ -54,6 +54,12 @@ as the collection grows rather than accumulating unrelated files at its root.
 Use topics such as architecture, design and operations as needed; do not create
 empty directories or require a `docs/<product-name>/` wrapper.
 
+- Keep instructions, designs and qualification guides focused on supported work.
+  Remove superseded setup recipes, completed migration plans and routine delivery
+  narratives when their replacement ships. Check incoming links and carry forward
+  any current constraint, unresolved decision or recovery instruction. Use the
+  owning changelog for shipped changes and a commit-pinned link when a specific
+  historical measurement or receipt is still needed.
 - Keep root `TOKO-TOOLING.md` as the small installed baseline and `AGENTS.md`
   as the local overlay. Read shared guides, detailed rules, audit procedures and
   task catalogs through immutable upstream links. Do not vendor, paraphrase into
@@ -1190,6 +1196,13 @@ supplying owner. Do not create a waiting issue in every consumer; separate
 consumer issues need distinct actionable work. Apply the
 [dependency finding rule](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/engineering-details.md#shared-dependency-findings).
 
+When a user asks to see, review or fix issues, default to issues assigned to their
+GitHub login when it can be identified locally. An explicit issue number, assignee
+or request for a broader list takes precedence. When the user asks to file an issue in any repository,
+use `gh` to identify the current user on the target GitHub host and assign the
+issue to that login. If the login is unknown, leave the issue unassigned.
+Explicit assignment instructions take precedence.
+
 Use owning GitHub issues for follow-up; no parallel local trackers. CI/issue
 maintenance and scheduled work run only when activated. Read [feedback details](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/engineering-details.md#feedback-and-handoff)
 when reporting findings across repositories or maintaining issues.
@@ -1202,5 +1215,8 @@ Keep the current handoff a replacement summary of accepted scope, active blocker
 next actions and latest relevant evidence. Aim for 50–100 lines; trim above 150
 on the next update while preserving unresolved safety/recovery facts. Link
 canonical evidence instead of copying logs, test inventories or final reports.
+Replace the handoff in place as work changes. Remove superseded handoffs from
+maintained docs, including dated and mid-version copies. The owning changelog
+records release changes and Git history preserves earlier committed handoffs.
 Read [handoff retention details](https://github.com/dragginzgame/toko-tooling/blob/a716b501274678a8ebf163ef576bbb549e974acd/rules/engineering-details.md#repository-handoff-files)
 when trimming historical content. Do not create a handoff file just for ceremony.

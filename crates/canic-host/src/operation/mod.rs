@@ -249,6 +249,21 @@ pub(crate) async fn module(client: &ReadClient, canister: Principal) -> Result<S
     ))
 }
 
+pub(crate) async fn verify_install(
+    client: &ReadClient,
+    target: Principal,
+    owner: &str,
+    expected_hash: &str,
+) -> Result<()> {
+    controllers(client, target, owner).await?;
+    if module(client, target).await? != expected_hash {
+        return Err(Error::Blocked(format!(
+            "installed module for {target} differs from its approval"
+        )));
+    }
+    Ok(())
+}
+
 /// Apply or resume precisely the named plan using ICP CLI only for offline signing.
 ///
 /// # Errors

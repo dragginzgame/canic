@@ -578,21 +578,35 @@ fn resolve(
     slot: ChildId,
     generation: [u8; 32],
 ) -> Placement {
+    resolve_claim(
+        state,
+        slot,
+        generation,
+        ledger.principals[shard_index(slot)].as_deref(),
+        state.pools.retirements.contains_key(&slot),
+    )
+}
+
+fn resolve_claim(
+    state: &super::State,
+    slot: ChildId,
+    generation: [u8; 32],
+    principal: Option<&str>,
+    unavailable: bool,
+) -> Placement {
     let allocation = Allocation {
         slot: u32::try_from(slot.index()).unwrap(),
         generation,
     };
-    let principal = ledger.principals[shard_index(slot)].as_deref();
-    if state.pools.retirements.contains_key(&slot) {
+    if unavailable {
         return Placement::Unavailable(allocation, principal.map(str::to_owned));
     }
-    let generation = state.artifact.rows()[&slot]
-        .sources()
-        .map(|s| s.creation.operation);
     placement::resolve(
         allocation,
         principal,
-        generation,
+        state.artifact.rows()[&slot]
+            .sources()
+            .map(|source| source.creation.operation),
         &state.journal.rows()[&slot].0,
     )
 }
@@ -997,16 +1011,12 @@ pub fn lookup_instance(request: &[u8; 32]) -> Placement {
         };
         let claim = &state.pools.projects[index];
         let slot = ChildId::INSTANCES[index];
-        placement::resolve(
-            Allocation {
-                slot: slot.index() as u32,
-                generation: claim.generation,
-            },
+        resolve_claim(
+            state,
+            slot,
+            claim.generation,
             claim.principal.as_deref(),
-            state.artifact.rows()[&slot]
-                .sources()
-                .map(|s| s.creation.operation),
-            &state.journal.rows()[&slot].0,
+            false,
         )
     })
 }

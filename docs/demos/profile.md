@@ -35,13 +35,13 @@ The journal resolves to the same repository-root `.canic` directory. For explici
 read-only inspection from the repository root:
 
 ```sh
-canic fleet canister list --config qualification/fixtures/profile/canic.toml
+canic fleet show --config qualification/fixtures/profile/canic.toml
 canic fleet status --config qualification/fixtures/profile/canic.toml
 ```
 
 No canister has been stopped, deleted, reassigned or reinstalled by retirement.
 Existing journals, approval digests and controller authority remain unchanged.
-The [qualification history](../qualification/history.md#profile-mainnet-deployment-and-preservation)
+The [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#profile-mainnet-deployment-and-preservation)
 retains the actual deployment and preservation evidence.
 
 ## Store-backed profile fleet

@@ -235,34 +235,25 @@ fn render(snapshot: &Fleet, routes: &str) -> String {
             .expect("String write");
             if let Some(status) = &manager.reported {
                 write!(html, "<p>Creation phase: <strong>{:?}</strong></p><p>Create / upload / install attempts: {} / {} / {}</p><div class=topology><code>{}</code><span class=arrow>↓ reports child</span><code>{}</code></div>", status.phase, status.attempts[0], status.attempts[1], status.attempts[2], escape(&manager.manager), escape(status.worker.as_deref().unwrap_or("No reported principal"))).expect("writing to String");
-                if status.phase == canic_host::ManagementPhase::CreateIssued {
-                    html.push_str("<p class=warning>Creation outcome unresolved. The original 1T attachment remains uncertain unless a correlated refund is retained. No second creation is authorized.</p>");
-                }
-                if let Some(error) = &status.failure {
-                    write!(html, "<p class=warning>{error:?}</p>").expect("writing to String");
-                }
             }
-            if let Some(error) = &manager.observation_error {
-                write!(html, "<p class=warning>{}</p>", escape(error)).expect("writing to String");
+            for warning in manager_warnings(manager) {
+                write!(html, "<p class=warning>{}</p>", escape(&warning))
+                    .expect("writing to String");
             }
             if let Some(upgrade) = &manager.upgrade {
+                write!(
+                    html,
+                    "<p>Upgrade phase: <strong>{}</strong></p>",
+                    upgrade_phase(upgrade)
+                )
+                .expect("writing to String");
                 if let Some(status) = &upgrade.reported {
-                    let phase = if status.approval.is_none() {
-                        "not admitted".into()
-                    } else {
-                        format!("{:?}", status.phase)
-                    };
-                    write!(html, "<p>Upgrade phase: <strong>{phase}</strong></p><p>Upload / install attempts: {} / {}</p>", status.attempts[0], status.attempts[1]).expect("writing to String");
-                    if let Some(failure) = &status.failure {
-                        write!(html, "<p class=warning>Upgrade failure: {failure:?}</p>")
-                            .expect("writing to String");
-                    }
-                } else {
-                    html.push_str("<p>Upgrade phase: <strong>UNKNOWN</strong></p>");
-                }
-                if let Some(error) = &upgrade.observation_error {
-                    write!(html, "<p class=warning>{}</p>", escape(error))
-                        .expect("writing to String");
+                    write!(
+                        html,
+                        "<p>Upload / install attempts: {} / {}</p>",
+                        status.attempts[0], status.attempts[1]
+                    )
+                    .expect("writing to String");
                 }
                 write!(
                     html,
@@ -435,6 +426,38 @@ pub(crate) fn publish(
         crate::view::serve_report(&path, port, open, console.as_deref())?;
     }
     Ok(())
+}
+
+fn upgrade_phase(upgrade: &canic_host::FleetUpgrade) -> String {
+    match &upgrade.reported {
+        None => "UNKNOWN".into(),
+        Some(status) if status.approval.is_none() => "not admitted".into(),
+        Some(status) => format!("{:?}", status.phase),
+    }
+}
+
+fn manager_warnings(manager: &canic_host::FleetManager) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if let Some(status) = &manager.reported {
+        if status.phase == canic_host::ManagementPhase::CreateIssued {
+            warnings.push("Creation outcome unresolved. No second creation is authorized.".into());
+        }
+        if let Some(failure) = &status.failure {
+            warnings.push(format!("Failure: {failure:?}"));
+        }
+    }
+    if let Some(error) = &manager.observation_error {
+        warnings.push(format!("Observation: {error}"));
+    }
+    if let Some(upgrade) = &manager.upgrade {
+        if let Some(failure) = upgrade.reported.as_ref().and_then(|s| s.failure.as_ref()) {
+            warnings.push(format!("Upgrade failure: {failure:?}"));
+        }
+        if let Some(error) = &upgrade.observation_error {
+            warnings.push(format!("Upgrade observation: {error}"));
+        }
+    }
+    warnings
 }
 
 fn child_label(index: &ReportIndex, manager: &canic_host::FleetManager) -> String {

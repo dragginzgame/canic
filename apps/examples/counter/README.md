@@ -11,7 +11,7 @@ From this directory with the Canic CLI installed:
 
 ```sh
 canic app canister list
-canic fleet canister list --fleet local
+canic fleet show --fleet local
 canic app build
 canic artifact inspect artifacts/counter.wasm
 ```
