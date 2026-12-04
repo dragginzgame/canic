@@ -2,6 +2,12 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.2] - 2026-12-04
+
+- Carries the 0.304.1 CLI and Host changes and selects the corrected 0.304.1 runtime release for their Canic dependencies.
+
+The 0.304.1 tag reached GitHub. Its combined publication gate stopped before registry upload.
+
 ## [0.304.1] - 2026-12-04
 
 - Inspect a named source subnet’s retained role membership and submit an exact revision to its Coordinator. The [operator workflow](../../docs/demos/root.md#trust-a-role-from-another-subnet-group) covers approval, rotation and withdrawal. [Canic #218 — Support receiver-bound role calls between enrolled subnet Roots](https://github.com/dragginzgame/canic/issues/218)

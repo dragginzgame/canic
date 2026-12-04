@@ -1044,10 +1044,10 @@ async fn catalog_journey(reject_install: bool) {
         let install = expired.children[position].journal.upgrades.last().unwrap();
         assert_eq!(
             install.phase,
-            canic_management_protocol::upgrade::Phase::Verified
+            canic_management_protocol::upgrade::Phase::ExpiredStopped
         );
         assert_eq!(install.attempts, [1, 1]);
-        assert!(install.failure.is_some());
+        assert_eq!(install.failure, None);
         assert_eq!(owner.client().get_stable_memory(child).await, stopped_bytes);
         let execution = owner
             .client()

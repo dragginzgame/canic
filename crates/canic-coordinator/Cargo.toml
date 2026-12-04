@@ -1,6 +1,6 @@
 [package]
 name = "canic-coordinator"
-version = "0.304.0"
+version = "0.304.1"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

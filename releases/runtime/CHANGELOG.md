@@ -2,6 +2,12 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.304.1] - 2026-12-04
+
+- Carries the 0.304.0 runtime changes. Installed Blob recovery qualification now checks that expiry before start leaves the replacement module stopped, with its original install attempts and no uncertain-call failure. [#212 — Stop and start prechecks are recorded as uncertain](https://github.com/dragginzgame/canic/issues/212)
+
+The 0.304.0 tag reached GitHub. Its combined publication gate stopped before registry upload.
+
 ## [0.304.0] - 2026-12-04
 
 - A fresh Coordinator can retain the operator-approved role group and public key of an active subnet Root. Approval confirms the prepared key with that Root. Withdrawal keeps the revision and rejects delayed approvals. Destination Root controllers can grant a group access to selected receiver types. Role receivers can refresh from their installing Root and verify cross-Root deliveries locally for up to five minutes. [Canic #218 — Support receiver-bound role calls between enrolled subnet Roots](https://github.com/dragginzgame/canic/issues/218)
