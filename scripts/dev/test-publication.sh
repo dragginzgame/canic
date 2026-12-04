@@ -21,7 +21,9 @@ for entry in root-faults:canic-root:fault-injection store-candidate:ic-wasm-stor
     cp -- "$(jq -r .wasm "target/publication/$name.json")" "target/publication/$name.wasm"
 done
 if [[ $# == 0 || "${1:-}" == staged_deployment* ]]; then
-    "$cli" artifact build --manifest qualification/Cargo.toml --package canic-directory-witness --features placement,funding --output target/publication/registry.wasm --json > target/publication/registry.json
+    cargo build --locked -p canic-root --bin canic-root-client --message-format=json-render-diagnostics > "$records"
+    cp -- "$(bash scripts/dev/cargo-artifact.sh executable canic-root-client "$records")" target/publication/root.client
+    "$cli" artifact build --manifest qualification/Cargo.toml --package canic-directory-witness --features placement,funding,role-probe --output target/publication/registry.wasm --json > target/publication/registry.json
     "$cli" artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --features session-mount --output target/publication/receiver.wasm --json > target/publication/receiver.json
 fi
 if [[ $# == 0 || "${1:-}" == role_fleet* ]]; then

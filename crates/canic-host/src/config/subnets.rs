@@ -15,6 +15,16 @@ pub struct SubnetTemplate {
     pub services: Vec<String>,
 }
 
+/// All instances of one template contribute the same named service slot.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoutingGroup {
+    /// App-owned subnet template.
+    pub template: String,
+    /// Direct service installed on every participating subnet.
+    pub service: String,
+}
+
 /// An exact subnet and its operator-approved service and growth policy.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -103,11 +113,18 @@ impl AppConfig {
             .0
             .clone();
         let mut declaration = fleet.clone();
+        declaration.routing_groups.clear();
         declaration.subnets.clear();
         declaration.initial_subnet = None;
         declaration.standby_pool.clone_from(&target.standby_pool);
         declaration.auth.clone_from(&target.auth);
         declaration.policy = target.policy.clone();
+        declaration.policy.routing_services = fleet
+            .routing_groups
+            .values()
+            .filter(|group| group.template == target.template)
+            .map(|group| group.service.clone())
+            .collect();
         declaration.policy.subnet_instance = Some(instance.to_owned());
         declaration
             .policy
@@ -161,6 +178,24 @@ impl AppConfig {
             return Err(Error::Invalid(
                 "multiple subnet instances require a fleet coordinator".into(),
             ));
+        }
+        for (group, route) in &declaration.routing_groups {
+            name(group)?;
+            if shared.coordinator.is_none()
+                || !self
+                    .subnet_templates
+                    .get(&route.template)
+                    .is_some_and(|t| t.services.contains(&route.service))
+                || !declaration
+                    .subnets
+                    .values()
+                    .any(|s| s.template == route.template)
+            {
+                return Err(Error::Invalid(format!(
+                    "apps.{app}.fleets.{fleet}.routing_groups.{group} selects {:?}/{:?}; expected a fleet Coordinator and an instantiated template containing that direct service",
+                    route.template, route.service
+                )));
+            }
         }
         let mut targets = BTreeSet::new();
         for (instance, target) in &declaration.subnets {

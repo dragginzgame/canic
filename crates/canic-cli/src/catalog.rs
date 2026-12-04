@@ -108,6 +108,19 @@ pub(crate) fn fleet_show(
         if declaration.policy.coordinator.is_some() {
             text.push_str("\n[COORDINATOR] · fleet-wide\n");
         }
+        for (name, group) in &declaration.routing_groups {
+            let members: Vec<_> = declaration
+                .subnets
+                .iter()
+                .filter(|(_, subnet)| subnet.template == group.template)
+                .map(|(name, _)| name.as_str())
+                .collect();
+            text.push_str(&format!(
+                "Routing group {name} · {} on {} (HRW)\n",
+                group.service,
+                members.join(", ")
+            ));
+        }
         for (name, instance) in &declaration.subnets {
             let selected = definition.select_subnet(&base, name)?;
             if json {

@@ -2,7 +2,7 @@
 use super::{LIMITS, MAX_WORKERS, Pending, Pool, Worker};
 use canic::{
     method::{CallError, Contract, call},
-    sharding::{LookupPlacement, Placement, ShardTarget},
+    sharding::{Lookup, Placement, ShardTarget, lookup_placement},
 };
 use ic_platform_runtime::system;
 
@@ -86,13 +86,8 @@ async fn tick(input: (u64, u8)) -> String {
                 }
             };
             let placement = if retry {
-                match call::<LookupPlacement>(
-                    state.root,
-                    10,
-                    &canic::sharding::Lookup::Worker(request.0.clone(), request.1),
-                )
-                .await
-                {
+                let lookup = Lookup::Worker(request.0.clone(), request.1);
+                match lookup_placement(state.root, &lookup).await {
                     Ok(Placement::Unknown) if generation.is_none() => {
                         // Another continuation may have admitted or superseded this claim.
                         if Pool::read().pending != Some(pending.clone()) {
@@ -100,7 +95,7 @@ async fn tick(input: (u64, u8)) -> String {
                         }
                         acquire().await
                     }
-                    reply => reply.map_err(canic::sharding::payment::AcquireError::Call),
+                    reply => reply,
                 }
             } else {
                 acquire().await

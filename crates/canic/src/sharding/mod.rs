@@ -44,7 +44,7 @@ impl std::error::Error for ShardError {}
 /// Optional hub and shard composition for an issuer-qualified account.
 pub mod provisioning;
 
-pub use client::{ACQUISITION_CYCLES, Lookup, LookupPlacement, grow_shard};
+pub use client::{ACQUISITION_CYCLES, Lookup, LookupPlacement, grow_shard, lookup_placement};
 use serde::{Deserialize, Serialize};
 
 /// An application-owned stable key, independent of the current login session.
@@ -175,6 +175,16 @@ fn assigned_principal(text: &str) -> Result<ic_platform_types::Principal, &'stat
 }
 
 impl Placement {
+    fn has_allocation(&self) -> bool {
+        matches!(
+            self,
+            Self::Pending(_)
+                | Self::Assigned(..)
+                | Self::EnrollmentPending(..)
+                | Self::Unavailable(..)
+        )
+    }
+
     /// Consume a reply, keeping each placement state and its retained evidence.
     /// # Errors
     /// Refuses an assigned target that is not canonical canister text.

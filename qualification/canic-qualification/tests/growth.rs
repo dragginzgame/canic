@@ -593,10 +593,14 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
     let bob = CanisterId::self_authenticating(b"upgrade outsider");
     // Normal, upload callback loss, pre-dispatch trap, install callback loss,
     // and a real application post_upgrade rejection use the same admitted path.
-    for (case, expire_after_upload) in [0_u8, 6, 7, 8, 9, 24, 25]
-        .map(|case| (case, false))
+    for (case, expire_at) in [0_u8, 6, 7, 8, 9, 24, 25]
+        .map(|case| (case, None))
         .into_iter()
-        .chain([(7, true)])
+        .chain([
+            (7, Some(upgrade::Phase::Uploaded)),
+            (0, Some(upgrade::Phase::Scheduled)),
+            (0, Some(upgrade::Phase::Verified)),
+        ])
     {
         let manager = pic.create_canister().await;
         pic.add_cycles(manager, 3_000_000_000_000).await;
@@ -714,6 +718,37 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
                 .phase,
             upgrade::Phase::Scheduled
         );
+        if let Some(boundary @ (upgrade::Phase::Scheduled | upgrade::Phase::Verified)) = expire_at {
+            if boundary == upgrade::Phase::Verified {
+                pic.advance_time(Duration::from_secs(11)).await;
+                for _ in 0..120 {
+                    if upgrade_status(pic, manager).await.phase == boundary {
+                        break;
+                    }
+                    pic.advance_time(Duration::from_millis(50)).await;
+                    pic.tick().await;
+                }
+            }
+            let admitted = upgrade_status(pic, manager).await;
+            assert_eq!(admitted.phase, boundary);
+            pic.advance_time(Duration::from_secs(121)).await;
+            settle(pic).await;
+            let blocked = upgrade_status(pic, manager).await;
+            let (phase, runtime, module) = if boundary == upgrade::Phase::Scheduled {
+                (upgrade::Phase::Expired, "running", &original)
+            } else {
+                (upgrade::Phase::ExpiredStopped, "stopped", &replacement)
+            };
+            assert_eq!(blocked.phase, phase);
+            assert_eq!(blocked.failure, None);
+            assert_eq!(blocked.requests, admitted.requests);
+            assert_eq!(blocked.attempts, admitted.attempts);
+            let observed = pic.canister_status(worker, Some(manager)).await.unwrap();
+            assert_eq!(serde_json::to_value(observed.status).unwrap(), runtime);
+            assert_eq!(observed.module_hash, Some(digest(module).to_vec()));
+            continue;
+        }
+        let expire_after_upload = expire_at == Some(upgrade::Phase::Uploaded);
         pic.advance_time(Duration::from_secs(11)).await;
         settle(pic).await;
         let interrupted = upgrade_status(pic, manager).await;
@@ -727,6 +762,12 @@ async fn child_upgrade_preserves_state_and_never_reissues_uncertain_install() {
             _ => upgrade::Phase::Ready,
         };
         assert_eq!(interrupted.phase, expected, "case {case}: {interrupted:?}");
+        if matches!(case, 24 | 25) {
+            assert_eq!(
+                interrupted.failure,
+                Some(canic_management_protocol::Failure::Uncertain)
+            );
+        }
         assert_eq!(
             interrupted.attempts,
             if case == 24 {

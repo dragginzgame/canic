@@ -176,6 +176,32 @@ async fn step(slot: ChildId) -> OnceResult {
     }
 }
 
+/// Observe the current management balance for the calling payer's exact installation.
+pub async fn balance(child: Principal, generation: [u8; 32]) -> Result<u128, FundingError> {
+    let parent = api::caller();
+    let owned = || directory::direct_installation(child, parent, &generation);
+    if !owned() {
+        return Err(FundingError::UnknownChild);
+    }
+    let args = mgmt::CanisterArgs { canister_id: child }
+        .encode(1024)
+        .map_err(|_| FundingError::InvalidApproval)?;
+    let raw = management("canister_status", args, 0)
+        .await
+        .map_err(|_| FundingError::ReplyUnconfirmed)?;
+    let status = mgmt::decode_canister_status(&raw, MANAGEMENT_LIMITS)
+        .map_err(|_| FundingError::ReplyUnconfirmed)?;
+    if status.settings.controllers != [api::canister_self()] || !owned() {
+        return Err(FundingError::GenerationMismatch);
+    }
+    mgmt::decode_canister_resources(&raw, MANAGEMENT_LIMITS)
+        .map_err(|_| FundingError::ReplyUnconfirmed)?
+        .cycles
+        .0
+        .try_into()
+        .map_err(|_| FundingError::ReplyUnconfirmed)
+}
+
 async fn deposit(slot: ChildId, rule: &ChildFunding) -> Result<bool, ()> {
     if crate::backup::target_occupied(&rule.child.to_text()) {
         return Ok(false);

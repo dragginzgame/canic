@@ -27,3 +27,34 @@ async fn enroll_fleet_root(pair: CoordinatorBinding) -> Result<(), RootEnrollmen
 fn read_coordinator_binding() -> Option<CoordinatorBinding> {
     coordinator::binding()
 }
+
+use canic::topology::routing::{ReadRoutingService, RefreshRoutingGroups, RoutingError};
+
+#[canic::query(contract = ReadRoutingService)]
+fn read_routing_service(name: String) -> Option<ic_platform_types::Principal> {
+    coordinator::service(&name)
+}
+
+#[canic::update(contract = RefreshRoutingGroups, guard = require_controller)]
+async fn refresh_routing_groups((): ()) -> Result<u64, RoutingError> {
+    coordinator::refresh().await
+}
+
+use canic::topology::attestation::trust::{
+    ReadRoleTrust, ResolveRoleTrust, RoleTrust, RoleTrustPolicy, SetRoleTrust, TrustError,
+};
+
+#[canic::update(contract = SetRoleTrust, guard = require_controller)]
+fn set_role_trust(next: RoleTrustPolicy) -> Result<(), TrustError> {
+    coordinator::set_role_trust(next)
+}
+
+#[canic::query(contract = ReadRoleTrust, guard = require_controller)]
+fn read_role_trust() -> RoleTrustPolicy {
+    coordinator::role_trust()
+}
+
+#[canic::update(contract = ResolveRoleTrust)]
+async fn resolve_role_trust(source: ic_platform_types::Principal) -> Result<RoleTrust, TrustError> {
+    coordinator::resolve_role_trust(source).await
+}

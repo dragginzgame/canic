@@ -30,6 +30,30 @@ fn binding(artifact: &Artifact) -> Option<Binding> {
         .map(Binding::Child)
 }
 
+#[cfg(feature = "sharding")]
+pub(super) fn direct_installation(
+    child: Principal,
+    parent: Principal,
+    generation: &[u8; 32],
+) -> bool {
+    let child = child.to_text();
+    STATE.with_borrow(|s| {
+        let state = s.as_ref().expect("open Root");
+        state.ready_slots.range((child.clone(), ChildId::from_raw(0))..)
+            .take_while(|(principal, _)| *principal == child)
+            .any(|(_, slot)| {
+                if state.pools.withdrawn(*slot) {
+                    return false;
+                }
+                let Some(artifact @ Artifact::Application(source, _)) = state.artifact.rows().get(slot) else {
+                    return false;
+                };
+                source.creation.operation == *generation
+                    && matches!(binding(artifact), Some(Binding::Child(child)) if child.parent == parent)
+            })
+    })
+}
+
 pub(super) fn named_service(slot: ChildId) -> Option<ServiceInstall> {
     slot.service_index()?;
     STATE.with_borrow(|state| {
@@ -54,7 +78,7 @@ pub(super) fn named_service(slot: ChildId) -> Option<ServiceInstall> {
 /// Refuses empty directories and placement-only owners.
 /// # Panics
 /// Traps if the management engine has not opened.
-fn service_directory() -> Result<Directory, RedeliveryError> {
+pub(super) fn service_directory() -> Result<Directory, RedeliveryError> {
     let mut services = Vec::new();
     for slot in super::service_slots() {
         let status = snapshot(slot);
@@ -225,10 +249,17 @@ async fn publish_branch(
             directory: directory.clone(),
             path,
         };
-        if matches!(
-            canic::method::call::<ReceiveDirectory>(recipient.canister, 5, &delivery).await,
-            Ok(Ok(()))
-        ) {
+        let confirmed = if let Some(roster) = super::coordinator::routing() {
+            canic::method::call::<canic::topology::directory::ReceiveRoutedDirectory>(
+                recipient.canister,
+                5,
+                &(delivery, roster),
+            )
+            .await
+        } else {
+            canic::method::call::<ReceiveDirectory>(recipient.canister, 5, &delivery).await
+        };
+        if matches!(confirmed, Ok(Ok(()))) {
             delivered = true;
         } else {
             result = Err(RedeliveryError::DeliveryUnconfirmed);

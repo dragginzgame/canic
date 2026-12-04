@@ -281,6 +281,21 @@ impl crate::method::Contract for ReceiveDirectory {
     type Output = Result<(), DirectoryError>;
 }
 
+/// Deliver the directory together with an independently versioned routing snapshot.
+pub struct ReceiveRoutedDirectory;
+impl crate::method::Contract for ReceiveRoutedDirectory {
+    const NAME: &'static str = "canic_receive_routed_directory";
+    const ID: u64 = ic_wire::method_id("canic.topology.deliver_routed_directory.v1");
+    const REQUEST: ic_wire::Limits = ic_wire::Limits {
+        bytes: 2 * DIRECTORY_LIMITS.bytes,
+        nodes: 2 * DIRECTORY_LIMITS.nodes,
+        allocation: 2 * DIRECTORY_LIMITS.allocation,
+        depth: DIRECTORY_LIMITS.depth + 2,
+    };
+    type Input = (Delivery, super::routing::Roster);
+    type Output = Result<(), DirectoryError>;
+}
+
 /// Query this installation's last published backup assignment.
 pub struct ReadBackupTiming;
 
@@ -308,6 +323,14 @@ impl crate::method::Contract for WithdrawChild {
 #[macro_export]
 macro_rules! mount_service_directory {
     () => {
+        #[$crate::__canic_query(contract = $crate::topology::routing::ReadCachedRoutingGroups)]
+        fn read_routing_groups(known: Option<u64>) -> Option<$crate::topology::routing::Roster> {
+            $crate::topology::directory::retained::DIRECTORY.with_borrow(|slot| {
+                let roster = slot.as_ref()?.routing()?;
+                (known != Some(roster.generation)).then(|| roster.clone())
+            })
+        }
+
         #[$crate::__canic_query(contract = $crate::topology::directory::ReadBackupTiming)]
         fn backup_timing((): ()) -> Option<$crate::topology::directory::BackupTiming> {
             $crate::topology::directory::retained::DIRECTORY
@@ -320,6 +343,17 @@ macro_rules! mount_service_directory {
         ) -> Result<(), $crate::topology::directory::DirectoryError> {
             use $crate::topology::directory::retained::{self, DIRECTORY};
             retained::receive(&DIRECTORY, update).await
+        }
+
+        #[$crate::__canic_update(contract = $crate::topology::directory::ReceiveRoutedDirectory)]
+        async fn receive_routed_directory(
+            (delivery, roster): (
+                $crate::topology::directory::Delivery,
+                $crate::topology::routing::Roster,
+            ),
+        ) -> Result<(), $crate::topology::directory::DirectoryError> {
+            use $crate::topology::directory::retained::{self, DIRECTORY};
+            retained::receive_with_routes(&DIRECTORY, delivery, Some(roster)).await
         }
 
         #[$crate::__canic_update(contract = $crate::topology::directory::WithdrawChild)]
@@ -365,6 +399,7 @@ pub mod retained {
     pub struct Index<M: MemoryBacking> {
         rows: StableBTreeMap<Vec<u8>, Vec<u8>, M>,
         record: Record,
+        routing: Option<crate::topology::routing::Roster>,
     }
 
     fn child_key(id: Principal) -> Vec<u8> {
@@ -439,7 +474,11 @@ pub mod retained {
                 .expect("index lease");
             let mut rows = StableBTreeMap::create(lease);
             rows.insert(vec![0], bytes);
-            Self { rows, record }
+            Self {
+                rows,
+                record,
+                routing: None,
+            }
         }
 
         /// Reopen the directory and the authority retained at install.
@@ -470,7 +509,24 @@ pub mod retained {
                     .validate()
                     .expect("invalid retained service directory");
             }
-            Self { rows, record }
+            use crate::{method::Contract, topology::routing::ActivateRoutingGroups};
+            let routing = rows.get(&vec![3]).map(|bytes| {
+                let roster =
+                    ActivateRoutingGroups::decode_request(&bytes).expect("retained routing groups");
+                roster.validate().expect("valid routing groups");
+                roster
+            });
+            Self {
+                rows,
+                record,
+                routing,
+            }
+        }
+
+        /// Last accepted routing generation, locally available after reopen.
+        #[must_use]
+        pub fn routing(&self) -> Option<&crate::topology::routing::Roster> {
+            self.routing.as_ref()
         }
 
         /// Immediate publisher retained at installation.
@@ -759,16 +815,68 @@ pub mod retained {
     /// Requires an installed canister with an open index.
     pub async fn receive<M: MemoryBacking + 'static>(
         index: &'static std::thread::LocalKey<std::cell::RefCell<Option<Index<M>>>>,
-        mut update: Delivery,
+        update: Delivery,
     ) -> Result<(), DirectoryError> {
-        index.with_borrow_mut(|slot| slot.as_mut().expect("open service index").accept(&update))?;
+        receive_with_routes(index, update, None).await
+    }
+
+    /// Validate the same publisher and installation path before updating the membership cache.
+    /// # Errors
+    /// Rejects stale or conflicting membership, invalid delivery or an unconfirmed child.
+    /// # Panics
+    /// Requires the installed service index.
+    pub async fn receive_with_routes<M: MemoryBacking + 'static>(
+        index: &'static std::thread::LocalKey<std::cell::RefCell<Option<Index<M>>>>,
+        mut update: Delivery,
+        roster: Option<crate::topology::routing::Roster>,
+    ) -> Result<(), DirectoryError> {
+        use crate::{method::Contract, topology::routing::ActivateRoutingGroups};
+        index.with_borrow_mut(|slot| {
+            let index = slot.as_mut().expect("open service index");
+            crate::guard::require_sender(index.publisher())
+                .map_err(|_| DirectoryError::Unauthorized)?;
+            let replacement = if let Some(new) = &roster
+                && index.routing.as_ref() != Some(new)
+            {
+                new.validate()
+                    .map_err(|_| DirectoryError::InvalidDelivery)?;
+                if index
+                    .routing
+                    .as_ref()
+                    .is_some_and(|old| old.generation >= new.generation)
+                {
+                    return Err(DirectoryError::RevisionConflict);
+                }
+                Some((
+                    new,
+                    ActivateRoutingGroups::encode_request(new)
+                        .map_err(|_| DirectoryError::Capacity)?,
+                ))
+            } else {
+                None
+            };
+            index.accept(&update)?;
+            if let Some((new, bytes)) = replacement {
+                index.rows.insert(vec![3], bytes);
+                index.routing = Some(new.clone());
+            }
+            Ok(())
+        })?;
         update.path.remove(0);
         let Some(child) = update.path.first().cloned() else {
             return Ok(());
         };
-        crate::method::call::<super::ReceiveDirectory>(child.canister, 5, &update)
+        let reply = if let Some(roster) = roster {
+            crate::method::call::<super::ReceiveRoutedDirectory>(
+                child.canister,
+                5,
+                &(update.clone(), roster),
+            )
             .await
-            .map_err(|_| DirectoryError::ChildUnconfirmed)??;
+        } else {
+            crate::method::call::<super::ReceiveDirectory>(child.canister, 5, &update).await
+        };
+        reply.map_err(|_| DirectoryError::ChildUnconfirmed)??;
         index.with_borrow_mut(|slot| {
             let index = slot.as_mut().expect("open service index");
             index.acknowledge(&update.directory, &child)

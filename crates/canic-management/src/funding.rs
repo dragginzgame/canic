@@ -43,6 +43,7 @@ struct Grant {
 
 #[derive(Default)]
 struct Book {
+    root: Option<Principal>,
     history: History,
     operator: Option<Principal>,
     children: BTreeMap<Principal, Grant>,
@@ -63,6 +64,7 @@ enum Key {
     Incoming,
     History,
     Child(Principal),
+    Root,
 }
 type Rows = StableBTreeMap<Vec<u8>, Vec<u8>>;
 thread_local! { static STATE: RefCell<Option<(Book,Rows)>> = const { RefCell::new(None) }; }
@@ -97,6 +99,7 @@ pub fn open(
     let mut rows: Rows = canic::storage::map(runtime, key, install.is_some());
     if let Some(operator) = install {
         put(&mut rows, Key::Operator, &operator);
+        put(&mut rows, Key::Root, &system::caller());
     }
     let operator = decode(
         &rows
@@ -110,6 +113,7 @@ pub fn open(
     for entry in rows.iter() {
         match decode(entry.key()) {
             Key::Operator => (),
+            Key::Root => book.root = Some(decode(&entry.value())),
             Key::Incoming => book.incoming = Some(decode(&entry.value())),
             Key::History => book.history = decode(&entry.value()),
             Key::Child(child) => {
@@ -309,13 +313,9 @@ pub(crate) fn settle_deposit(
 /// A refused or uncertain deposit retains its original exposure.
 /// # Panics
 /// Traps if the original grant disappears during a deposit.
-pub async fn request((sequence, balance): (u64, u128)) -> Result<u64, FundingError> {
+pub async fn request((sequence, _claimed_balance): (u64, u128)) -> Result<u64, FundingError> {
     let child = system::caller();
-    let amount = change(|b, rows| {
-        let g = b
-            .children
-            .get_mut(&child)
-            .ok_or(FundingError::UnknownChild)?;
+    let payable = |g: &Grant| -> Result<bool, FundingError> {
         if direct(child)? != g.generation {
             return Err(FundingError::GenerationMismatch);
         }
@@ -323,9 +323,9 @@ pub async fn request((sequence, balance): (u64, u128)) -> Result<u64, FundingErr
             return Err(FundingError::InvalidSequence);
         }
         if sequence <= g.paid {
-            return Ok(None);
+            return Ok(false);
         }
-        let s = &mut g.status;
+        let s = &g.status;
         if s.issued {
             return Err(FundingError::PaymentPending);
         }
@@ -338,15 +338,49 @@ pub async fn request((sequence, balance): (u64, u128)) -> Result<u64, FundingErr
         if system::time() >= g.rule.expires_at_ns {
             return Err(FundingError::Expired);
         }
-        if balance >= u128::from(g.rule.below_cycles) {
-            return Err(FundingError::AboveThreshold);
-        }
         if g.rule.amount_cycles > g.rule.budget_cycles - s.charged_cycles {
             return Err(FundingError::BudgetExhausted);
         }
         if raw::liquid_cycle_balance() < u128::from(g.rule.amount_cycles) {
             return Err(FundingError::InsufficientCycles);
         }
+        Ok(true)
+    };
+    let target = read(|b| {
+        let g = b.children.get(&child).ok_or(FundingError::UnknownChild)?;
+        if !payable(g)? {
+            return Ok(None);
+        }
+        Ok(Some((
+            b.root.ok_or(FundingError::ParentUnavailable)?,
+            g.generation,
+        )))
+    })?;
+    let Some((root, generation)) = target else {
+        return Ok(sequence);
+    };
+    let balance = method::call::<canic_management_protocol::stored::ReadChildFundingBalance>(
+        root,
+        10,
+        &(child, generation),
+    )
+    .await
+    .map_err(|e| call_failure(&e))??;
+    let amount = change(|b, rows| {
+        let g = b
+            .children
+            .get_mut(&child)
+            .ok_or(FundingError::UnknownChild)?;
+        if !payable(g)? {
+            return Ok(None);
+        }
+        if g.generation != generation {
+            return Err(FundingError::GenerationMismatch);
+        }
+        if balance >= u128::from(g.rule.below_cycles) {
+            return Err(FundingError::AboveThreshold);
+        }
+        let s = &mut g.status;
         s.attempts += 1;
         s.charged_cycles += g.rule.amount_cycles;
         s.issued = true;

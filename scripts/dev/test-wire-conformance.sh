@@ -19,6 +19,8 @@ serde_json = "1"
 cargo build --example conformance --message-format=json-render-diagnostics > "$scratch/witness.jsonl"
 witness=$(jq -ers '[.[] | select(.target.name == "conformance" and .executable != null) | .executable] | last' "$scratch/witness.jsonl")
 cli app export-wire --out generated
+cp "$fixtures/routing.test.mjs" .
+node routing.test.mjs "$witness"
 cp "$fixtures/check.mjs" check.mjs
 # The generated ESM sources must also load from CommonJS application workspaces.
 echo '{"type":"commonjs"}' > package.json

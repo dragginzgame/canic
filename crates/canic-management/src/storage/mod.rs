@@ -127,6 +127,10 @@ impl Artifact {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Metadata {
+    #[serde(skip)]
+    pub trust: canic::topology::attestation::trust::RoleTrustPolicy,
+    #[serde(skip)]
+    pub routing: Option<canic::topology::routing::Roster>,
     // Unbound heads retain their original exact encoding. Bound heads carry
     // the binding under a distinct tag which an older executable will refuse.
     #[serde(skip)]
@@ -185,6 +189,25 @@ impl Record for Metadata {
         if !self.valid() {
             return Err("invalid management metadata");
         }
+        if self.trust.revision != 0 {
+            return encode_record(
+                b"CMRT",
+                &(
+                    self,
+                    self.coordinator.ok_or("missing coordinator")?,
+                    &self.routing,
+                    &self.trust,
+                ),
+                Self::LIMITS,
+            );
+        }
+        if let Some(roster) = &self.routing {
+            return encode_record(
+                b"CMRG",
+                &(self, self.coordinator.ok_or("missing coordinator")?, roster),
+                Self::LIMITS,
+            );
+        }
         match self.coordinator {
             None => encode_record(Self::TAG, self, Self::LIMITS),
             Some(binding) => encode_record(b"CMCO", &(self, binding), Self::LIMITS),
@@ -192,7 +215,31 @@ impl Record for Metadata {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
-        let value: Self = if let Some(payload) = bytes.strip_prefix(b"CMCO") {
+        let value: Self = if let Some(payload) = bytes.strip_prefix(b"CMRT") {
+            let (mut head, binding, routing, trust): (
+                Self,
+                _,
+                Option<canic::topology::routing::Roster>,
+                canic::topology::attestation::trust::RoleTrustPolicy,
+            ) = decode_payload(payload, Self::LIMITS).map_err(|_| "invalid role trust metadata")?;
+            if !trust.valid() || trust.revision == 0 {
+                return Err("invalid role trust policy");
+            }
+            if let Some(roster) = &routing {
+                roster.validate()?;
+            }
+            head.coordinator = Some(binding);
+            head.routing = routing;
+            head.trust = trust;
+            head
+        } else if let Some(payload) = bytes.strip_prefix(b"CMRG") {
+            let (mut head, binding, roster): (Self, _, canic::topology::routing::Roster) =
+                decode_payload(payload, Self::LIMITS).map_err(|_| "invalid routing metadata")?;
+            roster.validate()?;
+            head.coordinator = Some(binding);
+            head.routing = Some(roster);
+            head
+        } else if let Some(payload) = bytes.strip_prefix(b"CMCO") {
             let (mut head, binding): (Self, _) = decode_payload(payload, Self::LIMITS)
                 .map_err(|_| "invalid bound management metadata")?;
             head.coordinator = Some(binding);

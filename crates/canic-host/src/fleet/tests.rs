@@ -487,3 +487,67 @@ async fn observation_budget_skips_expired_queries_and_bounds_unicode_diagnostics
         .await;
     assert_eq!(result.unwrap_err().chars().count(), 500);
 }
+
+#[tokio::test(start_paused = true)]
+async fn named_subnet_rows_share_one_deadline_and_preserve_installation_evidence() {
+    use canic_management_protocol::stored::{RefillStatus, SpareCounts};
+    use tokio::time::Instant;
+
+    let row = || SubnetObservation {
+        instance: "west".into(),
+        subnet: "subnet".into(),
+        root: Some("installed-root".into()),
+        installed_services: Some(2),
+        counts: None,
+        error: None,
+    };
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(3);
+    let counts = SpareCounts {
+        min_available_spares: 1,
+        ready: 1,
+        creations_used: 1,
+        maximum_creations: 2,
+        refill: RefillStatus::AtTarget,
+        retiring: 0,
+    };
+    let mut healthy = row();
+    healthy
+        .observe_counts(deadline, async { Ok(Some(counts.clone())) })
+        .await;
+    assert_eq!(healthy.counts, Some(counts));
+    assert!(healthy.error.is_none());
+
+    let mut refused = row();
+    refused
+        .observe_counts(deadline, async { Err(Error::Blocked("界".repeat(600))) })
+        .await;
+    assert_eq!(refused.error.unwrap().chars().count(), 500);
+    assert!(refused.counts.is_none());
+    assert_eq!(refused.root.as_deref(), Some("installed-root"));
+
+    for cutoff in [start + Duration::from_secs(2), deadline] {
+        let mut slow = row();
+        slow.observe_counts(deadline, std::future::pending()).await;
+        assert_eq!(Instant::now(), cutoff);
+        assert_eq!(
+            slow.error.unwrap(),
+            Error::Blocked("Root observation timed out".into()).to_string()
+        );
+        assert!(slow.counts.is_none());
+        assert_eq!(slow.root.as_deref(), Some("installed-root"));
+        assert_eq!(slow.installed_services, Some(2));
+    }
+
+    let mut skipped = row();
+    skipped
+        .observe_counts(deadline, async {
+            panic!("polled Root after snapshot deadline")
+        })
+        .await;
+    assert_eq!(
+        skipped.error.unwrap(),
+        Error::Blocked("snapshot budget exhausted".into()).to_string()
+    );
+    assert_eq!(skipped.root.as_deref(), Some("installed-root"));
+}

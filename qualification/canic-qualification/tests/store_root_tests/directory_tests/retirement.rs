@@ -736,7 +736,10 @@ pub(super) async fn exercise(
             id: root.id,
             operator: user,
         }
-        .update::<_, Result<canic::sharding::payment::Payment, canic::sharding::payment::Refusal>>(
+        .update::<_, Result<
+            canic::sharding::payment::PlacementReply<canic::sharding::payment::Payment>,
+            canic::sharding::payment::Refusal,
+        >>(
             canic::sharding::payment::AcquirePlacement::NAME,
             canic::sharding::payment::AcquirePlacement::ID,
             &(
@@ -747,7 +750,7 @@ pub(super) async fn exercise(
         )
         .await;
         assert_eq!(
-            match original.unwrap() {
+            match original.unwrap().value {
                 canic::sharding::payment::Payment::Placed(p, _) => p,
                 other => panic!("{other:?}"),
             },

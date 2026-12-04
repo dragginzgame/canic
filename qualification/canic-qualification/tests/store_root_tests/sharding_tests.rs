@@ -671,7 +671,7 @@ expires_at_ns = {}
             refusal.reject_message.contains(if method == "project" {
                 "hub: Refused(Unauthorized)"
             } else {
-                "hub: Rejected("
+                "hub: Call(Rejected("
             }),
             "{method}: {refusal:?}"
         );
@@ -1659,7 +1659,9 @@ async fn approved_hub_recovers_its_first_growth_ordinal() {
         .await
         .unwrap();
     assert!(matches!(
-        canic::sharding::payment::AcquirePlacement::decode_reply(&unpaid).unwrap(),
+        canic::sharding::payment::AcquirePlacement::decode_reply(&unpaid)
+            .unwrap()
+            .map(|r| r.value),
         Ok(canic::sharding::payment::Payment::Quoted(_))
     ));
     let Placement::Pending(original) = assign().await else {
@@ -1805,9 +1807,22 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
     let maximum = 2 * u128::from(management::CREATION_CYCLES);
     let method = ic_wire::method_id("pay");
     let frame = |direction| canic::method::Frame { method, direction };
+    // Match the installed registry's application key for this identified user.
+    use sha2::{Digest, Sha256};
+    let user = root.operator;
+    let demand = |id: u8| {
+        let application_key = Sha256::new()
+            .chain_update(Sha256::digest(user.as_slice()))
+            .chain_update([id; 32])
+            .finalize()
+            .into();
+        Demand::Instance(canic::sharding::payment::registry_request_key(
+            &application_key,
+        ))
+    };
     let request = |id: u8, limit: u128, attached: u128| {
         canic::method::encode_frame(
-            &(Demand::Instance([id; 32]), limit, attached),
+            &(demand(id), limit, attached),
             frame(ic_wire::Direction::Request),
             canic::sharding::LIMITS,
         )
@@ -1842,6 +1857,7 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
         denied.unwrap_err(),
         canic::sharding::payment::Refusal::Unauthorized
     );
+    let mut replies = Vec::new();
     for id in [1, 2] {
         let spare = if id == 1 {
             let asset = root
@@ -1932,10 +1948,128 @@ async fn registry_reimburses_root_once_on_a_reserve_hit_and_a_miss() {
         assert_eq!(original, recovered);
         assert_eq!(original_target, target);
         assert_eq!(quote, replayed);
+        use canic::sharding::{Lookup, LookupPlacement, payment::AcquirePlacement};
+        let Demand::Instance(key) = demand(id) else {
+            unreachable!()
+        };
+        let lookup = pic
+            .update_call(
+                root.id,
+                hub,
+                LookupPlacement::NAME,
+                LookupPlacement::encode_request(&Lookup::Instance(key)).unwrap(),
+            )
+            .await
+            .unwrap();
+        let retained = LookupPlacement::decode_reply(&lookup)
+            .unwrap()
+            .verify_lookup(hub.to_text().parse().unwrap(), &Lookup::Instance(key))
+            .unwrap();
+        assert_eq!(
+            retained,
+            Placement::Assigned(original.clone(), original_target.clone())
+        );
+        let bytes = pic
+            .update_call(
+                root.id,
+                hub,
+                AcquirePlacement::NAME,
+                AcquirePlacement::encode_request(&(demand(id), maximum)).unwrap(),
+            )
+            .await
+            .unwrap();
+        let raw = AcquirePlacement::decode_reply(&bytes).unwrap().unwrap();
+        assert_eq!(
+            raw.verify_payment(hub.to_text().parse().unwrap(), &demand(id))
+                .unwrap(),
+            Payment::Placed(retained.clone(), Some(receipt))
+        );
+        replies.push((bytes, lookup, retained));
         if let Some(spare) = spare {
             assert_eq!(target, spare.to_text());
         }
         assert!(before - pic.cycle_balance(hub).await < charge / 100);
+    }
+    // Replay the other real claim through both registry entry points before either
+    // application key is cached. The original Root can then recover the genuine child.
+    {
+        use canic::sharding::{LookupPlacement, payment::AcquirePlacement};
+        use ic_testkit::held::{Catalog, Fixture, Limits, Reply};
+        assert_ne!(replies[0].2, replies[1].2);
+        let catalog = Catalog::new(
+            &[
+                Reply {
+                    method: AcquirePlacement::NAME,
+                    bytes: &replies[1].0,
+                },
+                Reply {
+                    method: LookupPlacement::NAME,
+                    bytes: &replies[1].1,
+                },
+            ],
+            Limits {
+                slots: 2,
+                name_bytes: 64,
+                reply_bytes: 1024,
+            },
+        )
+        .unwrap();
+        let mut held = Fixture::new(
+            pic,
+            root.id.to_text().parse().unwrap(),
+            &catalog,
+            100_000_000_000,
+            8192,
+        )
+        .await
+        .unwrap();
+        canic_qualification::upgrade_stopped(
+            pic,
+            root.id,
+            held.wasm().to_vec(),
+            vec![],
+            Some(root.operator),
+        )
+        .await
+        .unwrap();
+        for method in ["project", "lookup_project"] {
+            let attempt = pic
+                .submit_call(hub, user, method, vec![1; 32])
+                .await
+                .unwrap();
+            let mut pending = vec![];
+            for _ in 0..40 {
+                pic.tick().await;
+                pending = held.pending(pic).await.unwrap();
+                if !pending.is_empty() {
+                    break;
+                }
+            }
+            held.release(
+                pic,
+                &pending
+                    .pop()
+                    .expect("registry must contact Root for unresolved key"),
+            )
+            .await
+            .unwrap();
+            let err = pic.await_call(attempt).await.unwrap_err();
+            assert!(format!("{err:?}").contains("InstanceMismatch"), "{err:?}");
+        }
+        canic_qualification::upgrade_stopped(
+            pic,
+            root.id,
+            wasm.clone(),
+            vec![],
+            Some(root.operator),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            project(pic, hub, user, "lookup_project", 1).await,
+            replies[0].2
+        );
+        assert_eq!(project(pic, hub, user, "project", 1).await, replies[0].2);
     }
     // An unpaid reservation excludes other claims only until its original deadline.
     root.update::<_, Result<(), StandbyPoolError>>(

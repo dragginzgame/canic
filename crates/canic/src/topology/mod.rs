@@ -7,6 +7,7 @@ pub mod worker;
 #[cfg(feature = "role-attestation")]
 pub use service::{attach_role_calls, call_service, call_service_by_type};
 pub mod retirement;
+pub mod routing;
 
 use ic_platform_types::Principal;
 use serde::{Deserialize, Serialize};

@@ -1410,6 +1410,64 @@ async fn operator_bootstraps_independent_roots_on_selected_subnets() {
         Err(EnrollmentError::InvalidIdentity)
     );
     assert_eq!(prepare(pair).await, Ok(()));
+    use canic_management_protocol::coordinator::{
+        ReadRoleMembership, RoleIssuerPin, RoleMembership, RoleMembershipApproval,
+        RoleMembershipError, SetRoleMembership,
+    };
+    let set = async |caller, change: &RoleMembershipApproval| {
+        pic.update_call(
+            coordinator,
+            caller,
+            SetRoleMembership::NAME,
+            SetRoleMembership::encode_request(change).unwrap(),
+        )
+        .await
+        .map(|bytes| SetRoleMembership::decode_reply(&bytes).unwrap())
+    };
+    let membership = async |root| {
+        let bytes = pic
+            .query_call(
+                coordinator,
+                CanisterId::anonymous(),
+                ReadRoleMembership::NAME,
+                ReadRoleMembership::encode_request(&root).unwrap(),
+            )
+            .await
+            .unwrap();
+        ReadRoleMembership::decode_reply(&bytes).unwrap()
+    };
+    use canic::topology::attestation::PrepareRoleKey;
+    let key = async |root| {
+        let bytes = pic
+            .update_call(
+                root,
+                operator,
+                PrepareRoleKey::NAME,
+                PrepareRoleKey::encode_request(&()).unwrap(),
+            )
+            .await
+            .unwrap();
+        PrepareRoleKey::decode_reply(&bytes)
+            .unwrap()
+            .unwrap()
+            .as_slice()
+            .try_into()
+            .unwrap()
+    };
+    let approve = RoleMembershipApproval {
+        member: pair,
+        membership: RoleMembership {
+            revision: 1,
+            pin: Some(RoleIssuerPin {
+                group: "users".into(),
+                key: key(roots[0]).await,
+            }),
+        },
+    };
+    assert_eq!(
+        set(operator, &approve).await.unwrap(),
+        Err(RoleMembershipError::NotEnrolled)
+    );
     assert_eq!(active(subnet).await, None);
     let reply = pic
         .update_call(
@@ -1500,6 +1558,16 @@ async fn operator_bootstraps_independent_roots_on_selected_subnets() {
         .unwrap(),
     );
     assert_eq!(active(subnet).await, Some(id(roots[0])));
+    assert!(set(CanisterId::anonymous(), &approve).await.is_err());
+    assert_eq!(membership(pair.root).await, RoleMembership::default());
+    let mut invalid = approve.clone();
+    invalid.membership.pin.as_mut().unwrap().key = [0; 32];
+    assert_eq!(
+        set(operator, &invalid).await.unwrap(),
+        Err(RoleMembershipError::KeyUnconfirmed)
+    );
+    assert_eq!(set(operator, &approve).await.unwrap(), Ok(()));
+    assert_eq!(set(operator, &approve).await.unwrap(), Ok(()));
     pic.upgrade_canister(
         roots[0],
         children::artifact("root.wasm"),
@@ -1508,7 +1576,7 @@ async fn operator_bootstraps_independent_roots_on_selected_subnets() {
     )
     .await
     .unwrap();
-    pic.upgrade_canister(coordinator, wasm, vec![], Some(operator))
+    pic.upgrade_canister(coordinator, wasm.clone(), vec![], Some(operator))
         .await
         .unwrap();
     assert_eq!(retained(roots[0]).await, Some(binding));
@@ -1570,6 +1638,69 @@ async fn operator_bootstraps_independent_roots_on_selected_subnets() {
         Ok(())
     );
     assert_eq!(active(other_subnet).await, Some(id(roots[1])));
+    assert_eq!(membership(pair.root).await, approve.membership);
+    let mut other = approve.clone();
+    other.member = Enrollment {
+        subnet: other_subnet,
+        root: id(roots[1]),
+    };
+    // An enrolled replacement starts without role authority. Resolve the view
+    // used by a destination Root before, during, and after the handover.
+    use canic_management_protocol::coordinator::ResolveRoleMembership;
+    let resolve = async |source| {
+        let bytes = pic
+            .query_call(
+                coordinator,
+                roots[1],
+                ResolveRoleMembership::NAME,
+                ResolveRoleMembership::encode_request(&(other_subnet, source)).unwrap(),
+            )
+            .await
+            .unwrap();
+        ResolveRoleMembership::decode_reply(&bytes)
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(resolve(other.member.root).await, RoleMembership::default());
+    other.membership.pin.as_mut().unwrap().key = key(roots[1]).await;
+    assert_ne!(other.membership.pin, approve.membership.pin);
+    assert_eq!(set(operator, &other).await.unwrap(), Ok(()));
+    assert_eq!(resolve(pair.root).await, approve.membership);
+    assert_eq!(resolve(other.member.root).await, other.membership);
+    let mut rotate = approve.clone();
+    rotate.membership.pin.as_mut().unwrap().key = other.membership.pin.as_ref().unwrap().key;
+    assert_eq!(
+        set(operator, &rotate).await.unwrap(),
+        Err(RoleMembershipError::Conflict)
+    );
+    rotate.membership.revision = 2;
+    assert_eq!(
+        set(operator, &rotate).await.unwrap(),
+        Err(RoleMembershipError::KeyUnconfirmed)
+    );
+    rotate.membership.pin = approve.membership.pin.clone();
+    rotate.membership.pin.as_mut().unwrap().group = "projects".into();
+    assert_eq!(set(operator, &rotate).await.unwrap(), Ok(()));
+    let mut withdraw = rotate.clone();
+    withdraw.membership = RoleMembership {
+        revision: 3,
+        pin: None,
+    };
+    pic.stop_canister(roots[0], Some(operator)).await.unwrap();
+    assert_eq!(set(operator, &rotate).await.unwrap(), Ok(()));
+    assert_eq!(set(operator, &withdraw).await.unwrap(), Ok(()));
+    pic.upgrade_canister(coordinator, wasm, vec![], Some(operator))
+        .await
+        .unwrap();
+    assert_eq!(set(operator, &withdraw).await.unwrap(), Ok(()));
+    assert_eq!(
+        set(operator, &approve).await.unwrap(),
+        Err(RoleMembershipError::Conflict)
+    );
+    assert_eq!(membership(pair.root).await, withdraw.membership);
+    assert_eq!(membership(other.member.root).await, other.membership);
+    assert_eq!(resolve(pair.root).await, withdraw.membership);
+    assert_eq!(resolve(other.member.root).await, other.membership);
     assert_ne!(roots[0], roots[1]);
     assert!(pic.canister_status(roots[0], Some(roots[1])).await.is_err());
     assert_eq!(

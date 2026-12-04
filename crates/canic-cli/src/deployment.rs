@@ -126,8 +126,29 @@ pub(crate) async fn run(command: &FleetCommand, json: bool) -> Result<Output> {
             results.push_str(&format!("{name}: {message}"));
         }
         if !complete {
-            break;
+            return Ok(Output::Text(results));
         }
+    }
+    if guided
+        && operator.scope.selection.subnet.is_none()
+        && let Some(review) =
+            deployment::routing::review(&resolved.journal, fleet, app, &controller).await?
+    {
+        let (old, next) = review.membership();
+        let generation = next.generation;
+        if old != next {
+            eprintln!(
+                "Current routing groups\n{}\nProposed routing groups\n{}",
+                serde_json::to_string_pretty(old).map_err(|e| Error::Invalid(e.to_string()))?,
+                serde_json::to_string_pretty(next).map_err(|e| Error::Invalid(e.to_string()))?
+            );
+            if !confirm("routing group activation")? {
+                results.push_str("Routing membership awaiting approval.\n");
+                return Ok(Output::Text(results));
+            }
+        }
+        review.apply(identity, &operator.signer.icp_bin).await?;
+        results.push_str(&format!("Routing generation {generation} active. Subnet Roots accepted the roster for distribution.\n"));
     }
     Ok(Output::Text(results))
 }

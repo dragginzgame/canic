@@ -218,3 +218,44 @@ fn only_bound_metadata_requires_the_coordinator_aware_reader() {
     assert_eq!(Metadata::decode(&bound).unwrap().coordinator, Some(binding));
     assert!(Metadata::decode(&bound[..bound.len() - 1]).is_err());
 }
+
+#[test]
+fn destination_grant_and_withdrawal_reopen_alongside_the_routing_roster() {
+    use canic::topology::{
+        attestation::trust::{RoleGrant, RoleTrustPolicy},
+        routing::Roster,
+    };
+    use canic_management_protocol::coordinator::CoordinatorBinding;
+    let memory = ic_storage::DefaultMemoryImpl::default();
+    let open = |fresh| canic::storage::bootstrap(memory.clone(), fresh, "manager", KEYS, 4096);
+    let binding = CoordinatorBinding {
+        coordinator: "rrkah-fqaaa-aaaaa-aaaaq-cai".parse().unwrap(),
+        subnet: "ryjl3-tyaaa-aaaaa-aaaba-cai".parse().unwrap(),
+    };
+    let mut rows = ChildRows::<Metadata>::open(&open(true), META_KEY, true);
+    let mut head = Metadata {
+        coordinator: Some(binding),
+        routing: Some(Roster::default()),
+        ..Default::default()
+    };
+    let predecessor = head.encode().unwrap();
+    assert_eq!(
+        Metadata::decode(&predecessor).unwrap().trust,
+        RoleTrustPolicy::default()
+    );
+    let grant = RoleGrant {
+        group: "users".into(),
+        caller_type: "user_shard".into(),
+        receiver_type: "discovery_hub".into(),
+    };
+    for (revision, grants) in [(1, vec![grant]), (2, vec![])] {
+        head.trust = RoleTrustPolicy { revision, grants };
+        rows.set(ChildId::FIRST, head.clone()).unwrap();
+        drop(rows);
+        rows = ChildRows::<Metadata>::open(&open(false), META_KEY, false);
+        let reopened = &rows.rows()[&ChildId::FIRST];
+        assert_eq!(reopened.trust, head.trust);
+        assert_eq!(reopened.routing, head.routing);
+        assert_eq!(reopened.coordinator, Some(binding));
+    }
+}

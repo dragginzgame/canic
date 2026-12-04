@@ -61,6 +61,7 @@ fn lower_level_directory_reopens_with_its_original_ids_and_cells() {
     for (key, id) in keys.iter().zip(ids) {
         assert_eq!(retained.allocation_id(key), Some(id));
     }
+    assert!(catch_unwind(AssertUnwindSafe(|| cell(&retained, KEY, 1, None))).is_err());
     assert_eq!(cell(&retained, KEY, 32, None).get(), &[7, 9]);
 }
 

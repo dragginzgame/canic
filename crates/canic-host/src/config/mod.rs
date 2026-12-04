@@ -13,7 +13,7 @@ mod funding;
 mod snapshots;
 pub use snapshots::SnapshotConfig;
 mod subnets;
-pub use subnets::{SubnetInstance, SubnetTemplate};
+pub use subnets::{RoutingGroup, SubnetInstance, SubnetTemplate};
 mod supplied;
 pub(super) use supplied::{SourceApp, SourceConfig};
 pub(crate) mod sharding;
@@ -206,6 +206,9 @@ const fn default_coordinator_cycles() -> u64 {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetPolicy {
+    /// Direct services included in routing groups on this projected subnet instance.
+    #[serde(skip)]
+    pub routing_services: std::collections::BTreeSet<String>,
     /// Derived instance identity for an exact subnet deployment approval.
     #[serde(skip)]
     pub subnet_instance: Option<String>,
@@ -275,6 +278,9 @@ pub struct LocalFrontend {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FleetDeclaration {
+    /// Named HRW groups spanning all instances of a selected template.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub routing_groups: BTreeMap<String, RoutingGroup>,
     /// Named subnet instance that owns the original fleet bootstrap journal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_subnet: Option<String>,
@@ -528,7 +534,10 @@ impl Config {
                     }
                     other => other,
                 };
-                if !config.subnets.is_empty() || config.initial_subnet.is_some() {
+                if !config.subnets.is_empty()
+                    || config.initial_subnet.is_some()
+                    || !config.routing_groups.is_empty()
+                {
                     definition
                         .validate_instances(app, fleet, config)
                         .map_err(context)?;

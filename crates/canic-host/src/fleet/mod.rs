@@ -33,6 +33,27 @@ pub struct SubnetObservation {
     pub error: Option<String>,
 }
 
+impl SubnetObservation {
+    async fn observe_counts(
+        &mut self,
+        deadline: tokio::time::Instant,
+        query: impl Future<Output = Result<Option<canic_management_protocol::stored::SpareCounts>>>,
+    ) {
+        match budgeted_observation(
+            deadline,
+            Duration::from_secs(2),
+            "snapshot budget exhausted",
+            "Root observation timed out",
+            query,
+        )
+        .await
+        {
+            Ok(counts) => self.counts = counts,
+            Err(reason) => self.error = Some(reason),
+        }
+    }
+}
+
 /// Observe named instances independently, using the fleet's original journal.
 /// # Errors
 /// Returns partial rows for unavailable installations or Roots.
@@ -40,6 +61,21 @@ pub async fn observe_subnets(
     app: &crate::config::AppConfig,
     initial: &crate::SelectedFleet,
     journal: &Path,
+) -> Vec<SubnetObservation> {
+    subnet_rows(
+        app,
+        initial,
+        journal,
+        tokio::time::Instant::now() + Duration::from_secs(30),
+    )
+    .await
+}
+
+async fn subnet_rows(
+    app: &crate::config::AppConfig,
+    initial: &crate::SelectedFleet,
+    journal: &Path,
+    deadline: tokio::time::Instant,
 ) -> Vec<SubnetObservation> {
     let mut rows = Vec::new();
     for (instance, target) in &app.fleets[&initial.fleet].subnets {
@@ -72,16 +108,17 @@ pub async fn observe_subnets(
                     })
                     .count(),
             );
-            row.counts = tokio::time::timeout(
-                Duration::from_secs(2),
+            row.observe_counts(
+                deadline,
                 spares::observe_root(&selected.config.network, root),
             )
-            .await
-            .map_err(|_| Error::Blocked("Root observation timed out".into()))??;
+            .await;
             Ok(())
         }
         .await;
-        row.error = result.err().map(|e| e.to_string());
+        if let Err(error) = result {
+            row.error = Some(error.to_string().chars().take(500).collect());
+        }
         rows.push(row);
     }
     rows
@@ -727,13 +764,12 @@ async fn budgeted_observation<T>(
     timed_out: &str,
     query: impl Future<Output = Result<T>>,
 ) -> std::result::Result<T, String> {
-    let budget = deadline
-        .saturating_duration_since(tokio::time::Instant::now())
-        .min(cap);
-    let result = if budget.is_zero() {
+    let now = tokio::time::Instant::now();
+    let cutoff = deadline.min(now + cap);
+    let result = if cutoff <= now {
         Err(Error::Blocked(exhausted.into()))
     } else {
-        tokio::time::timeout(budget, query)
+        tokio::time::timeout_at(cutoff, query)
             .await
             .map_err(|_| Error::Blocked(timed_out.into()))
             .and_then(|value| value)
@@ -759,6 +795,18 @@ pub async fn fleet_with_identity(
     root: &Path,
     configuration: Option<&crate::SelectedFleet>,
     identity: Option<&crate::InspectionSession>,
+) -> Result<Fleet> {
+    fleet_snapshot(root, configuration, identity, None).await
+}
+
+/// Collect one snapshot, optionally including the named subnet Roots in its observation deadline.
+/// # Errors
+/// Returns configuration, identity and journal errors.
+pub async fn fleet_snapshot(
+    root: &Path,
+    configuration: Option<&crate::SelectedFleet>,
+    identity: Option<&crate::InspectionSession>,
+    app: Option<&crate::AppConfig>,
 ) -> Result<Fleet> {
     if let Some(config) = configuration {
         config.validate()?;
@@ -1072,6 +1120,17 @@ pub async fn fleet_with_identity(
             None
         }
     };
+    let subnets = match (app, configuration) {
+        (Some(app), Some(initial))
+            if app
+                .fleets
+                .get(&initial.fleet)
+                .is_some_and(|f| f.subnets.len() > 1) =>
+        {
+            subnet_rows(app, initial, root, deadline).await
+        }
+        _ => Vec::new(),
+    };
     Ok(Fleet {
         stages,
         frontend_listening,
@@ -1087,7 +1146,7 @@ pub async fn fleet_with_identity(
         metrics,
         stores,
         spare_counts,
-        subnets: Vec::new(),
+        subnets,
         wallet: None,
     })
 }

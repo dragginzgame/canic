@@ -140,6 +140,7 @@ fn add_fleet(path: &Path, app: &str, fleet: &str, network: FleetNetwork) -> Resu
             definition.fleets.insert(
                 fleet.into(),
                 FleetDeclaration {
+                    routing_groups: Default::default(),
                     initial_subnet: None,
                     subnets: Default::default(),
                     local_placement_window_secs: None,

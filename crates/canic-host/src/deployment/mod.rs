@@ -1,4 +1,6 @@
 //! Operator-reviewed stages for one managed fleet installation.
+pub mod role_membership;
+pub mod routing;
 pub(crate) mod steps;
 pub(crate) mod subnet;
 pub use subnet::{SubnetDeployment, SubnetStatus, installed_instance};

@@ -2,6 +2,8 @@
 mod mount;
 
 mod actor;
+#[cfg(feature = "role-attestation")]
+pub use actor::open_service;
 pub use actor::{
     admit_child_db_target, hub_readiness, open_child, open_hub, root, shard_readiness,
 };

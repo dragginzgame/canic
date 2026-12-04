@@ -101,6 +101,8 @@ pub enum Failure {
     Mismatch,
     /// The runtime refused submission before queuing the call.
     NotSubmitted,
+    /// The Store returned a definite refusal to prepare the pinned cache.
+    CacheRefused(ic_wasm_store_protocol::CacheError),
 }
 
 /// Public operation evidence; never exports artifact bytes or private profiles.

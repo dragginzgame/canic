@@ -172,6 +172,29 @@ pub(super) fn prepare(
             })
             .transpose()?;
 
+        if selected.config.policy.routing_services.contains(component)
+            && !selected
+                .config
+                .policy
+                .attestation_receivers
+                .contains(component)
+            && selected.config.route_operator_type(component).is_none()
+            && selected.config.funding_operator_type(component).is_none()
+        {
+            // Retain the slot name in Root's normal service evidence without granting administration.
+            let args = canic::topology::directory::ServiceInstall {
+                name: component.clone(),
+                canister_type: children[index]
+                    .1
+                    .canister_type
+                    .clone()
+                    .unwrap_or_else(|| component.clone()),
+                hub_operator: None,
+                funding_operator: None,
+                application: install_input.take().unwrap_or_default(),
+            };
+            install_input = Some(args.encode().map_err(|e| Error::Invalid(e.into()))?);
+        }
         let bytes = &child_bytes[index];
         let methods = artifact::placement_exports(bytes, |binding| {
             crate::config::sharding::check_pool_requirement(binding, component, selected)

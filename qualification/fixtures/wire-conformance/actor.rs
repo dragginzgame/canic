@@ -45,3 +45,8 @@ pub fn known_record() -> Record {
         },
     }
 }
+
+#[canic::query(contract = canic::topology::routing::ReadCachedRoutingGroups)]
+fn canic_read_routing_groups(_known: Option<u64>) -> Option<canic::topology::routing::Roster> {
+    None
+}

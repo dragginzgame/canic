@@ -122,7 +122,7 @@ impl Contract for DeferredVisit {
     type Output = Result<u64, String>;
 }
 impl RoleMethod for DeferredVisit {
-    const CANISTER_TYPES: &'static [&'static str] = &["user_shard"];
+    const CANISTER_TYPES: &'static [&'static str] = &["user_shard", "registry"];
 }
 
 // deferred_visit
@@ -174,3 +174,57 @@ async fn read_visits(receiver: Principal) -> Result<u64, String> {
 
 #[canic::update(canister_types = &[])]
 fn closed_visit() {}
+
+// The fixture operator requests a refresh through the receiver's own authority.
+#[canic::update(guard = canic::guard::require_controller)]
+async fn refresh_foreign_role(source: Principal) -> Result<u64, String> {
+    canic::topology::attestation::trust::refresh_role_trust(source)
+        .await
+        .map_err(|e| format!("{e:?}"))
+}
+
+#[canic::update(attested_method = registry_hint_contract)]
+fn receive_registry_hint() -> u64 {
+    VISITS.update(|n| n + 1);
+    VISITS.get()
+}
+
+#[canic::attested_method(canister_types = &["registry"], name = "receive_registry_hint")]
+fn registry_hint_contract() -> u64 {}
+
+#[canic::update(guard = canic::guard::require_controller)]
+async fn send_registry_hint(receiver: Principal) -> Result<u64, String> {
+    let operator = ic_platform_runtime::system::caller();
+    let calls = CALLS.with(|slot| slot.get().expect("installed issuer").clone());
+    calls
+        .call::<registry_hint_contract>(receiver, 10, (), || {
+            ic_platform_runtime::system::is_controller(&operator)
+                .then_some(())
+                .ok_or_else(|| "controller changed".into())
+        })
+        .await
+        .map_err(|e| format!("{e:?}"))
+}
+
+#[canic::update(attested_method = canic_directory_protocol::ledger_route)]
+fn ledger_route(wallet: Principal) -> Option<Principal> {
+    (wallet != Principal::anonymous())
+        .then(|| {
+            super::DIRECTORY.with_borrow(|i| i.as_ref()?.current()?.by_name("discovery_shard"))
+        })
+        .flatten()
+}
+
+thread_local! {
+    static LAST_HINT: Cell<Option<Principal>> = const { Cell::new(None) };
+}
+
+#[canic::update(attested_method = canic_directory_protocol::ledger_hint)]
+fn ledger_hint(wallet: Principal) {
+    LAST_HINT.set(Some(wallet));
+}
+
+#[canic::query]
+fn discovery_hint() -> Option<Principal> {
+    LAST_HINT.get()
+}

@@ -116,6 +116,15 @@ pub fn export_wire(config: &Path, app: Option<&str>, out: &Path) -> Result<PathB
     let mut clients = String::from("export const clients = {\n");
     for (index, (actor, methods)) in inventory.into_iter().enumerate() {
         let mut mounted = Vec::new();
+        if !files.contains_key(Path::new("routing.ts"))
+            && methods.contains_key(canic::topology::routing::ReadCachedRoutingGroups::NAME)
+        {
+            files.insert(
+                "routing.ts".into(),
+                include_bytes!("wire_export/routing.ts").to_vec(),
+            );
+            imports.push_str("export { routeSubnet } from './routing.js';\n");
+        }
         if !files.contains_key(Path::new("explorer.ts"))
             && methods.get(Browse::NAME).is_some_and(|method| {
                 method.mode == "query" && method.id == format!("0x{:016x}", Browse::ID)

@@ -18,8 +18,8 @@ fn placement_clients_preserve_local_refusal_and_dispatch_failure() {
         Poll::Ready(Err(payment::AcquireError::Call(CallError::Dispatch(_))))
     ));
     assert!(matches!(
-        pin!(client::observe_instance(root, key)).poll(&mut context),
-        Poll::Ready(Err(CallError::Dispatch(_)))
+        pin!(lookup_placement(root, &Lookup::Instance(key))).poll(&mut context),
+        Poll::Ready(Err(payment::AcquireError::Call(CallError::Dispatch(_))))
     ));
     let fund = |demand, attached| payment::acquire_placement(root, demand, 1, attached);
     assert!(matches!(
@@ -188,4 +188,86 @@ fn previous_payment_frame_cannot_settle_an_allocation_after_the_cut() {
     )
     .unwrap();
     assert!(AcquirePlacement::decode_request(&old).is_err());
+}
+
+#[test]
+fn receiptless_instance_requires_its_own_registry_and_key() {
+    use payment::{AcquireError, Demand, InstanceRequest, Payment, PlacementReply};
+    let registry = Principal::from_slice(&[1, 1]);
+    let request = [7; 32];
+    let placement = Placement::Assigned(
+        Allocation {
+            slot: 2,
+            generation: [2; 32],
+        },
+        Principal::from_slice(&[3, 1]).to_text(),
+    );
+    let value = Payment::Placed(placement, None);
+    let reply = PlacementReply {
+        instance: Some(InstanceRequest {
+            registry,
+            key: request,
+        }),
+        value: value.clone(),
+    };
+    let verify =
+        |r: PlacementReply<Payment>, caller, key| r.verify_payment(caller, &Demand::Instance(key));
+    assert!(matches!(
+        verify(reply.clone(), Principal::from_slice(&[2, 1]), request),
+        Err(AcquireError::InstanceMismatch)
+    ));
+    assert!(matches!(
+        verify(reply.clone(), registry, [8; 32]),
+        Err(AcquireError::InstanceMismatch)
+    ));
+    assert!(matches!(
+        verify(
+            PlacementReply {
+                instance: None,
+                value: value.clone()
+            },
+            registry,
+            request
+        ),
+        Err(AcquireError::InstanceMismatch)
+    ));
+    assert_eq!(verify(reply, registry, request).unwrap(), value);
+}
+
+#[test]
+fn pre_verification_placement_frames_cannot_dispatch() {
+    use crate::method::{Contract, Frame, encode_frame};
+    use payment::{AcquirePlacement, Demand};
+    let old = |domain| Frame {
+        method: ic_wire::method_id(domain),
+        direction: ic_wire::Direction::Request,
+    };
+    let key = [23; 32];
+    let acquire = encode_frame(
+        &(Demand::Instance(key), ACQUISITION_CYCLES),
+        old("canic.root.acquire_placement.v1"),
+        LIMITS,
+    )
+    .unwrap();
+    assert!(AcquirePlacement::decode_request(&acquire).is_err());
+    let lookup = encode_frame(
+        &Lookup::Instance(key),
+        old("canic.root.lookup_placement.v1"),
+        LIMITS,
+    )
+    .unwrap();
+    assert!(LookupPlacement::decode_request(&lookup).is_err());
+}
+
+#[test]
+fn registry_request_key_preserves_in_flight_identity() {
+    let key = std::array::from_fn(|n| u8::try_from(n).unwrap());
+    assert_eq!(
+        payment::registry_request_key(&key),
+        [
+            0x0b, 0xbb, 0xbe, 0xc0, 0xa6, 0xcb, 0x07, 0x05, 0x55, 0xbc, 0x4d, 0xae, 0x1a, 0x3b,
+            0x46, 0x3d, 0x4e, 0xd9, 0x28, 0x22, 0x89, 0x76, 0xe7, 0x11, 0xd0, 0xb8, 0x7e, 0x01,
+            0xf3, 0xc4, 0x03, 0xb1
+        ]
+    );
 }

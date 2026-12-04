@@ -27,6 +27,33 @@ fn main() {
     let mut bytes = Vec::new();
     std::io::stdin().read_to_end(&mut bytes).unwrap();
     match std::env::args().nth(1).unwrap().as_str() {
+        "routes" => {
+            use canic::topology::routing::{Destination, Group};
+            #[derive(Deserialize)]
+            struct Case {
+                members: Vec<(Vec<u8>, Vec<u8>)>,
+                keys: Vec<Vec<u8>>,
+            }
+            let case: Case = serde_json::from_slice(&bytes).unwrap();
+            let group = Group {
+                name: "discovery".into(),
+                service: "hub".into(),
+                members: case
+                    .members
+                    .iter()
+                    .map(|(subnet, hub)| Destination {
+                        subnet: subnet.as_slice().try_into().unwrap(),
+                        hub: hub.as_slice().try_into().unwrap(),
+                    })
+                    .collect(),
+            };
+            let winners: Vec<_> = case
+                .keys
+                .iter()
+                .map(|key| group.route(key).map(|member| member.hub.as_slice()))
+                .collect();
+            serde_json::to_writer(std::io::stdout(), &winners).unwrap();
+        }
         "observe" => serde_json::to_writer(
             std::io::stdout(),
             &AddressBook::decode_request(&bytes).unwrap(),

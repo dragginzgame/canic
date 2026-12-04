@@ -2,6 +2,42 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.1] - 2026-12-04
+
+- Inspect a named source subnet’s retained role membership and submit an exact revision to its Coordinator. The [operator workflow](../../docs/demos/root.md#trust-a-role-from-another-subnet-group) covers approval, rotation and withdrawal. [Canic #218 — Support receiver-bound role calls between enrolled subnet Roots](https://github.com/dragginzgame/canic/issues/218)
+
+With an installed coordinated fleet, inspect the source before approving any change.
+
+```sh
+canic fleet role-membership show --subnet users_west --json
+```
+
+- A matching initial subnet can reuse an original unnamed bootstrap journal. Additional local subnets use the same canonical routing principal for planning and resume. [#220 — Resume local routes with the canonical principal](https://github.com/dragginzgame/canic/issues/220) [#221 — Reuse the original journal for named subnets](https://github.com/dragginzgame/canic/issues/221) Fleet status gives each named Root up to two seconds within the shared snapshot deadline. When that budget runs out, the remaining rows retain their installed Root identities and report that the query was skipped. [Canic #222](https://github.com/dragginzgame/canic/issues/222)
+
+With an existing named fleet, review the initial operation and read the subnet observations:
+
+```sh
+canic fleet bootstrap review --app toko --fleet staging --identity operator
+canic fleet status --app toko --fleet staging
+```
+
+- Declare a routing group once for every matching subnet template instance. Whole-fleet deployment reviews the verified hub principals before activation. Generated directory clients include the local HRW selector. The generated-client check compares wallet assignments with Rust through membership changes and hub replacement. [Canic #223 — Ship and qualify HRW subnet routing for canisters and browser clients](https://github.com/dragginzgame/canic/issues/223)
+
+With a configured coordinated fleet and funded operator, inspect the declaration and deploy interactively:
+
+```sh
+canic fleet show --app toko --fleet production
+canic fleet deploy --app toko --fleet production --identity operator
+```
+
+- Fleet status displays the Store's specific cache refusal when Root retains one.
+
+From a workspace with a deployed fleet, inspect its retained management status:
+
+```sh
+canic fleet status
+```
+
 ## [0.304.0] - 2026-12-04
 
 ### 🛠️ Operator tools

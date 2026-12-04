@@ -994,35 +994,43 @@ fn validate_allocation(
 /// # Panics
 /// Requires the approved project hub.
 #[must_use]
-pub fn lookup_instance(request: &[u8; 32]) -> Placement {
+pub fn lookup_instance(request: &[u8; 32]) -> canic::sharding::payment::PlacementReply<Placement> {
+    use canic::sharding::payment::{InstanceRequest, PlacementReply};
     STATE.with_borrow(|s| {
         let state = s.as_ref().unwrap();
         let caller = api::caller().to_text();
-        assert!(
-            state
-                .pools
-                .instances
-                .as_ref()
-                .is_some_and(|grant| grant.hub == caller),
-            "configured instance grant required"
-        );
+        let grant = state
+            .pools
+            .instances
+            .as_ref()
+            .filter(|grant| grant.hub == caller)
+            .expect("configured instance grant required");
         let Some(&index) = state.pools.project_by_request.get(request) else {
-            return Placement::Unknown;
+            return PlacementReply {
+                value: Placement::Unknown,
+                instance: None,
+            };
         };
         let claim = &state.pools.projects[index];
         let slot = ChildId::INSTANCES[index];
-        resolve_claim(
-            state,
-            slot,
-            claim.generation,
-            claim.principal.as_deref(),
-            false,
-        )
+        PlacementReply {
+            instance: Some(InstanceRequest {
+                registry: grant.hub.parse().expect("retained registry principal"),
+                key: claim.request,
+            }),
+            value: resolve_claim(
+                state,
+                slot,
+                claim.generation,
+                claim.principal.as_deref(),
+                false,
+            ),
+        }
     })
 }
 
 fn instance(request: [u8; 32], paid: Option<payment::Settlement>) -> Placement {
-    let previous = lookup_instance(&request);
+    let previous = lookup_instance(&request).value;
     if previous != Placement::Unknown {
         return previous;
     }
@@ -1067,7 +1075,7 @@ fn instance(request: [u8; 32], paid: Option<payment::Settlement>) -> Placement {
             .pool
             .put(&Key::Project(ordinal(i)), &state.pools.projects[i]);
     });
-    lookup_instance(&request)
+    lookup_instance(&request).value
 }
 
 #[cfg(feature = "role-issuer")]

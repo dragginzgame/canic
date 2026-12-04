@@ -250,7 +250,8 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
             }
             ArtifactCommand::Inspect { wasm } => Ok(serde_json::json!(canic_host::inspect(wasm)?)),
         },
-        Commands::Fleet(command) => return run_fleet(cli, command).await,
+        // Keep the fleet dispatcher’s future off the stack of every CLI command.
+        Commands::Fleet(command) => return Box::pin(run_fleet(cli, command)).await,
         Commands::Wallet {
             principal,
             address_only,
@@ -271,6 +272,32 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
     let result = match command {
         FleetCommand::Deploy(_) | FleetCommand::Bootstrap(_) | FleetCommand::Placement(_) => {
             return deployment::run(command, cli.json).await;
+        }
+        FleetCommand::RoleMembership(action) => {
+            use args::RoleMembershipCommand::{Set, Show};
+            let (Set { target, .. } | Show { target }) = action;
+            let resolved = target.selection.resolve(None)?;
+            let source = canic_host::deployment::role_membership::Source::open(
+                &resolved.journal,
+                &resolved.fleet,
+                &resolved.config.apps[&resolved.fleet.app],
+                &target.subnet,
+            )?;
+            Ok(match action {
+                Show { .. } => serde_json::json!(source.read().await?),
+                Set {
+                    approval,
+                    identity,
+                    signer,
+                    ..
+                } => {
+                    let approval = serde_json::from_str(approval).map_err(|e| {
+                        canic_host::Error::Invalid(format!("invalid role membership approval: {e}"))
+                    })?;
+                    source.apply(&approval, identity, &signer.icp_bin).await?;
+                    serde_json::json!(approval)
+                }
+            })
         }
         FleetCommand::Call(args) => return application::run(args).await.map(Output::Json),
         FleetCommand::Auth(command) => return auth::run(command, cli.json),
@@ -701,14 +728,12 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
                     identity.as_ref().map(|_| &session),
                     wallet.as_deref(),
                     configuration.as_ref(),
+                    catalog
+                        .as_ref()
+                        .zip(configuration.as_ref())
+                        .map(|(c, f)| &c.apps[&f.app]),
                 )
                 .await?;
-                if let (Some(c), Some(f)) = (&catalog, &configuration)
-                    && c.apps[&f.app].fleets[&f.fleet].subnets.len() > 1
-                {
-                    snapshot.subnets =
-                        canic_host::observe_subnets(&c.apps[&f.app], f, &state_dir).await;
-                }
                 snapshot.placement_warning.clone_from(&discrepancy);
                 Ok(snapshot)
             };

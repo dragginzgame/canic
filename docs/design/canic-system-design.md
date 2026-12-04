@@ -454,6 +454,54 @@ principal. The initial bootstrap owns the original journal. Additional instances
 use that journal’s existing per-subnet reservations. An instance’s registry
 starts empty. Its own placement approval authorizes future projects on its Root.
 
+**Subnet routing groups.** The fleet selects a template and a direct service slot
+for each group. Every instance of that template contributes one address on its
+exact subnet. The operator activates a complete generation on the fleet
+Coordinator after reviewing installed service principals. An incomplete deployment
+cannot activate partial membership. Fresh coordinated fleets are the first
+supported installation. Roots distribute approved membership through their existing
+topology branches. The cached roster is routing data only.
+The legacy selector at `377fbce`, `crates/canic-core/src/domain/policy/pure/placement/sharding/hrw.rs`,
+ranked immutable candidates by SHA-256. Across subnets the stable candidate is
+the subnet principal. Replacing its hub changes the address only. Adding a subnet
+moves just the keys it wins. Application data retention is application policy.
+
+For a fleet with two or more Discovery subnets, declare the service once.
+Each named instance has a different subnet principal. The complete group is
+activated as a separate confirmation at the end of a whole-fleet `fleet deploy`.
+A deploy restricted to one instance leaves routing membership untouched.
+
+```toml
+[apps.toko.subnet_templates.discovery]
+services = ["discovery_hub"]
+
+[apps.toko.fleets.production.routing_groups.discovery]
+template = "discovery"
+service = "discovery_hub"
+
+[apps.toko.fleets.production.subnets.discovery_east]
+template = "discovery"
+subnet = "<east subnet principal>"
+
+[apps.toko.fleets.production.subnets.discovery_west]
+template = "discovery"
+subnet = "<west subnet principal>"
+```
+
+Clients cache a complete snapshot scoped to their fleet Coordinator. A browser
+can call `canic_read_routing_groups` on a local directory recipient at startup or
+refresh, passing its cached generation to skip an unchanged payload. The Coordinator
+also exposes `read_routing_groups`. Installed Rust applications call
+`canic::topology::routing::route("discovery", wallet_bytes)`.
+Generated browser clients for directory recipients export `routeSubnet(members, walletBytes)`.
+Both compute SHA-256 over the UTF-8 bytes of `canic.subnet-hrw.v1`, one zero byte,
+the key length as an unsigned 64-bit big-endian integer, the raw key, and the raw
+subnet principal. Greatest digest wins; the smaller raw subnet bytes break a tie.
+During delivery, different recipients may briefly serve different generations.
+An unavailable recipient keeps its last accepted snapshot. Rerunning whole-fleet
+deploy refreshes the declared Roots and schedules another cascade. Switching
+from an application's modulo scheme to HRW is an application data cutover.
+
 Fleet status groups named subnet instances using the original operator journal.
 Each instance's Root supplies its own standby and retiring counts. A failed
 observation leaves that row unknown. Operators select an instance for detailed
@@ -796,6 +844,7 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | Investigate or continue the original operation | `canic fleet status DIGEST`, `canic fleet apply DIGEST` |
 | Inspect fleet declarations offline | `canic fleet show` |
 | Observe | `canic fleet status`, `canic fleet status --watch`, `canic fleet view REPORT` |
+| Inspect or approve a source Root's role membership | `canic fleet role-membership show --subnet INSTANCE`, `canic fleet role-membership set --subnet INSTANCE --identity OPERATOR APPROVAL` |
 | Call the application or inspect the wallet | `canic fleet call --canister SLOT --identity USER COMMAND`, `canic wallet PRINCIPAL` |
 
 App build reports list selected targets alphabetically with the recipe’s elapsed
@@ -1795,6 +1844,8 @@ journey at `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` without its role catalogue
 
 A hub assigns keys to shared shards. A registry binds each stable application key to a dedicated child. A project and its singleton ledger are separate allocations. The registry owns its completed-key index. Root owns the approved requester, release, installation terms, reserved slot, charge and original creation result. An exact retry recovers the original claim even when capacity has since filled. A late result for a recycled principal must match the original slot and generation.
 
+The registry helper derives its Root request key as SHA-256 over the literal ASCII bytes `canic.registry.creation_request.v1` followed by the 32 application key bytes. Direct `Demand::Instance` callers pass their retained 32-byte request unchanged. Root scopes it to the grant’s registry principal. Paid acquisition and unpaid observation return the retained claim’s identity, slot, generation and child together. A client receiving `AcquireError::InstanceMismatch` keeps the request unresolved and retries the original key and ceiling. Verified local bindings survive upgrade. Registry cache entries written before claim verification require one unpaid observation on first use. The legacy component registry retained caller authority and child allocations separately. Here the grant and keyed claim already supply both identities, so Root can bind the reply without another journal. [Legacy registry at 377fbceb](https://github.com/dragginzgame/canic-legacy/tree/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-control-plane/src/storage/stable/component_registry)
+
 Each Root independently enforces its fleet’s `subnet_child_limit` on its subnet. The default is 40,000. A larger ceiling requires an explicit limit and `allow_large_subnet = true`. The Coordinator grants no creation authority. Root counts existing reservations and reserves capacity in the same commit as a new creation intent. An unknown outcome retains the reservation. Assigning another key to an existing shard consumes no new child slot.
 
 Placement also has per-pool limits and a finite slot representation. Root currently has ten shared shard identities and eight instance identities shared with workers. Permanent services have a separate namespace. For a count increase, retain the original release, install arguments, budget and deadline, and set `increase_from` to the previously approved count. An exact retry preserves the original increase. A stale count cannot authorize a different increase, and a pool increase cannot raise the subnet ceiling. Existing shared-shard assignments retain their routes.
@@ -1874,6 +1925,51 @@ A standalone `db-store` consumer declares its schema, attaches its store and
 uses `db!()` without enabling topology or Auth. Existing DB layouts
 require a separately qualified migration to enable this feature. A placed shard
 uses its retained Root and a locally resolved service name for a role-bound call.
+
+A named service with Auth and a directory can select the database-free
+`service` receiver mount. It opens the shared directory and the application's
+`active_keys`. Its optional `attach` function receives the installation input
+on first install and reopens the original keys on upgrade. Use `reserved_keys`
+for retired allocations. Only the hub mount opens shard routing storage.
+[Named service qualification fixture](../../qualification/canic-auth-witness/examples/named_service.rs)
+
+A receiver pins its installing Root for local proofs. Cross-subnet trust gives the destination operator a standing, directional
+grant for a source subnet group, allowed caller types and eligible receiver
+types. For example, a receiver can accept a proof from any `user_shard` in
+the fleet's `users` group. The fleet operator records each enrolled source
+Root, its subnet group and its exact role signing key at the Coordinator.
+That approval applies across all destinations that already trust the group.
+The Coordinator controller submits the exact enrolled pair, the next revision and
+the group and key through `set_role_membership`. The Coordinator confirms the
+key with `read_role_key` on that Root before committing. Operators can read
+the retained revision and pin through `read_role_membership`. A withdrawal
+needs only the next revision and an absent pin. These records use a named
+lease on fresh Coordinators and reopen on same-layout upgrades.
+For the initial key replacement workflow, enroll a new Root on its own subnet, approve its exact key in the group, move traffic and withdraw the previous Root’s membership. The existing Root and its local children keep their installation pins.
+Adding a member requires no destination or shard reconfiguration. Changing
+a member's group or key requires a new operator approval. Withdrawing a pin
+retains its revision so a delayed approval cannot restore it. HRW service
+publication and IC controller membership confer no role authority.
+[Canic #218 — Support receiver-bound role calls between enrolled subnet Roots](https://github.com/dragginzgame/canic/issues/218)
+
+An authorized application update calls
+`canic::topology::attestation::trust::refresh_role_trust(source_root)` to fetch
+the receiver's grants from its installing Root. It returns the exclusive cache
+deadline. The Root identifies the receiver from its installation journal and
+checks the Coordinator for current membership. Queries and protected updates
+use the cached grant and refuse a cold cache. Keeping refresh in its own update
+preserves the ingress caller context of every protected handler.
+A receiver with valid
+cached trust verifies calls locally. An idle receiver needs no timer. The
+destination Root bounds each refreshed grant to five minutes with an absolute
+deadline. Once that deadline is reached, a receiver must refresh successfully
+before admitting another call. A failed refresh or receiver upgrade cannot
+extend the deadline. Withdrawal takes effect when observed, and within five
+minutes even for a disconnected receiver. After an await, protected work must
+still satisfy the original proof and trust deadlines and any observed withdrawal.
+Ledger uses a Hub-addressed proof for lookup and a Shard-addressed proof for
+delivery. The legacy installed type-attestation regression below covers caller
+and receiver substitution. A shared template does not relax either check.
 
 A role receiver decodes its `ServiceInstall` and uses
 `RoleVerifier::new(installing_root, &install.application)?.attach()?` during
@@ -2442,8 +2538,11 @@ their exposure. For an application parent the approved path follows legacy
 `377fbce` (`workflow/runtime/cycles` and `workflow/rpc/request/handler/nonroot_cycles.rs`).
 An opted-in child observes its own balance. Below the threshold it requests its
 fixed payment from its parent, retaining the same operation on retry. The parent
-checks the actual caller against its current direct child and funding grant,
-charges its own finite budget before dispatch and retains the result. Removing
+checks the actual caller against its current direct child and funding grant.
+Its installing Root verifies the parent, child, installation generation and sole
+controller, then reads the child’s management balance. If Root cannot verify the
+balance or it meets the threshold, the parent refuses payment. After the await
+the parent rechecks the grant and sequence before charging its finite budget. Removing
 the edge requires revoking the live grant. An unresolved deposit retains its
 debit. Each parent retains at most the supported subnet child count in immutable
 grants. A new configuration file alone cannot replace a live budget. The

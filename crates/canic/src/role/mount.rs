@@ -1,7 +1,8 @@
 //! Compose a receiver lifecycle around the installed topology and retained storage layout.
 
 /// Compose the selected Auth receiver, topology and readiness.
-/// Select `hub` for a service without a database. Its optional `init(&Install)` and
+/// Select `service` with `role-attestation` for a named topology receiver, or
+/// `hub` for a receiver that also manages shard routes. Its optional `init(&Install)` and
 /// `post_upgrade()` hooks run after Canic initializes or restores the receiver.
 /// `pre_upgrade()` runs after the receiver seals its checkpoint. Reinstall runs init.
 /// Omit `auth_read` to omit the portable session endpoints. Reserved keys preserve
@@ -9,24 +10,29 @@
 /// Every hub opens Canic’s durable shard assignments in its Storage bootstrap.
 /// The parent cell stores the principal from the approved topology envelope.
 /// The hub config cell instead retains the routing Root and install context.
-/// Optional `suppliers = GROUPS => attach,` admits the supplied storage groups
-/// before calling `attach(&RoleStorage, Option<&Install>)` during install or reopen.
+/// `active_keys = [KEY], attach = path,` declares application storage and its
+/// install/reopen hook. Pass supplier groups independently with `suppliers = GROUPS,`.
+/// Use `reserved_keys` for allocations retained after their application use ends.
 #[macro_export]
 macro_rules! mount_receiver_lifecycle {
-    (hub, config_key = $key:literal, authority = $owner:literal,
-     $(suppliers = $groups:expr => $attach:path,)?
-     $(reserved_keys = [$($reserved:literal),* $(,)?],)?
+    ($kind:ident, config_key = $key:expr, authority = $owner:literal,
+     $(suppliers = $groups:expr $(=> $supplier_attach:path)?,)?
+     $(active_keys = [$($active:expr),* $(,)?],)?
+     $(reserved_keys = [$($reserved:expr),* $(,)?],)?
+     $(attach = $attach:path,)?
      $(auth_read = $scope:expr,)? $(max_login_secs = $seconds:expr,)?
      $(init = $init:path,)? $(pre_upgrade = $pre:path,)? $(post_upgrade = $post:path,)? ) => {
-        $crate::mount_hub_routes!();
+        $crate::mount_receiver_lifecycle!(@routes $kind);
         $crate::role::mount_directory!();
         const _: () = {
             fn hub_storage(install: Option<&$crate::auth::install::Install>) -> $crate::role::RoleStorage {
-                let (storage, _) = $crate::role::open_hub(
+                let open = $crate::mount_receiver_lifecycle!(@open $kind);
+                let (storage, _) = open(
                     install, $crate::storage::StorageGroup {
-                        authority: $owner, prefix: concat!($owner, "."), keys: &[$($($reserved),*)?],
+                        authority: $owner, prefix: concat!($owner, "."), keys: &[$($($active,)*)? $($($reserved),*)?],
                     }, $crate::mount_receiver_lifecycle!(@groups $($groups)?), $key, 65_536,
                 );
+                $( $( $supplier_attach(&storage, install); )? )?
                 $( $attach(&storage, install); )?
                 storage
             }
@@ -73,6 +79,10 @@ macro_rules! mount_receiver_lifecycle {
             $crate::mount_readiness_endpoint!($crate::role::$ready);
         }
     };
+    (@routes service) => {};
+    (@routes hub) => { $crate::mount_hub_routes!(); };
+    (@open service) => { $crate::role::open_service };
+    (@open hub) => { $crate::role::open_hub };
     (@groups) => { &[] };
     (@groups $groups:expr) => { $groups };
     (@prefix $owner:literal) => { concat!($owner, ".") };

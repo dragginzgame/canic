@@ -22,6 +22,32 @@ fn read_reservation(path: &Path) -> Result<String> {
     Ok(id)
 }
 
+fn bind_subnet_route(network: &mut Network, route: Option<&str>) -> Result<()> {
+    match (network, route) {
+        (Network::Mainnet, Some(_)) => {
+            return Err(Error::Invalid(
+                "--local-routing-canister requires a local fleet".into(),
+            ));
+        }
+        (
+            Network::Local {
+                routing_canister, ..
+            },
+            Some(route),
+        ) => {
+            *routing_canister = crate::network::principal(route)?.to_text();
+        }
+        (Network::Local { .. }, None) => {
+            return Err(Error::Invalid(
+                "a local subnet addition requires --local-routing-canister on the target subnet"
+                    .into(),
+            ));
+        }
+        (Network::Mainnet, None) => {}
+    }
+    Ok(())
+}
+
 impl SubnetDeployment {
     /// Select a new subnet under the existing coordinated fleet's operator lock.
     /// A local simulator needs a routing canister on the target subnet.
@@ -85,26 +111,7 @@ impl SubnetDeployment {
             )));
         }
         let mut fleet = fleet.clone();
-        match (&mut fleet.config.network, route) {
-            (Network::Mainnet, Some(_)) => {
-                return Err(Error::Invalid(
-                    "--local-routing-canister requires a local fleet".into(),
-                ));
-            }
-            (
-                Network::Local {
-                    routing_canister, ..
-                },
-                Some(route),
-            ) => {
-                *routing_canister = crate::network::principal(route)?.to_text();
-            }
-            (Network::Local { .. }, None) => return Err(Error::Invalid(
-                "a local subnet addition requires --local-routing-canister on the target subnet"
-                    .into(),
-            )),
-            (Network::Mainnet, None) => {}
-        }
+        bind_subnet_route(&mut fleet.config.network, route)?;
         if initial.is_none() {
             let policy = &fleet.config.policy;
             fleet.config.policy = crate::FleetPolicy {
@@ -273,15 +280,10 @@ pub fn installed_instance(
         (journal.to_path_buf(), origin, primary)
     } else {
         let target = &declaration.subnets[name];
-        if let (
-            Network::Local {
-                routing_canister, ..
-            },
-            Some(route),
-        ) = (&mut selected.config.network, &target.local_routing_canister)
-        {
-            routing_canister.clone_from(route);
-        }
+        bind_subnet_route(
+            &mut selected.config.network,
+            target.local_routing_canister.as_deref(),
+        )?;
         let base = journal.join(&origin);
         let reservation = base.join(format!("subnet-{}.json", target.subnet));
         if !reservation.try_exists().map_err(supplier)? {

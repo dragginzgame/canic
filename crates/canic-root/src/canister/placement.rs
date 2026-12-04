@@ -4,6 +4,7 @@
 use canic::guard::require_controller;
 use canic::sharding::LIMITS;
 use canic::sharding::Placement;
+use canic::sharding::payment::PlacementReply;
 use canic_management::sharding;
 use canic_management_protocol::{Refusal, stored};
 use ic_platform_runtime as runtime;
@@ -59,12 +60,17 @@ fn increase_pool_limit(input: stored::IncreasePoolLimit) -> Result<(), Refusal> 
 // lookup_placement
 // Read the calling hub's retained assignment without allocating.
 #[canic::update(contract = canic::sharding::LookupPlacement)]
-fn lookup_placement(request: canic::sharding::Lookup) -> Placement {
+fn lookup_placement(request: canic::sharding::Lookup) -> PlacementReply<Placement> {
     use canic::sharding::Lookup;
-    canic_management::auth_grants::pool::placement(match request {
+    let mut reply = match request {
         Lookup::Instance(key) => sharding::lookup_instance(&key),
-        Lookup::Worker(pool, ordinal) => sharding::lookup_worker(&pool, ordinal),
-    })
+        Lookup::Worker(pool, ordinal) => PlacementReply {
+            value: sharding::lookup_worker(&pool, ordinal),
+            instance: None,
+        },
+    };
+    reply.value = canic_management::auth_grants::pool::placement(reply.value);
+    reply
 }
 
 fn frame(method: u64, direction: ic_wire::Direction) -> canic::method::Frame {
@@ -97,6 +103,11 @@ fn fail(error: impl std::fmt::Debug) -> ! {
 #[canic::update(contract = canic::topology::attestation::PrepareRoleKey, guard = require_controller)]
 async fn prepare_role_key() -> Result<ic_wire::Bytes<32>, canic::topology::attestation::RoleError> {
     canic_management::role_issuer::prepare().await
+}
+
+#[canic::query(contract = canic::topology::attestation::ReadRoleKey)]
+fn read_role_key() -> Option<ic_wire::Bytes<32>> {
+    canic_management::role_issuer::retained_public()
 }
 
 // issue_role_proof
@@ -294,6 +305,13 @@ fn standby_status() -> Option<stored::SpareCounts> {
     sharding::standby::policy::spare_counts()
 }
 
+#[canic::update(contract = stored::ReadChildFundingBalance)]
+async fn read_child_funding_balance(
+    (child, generation): (ic_platform_types::Principal, [u8; 32]),
+) -> Result<u128, stored::FundingError> {
+    sharding::funding::balance(child, generation).await
+}
+
 #[canic::update(contract = stored::ChangeChildFunding, guard = require_controller)]
 fn change_child_funding(
     change: stored::ChildFundingChange,
@@ -311,17 +329,32 @@ fn change_child_funding(
 #[canic::update(contract = canic::sharding::payment::AcquirePlacement)]
 async fn acquire_placement(
     input: (canic::sharding::payment::Demand, u128),
-) -> Result<canic::sharding::payment::Payment, canic::sharding::payment::Refusal> {
-    use canic::sharding::payment::Payment;
-    Ok(
-        match sharding::payment::acquire_placement(input.0, input.1).await? {
-            Payment::Placed(value, receipt) => Payment::Placed(
-                canic_management::auth_grants::pool::placement(value),
-                receipt,
-            ),
-            quote => quote,
-        },
-    )
+) -> Result<PlacementReply<canic::sharding::payment::Payment>, canic::sharding::payment::Refusal> {
+    use canic::sharding::payment::{Demand, Payment};
+    let instance_key = match input.0 {
+        Demand::Instance(key) => Some(key),
+        _ => None,
+    };
+    let mut payment = sharding::payment::acquire_placement(input.0, input.1).await?;
+    let mut instance = None;
+    if let Payment::Placed(value, _) = &mut payment {
+        if let Some(key) = instance_key {
+            let retained = sharding::lookup_instance(&key);
+            if retained.instance.is_some() {
+                assert_eq!(
+                    *value, retained.value,
+                    "registry settlement differs from retained claim"
+                );
+                instance = retained.instance;
+                *value = retained.value;
+            }
+        }
+        *value = canic_management::auth_grants::pool::placement(value.clone());
+    }
+    Ok(PlacementReply {
+        value: payment,
+        instance,
+    })
 }
 
 // observe_child_funding

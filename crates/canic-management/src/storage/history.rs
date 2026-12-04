@@ -45,7 +45,9 @@ impl Paged for Metadata {
     }
     fn head(&self) -> Self {
         Self {
+            trust: self.trust.clone(),
             coordinator: self.coordinator,
+            routing: self.routing.clone(),
             maintenance: self.maintenance.clone(),
             bootstrap: self.bootstrap,
             history: vec![],

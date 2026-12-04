@@ -8,6 +8,59 @@ canic fleet standby-pool --identity /path/to/controller.pem
 canic fleet retiring --identity /path/to/controller.pem
 ```
 
+## Trust a role from another subnet group
+
+Start with named subnet instances `users_west` and `discovery_east`, the
+built Root command codec, a funded controller identity and `jq`. For a new
+source, read its installed pair and prepare its stable public key. Review the
+exact pair, next revision, group and key before signing.
+
+```sh
+source=$(canic fleet role-membership show --subnet users_west --json)
+key=$(canic fleet call --subnet users_west --canister root --identity operator prepare-role-key --json | jq '.result.issuer_key')
+approval=$(printf '%s' "$source" | jq --argjson key "$key" '.membership.revision += 1 | .membership.pin = {group:"users",key:$key}')
+printf '%s\n' "$approval"
+canic fleet role-membership set --subnet users_west --identity operator "$approval"
+```
+
+Each Root retains its signing key across preparation and upgrade. To replace
+a source, enroll a new Root on another subnet with the same Coordinator.
+Repeat the commands above for the new subnet and review its own public key.
+Existing destinations can then refresh that Root under the same group grant.
+After moving the application traffic, withdraw the old Root's membership.
+A disconnected receiver may accept its proofs for the remainder of its
+five-minute window.
+
+```sh
+old=$(canic fleet role-membership show --subnet users_west --json)
+withdrawal=$(printf '%s' "$old" | jq '.membership.revision += 1 | .membership.pin = null')
+canic fleet role-membership set --subnet users_west --identity operator "$withdrawal"
+```
+
+Read the destination Root's current revision. For an empty policy at revision zero,
+this approval lets any `user_shard` in that group call role-protected
+`discovery_hub` services that admit that caller type.
+
+```sh
+canic fleet call --subnet discovery_east --canister root --identity operator read-role-trust
+canic fleet call --subnet discovery_east --canister root --identity operator set-role-trust '{"revision":1,"grants":[{"group":"users","caller_type":"user_shard","receiver_type":"discovery_hub"}]}'
+```
+
+Each approval replaces the complete policy. Preserve other grants and sort by
+group, caller type and receiver type. To withdraw the only grant above, run
+
+```sh
+canic fleet call --subnet discovery_east --canister root --identity operator set-role-trust '{"revision":2,"grants":[]}'
+```
+
+The receiver refreshes from its installing Root in an application-authorized
+update with `canic::topology::attestation::trust::refresh_role_trust(source_root)`.
+The returned deadline is exclusive. Queries and updates with
+`canister_types` verify proofs locally until then. A refresh observing
+withdrawal closes acceptance immediately. Upgrading the receiver clears cached
+trust. Async handlers call `attestation.reauthorize()?` after an await before
+performing protected work.
+
 ## Add a subnet Root
 
 Start with an enrolled fleet, its original deployment journal, the original

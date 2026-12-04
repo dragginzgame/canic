@@ -15,14 +15,16 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 database-free-role = ["canic/stateful-role"]
+named-service = ["canic/receiver-role", "canic/role-attestation"]
 changed-login-limit = ["session-mount"]
 damaged-checkpoint = ["session-mount"]
-session-mount = []
+session-mount = ["dep:canic-directory-protocol"]
 threshold-issuer = ["session-mount", "ic-platform-runtime/schnorr"]
 profile = ["dep:canic-profile-worker", "dep:canic-profile-protocol"]
 
 [dependencies]
 canic = { workspace = true, features = ["auth-enrollment", "auth-issuer"] }
+canic-directory-protocol = { workspace = true, optional = true }
 canic-profile-protocol = { workspace = true, optional = true }
 canic-profile-worker = { workspace = true, optional = true }
 ic-auth = { workspace = true, features = ["issuer-stable"] }
@@ -49,6 +51,12 @@ name = "endpoint-size"
 path = "examples/endpoint_size.rs"
 crate-type = ["cdylib"]
 required-features = ["session-mount"]
+
+[[example]]
+name = "named-service"
+path = "examples/named_service.rs"
+crate-type = ["cdylib"]
+required-features = ["named-service"]
 
 [lints]
 workspace = true

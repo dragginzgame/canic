@@ -1,5 +1,6 @@
 //! Stage reviews stay offline and placement resumes from exact original receipts.
 use super::*;
+mod role_trust;
 
 #[tokio::test(flavor = "current_thread")]
 async fn bootstrap_then_publish_and_apply_placement() {
@@ -365,14 +366,17 @@ async fn bootstrap_then_publish_and_apply_placement() {
         json!({"parent":"root","type":"issuer","wasm":assets.join("receiver.wasm")});
     app["canisters"]["project_ledger"] =
         json!({"parent":"project","type":"project_ledger","wasm":assets.join("receiver.wasm")});
-    app["subnet_templates"] =
-        json!({"home":{"services":["registry","issuer"]},"projects":{"services":["registry"]}});
+    for name in ["discovery_hub", "discovery_shard"] {
+        app["canisters"][name] =
+            json!({"parent":"root","type":name,"wasm":assets.join("registry.wasm")});
+    }
+    app["subnet_templates"] = json!({"home":{"services":["registry","issuer"]},"projects":{"services":["registry","discovery_hub","discovery_shard"]}});
     app["fleets"]["test"] = json!({
-        "network":network,"coordinator":{},"journal":"template-journal","initial_subnet":"west",
-        "subnets":{"west":{"template":"home","subnet":subnet,"registry":registry,"subnet_child_limit":8,"receiver_policy":policy}}
+        "network":network,"coordinator":{},"journal":"template-journal","initial_subnet":"west","routing_groups":{"home_services":{"template":"home","service":"registry"}},
+        "subnets":{"west":{"template":"home","subnet":subnet,"attestation_receivers":["registry"],"registry":registry,"subnet_child_limit":8,"receiver_policy":policy}}
     });
     std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
-    guided(b"yes\nyes\n");
+    guided(b"yes\nyes\nno\n");
     let initial = ok(&["bootstrap", "review"]);
     let installed = ok(&["bootstrap", "apply", initial["operation"].as_str().unwrap()]);
     let child = |receipts: &Value, name: &str| {
@@ -389,7 +393,7 @@ async fn bootstrap_then_publish_and_apply_placement() {
         .unwrap()
     };
     let issuer = child(&installed, "issuer");
-    let west_project = exercise_project(
+    let (west_project, west_ledger) = exercise_project(
         pic,
         child(&installed, "registry"),
         CanisterId::from_text(installed["root"]["canister"].as_str().unwrap()).unwrap(),
@@ -399,7 +403,9 @@ async fn bootstrap_then_publish_and_apply_placement() {
     .await;
     policy["issuer"] = json!(issuer.to_text());
     policy["types"] = json!(["project_ledger"]);
-    config["apps"]["test"]["fleets"]["test"]["subnets"]["east"] = json!({"template":"projects","subnet":other_subnet,"local_routing_canister":route,"registry":registry,"subnet_child_limit":8,"receiver_policy":policy});
+    config["apps"]["test"]["fleets"]["test"]["routing_groups"]["projects"] =
+        json!({"template":"projects","service":"registry"});
+    config["apps"]["test"]["fleets"]["test"]["subnets"]["east"] = json!({"template":"projects","subnet":other_subnet,"local_routing_canister":route.to_uppercase(),"attestation_receivers":["discovery_hub","discovery_shard","registry"],"registry":registry,"subnet_child_limit":8,"receiver_policy":policy});
     std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
     let east = ok(&["bootstrap", "review", "--subnet", "east"]);
     let east_id = east["operation"].as_str().unwrap();
@@ -445,7 +451,8 @@ async fn bootstrap_then_publish_and_apply_placement() {
         ok(&["bootstrap", "review", "--subnet", "east"])["operation"],
         east_id
     );
-    let output = guided(b"yes\nyes\n");
+    let output = guided(b"yes\nyes\nyes\n");
+    assert!(output.contains("Routing generation 1 active"), "{output}");
     assert!(output.contains("east: Placement complete"), "{output}");
     let replay = guided(b"");
     assert!(replay.contains("east: Placement complete"), "{replay}");
@@ -455,11 +462,38 @@ async fn bootstrap_then_publish_and_apply_placement() {
         completed["store"]["canister"],
         ok(&["bootstrap", "apply", east_id, "--subnet", "east"])["store"]["canister"]
     );
+    use canic::topology::routing::ReadCachedRoutingGroups;
+    let expected_hub = child(&completed, "registry");
+    for receiver in [child(&installed, "registry"), expected_hub, west_project] {
+        let mut snapshot = None;
+        for _ in 0..50 {
+            pic.tick().await;
+            let bytes = pic
+                .query_call(
+                    receiver,
+                    CanisterId::anonymous(),
+                    ReadCachedRoutingGroups::NAME,
+                    ReadCachedRoutingGroups::encode_request(&None).unwrap(),
+                )
+                .await
+                .unwrap();
+            snapshot = ReadCachedRoutingGroups::decode_reply(&bytes).unwrap();
+            if snapshot.is_some() {
+                break;
+            }
+        }
+        let roster = snapshot.expect("routing generation cascaded to both Roots' recipients");
+        assert_eq!(roster.generation, 1);
+        assert_eq!(
+            roster.route("projects", b"wallet").unwrap().to_text(),
+            expected_hub.to_text()
+        );
+    }
     write_project(pic, west_project, 44).await;
     let summary = status();
     let rows = summary["subnets"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
-    for (row, name, services) in [(&rows[0], "east", 1), (&rows[1], "west", 2)] {
+    for (row, name, services) in [(&rows[0], "east", 3), (&rows[1], "west", 2)] {
         assert_eq!(row["instance"], name);
         assert_eq!(row["installed_services"], services);
         assert_eq!(row["counts"]["ready"], 0);
@@ -564,9 +598,84 @@ async fn bootstrap_then_publish_and_apply_placement() {
     let coordinator =
         CanisterId::from_text(installed["coordinator"]["canister"].as_str().unwrap()).unwrap();
     let controller = pic.get_controllers(coordinator).await[0];
+    use canic::topology::routing::{
+        ActivateRoutingGroups, Destination, Group, RefreshRoutingGroups, Roster, RoutingError,
+    };
+    // Both Roots retain this same installed service slot. Verify its two real endpoints
+    // before testing reads with the Coordinator stopped.
+    let mut members = vec![
+        Destination {
+            subnet: subnet.parse().unwrap(),
+            hub: child(&installed, "registry").to_text().parse().unwrap(),
+        },
+        Destination {
+            subnet: other_subnet.parse().unwrap(),
+            hub: expected_hub.to_text().parse().unwrap(),
+        },
+    ];
+    members.sort_by(|a, b| a.subnet.as_slice().cmp(b.subnet.as_slice()));
+    let expanded = Roster {
+        generation: 2,
+        groups: vec![Group {
+            name: "projects".into(),
+            service: "registry".into(),
+            members,
+        }],
+    };
+    let activate = async |next: &Roster| {
+        let bytes = pic
+            .update_call(
+                coordinator,
+                controller,
+                ActivateRoutingGroups::NAME,
+                ActivateRoutingGroups::encode_request(next).unwrap(),
+            )
+            .await
+            .unwrap();
+        ActivateRoutingGroups::decode_reply(&bytes).unwrap()
+    };
+    let mut wrong = expanded.clone();
+    wrong.groups[0].members[0].hub = issuer.to_text().parse().unwrap();
+    assert_eq!(activate(&wrong).await, Err(RoutingError::Unverified));
+    assert_eq!(activate(&expanded).await, Ok(()));
+    assert_eq!(activate(&expanded).await, Ok(()));
+    assert_eq!(activate(&wrong).await, Err(RoutingError::Conflict));
+    let bytes = pic
+        .update_call(
+            east_root,
+            controller,
+            RefreshRoutingGroups::NAME,
+            RefreshRoutingGroups::encode_request(&()).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(RefreshRoutingGroups::decode_reply(&bytes).unwrap(), Ok(2));
     pic.stop_canister(coordinator, Some(controller))
         .await
         .unwrap();
+    let mut cached = None;
+    for _ in 0..50 {
+        pic.tick().await;
+        let bytes = pic
+            .query_call(
+                expected_hub,
+                CanisterId::anonymous(),
+                ReadCachedRoutingGroups::NAME,
+                ReadCachedRoutingGroups::encode_request(&Some(1)).unwrap(),
+            )
+            .await
+            .unwrap();
+        cached = ReadCachedRoutingGroups::decode_reply(&bytes).unwrap();
+        if cached.is_some() {
+            break;
+        }
+    }
+    assert_eq!(cached.as_ref(), Some(&expanded));
+    let cached = cached.unwrap();
+    let homes: std::collections::BTreeSet<_> = (0..100u32)
+        .map(|k| cached.route("projects", &k.to_be_bytes()).unwrap())
+        .collect();
+    assert_eq!(homes.len(), 2);
     let mut registries = std::collections::BTreeSet::new();
     for (instance, target) in [("west", &subnet), ("east", &other_subnet)] {
         let bootstrap = ok(&["bootstrap", "review", "--subnet", instance]);
@@ -593,6 +702,103 @@ async fn bootstrap_then_publish_and_apply_placement() {
             true
         );
     }
+    pic.start_canister(coordinator, Some(controller))
+        .await
+        .unwrap();
+    config["apps"]["test"]["canisters"]["root"]["build"] =
+        json!({"manifest":"Cargo.toml","package":"canic-root","client":"canic-root-client"});
+    std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
+    let approve_source = |instance: &str, root: &Value| {
+        let key = ok(&[
+            "call",
+            "--subnet",
+            instance,
+            "--canister",
+            "root",
+            "prepare-role-key",
+        ])["result"]["issuer_key"]
+            .clone();
+        let membership = || {
+            let shown = Command::new(std::env::var_os("CANIC_CLI").unwrap())
+                .current_dir(path)
+                .args([
+                    "fleet",
+                    "role-membership",
+                    "show",
+                    "--subnet",
+                    instance,
+                    "--json",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                shown.status.success(),
+                "{}",
+                String::from_utf8_lossy(&shown.stderr)
+            );
+            serde_json::from_slice::<Value>(&shown.stdout).unwrap()
+        };
+        let mut approval = membership();
+        assert_eq!(approval["membership"], json!({"revision":0,"pin":null}));
+        assert_eq!(&approval["member"]["root"], root);
+        approval["membership"] = json!({"revision":1,"pin":{"group":"users","key":key}});
+        assert_eq!(
+            ok(&[
+                "role-membership",
+                "set",
+                "--subnet",
+                instance,
+                &approval.to_string()
+            ]),
+            approval
+        );
+        assert_eq!(membership(), approval);
+        key
+    };
+    let original = approve_source("west", &installed["root"]["canister"]);
+    let replacement = approve_source("east", &completed["root"]["canister"]);
+    assert_ne!(original, replacement);
+    let grant_access = || {
+        let retained = ok(&[
+            "call",
+            "--subnet",
+            "east",
+            "--canister",
+            "root",
+            "read-role-trust",
+        ]);
+        assert_eq!(retained["result"], json!({"revision":0,"grants":[]}));
+        let grant = r#"{"revision":1,"grants":[{"group":"users","caller_type":"project_ledger","receiver_type":"discovery_hub"},{"group":"users","caller_type":"project_ledger","receiver_type":"discovery_shard"},{"group":"users","caller_type":"registry","receiver_type":"registry"}]}"#;
+        assert_eq!(
+            ok(&[
+                "call",
+                "--subnet",
+                "east",
+                "--canister",
+                "root",
+                "set-role-trust",
+                grant
+            ])["result"]["accepted"],
+            true
+        );
+    };
+    role_trust::exercise(
+        pic,
+        coordinator,
+        controller,
+        (
+            CanisterId::from_text(installed["root"]["canister"].as_str().unwrap()).unwrap(),
+            child(&installed, "registry"),
+        ),
+        (east_root, expected_hub),
+        (
+            west_ledger,
+            child(&completed, "discovery_hub"),
+            child(&completed, "discovery_shard"),
+        ),
+        grant_access,
+    )
+    .await;
     let instance = &mut config["apps"]["test"]["fleets"]["test"]["subnets"]["east"];
     instance["subnet"] = json!("rrkah-fqaaa-aaaaa-aaaaq-cai");
     std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
@@ -616,7 +822,7 @@ async fn exercise_project(
     root: CanisterId,
     issuer: CanisterId,
     subnet: &str,
-) -> CanisterId {
+) -> (CanisterId, CanisterId) {
     use canic::sharding::{
         Placement,
         payment::{Payment, Refusal},
@@ -710,7 +916,7 @@ async fn exercise_project(
             .await
             .is_err()
     );
-    project
+    (project, ledger)
 }
 
 async fn write_project(

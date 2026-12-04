@@ -363,6 +363,22 @@ pub(super) fn next(slot: ChildId) -> Option<u64> {
     if super::upgrade_hooks::waiting(slot) {
         return None;
     }
+    if s.failure == Some(Failure::NotSubmitted)
+        && matches!(
+            s.phase,
+            UpgradePhase::Scheduled
+                | UpgradePhase::Checked
+                | UpgradePhase::Uploaded
+                | UpgradePhase::Verified
+        )
+    {
+        let expiry = s.approval.expect("admitted upgrade").expires_at_ns;
+        return Some(
+            api::time()
+                .saturating_add(1_000_000_000)
+                .min(expiry.saturating_add(1)),
+        );
+    }
     if s.failure.is_some() {
         return None;
     }
@@ -396,6 +412,7 @@ fn issue(slot: ChildId, index: usize, phase: UpgradePhase, bytes: &[u8]) {
         s.attempts[index] = 1;
         s.requests[index] = Some(digest(bytes));
         s.phase = phase;
+        s.failure = None;
     });
 }
 
@@ -411,27 +428,8 @@ pub(super) async fn step(slot: ChildId) {
             | UpgradePhase::Checked
             | UpgradePhase::Uploaded
     ) {
-        if api::time() > a.expires_at_ns {
-            let hook_stopped =
-                s.phase == UpgradePhase::Scheduled && super::upgrade_hooks::stopped(slot);
-            mutate(slot, |s| {
-                s.phase = if hook_stopped
-                    || matches!(
-                        s.phase,
-                        UpgradePhase::Stopped | UpgradePhase::Checked | UpgradePhase::Uploaded
-                    ) {
-                    UpgradePhase::ExpiredStopped
-                } else {
-                    UpgradePhase::Expired
-                }
-            });
-            return;
-        }
-        if api::time() < a.execute_at_ns {
-            return;
-        }
-        if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
-            mutate(slot, |s| s.phase = UpgradePhase::ReserveBlocked);
+        let stopped = s.phase != UpgradePhase::Scheduled || super::upgrade_hooks::stopped(slot);
+        if api::time() < a.execute_at_ns || predispatch_blocked(slot, a, stopped) {
             return;
         }
     }
@@ -506,12 +504,7 @@ pub(super) async fn step(slot: ChildId) {
                 }
                 Ok(_) => {
                     // Inspection awaits: check the original deadline/reserve again at dispatch.
-                    if api::time() > a.expires_at_ns {
-                        mutate(slot, |s| s.phase = UpgradePhase::ExpiredStopped);
-                        return;
-                    }
-                    if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
-                        mutate(slot, |s| s.phase = UpgradePhase::ReserveBlocked);
+                    if predispatch_blocked(slot, a, true) {
                         return;
                     }
                     let result = delivery::install(
@@ -543,14 +536,30 @@ pub(super) async fn step(slot: ChildId) {
         _ => Ok(()),
     };
     if let Err(error) = result {
-        mutate(slot, |s| s.failure = Some(error));
+        mutate(slot, |s| record_step_failure(s, error));
     }
+}
+
+fn record_step_failure(s: &mut UpgradeStatus, error: Failure) {
+    if error == Failure::NotSubmitted {
+        let retry = match s.phase {
+            UpgradePhase::UploadIssued => Some((0, UpgradePhase::Checked)),
+            UpgradePhase::InstallIssued => Some((1, UpgradePhase::Uploaded)),
+            _ => None,
+        };
+        if let Some((index, phase)) = retry {
+            s.phase = phase;
+            s.attempts[index] = 0;
+            s.requests[index] = None;
+        }
+    }
+    s.failure = Some(error);
 }
 
 // Stop/start have no caller-supplied payload beyond the immutable approved child.
 // Their issued phases are durable fences. No observation path can reissue them.
 async fn runtime_transition(slot: ChildId, a: &Approval, start: bool) -> Result<(), Failure> {
-    dispatch_runtime_transition(slot, a, start, if start { 25 } else { 24 }, |_| {
+    let result = dispatch_runtime_transition(slot, a, start, if start { 25 } else { 24 }, |_| {
         mutate(slot, |s| {
             s.phase = if start {
                 UpgradePhase::StartIssued
@@ -560,8 +569,42 @@ async fn runtime_transition(slot: ChildId, a: &Approval, start: bool) -> Result<
             s.failure = Some(Failure::Uncertain);
         });
     })
-    .await?;
-    observe_runtime(slot, a, start).await
+    .await;
+    if result == Err(Failure::NotSubmitted) {
+        mutate(slot, |s| {
+            s.phase = if start {
+                UpgradePhase::Verified
+            } else {
+                UpgradePhase::Scheduled
+            }
+        });
+    }
+    if result? {
+        observe_runtime(slot, a, start).await?;
+    }
+    Ok(())
+}
+
+pub(super) fn predispatch_blocked(slot: ChildId, a: &Approval, stopped: bool) -> bool {
+    let blocked = if api::time() > a.expires_at_ns {
+        Some(if stopped {
+            UpgradePhase::ExpiredStopped
+        } else {
+            UpgradePhase::Expired
+        })
+    } else if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
+        Some(UpgradePhase::ReserveBlocked)
+    } else {
+        None
+    };
+    if let Some(phase) = blocked {
+        mutate(slot, |s| {
+            s.phase = phase;
+            s.failure = None;
+        });
+        return true;
+    }
+    false
 }
 
 pub(super) async fn dispatch_runtime_transition(
@@ -570,11 +613,9 @@ pub(super) async fn dispatch_runtime_transition(
     start: bool,
     fault_point: u8,
     issue: impl FnOnce(&[u8]),
-) -> Result<(), Failure> {
-    if api::time() > a.expires_at_ns
-        || ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles()
-    {
-        return Err(Failure::Uncertain);
+) -> Result<bool, Failure> {
+    if predispatch_blocked(slot, a, start) {
+        return Ok(false);
     }
     let args = CanisterArgs {
         canister_id: Principal::from_text(&a.child).expect("approved child"),
@@ -593,7 +634,9 @@ pub(super) async fn dispatch_runtime_transition(
     )
     .await?;
     fault(slot, fault_point);
-    mgmt::decode_empty_response(&reply, MANAGEMENT_LIMITS).map_err(|_| Failure::InvalidReply)
+    mgmt::decode_empty_response(&reply, MANAGEMENT_LIMITS)
+        .map(|()| true)
+        .map_err(|_| Failure::InvalidReply)
 }
 
 pub(super) async fn inspect_runtime(a: &Approval, start: bool) -> Result<CanisterStatus, Failure> {
@@ -636,6 +679,9 @@ async fn observation(slot: ChildId) -> Result<(), Failure> {
     let Some(a) = &s.approval else {
         return Ok(());
     };
+    if let Some(error @ Failure::CacheRefused(_)) = s.failure {
+        return Err(error);
+    }
     if super::application::uses_upgrade_hooks(slot) {
         super::upgrade_hooks::observe(slot, a).await?;
         mutate(slot, |s| s.failure = None);
@@ -814,4 +860,43 @@ pub async fn restart_failed_child(
         mutate(slot, |s| s.phase = Restarted(id));
     }
     Ok(status(slot))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unsubmitted_upgrade_drops_its_dispatch_record() {
+        for (issued, retry, i) in [
+            (UpgradePhase::UploadIssued, UpgradePhase::Checked, 0),
+            (UpgradePhase::InstallIssued, UpgradePhase::Uploaded, 1),
+        ] {
+            for error in [
+                Failure::Rejected(5),
+                Failure::Uncertain,
+                Failure::NotSubmitted,
+            ] {
+                let mut status = UpgradeStatus {
+                    phase: issued,
+                    ..Default::default()
+                };
+                status.attempts[i] = 1;
+                status.requests[i] = Some([1; 32]);
+                record_step_failure(&mut status, error.clone());
+                assert_eq!(status.failure, Some(error.clone()));
+                if error == Failure::NotSubmitted {
+                    assert_eq!(
+                        (status.phase, status.attempts[i], status.requests[i]),
+                        (retry, 0, None)
+                    );
+                } else {
+                    assert_eq!(
+                        (status.phase, status.attempts[i], status.requests[i]),
+                        (issued, 1, Some([1; 32]))
+                    );
+                }
+            }
+        }
+    }
 }

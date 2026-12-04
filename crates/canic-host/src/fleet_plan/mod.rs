@@ -450,8 +450,9 @@ impl FleetPlan {
             name.app == selection.app
                 && name.fleet == selection.fleet
                 && self.root.network == selection.config.network
-                && self.subnet_instance == selection.config.policy.subnet_instance
-                && (self.subnet_instance.is_none()
+                && (self.subnet_instance == selection.config.policy.subnet_instance
+                    || (self.subnet_instance.is_none() && self.fleet_origin.is_none()))
+                && (selection.config.policy.subnet_instance.is_none()
                     || (selection
                         .config
                         .canisters

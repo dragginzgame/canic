@@ -139,20 +139,39 @@ async fn command(slot: ChildId, a: &Approval, hook: Hook) -> Result<(), Failure>
 }
 
 async fn runtime(slot: ChildId, a: &Approval, start: bool) -> Result<(), Failure> {
-    upgrade::dispatch_runtime_transition(slot, a, start, if start { 22 } else { 21 }, |bytes| {
-        issue(
-            slot,
-            if start {
-                Phase::StartIssued
+    let result = upgrade::dispatch_runtime_transition(
+        slot,
+        a,
+        start,
+        if start { 22 } else { 21 },
+        |bytes| {
+            issue(
+                slot,
+                if start {
+                    Phase::StartIssued
+                } else {
+                    Phase::StopIssued
+                },
+                if start { 2 } else { 1 },
+                bytes,
+            );
+        },
+    )
+    .await;
+    if result == Err(Failure::NotSubmitted) {
+        mutate(slot, |s| {
+            s.phase = if start {
+                Phase::Stopped
             } else {
-                Phase::StopIssued
-            },
-            if start { 2 } else { 1 },
-            bytes,
-        );
-    })
-    .await?;
-    observe(slot, a).await
+                Phase::Drained
+            };
+            s.requests[if start { 2 } else { 1 }] = None;
+        });
+    }
+    if result? {
+        observe(slot, a).await?;
+    }
+    Ok(())
 }
 
 /// Advance only unissued preparation. Each successful boundary commits before the next timer.
@@ -171,16 +190,13 @@ pub(super) async fn prepare(slot: ChildId, a: &Approval) -> Result<bool, Failure
             {
                 return Err(Failure::Mismatch);
             }
-            if api::time() > a.expires_at_ns {
-                return Err(Failure::Mismatch);
+            if upgrade::predispatch_blocked(slot, a, false) {
+                return Ok(false);
             }
             command(slot, a, Hook::Prepare).await?;
         }
         Phase::Draining => observe(slot, a).await?,
         Phase::Drained => {
-            if api::time() > a.expires_at_ns {
-                return Err(Failure::Mismatch);
-            }
             runtime(slot, a, false).await?;
         }
         Phase::Stopped => return Ok(true),

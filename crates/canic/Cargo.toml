@@ -1,6 +1,6 @@
 [package]
 name = "canic"
-version = "0.303.0"
+version = "0.304.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -42,6 +42,7 @@ inspection = [
 jobs = ["dep:ic-jobs", "timers"]
 # Endpoint runtime for canister calls, exports and diagnostics.
 endpoints = [
+    "dep:sha2",
     "dep:ic-logging",
     "ic-blob-storage?/logging",
     "ic-entropy?/logging",

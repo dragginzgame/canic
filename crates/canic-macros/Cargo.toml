@@ -1,6 +1,6 @@
 [package]
 name = "canic-macros"
-version = "0.303.0"
+version = "0.304.0"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true

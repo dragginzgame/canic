@@ -261,8 +261,25 @@ pub(super) async fn application_parent(
     assert_eq!(history.receipts.len(), 2);
     assert_eq!(history.receipts[0], first.receipts[0]);
     assert_eq!(history.receipts[1].sequence, 2);
+    // A changed controller set invalidates Root's balance witness, even below threshold.
+    pic.set_controllers(child, Some(root.id), vec![root.id, root.operator])
+        .await
+        .unwrap();
+    assert_eq!(
+        request(&client, 3).await,
+        Err(stored::FundingError::GenerationMismatch)
+    );
+    assert_eq!(configure(&rule).await.unwrap(), second);
+    pic.set_controllers(child, Some(root.id), vec![root.id])
+        .await
+        .unwrap();
     // External funding lifts the child's balance above its trigger.
     pic.add_cycles(child, u128::from(8 * amount)).await;
+    assert_eq!(
+        request(&client, 3).await,
+        Err(stored::FundingError::AboveThreshold)
+    );
+    assert_eq!(receipts(&payer, child).await.unwrap(), history);
     advance().await;
     assert_eq!(configure(&rule).await.unwrap(), second);
     let closed = payer

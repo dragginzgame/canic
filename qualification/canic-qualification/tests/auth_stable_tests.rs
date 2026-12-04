@@ -815,3 +815,163 @@ async fn replacement_preserves_subject_and_fences_old_keys_across_upgrades() {
     assert_eq!(replace(&renewed).await, Err(enrollment::Error::Conflict));
     f.close().await;
 }
+
+#[tokio::test]
+async fn named_service_reopens_local_topology_and_admin_membership() {
+    use canic::{
+        method::{Contract, Frame, LIMITS},
+        topology::directory::{
+            DbService, Delivery, Directory, Hop, ReceiveDirectory, Service, ServiceInstall,
+        },
+    };
+    use ic_wire::Direction;
+    let f = fixture(false).await;
+    let pic = f.owner.client();
+    let target = pic.create_canister_with_settings(Some(f.root), None).await;
+    pic.add_cycles(target, 3_000_000_000_000).await;
+    let wasm = std::fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/auth/named-service.wasm"),
+    )
+    .unwrap();
+    let now = pic.get_time().await.as_nanos_since_unix_epoch();
+    let mut grant = grant(target, now);
+    grant.grant.scopes = auth_wire::List::new(
+        ["admin", "read"]
+            .map(|v| auth_wire::Text::new(v.into()).unwrap())
+            .to_vec(),
+    )
+    .unwrap();
+    let args = Install {
+        root: Principal::from_slice(f.root.as_slice()),
+        issuer: grant.issuer,
+        audience: grant.audience.application_id,
+        network: grant.audience.canonical_network_id,
+        role: "user".into(),
+        pool_enrollment: false,
+        limits: LimitsPolicy {
+            default_session_secs: 60,
+            max_session_secs: 300,
+            max_proof_ttl_ns: 60 * SECOND,
+            max_sessions: None,
+            max_admitted_logins: None,
+        },
+        application: ServiceInstall {
+            name: "directory".into(),
+            canister_type: "directory".into(),
+            hub_operator: None,
+            funding_operator: None,
+            application: DbService {
+                nonce: [1; 16],
+                issuer_key: KEY,
+            }
+            .encode()
+            .unwrap(),
+        }
+        .encode()
+        .unwrap(),
+    }
+    .encode()
+    .unwrap();
+    pic.install_canister(target, wasm.clone(), args, Some(f.root))
+        .await;
+    let registry = Principal::from_slice(f.target.as_slice());
+    let delivery = Delivery {
+        directory: Directory {
+            revision: 1,
+            services: vec![Service {
+                name: "registry".into(),
+                canister_type: "registry".into(),
+                canister: registry,
+            }],
+        },
+        backup_timing: None,
+        path: vec![Hop {
+            shard_pool: None,
+            canister: Principal::from_slice(target.as_slice()),
+            canister_type: "directory".into(),
+            generation: [5; 32],
+        }],
+    };
+    let reply = pic
+        .update_call(
+            target,
+            f.root,
+            ReceiveDirectory::NAME,
+            ReceiveDirectory::encode_request(&delivery).unwrap(),
+        )
+        .await
+        .unwrap();
+    ReceiveDirectory::decode_reply(&reply).unwrap().unwrap();
+    let reply = pic
+        .update_call(
+            f.root,
+            f.installer,
+            "change_auth_access",
+            enrollment_request(
+                enrollment::CHANGE_ACCESS,
+                &enrollment::AccessChange::Grant(grant.clone()),
+            ),
+        )
+        .await
+        .unwrap();
+    enrollment_response::<Result<(), enrollment::Error>>(enrollment::CHANGE_ACCESS, &reply)
+        .unwrap();
+    receiver_refresh(pic, target, f.root).await.unwrap();
+    pic.advance_time(Duration::from_secs(3)).await;
+    let (browser, credential) = credential::signed(
+        now,
+        4,
+        0,
+        grant.issuer,
+        Principal::from_slice(&[2]),
+        &["admin", "read"],
+    );
+    admit(
+        pic,
+        target,
+        browser,
+        &EstablishSession::encode_request(&credential).unwrap(),
+    )
+    .await
+    .unwrap();
+    let frame = |method: &str, direction| Frame {
+        method: ic_wire::method_id(method),
+        direction,
+    };
+    let remote = Principal::from_slice(f.root.as_slice());
+    let input =
+        canic::method::encode_frame(&remote, frame("set_member", Direction::Request), LIMITS)
+            .unwrap();
+    assert!(
+        pic.update_call(target, f.installer, "set_member", input.clone())
+            .await
+            .is_err()
+    );
+    pic.update_call(target, browser, "set_member", input)
+        .await
+        .unwrap();
+    let check = async || {
+        let input =
+            canic::method::encode_frame(&(), frame("registries", Direction::Request), LIMITS)
+                .unwrap();
+        let reply = pic
+            .query_call(target, CanisterId::anonymous(), "registries", input)
+            .await
+            .unwrap();
+        assert_eq!(
+            canic::method::decode_frame::<(Option<Principal>, Vec<u8>)>(
+                &reply,
+                frame("registries", Direction::Response),
+                LIMITS
+            )
+            .unwrap(),
+            (Some(registry), remote.as_slice().to_vec())
+        );
+    };
+    check().await;
+    canic_qualification::upgrade_stopped(pic, target, wasm, vec![], Some(f.root))
+        .await
+        .unwrap();
+    check().await;
+    f.close().await;
+}

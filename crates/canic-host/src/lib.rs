@@ -65,7 +65,7 @@ pub use config::{
 };
 pub use fleet::{
     Availability, ChildApproval, Fleet, FleetCanister, FleetManager, FleetMetrics, FleetOperation,
-    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_retiring, fleet_standby_pool,
+    FleetStoreMaintenance, FleetUpgrade, fleet, fleet_retiring, fleet_snapshot, fleet_standby_pool,
     fleet_with_config, fleet_with_identity, observe_subnets, save_fleet_report,
 };
 pub use fleet_plan::{

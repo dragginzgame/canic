@@ -323,6 +323,9 @@ pub(super) enum ArtifactCommand {
 
 #[derive(Subcommand)]
 pub(super) enum FleetCommand {
+    /// Inspect and approve source Root signing keys for cross-subnet role calls.
+    #[command(subcommand)]
+    RoleMembership(RoleMembershipCommand),
     /// Review and install permanent fleet canisters.
     #[command(subcommand)]
     Bootstrap(DeploymentStage),
@@ -699,6 +702,35 @@ impl CanisterConfigArgs {
             journal,
         })
     }
+}
+
+#[derive(Args)]
+pub(super) struct MembershipTarget {
+    #[command(flatten)]
+    pub(super) selection: CanisterConfigArgs,
+    /// Named source subnet instance.
+    #[arg(long)]
+    pub(super) subnet: String,
+}
+
+#[derive(Subcommand)]
+pub(super) enum RoleMembershipCommand {
+    /// Approve the exact source, next revision and group/key pin (JSON). A null pin withdraws it.
+    Set {
+        approval: String,
+        #[command(flatten)]
+        target: MembershipTarget,
+        /// Coordinator controller's signing identity.
+        #[arg(long)]
+        identity: String,
+        #[command(flatten)]
+        signer: SignerArgs,
+    },
+    /// Read the enrolled pair and current membership revision from the Coordinator.
+    Show {
+        #[command(flatten)]
+        target: MembershipTarget,
+    },
 }
 
 #[derive(Subcommand)]

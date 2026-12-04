@@ -154,6 +154,15 @@ impl Contract for PrepareRoleKey {
     type Output = Result<wire::Bytes<32>, RoleError>;
 }
 
+/// Observe the existing verifying key without creating an issuer.
+pub struct ReadRoleKey;
+impl Contract for ReadRoleKey {
+    const NAME: &'static str = "read_role_key";
+    const ID: u64 = wire::method_id("canic.root.read_role_key.v1");
+    type Input = ();
+    type Output = Option<wire::Bytes<32>>;
+}
+
 /// One replicated request by the actual shard for a proof addressed to a receiver.
 pub struct Issue;
 impl Contract for Issue {
@@ -217,6 +226,7 @@ impl RoleVerifier {
 }
 
 mod client;
+pub mod trust;
 pub use client::{Attested, RoleCallError, RoleCalls, RoleMethod};
 
 #[cfg(feature = "role-verification")]
@@ -237,7 +247,10 @@ impl RoleVerifier {
 /// Admission for the original role-bound call. The install pin and signed role are
 /// immutable during a call; its time window can expire while the handler awaits.
 #[cfg(feature = "role-verification")]
-pub struct RoleAdmission<'a>(&'a Claim);
+pub struct RoleAdmission<'a> {
+    claim: &'a Claim,
+    remote: Option<(u64, u64, u64)>,
+}
 
 #[cfg(feature = "role-verification")]
 impl RoleAdmission<'_> {
@@ -245,7 +258,22 @@ impl RoleAdmission<'_> {
     /// # Errors
     /// Refuses outside the original proof's validity window.
     pub fn reauthorize(&self) -> Result<(), &'static str> {
-        self.0.check_time()
+        self.claim.check_time()?;
+        if let Some((deadline, policy, membership)) = self.remote {
+            if ic_platform_runtime::system::time() >= deadline {
+                return Err("role trust expired");
+            }
+            trust::cached(self.claim.root, |entry| {
+                if entry.policy_revision != policy
+                    || entry.membership_revision != membership
+                    || !entry.caller_types.contains(&self.claim.canister_type)
+                {
+                    return Err("role trust changed");
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 }
 
@@ -255,9 +283,24 @@ pub(crate) fn verify_canister_types<'a>(
     proof: &'a Proof,
 ) -> Result<RoleAdmission<'a>, &'static str> {
     TRUST.with(|slot| {
-        slot.get()
-            .ok_or("missing role verifier")?
-            .require_role(canister_types, proof)?;
-        Ok(RoleAdmission(&proof.0))
+        let local = slot.get().ok_or("missing role verifier")?;
+        let claim = &proof.0;
+        let remote = if claim.root == local.root {
+            local.require_role(canister_types, proof)?;
+            None
+        } else {
+            Some(trust::cached(claim.root, |entry| {
+                if !entry.caller_types.contains(&claim.canister_type) {
+                    return Err("role refused");
+                }
+                RoleVerifier::new(claim.root, &entry.key)?.require_role(canister_types, proof)?;
+                Ok((
+                    entry.expires_at_ns,
+                    entry.policy_revision,
+                    entry.membership_revision,
+                ))
+            })?)
+        };
+        Ok(RoleAdmission { claim, remote })
     })
 }

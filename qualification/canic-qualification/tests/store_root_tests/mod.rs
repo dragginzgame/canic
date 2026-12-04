@@ -744,7 +744,11 @@ fn placed(bytes: &[u8]) -> canic::sharding::Placement {
         method::Contract,
         sharding::payment::{AcquirePlacement, Payment},
     };
-    match AcquirePlacement::decode_reply(bytes).unwrap().unwrap() {
+    match AcquirePlacement::decode_reply(bytes)
+        .unwrap()
+        .unwrap()
+        .value
+    {
         Payment::Placed(placement, _) => placement,
         Payment::Quoted(_) => panic!("expected a placement"),
     }

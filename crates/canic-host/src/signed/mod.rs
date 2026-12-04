@@ -660,8 +660,8 @@ pub(crate) async fn custody_page(
     .await
 }
 
-/// Retain the exact signed ingress selected by the per-principal adoption operation.
-pub(super) async fn adoption_call(
+/// Retain the signed ingress for an explicitly authorized operator call.
+pub(super) async fn operator_call(
     path: &Path,
     network: &crate::Network,
     operator: &str,

@@ -138,6 +138,32 @@ pub fn open_hub(
     config_key: &str,
     pages: u64,
 ) -> (RoleStorage, Option<[u8; 16]>) {
+    open_named(install, application, suppliers, config_key, pages, true)
+}
+
+/// Open a named receiver's topology, Auth and application storage.
+/// # Panics
+/// Traps on invalid installation bindings or a mismatched retained directory.
+#[cfg(feature = "role-attestation")]
+#[must_use]
+pub fn open_service(
+    install: Option<&Install>,
+    application: StorageGroup<'_>,
+    suppliers: &[StorageGroup<'_>],
+    config_key: &str,
+    pages: u64,
+) -> (RoleStorage, Option<[u8; 16]>) {
+    open_named(install, application, suppliers, config_key, pages, false)
+}
+
+fn open_named(
+    install: Option<&Install>,
+    application: StorageGroup<'_>,
+    suppliers: &[StorageGroup<'_>],
+    config_key: &str,
+    pages: u64,
+    sharded: bool,
+) -> (RoleStorage, Option<[u8; 16]>) {
     let prefix = application.prefix;
     let initial = install
         .map(decode_hub)
@@ -148,7 +174,10 @@ pub fn open_hub(
     let mut keys = application.keys.to_vec();
     let roster = format!("{prefix}shard_roster.v1");
     let owners = format!("{prefix}shard_owners.v1");
-    keys.extend([config_key, &roster, &owners]);
+    keys.push(config_key);
+    if sharded {
+        keys.extend([roster.as_str(), owners.as_str()]);
+    }
     #[cfg(feature = "role-attestation")]
     keys.push(&directory);
     let host = bootstrap(
@@ -187,12 +216,14 @@ pub fn open_hub(
             .expect("retained service trust");
         topology::attach_role_calls(config.root);
     }
-    crate::sharding::routes::open(
-        &host,
-        &roster,
-        &owners,
-        initial.as_ref().map(|c| (c.root, c.operator)),
-    );
+    if sharded {
+        crate::sharding::routes::open(
+            &host,
+            &roster,
+            &owners,
+            initial.as_ref().map(|c| (c.root, c.operator)),
+        );
+    }
     ROOT.set(Some(config.root));
     (host, initial.map(|c| c.nonce))
 }

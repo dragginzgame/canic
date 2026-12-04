@@ -142,6 +142,11 @@ async fn issue(record: &Status, wasm: Vec<u8>) -> Result<(), Failure> {
             value.phase = Phase::Uploaded;
             value.failure = None;
         }),
+        Err(Failure::NotSubmitted) => change(&record.approval, Phase::UploadIssued, |value| {
+            value.phase = Phase::Stopped;
+            value.installation = None;
+            value.failure = Some(Failure::NotSubmitted);
+        }),
         Err(error) => change(&record.approval, Phase::UploadIssued, |value| {
             value.failure = Some(error)
         }),

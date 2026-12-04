@@ -2,6 +2,44 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.304.0] - 2026-12-04
+
+- A fresh Coordinator can retain the operator-approved role group and public key of an active subnet Root. Approval confirms the prepared key with that Root. Withdrawal keeps the revision and rejects delayed approvals. Destination Root controllers can grant a group access to selected receiver types. Role receivers can refresh from their installing Root and verify cross-Root deliveries locally for up to five minutes. [Canic #218 — Support receiver-bound role calls between enrolled subnet Roots](https://github.com/dragginzgame/canic/issues/218)
+
+With the local simulator prepared, exercise replacement Root approval, key mismatch, withdrawal, and Ledger-to-Discovery lookup and delivery on two synthetic subnets.
+
+```sh
+bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets
+bash scripts/dev/test-publication.sh staged_deployment
+```
+
+- Root binds registry placement and lookup replies to the retained registry principal and request key. Clients return `AcquireError::InstanceMismatch` before caching a mismatched allocation. Upgrade Root and its callers together for these Wire contracts. On first use after upgrade, a registry rechecks each older cached binding against Root without spending cycles. [#219 — Bind instance placement replies to the request key](https://github.com/dragginzgame/canic/issues/219)
+
+With the local simulator prepared, exercise reply loss, substitution and recovery:
+
+```sh
+bash scripts/dev/test-store.sh sharding
+```
+
+- Directory recipients retain fleet routing groups and select service hubs locally by HRW over subnet principals. A fresh Coordinator retains operator-approved routing generations. Pair this runtime with the 0.304.1 tools for fleet deployment and browser client generation. [Canic #223 — Ship and qualify HRW subnet routing for canisters and browser clients](https://github.com/dragginzgame/canic/issues/223)
+
+In this workspace, run the deterministic selector test:
+
+```sh
+cargo test --locked -p canic --features endpoints topology::routing
+```
+
+- Application parents ask the installing Root for their direct child's balance before charging a funding grant. A refused balance check leaves its budget and payment sequence intact. A funding ledger created before the installer was recorded refuses new payments. [#213 — Verify child balances before funding](https://github.com/dragginzgame/canic/issues/213)
+- Root preserves definite Store cache refusals and distinguishes a locally unsubmitted management request from a lost reply. A stop or start blocked before dispatch records the deadline or reserve outcome. [#210 — Recover unqueued upload and install](https://github.com/dragginzgame/canic/issues/210) [#211 — Preserve definite cache refusals](https://github.com/dragginzgame/canic/issues/211) [#212 — Classify stop and start prechecks](https://github.com/dragginzgame/canic/issues/212)
+- A database-free named service can mount Auth and a retained service directory with its own stable keys and attachment function. The service mount omits shard routes and shard storage. [#216 — Mount topology and Auth on a named service](https://github.com/dragginzgame/canic/issues/216) [#217 — Declare receiver storage keys and attach hooks](https://github.com/dragginzgame/canic/issues/217)
+
+With the qualification simulator prepared, exercise parent funding and the named service's install and upgrade:
+
+```sh
+bash scripts/dev/test-store.sh directory
+bash scripts/dev/test-auth.sh named_service_reopens
+```
+
 ## [0.303.0] - 2026-12-04
 
 ### ✨ Features

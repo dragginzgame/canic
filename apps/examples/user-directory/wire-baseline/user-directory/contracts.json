@@ -2686,6 +2686,166 @@
         "nodes": 32
       }
     },
+    "canic_read_routing_groups": {
+      "id": "0x6f2d424bb01bcf9a",
+      "mode": "query",
+      "reply": {
+        "rust": "core::option::Option<canic::topology::routing::Roster>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_dd0dc508f93129bc"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Destination_e7329b90d1183f7e": {
+            "fields": [
+              {
+                "name": "subnet",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "hub",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Group_b10ce7971c92caad": {
+            "fields": [
+              {
+                "name": "name",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "service",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "members",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_cace10c3ef56ddef"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Option_dd0dc508f93129bc": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Roster_7ce05340b6a24cc5"
+            },
+            "k": "option"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_Roster_7ce05340b6a24cc5": {
+            "fields": [
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "groups",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_bbf2b1755869b0e2"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_Vec_bbf2b1755869b0e2": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Group_b10ce7971c92caad"
+            },
+            "k": "list"
+          },
+          "Wire_Vec_cace10c3ef56ddef": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Destination_e7329b90d1183f7e"
+            },
+            "k": "list"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 2097152,
+        "bytes": 65536,
+        "depth": 12,
+        "nodes": 65536
+      },
+      "request": {
+        "rust": "core::option::Option<u64>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Option_8177596c9bc78c33"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Option_8177596c9bc78c33": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u64_4d35d3193e8d66f2"
+            },
+            "k": "option"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 393216,
+        "bytes": 16384,
+        "depth": 16,
+        "nodes": 4096
+      }
+    },
     "canic_readiness": {
       "id": "0x0000000000000003",
       "mode": "query",
@@ -3074,6 +3234,415 @@
         "bytes": 65536,
         "depth": 12,
         "nodes": 65536
+      }
+    },
+    "canic_receive_routed_directory": {
+      "id": "0x1206d2b9c33211a1",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<(), canic::topology::directory::DirectoryError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_e18fdb43e941af2a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_DirectoryError_f5674490ff87c7c4": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "InvalidDelivery",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "RevisionConflict",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "Withdrawn",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 5,
+                "name": "Capacity",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 6,
+                "name": "Unavailable",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 7,
+                "name": "ChildUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire_Result_e18fdb43e941af2a": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_DirectoryError_f5674490ff87c7c4"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire____07e11f07b4a6665a"
+            }
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 4194304,
+        "bytes": 131072,
+        "depth": 14,
+        "nodes": 131072
+      },
+      "request": {
+        "rust": "(canic::topology::directory::Delivery, canic::topology::routing::Roster)",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Roster__4bd1c7db8630386c"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_BackupTiming_ee8f8ed435932623": {
+            "fields": [
+              {
+                "name": "revision",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "daily_at_utc_secs",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_9ca5d26cab83af62"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Delivery_d3057f078bdf190b": {
+            "fields": [
+              {
+                "name": "directory",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Directory_f37b5702273e3502"
+                }
+              },
+              {
+                "name": "backup_timing",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_7707adc44970911a"
+                }
+              },
+              {
+                "name": "path",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_262baa463ac16eef"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Destination_e7329b90d1183f7e": {
+            "fields": [
+              {
+                "name": "subnet",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "hub",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Directory_f37b5702273e3502": {
+            "fields": [
+              {
+                "name": "revision",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "services",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_14657493a42aa7b3"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Group_b10ce7971c92caad": {
+            "fields": [
+              {
+                "name": "name",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "service",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "members",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_cace10c3ef56ddef"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Hop_fe2c12a444c4efbe": {
+            "fields": [
+              {
+                "name": "shard_pool",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Option_55484f6a31fd52df"
+                }
+              },
+              {
+                "name": "canister",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              },
+              {
+                "name": "canister_type",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire__u8__32__a6c3ffa4fc6f7348"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Option_55484f6a31fd52df": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_String_76e26e9121e02e46"
+            },
+            "k": "option"
+          },
+          "Wire_Option_7707adc44970911a": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_BackupTiming_ee8f8ed435932623"
+            },
+            "k": "option"
+          },
+          "Wire_Option_9ca5d26cab83af62": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u32_4d2bdf193e8526d1"
+            },
+            "k": "option"
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_Roster_7ce05340b6a24cc5": {
+            "fields": [
+              {
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u64_4d35d3193e8d66f2"
+                }
+              },
+              {
+                "name": "groups",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Vec_bbf2b1755869b0e2"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Roster__4bd1c7db8630386c": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Delivery_d3057f078bdf190b"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_Roster_7ce05340b6a24cc5"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_Service_7af937eb577a57a6": {
+            "fields": [
+              {
+                "name": "name",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "canister_type",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_String_76e26e9121e02e46"
+                }
+              },
+              {
+                "name": "canister",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_Vec_14657493a42aa7b3": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Service_7af937eb577a57a6"
+            },
+            "k": "list"
+          },
+          "Wire_Vec_262baa463ac16eef": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Hop_fe2c12a444c4efbe"
+            },
+            "k": "list"
+          },
+          "Wire_Vec_bbf2b1755869b0e2": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Group_b10ce7971c92caad"
+            },
+            "k": "list"
+          },
+          "Wire_Vec_cace10c3ef56ddef": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_Destination_e7329b90d1183f7e"
+            },
+            "k": "list"
+          },
+          "Wire__u8__32__a6c3ffa4fc6f7348": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u8_08c48207b56753d8"
+            },
+            "k": "array",
+            "max": 32
+          },
+          "Wire_u32_4d2bdf193e8526d1": {
+            "bits": 32,
+            "k": "u"
+          },
+          "Wire_u64_4d35d3193e8d66f2": {
+            "bits": 64,
+            "k": "u"
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 4194304,
+        "bytes": 131072,
+        "depth": 14,
+        "nodes": 131072
       }
     },
     "canic_refresh_auth": {

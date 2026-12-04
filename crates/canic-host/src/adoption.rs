@@ -147,7 +147,7 @@ impl Adoption<'_> {
                 }
             }
         }
-        signed::adoption_call(
+        signed::operator_call(
             &path,
             &self.fleet.config.network,
             &operator.principal,

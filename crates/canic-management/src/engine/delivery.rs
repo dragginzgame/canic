@@ -290,20 +290,30 @@ pub(super) async fn dispatch_upload(
         bytes
     };
     issue(&bytes);
-    let ready: Result<store::CacheReady, store::CacheError> =
-        crate::publication::send_store_request(
-            Principal::from_text(&source.reference.store).expect("Store principal"),
-            "prepare_cache",
-            store::PREPARE_CACHE,
-            bytes,
-            Wait::Unbounded,
-        )
-        .await?;
-    let ready = ready.map_err(|_| Failure::Uncertain)?;
+    let reply = crate::publication::send_store_request(
+        Principal::from_text(&source.reference.store).expect("Store principal"),
+        "prepare_cache",
+        store::PREPARE_CACHE,
+        bytes,
+        Wait::Unbounded,
+    )
+    .await;
+    if matches!(reply, Err(Failure::NotSubmitted)) {
+        mutate(slot, upgrade, |s| s.cache_deadline = None);
+    }
+    let ready: Result<store::CacheReady, store::CacheError> = reply?;
+    let ready = ready.map_err(cache_failure)?;
     if ready.pin != source.pin() || ready.uploaded as usize > store::MAX_CHUNKS {
         return Err(Failure::Mismatch);
     }
     Ok(())
+}
+
+fn cache_failure(error: store::CacheError) -> Failure {
+    match error {
+        store::CacheError::Uncertain => Failure::Uncertain,
+        refusal => Failure::CacheRefused(refusal),
+    }
 }
 
 pub(super) async fn install(
@@ -381,4 +391,27 @@ pub(super) async fn verify_chunks(
         return Err(Failure::Mismatch);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_refusals_retain_the_store_reason() {
+        use store::CacheError;
+        for refusal in [
+            CacheError::Pin(store::Error::NotFound),
+            CacheError::Authority,
+            CacheError::Expired,
+            CacheError::Invalid,
+            CacheError::Rejected(5),
+        ] {
+            assert_eq!(
+                cache_failure(refusal.clone()),
+                Failure::CacheRefused(refusal)
+            );
+        }
+        assert_eq!(cache_failure(CacheError::Uncertain), Failure::Uncertain);
+    }
 }

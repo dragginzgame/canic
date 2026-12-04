@@ -113,3 +113,77 @@ impl Contract for ReadCoordinatorBinding {
     type Input = ();
     type Output = Option<CoordinatorBinding>;
 }
+
+/// Fleet operator's role-signing pin for one active subnet Root.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleIssuerPin {
+    /// Operator-approved subnet group, shared by matching subnet instances.
+    pub group: String,
+    /// Exact Ed25519 verifying key approved for this Root.
+    pub key: [u8; 32],
+}
+
+/// Retained membership revision. Withdrawal keeps the revision and clears the pin.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleMembership {
+    /// Starts at one on first approval and advances on every change.
+    pub revision: u64,
+    /// Current issuer approval.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub pin: Option<RoleIssuerPin>,
+}
+
+/// A controller-approved membership revision for one enrolled subnet and Root.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleMembershipApproval {
+    /// Permanent enrolled pair to which this revision applies.
+    pub member: Enrollment,
+    /// Exact successor or exact replay of the current revision.
+    pub membership: RoleMembership,
+}
+
+/// Coordinator refusal of a role issuer membership change.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum RoleMembershipError {
+    /// Root is not active on the supplied subnet.
+    NotEnrolled,
+    /// Group name, signing key or initial revision is invalid.
+    Invalid,
+    /// Root did not confirm the proposed public key.
+    KeyUnconfirmed,
+    /// The approving principal lost controller authority before commit.
+    Unauthorized,
+    /// Approval neither repeats the current revision nor selects its successor.
+    Conflict,
+}
+
+/// Approve, rotate or withdraw one enrolled Root's role signing pin.
+pub struct SetRoleMembership;
+impl Contract for SetRoleMembership {
+    const NAME: &'static str = "set_role_membership";
+    const ID: u64 = ic_wire::method_id("canic.coordinator.set_role_membership.v1");
+    type Input = RoleMembershipApproval;
+    type Output = Result<(), RoleMembershipError>;
+}
+
+/// Read the fleet-approved role membership for one source Root.
+pub struct ReadRoleMembership;
+impl Contract for ReadRoleMembership {
+    const NAME: &'static str = "read_role_membership";
+    const ID: u64 = ic_wire::method_id("canic.coordinator.read_role_membership.v1");
+    type Input = Principal;
+    type Output = RoleMembership;
+}
+
+/// Active destination Roots may resolve the source membership for receiver trust.
+pub struct ResolveRoleMembership;
+impl Contract for ResolveRoleMembership {
+    const NAME: &'static str = "resolve_role_membership";
+    const ID: u64 = ic_wire::method_id("canic.coordinator.resolve_role_membership.v1");
+    /// Destination subnet followed by source Root.
+    type Input = (Principal, Principal);
+    type Output = Option<RoleMembership>;
+}

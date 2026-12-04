@@ -600,6 +600,17 @@ impl std::fmt::Display for FundingError {
 
 impl std::error::Error for FundingError {}
 
+/// A payer asks its installing Root to observe a direct child's management balance.
+#[cfg(feature = "endpoints")]
+pub struct ReadChildFundingBalance;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ReadChildFundingBalance {
+    const NAME: &'static str = "read_child_funding_balance";
+    const ID: u64 = ic_wire::method_id("canic.root.read_child_funding_balance.v1");
+    type Input = (ic_platform_types::Principal, [u8; 32]);
+    type Output = Result<u128, FundingError>;
+}
+
 /// Controller decision for a child funded directly by Root.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]

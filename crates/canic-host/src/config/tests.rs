@@ -334,6 +334,7 @@ pub(super) fn declaration(selected: &SelectedFleet) -> Config {
                 fleets: BTreeMap::from([(
                     selected.fleet.clone(),
                     FleetDeclaration {
+                        routing_groups: Default::default(),
                         initial_subnet: None,
                         subnets: Default::default(),
                         local_placement_window_secs: None,
@@ -2087,6 +2088,9 @@ parent = "root"
 parent = "root"
 [apps.demo.canisters.project]
 parent = "registry"
+[apps.demo.fleets.prod.routing_groups.projects]
+template = "projects"
+service = "registry"
 [apps.demo.subnet_templates.directory]
 services = ["directory"]
 [apps.demo.subnet_templates.projects]
@@ -2136,6 +2140,7 @@ expires_at_ns = 9000000000000000000
         ["directory", "root", "store"]
     );
     assert!(initial.config.policy.registry.is_none());
+    assert!(initial.config.policy.routing_services.is_empty());
     for (instance, budget) in [("east", 2_000_000_000_000), ("west", 4_000_000_000_000)] {
         let selected = config.apps["demo"]
             .select_subnet(&initial, instance)
@@ -2149,12 +2154,18 @@ expires_at_ns = 9000000000000000000
                 .collect::<Vec<_>>(),
             ["project", "registry", "root", "store"]
         );
+        assert!(selected.config.policy.routing_services.contains("registry"));
         assert_eq!(
             selected.config.policy.registry.unwrap().creation_budget,
             budget
         );
     }
     for (from, to, reason) in [
+        (
+            "service = \"registry\"",
+            "service = \"project\"",
+            "routing_groups.projects",
+        ),
         ("[apps.demo.fleets.prod.coordinator]", "", "coordinator"),
         (
             "initial_subnet = \"home\"",

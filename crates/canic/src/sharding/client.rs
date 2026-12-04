@@ -1,7 +1,5 @@
 use super::Placement;
-use crate::method::Contract;
-#[cfg(any(feature = "storage", test))]
-use crate::method::{self, CallError};
+use crate::method::{self, Contract};
 use ic_platform_types::Principal;
 
 /// Maximum cycles attached by the standard placement clients for one child.
@@ -22,10 +20,10 @@ pub struct LookupPlacement;
 
 impl Contract for LookupPlacement {
     const NAME: &'static str = "lookup_placement";
-    const ID: u64 = ic_wire::method_id("canic.root.lookup_placement.v1");
+    const ID: u64 = ic_wire::method_id("canic.root.lookup_bound_placement.v1");
     const REQUEST: ic_wire::Limits = super::LIMITS;
     type Input = Lookup;
-    type Output = Placement;
+    type Output = super::payment::PlacementReply<Placement>;
 }
 
 /// Request creation or recover the same payment for this registry request.
@@ -58,15 +56,17 @@ pub(super) async fn acquire_instance(
     }
 }
 
-/// Look up the original project claim without allocating.
+/// Observe a worker or registry request without allocating or attaching cycles.
 /// # Errors
-/// Returns an error for a missing or invalid reply.
-#[cfg(any(feature = "storage", test))]
-pub(super) async fn observe_instance(
+/// Preserves call failures and refuses an allocation bound to another registry request.
+pub async fn lookup_placement(
     root: Principal,
-    request: [u8; 32],
-) -> Result<Placement, CallError> {
-    method::call::<LookupPlacement>(root, 10, &Lookup::Instance(request)).await
+    lookup: &Lookup,
+) -> Result<Placement, super::payment::AcquireError> {
+    method::call::<LookupPlacement>(root, 10, lookup)
+        .await
+        .map_err(super::payment::AcquireError::Call)?
+        .verify_lookup(ic_platform_runtime::system::canister_self(), lookup)
 }
 
 /// Recover the same ordinal after reply loss.

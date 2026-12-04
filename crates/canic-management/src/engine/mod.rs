@@ -167,6 +167,8 @@ const MANAGEMENT_LIMITS: Limits = Limits {
 pub(crate) struct State {
     open_version: u64,
     journal: ChildRows<Journal>,
+    #[cfg(feature = "sharding")]
+    ready_slots: BTreeSet<(String, ChildId)>,
     admitted: usize,
     scheduled: usize,
     artifact: ChildRows<Artifact>,
@@ -185,9 +187,29 @@ pub(crate) struct State {
     readiness: Readiness,
     pub(crate) backup: crate::backup::Ledger,
 }
+#[cfg(feature = "sharding")]
+fn ready_principal(journal: &Journal) -> Option<&str> {
+    (journal.0.phase == Phase::Ready)
+        .then_some(journal.0.worker.as_deref())
+        .flatten()
+}
+
 impl State {
     fn set_journal(&mut self, slot: ChildId, journal: Journal) {
         let previous = self.journal.rows().get(&slot);
+        #[cfg(feature = "sharding")]
+        {
+            let old = previous.and_then(ready_principal);
+            let new = ready_principal(&journal);
+            if old != new {
+                if let Some(old) = old {
+                    self.ready_slots.remove(&(old.to_owned(), slot));
+                }
+                if let Some(new) = new {
+                    self.ready_slots.insert((new.to_owned(), slot));
+                }
+            }
+        }
         self.admitted -= usize::from(previous.is_some_and(|j| j.0.approval.is_some()));
         self.scheduled -= usize::from(previous.is_some_and(|j| j.0.phase == Phase::Scheduled));
         self.admitted += usize::from(journal.0.approval.is_some());
@@ -253,6 +275,12 @@ pub fn open(fresh: bool, readiness: Readiness) {
         open_version: api::canister_version(),
         #[cfg(feature = "auth")]
         auth_history,
+        #[cfg(feature = "sharding")]
+        ready_slots: journal
+            .rows()
+            .iter()
+            .filter_map(|(&slot, j)| Some((ready_principal(j)?.to_owned(), slot)))
+            .collect(),
         admitted: journal
             .rows()
             .values()
@@ -438,7 +466,9 @@ fn mutate(slot: ChildId, f: impl FnOnce(&mut Status)) {
 }
 
 fn next(s: &Status) -> Option<u64> {
-    if s.phase == Phase::Scheduled && s.failure == Some(Failure::NotSubmitted) {
+    if matches!(s.phase, Phase::Scheduled | Phase::Created | Phase::Uploaded)
+        && s.failure == Some(Failure::NotSubmitted)
+    {
         let expiry = s.approval.as_ref().expect("approval").expires_at_ns;
         return Some(
             api::time()
@@ -761,14 +791,20 @@ async fn step(slot: ChildId) {
     if matches!(s.phase, Phase::Scheduled | Phase::Created | Phase::Uploaded) {
         let a = s.approval.as_ref().expect("approval");
         if api::time() > a.expires_at_ns {
-            mutate(slot, |s| s.phase = Phase::Expired);
+            mutate(slot, |s| {
+                s.phase = Phase::Expired;
+                s.failure = None;
+            });
             return;
         }
         if api::time() < a.execute_at_ns {
             return;
         }
         if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
-            mutate(slot, |s| s.phase = Phase::ReserveBlocked);
+            mutate(slot, |s| {
+                s.phase = Phase::ReserveBlocked;
+                s.failure = None;
+            });
             return;
         }
     }
@@ -810,6 +846,12 @@ async fn step(slot: ChildId) {
             .await
             {
                 Ok(()) => mutate(slot, |s| s.phase = Phase::Uploaded),
+                Err(Failure::NotSubmitted) => mutate(slot, |s| {
+                    s.phase = Phase::Created;
+                    s.attempts[1] = 0;
+                    s.requests[1] = None;
+                    s.failure = Some(Failure::NotSubmitted);
+                }),
                 Err(error) => mutate(slot, |s| s.failure = Some(error)),
             }
             fault(slot, 4);
@@ -825,6 +867,12 @@ async fn step(slot: ChildId) {
             .await;
             match result {
                 Ok(()) => mutate(slot, |s| s.phase = Phase::Installed),
+                Err(Failure::NotSubmitted) => mutate(slot, |s| {
+                    s.phase = Phase::Uploaded;
+                    s.attempts[2] = 0;
+                    s.requests[2] = None;
+                    s.failure = Some(Failure::NotSubmitted);
+                }),
                 Err(error) => mutate(slot, |s| s.failure = Some(error)),
             }
             fault(slot, 5);
@@ -916,6 +964,9 @@ async fn observation(slot: ChildId) -> Result<(), Failure> {
     let Some(a) = before.approval.as_ref() else {
         return Ok(());
     };
+    if let Some(error @ Failure::CacheRefused(_)) = before.failure {
+        return Err(error);
+    }
     let step = match before.phase {
         Phase::Scheduled => ChildObservation::Pin,
         Phase::UploadIssued => ChildObservation::Upload,

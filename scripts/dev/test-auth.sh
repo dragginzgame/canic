@@ -24,4 +24,7 @@ cargo test --locked -p canic --features auth-enrollment,auth-issuer auth::
 "$cli" artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --features threshold-issuer --output target/auth/threshold.wasm --json > target/auth/threshold.json
 "$cli" artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --features damaged-checkpoint --output target/auth/damaged.wasm --json > target/auth/damaged.json
 "$cli" artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --features changed-login-limit --output target/auth/changed-login-limit.wasm --json > target/auth/changed-login-limit.json
+cargo build --locked --manifest-path qualification/Cargo.toml -p canic-auth-witness --features named-service --example named-service --target wasm32-unknown-unknown --release --message-format=json-render-diagnostics > "$records"
+cp -- "$(bash scripts/dev/cargo-artifact.sh wasm named-service "$records")" target/auth/named-service.wasm
+"$cli" --json artifact endpoints target/auth/named-service.wasm | jq -e '[.endpoints[].name] as $e | ($e | contains(["registries", "set_member"])) and ([$e[] | select(. == "configure_shard_routes" or . == "observe_shard" or . == "begin_shard_drain")] == [])' >/dev/null
 CANIC_CLI="$cli" cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test auth "$@" -- --nocapture

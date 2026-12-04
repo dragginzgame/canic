@@ -11,7 +11,7 @@ suites have additional prerequisites in their respective guides.
 | To check | Run |
 | --- | --- |
 | Fleet CLI and persistent counter upgrades | `make journey-test`, `make counter-test` |
-| Operator-created Coordinator, guided enrollment and two-subnet recovery | `bash scripts/dev/test-publication.sh staged_deployment`, `bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets` |
+| Operator-created Coordinator, guided enrollment, cross-Root role delivery, trust expiry after an await and two-subnet recovery | `bash scripts/dev/test-publication.sh staged_deployment`, `bash scripts/dev/test-root.sh operator_bootstraps_independent_roots_on_selected_subnets` |
 | Root and Store custody, maintenance and publication | `make root-test`, `make store-test`, `make publication-test` |
 | Placement, reserve and worker reuse | `make miner-test`, `bash scripts/dev/test-store.sh sharding`, `bash scripts/dev/test-store.sh directory` |
 | Provisioning and role-authorized calls | `bash scripts/dev/test-store.sh user-directory`, `bash scripts/dev/test-store.sh db-roles` |
@@ -110,6 +110,9 @@ role-service builds are outside this baseline.
 
 The same target exercises the exported TypeScript client’s request encoding and
 reply decoding against a native Rust witness with nested positional fields.
+It also compares the exported TypeScript routing selector with the Rust selector
+for the same wallet bytes after membership reordering, hub replacement and
+subnet addition or removal.
 The [conformance example](../docs/wire-ci.md#check-what-rust-receives-and-typescript-reads)
 shows how an application can run its own values through that check.
 
@@ -419,6 +422,10 @@ IC Storage, IC Timers and a fleet Wasm Store. The fixture publishes the
 worker module and admits a Store-backed creation. Root creates and installs the worker
 without another operator command. The suite exercises five interrupted creation
 phases, serial upgrades, callback loss, exact replay, expiry and insufficient reserve.
+For upgrade expiry the simulator crosses the deadline before stop and again
+in a separate case after verifying the installed replacement but before start.
+It checks the retained phase, attempts, request digests and the worker’s
+actual running state and module hash.
 It verifies the original child identity, retained requests, subnet canister counts
 and private profile state across recovery. All cycles are synthetic.
 
@@ -583,4 +590,4 @@ To run just the threshold case with the local simulator prepared:
 bash scripts/dev/test-auth.sh threshold_credentials
 ```
 
-Run `bash scripts/dev/test-publication.sh staged_deployment` with the prepared simulator to exercise separate bootstrap and placement approvals through the CLI, including Store publication, registry configuration and replay. The same test deploys registries on two named subnets using one Coordinator and issuer. The first project remains writable while the next subnet bootstrap is interrupted after its Root installation. Replay uses the retained Root. With the Coordinator stopped, the second registry creates its project and ledger, and the original project continues serving writes. The test checks their placement, controllers, project writes and the issuer guard on each ledger.
+Run `bash scripts/dev/test-publication.sh staged_deployment` with the prepared simulator to exercise separate bootstrap and placement approvals through the CLI, including Store publication, registry configuration and replay. The same test deploys registries on two named subnets using one Coordinator and issuer. The first project remains writable while the next subnet bootstrap is interrupted after its Root installation. Replay uses the retained Root. With the Coordinator stopped, the second registry creates its project and ledger, and the original project continues serving writes. The test checks their placement, controllers, project writes and the issuer guard on each ledger. The west Ledger then calls a fixture Discovery Hub for a wallet route and sends the hint to the selected Discovery Shard on the east subnet. An anonymous query observes the wallet only after both receivers refresh the group grant. The Shard refuses a proof addressed to the Hub.

@@ -74,6 +74,34 @@ fn create(dir: &Path, selected: &SelectedFleet) -> Result<(String, FleetPlan)> {
 }
 
 #[test]
+fn original_bootstrap_can_be_named_only_with_matching_subnet_and_services() {
+    let (dir, mut fleet) = fixture();
+    let subnet = "rrkah-fqaaa-aaaaa-aaaaq-cai";
+    fleet.config.canisters.get_mut("root").unwrap().subnet = Some(subnet.into());
+    let (id, mut original) = create(&dir, &fleet).unwrap();
+    fleet.config.policy.subnet_instance = Some("west".into());
+    let review = |fleet: &SelectedFleet, signer: &str| {
+        crate::deployment::bootstrap(&dir.join("journal"), &dir.join("canic.toml"), fleet, signer)
+    };
+    assert!(
+        matches!(review(&fleet, &input().signer).unwrap(), crate::deployment::BootstrapReview::Create { operation, .. } if operation == id)
+    );
+    assert!(review(&fleet, "aaaaa-aa").is_err());
+    let mut changed = fleet.clone();
+    changed.config.canisters.remove("app");
+    assert!(!original.belongs(&changed));
+    changed = fleet.clone();
+    changed.config.canisters.get_mut("root").unwrap().subnet = None;
+    assert!(!original.belongs(&changed));
+    original.fleet_origin = Some("cd".repeat(32));
+    assert!(!original.belongs(&fleet));
+    original.subnet_instance = Some("east".into());
+    assert!(!original.belongs(&fleet));
+    original.subnet_instance = Some("west".into());
+    assert!(original.belongs(&fleet));
+}
+
+#[test]
 fn subnet_service_approval_binds_the_target_and_resumes_the_same_installation() {
     let (dir, mut fleet) = fixture();
     fleet.config.policy.subnet_instance = Some("projects_eu".into());

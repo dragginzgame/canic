@@ -86,10 +86,13 @@ pub(super) fn validate_closures(
 
 pub(super) fn require_unprepared() {
     STATE.with_borrow(|s| {
+        let state = s.as_ref().expect("open Root");
+        assert_eq!(
+            state.metadata.trust.revision, 0,
+            "destination trust custody required"
+        );
         assert!(
-            Issuer::load(&s.as_ref().expect("open Root").role_key)
-                .seed
-                .is_none(),
+            Issuer::load(&state.role_key).seed.is_none(),
             "role issuer custody required"
         )
     });
@@ -105,7 +108,12 @@ fn public(key: &[u8; 32]) -> Bytes<32> {
     .expect("public key size")
 }
 
-pub(super) fn retained_public() -> Option<Bytes<32>> {
+/// Read the prepared role signing public key.
+///
+/// # Panics
+/// Requires the installed Root's open key lease.
+#[must_use]
+pub fn retained_public() -> Option<Bytes<32>> {
     STATE.with_borrow(|s| {
         Issuer::load(&s.as_ref().expect("open Root").role_key)
             .seed

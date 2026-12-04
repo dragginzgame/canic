@@ -11,6 +11,7 @@ category = "tests"
 
 [dependencies]
 canic = { workspace = true, features = ["endpoints"] }
+ic-platform-types.workspace = true
 
 [lints]
 workspace = true

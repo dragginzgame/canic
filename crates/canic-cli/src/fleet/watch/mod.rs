@@ -16,13 +16,14 @@ pub(crate) async fn collect(
     identity: Option<&canic_host::InspectionSession>,
     wallet: Option<&str>,
     configuration: Option<&canic_host::SelectedFleet>,
+    app: Option<&canic_host::AppConfig>,
 ) -> Result<Fleet> {
     let wallet = if let Some(principal) = wallet {
         Some(canic_host::wallet(principal).await?)
     } else {
         None
     };
-    let mut snapshot = canic_host::fleet_with_identity(root, configuration, identity).await?;
+    let mut snapshot = canic_host::fleet_snapshot(root, configuration, identity, app).await?;
     if let Some(config) = configuration
         && snapshot
             .canisters

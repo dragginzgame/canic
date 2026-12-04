@@ -193,7 +193,7 @@ async fn growth_park_reuse_and_capacity() {
         .await
         .unwrap();
     assert!(matches!(
-        AcquirePlacement::decode_reply(&quote).unwrap(),
+        AcquirePlacement::decode_reply(&quote).unwrap().map(|r| r.value),
         Ok(Payment::Quoted(quote)) if quote.spare == Some(spare)
     ));
     assert_eq!(ready().await, 0);
@@ -491,7 +491,9 @@ async fn growth_park_reuse_and_capacity() {
         .await
         .unwrap();
     assert!(matches!(
-        canic::sharding::LookupPlacement::decode_reply(&response).unwrap(),
+        canic::sharding::LookupPlacement::decode_reply(&response)
+            .unwrap()
+            .value,
         canic::sharding::Placement::Unavailable(..)
     ));
     use canic::sharding::standby::{ResetPhase, ResetWorker};
@@ -830,6 +832,7 @@ async fn return_and_reuse(prepaid: bool) {
             .unwrap(),
         )
         .unwrap()
+        .value
     };
     let claim = async |ordinal| {
         acquire_fixture(
@@ -1082,7 +1085,7 @@ async fn one_hub_recovers_ordinal_zero_independently_in_two_worker_pools() {
                 )
                 .await
                 .unwrap();
-            LookupPlacement::decode_reply(&bytes).unwrap()
+            LookupPlacement::decode_reply(&bytes).unwrap().value
         }
     };
     let mut allocations = Vec::new();

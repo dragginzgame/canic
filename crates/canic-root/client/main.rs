@@ -45,6 +45,10 @@ enum Command {
     },
     /// Retain this Root’s role-verification key for approving DB receivers.
     PrepareRoleKey,
+    /// Inspect this destination Root's current group grants and revision.
+    ReadRoleTrust,
+    /// Replace this destination Root's directional role grants with the next revision (JSON).
+    SetRoleTrust { approval: String },
     /// End proof renewal once this exact shard generation is drained and empty.
     CloseRoleIssuance {
         shard: Principal,
@@ -145,6 +149,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             command: Command::Logs { before },
         } => request::<canic::logging::Logs>(&before)?,
 
+        Action::Encode {
+            command: Command::ReadRoleTrust,
+        } => request::<canic::topology::attestation::trust::ReadRoleTrust>(&())?,
+        Action::Encode {
+            command: Command::SetRoleTrust { approval },
+        } => request::<canic::topology::attestation::trust::SetRoleTrust>(&serde_json::from_str(
+            &approval,
+        )?)?,
         Action::Encode {
             command: Command::PrepareRoleKey,
         } => request::<canic::topology::attestation::PrepareRoleKey>(&())?,
@@ -304,6 +316,13 @@ fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
         return Ok(json!({"issuer_key": reply?.into_vec()}));
     }
 
+    if let Ok(policy) = canic::topology::attestation::trust::ReadRoleTrust::decode_reply(bytes) {
+        return Ok(serde_json::to_value(policy)?);
+    }
+    if let Ok(reply) = canic::topology::attestation::trust::SetRoleTrust::decode_reply(bytes) {
+        reply.map_err(|e| format!("role trust refused: {e:?}"))?;
+        return Ok(json!({"accepted": true}));
+    }
     if let Ok(reply) = CloseRoleIssuance::decode_reply(bytes) {
         return Ok(json!({"proof_deadline_ns": reply?.to_string()}));
     }

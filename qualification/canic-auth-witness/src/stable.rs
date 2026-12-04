@@ -163,3 +163,30 @@ async fn project_write(barrier: Option<ic_platform_types::Principal>) -> Result<
 fn checkpoint_bytes() -> u64 {
     CHECKPOINT_BYTES.get() as u64
 }
+
+// Drive a hint from the installed Ledger. Its sole controller in this
+// qualification fleet is the Root that owns its installed role.
+#[canic::update(guard = canic::guard::require_controller)]
+async fn relay_ledger_hint(
+    (hub, wallet): (ic_platform_types::Principal, ic_platform_types::Principal),
+) -> Result<(), String> {
+    use canic::topology::attestation::RoleCalls;
+    use canic_directory_protocol::{ledger_hint, ledger_route};
+    use ic_platform_runtime::system;
+    let root = system::caller();
+    let authorize = || {
+        system::is_controller(&root)
+            .then_some(())
+            .ok_or_else(|| "controller changed".into())
+    };
+    let calls = RoleCalls::new(root);
+    let shard = calls
+        .call::<ledger_route>(hub, 10, wallet, authorize)
+        .await
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("missing wallet route")?;
+    calls
+        .call::<ledger_hint>(shard, 10, wallet, authorize)
+        .await
+        .map_err(|e| format!("{e:?}"))
+}
