@@ -54,74 +54,13 @@ workspace, the workspace member builds against the workspace lockfile. A starter
 generated with `--canic-source` builds Root and its client from that checkout
 using the checkout’s lockfile.
 
-Fresh Root builds address each child by its slot, including the first. The public
-`child_status` query selects creation or upgrade evidence for that slot. For
-upgrades, omit the approval to read the latest entry or supply it to retrieve
-the exact retained outcome. Controllers call `observe_child_status` to read a slot’s creation status or the status of an exact upgrade approval as a replicated update. Controller updates stage and reconcile an explicit slot. Root keeps
-custody reads separate from application observations. Host retains the original
-method names and frames for historical plans with an implicit first slot.
+Root addresses each child by its retained slot. The public `child_status` query reports creation or upgrade evidence. A controller can use the replicated `observe_child_status` update for an exact slot and approval. An uncertain creation retains its original attempt and fences replacement.
 
-The native Root build type-checks the same management mounts and engine as the
-installed canister. For example, `stage_child_creation` checks the actual controller,
-decodes its request and stages the child in the engine. Scheduled creation
-reaches `management_completion("create_canister", …)` and awaits Platform’s
-`Call::execute`. Outside a canister, polling that call yields
-`SubmitError::OutsideCanister`; reading the message caller requires IC execution.
-If Platform refuses submission before queuing a child creation, Root retains the
-original approval and schedules another attempt within its deadline. If a queued
-creation has an unknown outcome, Root keeps its issued attempt and fences replacement.
-The installed child suite exercises the scheduler with real simulator principals.
+Root also executes approved snapshot steps and keeps their original outcomes by operation and step. The target stays reserved during the operation. Other children can progress. Replacement at the ten-snapshot limit binds the exact snapshot ID. Reopening application writes after restore requires separate approval. [Snapshot executor qualification](../../qualification/README.md#root-snapshot-executor)
 
-Every fresh Root exposes the controller-only `execute_snapshot_step` and
-`lookup_snapshot_step` updates. It uses one surviving original-result ledger alongside the existing
-Storage records. During snapshot work Root reserves the target and fences whole-fleet maintenance. Other children can proceed. Reopening a restored application requires explicit approval. Each target can hold ten native snapshots. At capacity, replacement requires the exact snapshot ID in the approved request.
-See the [executor contract](../design/canic-system-design.md#backup-signing-and-execution-ownership).
-The installed local witness is `bash scripts/dev/test-root.sh snapshot::` after simulator
-preparation. This is not yet a Backup CLI workflow or an upgrade for existing fleets.
+During fleet bootstrap the operator controls Root and hands the colocated Store to Root. Root installs each permanent service from its approved Store release and becomes its sole controller. The initial approval binds the creation debit and permanent services. Adding a declaration cannot amend that approval or release an occupied slot. The [placement contract](../design/canic-system-design.md#placement-ownership-on-fresh-fleets) covers elastic children, payments and original-request recovery.
 
-Ordinary fleet plans add permanent services under the fleet ceiling. Root accepts a positive 32-bit fleet backstop. Its placement lists currently hold ten shared shards and eight dedicated instances or workers. The fleet owner sets `subnet_child_limit` and approves the shared ceiling
-on Root before raising either pool above two. Existing fleets keep their grants
-until the controller explicitly raises them. Root-created infrastructure consumes a child slot. The starter’s Store is created
-by the operator and subsequently handed to Root, so it consumes no Root creation slot.
-[Installed two-hub placement journey](../../qualification/README.md#runtime-shard-placement)
-
-The generated starter begins with a Wasm Store and one approved Hello World
-application; a fresh or completed one-child fleet can include a second application:
-
-```text
-Root
-├─ Wasm Store
-└─ Application
-```
-
-Root's controller is the external operator identity. The application's sole
-controller is Root. External identities appear as controller metadata, never as
-nodes above the canister tree.
-
-Root stores the management journal, artifact metadata and snapshot custody in named stable maps on one backing. Fresh installs and compatible new executables
-are locally qualified. Root now uses journal schema 2 and accepts only an explicit
-`Ready` response. Schema-1 greeting and existing 0.74 fleet images must keep their qualified old
-Root; the new executable refuses those images. A failed Host maintenance install
-retains its signed attempt and leaves the target stopped for explicit recovery.
-Do not rebuild and upgrade the historical mainnet demo below with this executable.
-
-The generated `wasm-store` child is separate from the permanent application slots.
-Whole-fleet planning checks direct application children against the fleet subnet ceiling.
-The operator approves the exact initial Root debit. The default accounts for the number of permanent services. A fleet plan can use a larger explicit debit with `--cycles 100T`. An unsupported slot count is reported before reading artifacts or opening the journal. Adding a declaration cannot extend a retained approval; changing or
-removing a declaration does not release an existing allocation.
-Once initial creation completes, adding a second declaration selects a separate
-child approval through `fleet plan`. It consumes the unused runtime identity;
-configuration sorting cannot move the original child. Root supplies the fixed
-1T creation attachment from its current balance, subject to its reserve check.
-This does not renew the original operator debit or provide automatic funding.
-Whole-fleet apply completes Store handover/readiness before
-admitting either app; the approval includes its separate 1T debit. See the
-[Store bootstrap workflow](wasm-store.md). Adding Store to an already retained
-fleet remains an unqualified adoption path; the existing mainnet demo below is
-unchanged. Fresh fleets with Store publish each application by content hash before
-admission; historical inline fleets require their original Root and Host. A changed
-Store-backed child with unpublished bytes first needs publication plan/apply, then a separate upgrade
-plan/apply. See [whole-fleet artifacts](wasm-store.md#whole-fleet-artifacts).
+Preserve the qualified Root and Host for historical inline fleets. For a fresh fleet, use the [Store bootstrap workflow](wasm-store.md#whole-fleet-artifacts).
 
 ## Add a child to a completed fleet
 
@@ -164,157 +103,35 @@ stopped; retain the operation and its evidence for explicit operator recovery.
 An unfinished legacy Host installation without retained stop evidence is blocked.
 For a role with upgrade hooks, Root checks the reopened state before calling the finish hook under the original approval.
 
-## Current mainnet demo
+## Historical mainnet starter
 
-The maintainer's generated `starter/` project now has a live Root and greeting app.
-Root `epxmv-tiaaa-aaaah-awe2a-cai` has completed the qualified predecessor
-transition; app `eiwkb-6qaaa-aaaah-awe2q-cai` has subsequently upgraded in place.
-From the Canic checkout:
-
-```sh
-canic fleet status --app starter
-```
-
-The greeting is `Hello from upgraded Canic, team!`. Keep `starter/.canic/` for
-recovery. The [journey record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade)
-contains the exact operations, artifact hashes and funding evidence. The creation
-walkthrough below is for a fresh project; the existing demo needs no new creation.
+The original starter deployment used a predecessor Root. Its workspace and retained journal are required for recovery. The [deployment record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#mainnet-predecessor-transition-and-subsequent-app-upgrade) identifies the principals, module hashes and observed upgrade. Use the fresh-fleet walkthrough below for a new deployment.
 
 ## Try the installed local journey
 
-From the Canic checkout, build the CLI and choose an unused directory for a new project.
-`make canic` installs the CLI on PATH; all examples use the `canic` command:
+With a prepared simulator and a selected local ICP identity, run the persistent counter from the repository root:
 
 ```sh
-make canic
-canic app init starter --source starter
-canic fleet init mainnet --app starter --network ic
-canic app build --app starter
-cd starter
-canic app canister list --app starter
-canic fleet show --app starter --fleet mainnet
+canic fleet start --app counter --fleet local
+canic fleet status --app counter --fleet local --serve --port 0
 ```
 
-Initialization writes only local files. `--source` owns a new config inside that
-directory and cannot be combined with `--config`. The parent directory must exist;
-existing destinations are never replaced. A complete source/config tree publishes
-together; errors retain any uncertain staging path for inspection. Generation
-neither fetches dependencies nor prepares tools. Keep the generated Cargo lockfile
-with your project after the first `app build`; later builds preserve it.
-
-The generated app uses the selected local Canic checkout, with its supplier
-selections, compiler and lint policy. Root and Store remain supplied Canic packages.
-Canic source aliases resolve to their physical path. If that checkout moves,
-update the dependency and Root/Store build paths in `canic.toml`.
-No legacy crates.io Canic dependency is selected.
-
-`--output` is a replaceable build input, separate from the immutable artifact
-bytes retained by deployment plans. Relative artifact paths resolve beside the
-generated config, and its sole app/fleet can be inferred by listing commands.
-
-Back in the Canic checkout, qualify the installed graph with the same generator:
-
-Prepare the simulator once with `make qualification-setup`, then run:
-
-```sh
-make root-test
-```
-
-This suite explicitly retains inline-custody fixtures for existing fleets. It
-generates a standalone app using the CLI and builds its application
-and supplied Root through `app build` and the locked artifact builder, then installs
-Root in PocketIC, admits
-one child, upgrades Root before dispatch, and observes creation and readiness
-without another operator mutation. It checks the physical controller sets,
-unauthorized admission, a greeting response, exact replay and refusal of changed
-authority. Cycles are synthetic; no browser or terminal window opens. The local
-simulator stops when qualification finishes.
-
-The same suite also qualifies two children through the runtime and installed CLI: separate
-creation and upgrade histories, sibling progress after callback loss, full-budget
-artifact custody, shared cycle reservations and preservation on fresh records.
-Old allocator images are tested as refused upgrades, not migrations. The CLI fixture covers creation, lost admission replies, separate child
-upgrades, maintenance with both full journals, and terminal/HTML views. Untracked
-work in either child blocks Root maintenance before installation.
-
-The generated Root/Store/app default has a separate installed CLI witness:
-
-```sh
-bash scripts/dev/test-publication.sh fleet_store_upgrade_retains_authority_recovers_and_feeds_root_and_child_plans
-```
-
-It initializes and builds all three declarations, deploys the normal Root and
-Store, publishes the app and retains completion. It then qualifies interrupted
-Store maintenance and subsequent Root/child upgrades using test-only fault code.
-It edits and rebuilds the generated greeting source, publishes that new artifact
-and verifies the changed greeting directly at the same principal.
-An unchanged rebuild preserves artifact identities and the project lockfile.
+Open the printed fleet console URL. Ctrl-C stops the viewer. Use `canic fleet stop --app counter --fleet local` to checkpoint the simulator. The next start reuses its journal and canisters. For an app-owned frontend, see the [local frontend contract](../../crates/canic-cli/ui/README.md).
 
 ## A fresh two-child fleet
 
-From the Canic checkout, choose an unused project name. This adds a second
-instance of the generated greeting package with its own artifact output:
+From a Canic checkout, choose an unused project directory. Both children below use the starter package and have independent slots:
 
 ```sh
 canic app init siblings --source siblings
-canic fleet init mainnet --app siblings --network ic
-canic app canister add worker --app siblings --parent root --type worker --wasm artifacts/worker.wasm --manifest Cargo.toml --package starter-app
-canic app build --app siblings
-canic fleet plan --app siblings --identity canic-mainnet
+cd siblings
+canic app canister add worker --parent root --type worker --wasm artifacts/worker.wasm --manifest Cargo.toml --package starter-app
+canic fleet init mainnet --network ic
+canic app build
+canic fleet show
 ```
 
-The manifest and Wasm paths are relative to the generated config. `--manifest`
-and `--package` attach the existing build recipe; both require a Wasm output.
-Planning retains an approval but has no network effects. Prepare the signer and
-fund its cycles-ledger account before applying the reviewed plan. The default
-two-child budget is 5T cycles, including Store's separate 1T and 1T attached to
-each application creation from Root's allocation:
-
-```sh
-canic fleet apply OPERATION --app siblings --identity canic-mainnet
-canic fleet status --app siblings
-```
-
-Apply again to retain completed outcomes after autonomous work finishes. Two-child
-greeting calls select the retained child name with `--canister`; the sole child
-remains inferred for the starter. Fleet views remain read-only and open no browser.
-Each child retains its serial upgrade history. Change one child artifact at a time,
-then use the same plan/apply commands; change Root separately after both complete.
-Maintenance verifies complete custody and both children's code/controllers.
-The current Root migrates historical positional child records to identified
-collections in its original Storage allocations. Approval and pin identities
-remain unchanged, but older executables refuse the new stored format. Finish
-admitted work and use the reviewed maintenance plan; this transition does not
-support downgrading to the pre-migration Root.
-
-The initial approval fixes its names and permanent slots. A completed one-child
-fleet can add its second child under a separate approval, as described above;
-renaming or removing retained children is refused. This walkthrough does not
-change the existing mainnet starter. Fresh Roots allocate permanent service slots on demand.
-The installed discovery witness admits nine services, retries the ninth after a Root upgrade, and observes them
-from an empty Host journal. The fleet view checks every permanent slot within
-its observation budget and reports unavailable observations.
-
-### Inspect a running Toko developer fleet
-
-The Toko harness writes the path to its bound `canic.toml` in `target/dev-fleet.json`. The config carries the gateway, root key, journal location, infrastructure bindings and local artifact paths. Run these commands from a second shell in the Toko checkout while the harness is running. Set `PEM` to the local identity whose public principal the harness accepted in `TOKO_DEV_CONTROLLER`.
-
-```sh
-CONFIG=$(jq -er '.canic_config' target/dev-fleet.json)
-canic fleet status --config "$CONFIG" --identity "$PEM"
-canic fleet status --config "$CONFIG" --identity "$PEM" --json > /tmp/toko-inventory.json
-jq -r '.canisters[] | [.installation.canister_type, .canister, .installation.parent] | @tsv' /tmp/toko-inventory.json
-```
-
-After creating a Project in the app, repeat the inventory command. For a fleet with one Project, select its principal from Root's installation evidence and inspect the deployed surface. For multiple Projects, choose the appropriate row from the inventory.
-
-```sh
-PROJECT=$(jq -er '[.canisters[] | select(.installation.canister_type == "project") | .canister] | if length == 1 then .[0] else error("select a project from the inventory") end' /tmp/toko-inventory.json)
-canic fleet status --config "$CONFIG" --identity "$PEM" --canister "$PROJECT" --json |
-  jq '{artifact, artifact_error, blob_methods: [.endpoints[]? | select(.name | startswith("canic_blob"))], diagnostics}'
-```
-
-Installation evidence supplies parentage. Endpoint details come from a local Wasm whose hash matches the installed module. Diagnostics carry individual observation errors, and a stopped child remains in the inventory. The harness owns simulator lifetime and application account labels (`jq .accounts target/dev-fleet.json`). [Toko handoff producer](https://github.com/dragginzgame/toko-new/blob/ce53109d7e2c0127b8ed1dfb60dc6fad65ab6671/qualification/toko-qualification/tests/dev_fleet/mod.rs)
+These commands prepare local declarations and artifacts. To install them, follow the [deployment steps](#deploy-the-generated-application) with this app and a funded operator. Review the creation budget for Root, Store and both children. The initial approval fixes the permanent slots. Additions and upgrades use separate approvals and preserve the original creation receipts.
 
 ### Two children with immutable peer bindings
 
@@ -363,40 +180,24 @@ for a deployed mainnet fleet.
 
 ## Deploy the generated application
 
-For a new generated fleet, build all three declared artifacts first and prepare the
-qualified signer and manually funded cycles-ledger account. From the generated
-directory (`cd starter` from the Canic checkout), use your ICP identity name.
-Planning reads its public principal; it does not sign. These commands select the generated app and fleet:
+Build the artifacts, select an ICP operator and fund its cycles-ledger account. From the generated starter directory, deploy interactively and inspect the fleet:
 
 ```sh
-canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
-canic fleet status OPERATION --app starter --fleet mainnet
-canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
-```
-
-The preview binds all three artifacts, the network and a default 4T total debit:
-3T for Root (including its 1T application attachment) and 1T for Store. It fixes
-dispatch/deadline bounds. The child's parent is the typed output of Root creation.
-Apply creates Root/Store, hands Store to Root, publishes the application and admits it without
-asking for a second approval or editing the original plan. New plans dispatch once
-approved prerequisites are ready, within ten minutes of planning. Apply promptly;
-bootstrap and publication consume that same window. Explicit future `--execute-at`
-schedules still require admission before their dispatch time. Retained plans keep
-their original timing. Use the same operation to retain completion:
-
-```sh
+canic fleet deploy --app starter --fleet mainnet --identity my-operator
 canic fleet status --app starter --fleet mainnet
-canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 ```
 
-Replanning unfinished work returns the original operation and deadlines; it never
-renews expired authority. After completion, unchanged inputs report no artifact
-changes against retained evidence, without signing or refreshing network state. Completed apply checks current code/controllers without signing or
-creating again. Status is local evidence; watching never retains completion.
-The two steps share one approval digest in fleet views. Original single-canister
-journals remain readable. This first fleet path refuses pre-bound IDs, larger
-trees and unrelated single-canister plans. Existing-fleet adoption is not
-implemented; its own completed child can receive successive upgrades below. Preserve the complete journal and resume the same operation.
+Bootstrap binds the network, controller, exact artifacts, creation budget and deadlines. For a fleet declaring pools, placement then binds the installed principals, Store publications and growth grants. Each stage displays its own approval. To automate those same stages, review first and pass the digest it prints to the matching apply:
+
+```sh
+canic fleet bootstrap review --identity my-operator
+canic fleet bootstrap apply BOOTSTRAP_DIGEST --identity my-operator
+# For declared placement pools, after permanent installation
+canic fleet placement review --identity my-operator
+canic fleet placement apply PLACEMENT_DIGEST --identity my-operator
+```
+
+Use the same operator and original journal after an interruption. Reopening an approval preserves its original attempts, spending authority and deadline. Use `fleet status DIGEST` for retained operation progress and `fleet status` for live observations. For a historical standalone journal use its original Host.
 
 ### Managed child upgrades
 
@@ -408,84 +209,18 @@ For a child with maintenance hooks, restart leaves admission closed. Inspect its
 
 ## Recovery and cleanup
 
-An expired approval can be replaced only before effect preparation. Cancel it
-explicitly, retaining the revocation, then review a new plan:
+Keep the config, its complete `.canic` directory, the exact artifacts and the original operator identity. A fleet journal contains irreplaceable signed attempts and receipts. Removing local files leaves deployed canisters and charges in place.
 
-```sh
-canic fleet cancel OPERATION --app starter --fleet mainnet
-canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
-```
+| Observation | Operator action |
+| --- | --- |
+| You need the retained request, phase or failure | Run `canic fleet status DIGEST`, optionally with `--json`. This reads the journal offline. |
+| You need current fleet observations | Run `canic fleet status` or `canic fleet status --watch`. Uncertified Root reports can include children absent from this journal. |
+| Root reports Ready but the journal lacks a completion receipt | Apply the original digest to verify and retain completion. |
+| A supported operation lost a reply after dispatch | Run `canic fleet reconcile DIGEST --identity OPERATOR` against the original network and owner. Keep the original signed attempt and deadline. |
+| A whole-fleet approval expired before effect preparation | Explicitly cancel with `canic fleet cancel DIGEST`, then review a new plan. Once preparation starts, preserve the original operation. |
+| A creation outcome, refund or custody observation remains unknown | Preserve its reservation and evidence. Expiry, a top-up or a public status query cannot authorize a second debit. |
 
-Once preparation begins, cancellation refuses. Preserve the original operation;
-expiry or a failed read does not prove that no effect occurred.
-
-Back up the config and its entire hidden .canic directory together. Git ignores
-the journal; it contains irreplaceable attempts and outcomes. Keep source and
-Cargo.lock for future builds, and retain the signer through ICP's identity storage.
-target/ and artifacts/ are replaceable build outputs; each plan retains its own
-approved Wasm bytes. A never-planned project can be deleted locally. After planning,
-archive its evidence first. Local deletion never removes canisters or refunds cycles.
-
-While Root works, `fleet status` automatically follows the Root in the retained
-fleet or child plan. Use either view to follow progress:
-
-```sh
-canic fleet status
-canic fleet status --watch
-```
-
-The watch serves `http://localhost:8787/` until Ctrl-C and opens no browser.
-Both views query only, retain the plan's exact network binding and check the
-reported approval before observing its child. A public report cannot bind the
-child to its declared slot or create a completion receipt. These reads consume
-none of the 32 retained signed observation attempts. Root reports and reported
-child identity remain labelled separately from authenticated deployment evidence.
-
-Host queries permanent service slots through the end of the allocated roster on each selected current Root.
-This includes services created through another operator’s journal. A configured Root is observed on its declared network by `canic fleet status`. Confirmed empty slots
-are omitted unless a local operation references them. An unavailable observation
-appears in the report. Terminal and browser views label occupied slots with
-their service position and an unambiguous local name or reported principal.
-Application parentage and completion evidence come from their respective owners.
-
-The read-only replicated observation can recover a lost staging response without
-re-signing admission. Its fresh signing authority cannot invoke management
-effects or extend Root's effect deadline. Up to 32 observation attempts are
-retained; an unresolved signed observation blocks rather than being replaced.
-Public status queries remain observational and cannot establish child custody.
-`fleet status` reads retained evidence without network calls or signatures.
-Root code/controller drift blocks apply; keep the journal and original attempts.
-
-For a blocked operation, inspect retained evidence before attempting recovery:
-
-```sh
-canic fleet status OPERATION
-canic fleet status OPERATION --json
-```
-
-Use UPGRADE_OPERATION instead for an upgrade, and keep the same config, fleet
-and journal selection. The human view shows Root dispatch counts, request-hash
-custody and the retained failure. An unknown creation refund stays unknown;
-it is not displayed as zero. Upgrade versions describe the retained management
-observations, not a fresh code check. Live observations remain in `fleet status`.
-
-The suggested next step depends on that evidence. Pending work calls for
-observation; Ready without a receipt calls for applying the original operation
-to verify completion. Issued effects without retained outcomes require review
-if fresh observations remain unresolved. An expired or reserve-blocked Root
-slot stays consumed; adding cycles does not reset it. Explicit `fleet reconcile OPERATION --identity canic-mainnet` requests recovery
-under the original approval on a compatible owner; it cannot renew deadlines or
-reset slots. Owner maintenance still requires the qualified controller path.
-Status never performs those actions automatically.
-
-The installed CLI fixture creates and installs Root through the public plan/apply
-commands, then resolves the child's parent from that completed receipt without
-binding an ID into config. It covers admission, lost staging reply recovery,
-sole Root control, exact replay, fleet projection and receipt recovery without
-another signature. It repeats deployment in a second fleet of the same generated
-app, checks separate journals and identities, and refuses cross-fleet apply before
-signing. The fixture uses synthetic cycles; this increment has not deployed a new
-mainnet Root or application.
+Keep each fleet’s journal with its own bindings. For a disposable managed local fleet, `fleet reset` archives its stopped or interrupted state after confirmation. The next start creates a fresh fleet.
 
 ## Reuse the app in another fleet
 
@@ -521,75 +256,11 @@ canic fleet status UPGRADE_OPERATION
 canic fleet apply UPGRADE_OPERATION --identity canic-mainnet
 ```
 
-New Store-backed bytes first need publication; copy PUBLICATION_OPERATION from
-that plan, apply it, then plan again for the upgrade. Already published bytes and
-every fresh fleet publishes its application releases before installation.
+Use the digests printed by the two plans. The first apply publishes previously unseen bytes. If the artifact is already published, review the operation actually returned. The upgrade binds the child’s existing principal, last completed module, approved successor and controlling Root. It grants no creation debit. Change Root and child artifacts in separate windows.
 
-The planner resolves the existing child, previous module and exact Root module
-from retained completion; no principal or hash needs copying. Review the upgrade
-preview before applying. It has no creation debit and preserves the same child
-identity. Change Root and child in separate reviewed windows; changing both
-artifacts together is refused. Unfinished creation must complete with its original inputs before upgrading.
-An already retained upgrade keeps its original bytes and schedule; a different
-input cannot replace it, including after expiry or failure.
+Root stops the target, verifies the predecessor and sole control, installs the successor, starts it and checks readiness. A failed or expired upgrade can leave the child stopped. For children with managed hooks, restart and reopening admission have separate authorization requirements. Preserve the original journal if installation is uncertain.
 
-The named `--canister` / `--root-module` path can also plan a child's next upgrade
-from a whole-fleet deployment. It resolves the original runtime slot from retained
-creation custody, including the second child, rather than configuration order.
-Both paths use the same immutable managed plan, serial history and runtime owner.
-Named successors require the latest completed predecessor hash. Whole-fleet
-planning resolves it automatically.
-
-Add `--fleet NAME` when the app has multiple fleets. Copy UPGRADE_OPERATION from
-the new plan. New upgrades dispatch when ready within the original ten-minute
-effect window. Replanning returns that original authority. After dispatch,
-repeat the same apply to retain authenticated completion:
-
-```sh
-canic fleet apply UPGRADE_OPERATION --identity canic-mainnet
-canic fleet status UPGRADE_OPERATION
-```
-
-Root checks the old code, sole-controller relationship and canister version
-before installation. It retains upgrade intent before dispatch, uses upgrade
-mode, and requires replacement code, exactly one version increment and the
-application's readiness response before reporting completion. The child keeps
-its principal and Root controller. Creation evidence and its receipt remain
-historical records; they do not describe the replacement executable.
-
-Root retains each child upgrade separately from its creation. After verified successful completion, edit/build/plan/apply again for
-the next change. Each approval is new authority linked to the last completed code,
-not a reset of earlier work. Expired, failed and uncertain operations cannot be
-overtaken; an uncertain install is never issued again. A lost host admission reply can be recovered through
-`fleet apply`'s replicated read. Use explicit `fleet reconcile UPGRADE_OPERATION
---identity canic-mainnet` for supported engine recovery on a compatible Root.
-Owner maintenance still requires the qualified controller path. Preserve blocked
-evidence; do not delete the journal or reinstall to obtain another allowance.
-
-`fleet status UPGRADE_OPERATION` shows retained upgrade evidence. `fleet status`
-and `--watch` query creation and the upgrade selected by the retained plan:
-
-```sh
-canic fleet status
-canic fleet status --watch
-```
-
-With several retained upgrades, the view selects the tip of the completed
-predecessor chain and keeps historical operation rows.
-
-The upgrade is shown as not admitted before staging, then its reported phase.
-These reports are uncertified and must match the complete approval and network;
-an unavailable or mismatched report is UNKNOWN. They share the existing five-second
-owner observation budget. Fleets without an upgrade plan receive no upgrade query.
-Live Ready does not retain a receipt; repeat the original apply for authenticated
-completion. Watching never reconciles or authorizes work, even when a report is
-blocked. The localhost view opens no browser and stops with Ctrl-C.
-The installed CLI fixture upgrades
-one generated greeting while preserving the second fleet and both creation
-receipts. It also drives the same whole-fleet flow with a profile manager/worker,
-checking private data and owner access after upgrade. `make growth-test` additionally
-proves profile data/ownership across a
-changed executable, rejected upgrade, callback loss and owner maintenance.
+Repeat apply on the original upgrade digest to verify completion. A later upgrade needs the retained predecessor receipt. Use the [recovery table](#recovery-and-cleanup) for interrupted work. For a named child, the [published-release workflow](wasm-store.md#deploy-a-published-release) binds the target and predecessor explicitly.
 
 ## Root maintenance
 

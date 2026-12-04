@@ -4,11 +4,12 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 root=$PWD
+mkdir -p target
+fixture=$(mktemp -d "$root/target/signer-test.XXXXXXXX")
+export IC_TESTKIT_SERVER_DIRECTORY="$fixture/server/prepared"
 make install-ic-tools ic-tools-check qualification-setup
 icp="$root/.tools/ic/bin/icp"
 [[ "$("$icp" --version)" == "icp 1.9.0" ]]
-mkdir -p target
-fixture=$(mktemp -d "$root/target/signer-test.XXXXXXXX")
 records="$fixture/build.jsonl"
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
 cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")

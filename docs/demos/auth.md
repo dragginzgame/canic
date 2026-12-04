@@ -204,132 +204,24 @@ bytes remain supplier-owned and are returned unchanged. The application supplies
 async issue/renew handlers and synchronous reconciliation/logout handlers. Mounting
 installs no engine, key, storage, enrollment or timer.
 
-The witness uses the real `MemoryIssuer` with two login slots, four operations,
-16 KiB retained result reservations, a 300-second login, 60-second proof window,
-30-second completion window and 60-second result retention after the later
-proof/completion deadline. Its application account differs from its installer.
-It rechecks permission after real IC entropy; local test-key signing and result
-publication share the callback transaction. Reply failure traps that transaction
-and retains the earlier reservation as unresolved. Exact duplicate delivery and
-reconciliation never start another signing attempt. Explicit supplier pruning
-closes old epochs instead of making consumed request identities reusable.
-An installed test rotates the fixture's signing key and authority generation
-while a browser renewal awaits entropy. The callback and a duplicate renewal
-are refused. Lookup of the renewal stays unresolved, while lookup of the
-completed issue returns the original credential and deadline. A fresh device
-login verifies under the replacement key. Rotation is an installation-owned
-fixture control using public test seeds.
+Exact retries recover the original issuance or renewal. A lost reply does not authorize signing again. The issuer rechecks permission after suspension. Rotation during an outstanding renewal can leave its original reservation unresolved. A previously completed issue remains available through its original lookup.
 
-Run the selected installed cases with:
+Issuer logout authenticates the browser against its original login. An exact retry returns the retained deadline. Revocation fences late completion for that login and leaves other devices independent. Receiver logout ends the session at that receiver. The [browser adapter](../../crates/canic/browser/README.md) retains each operation with its original signer for recovery.
 
-```sh
-bash scripts/dev/test-auth.sh auth_issuer_tests
-```
-
-These tests independently verify signatures and count committed local signing
-results. One credential is admitted through the real Root-enrolled receiver.
-This is a local test-key witness, not a production key service or the complete
-profile/browser journey. There is no external signer effect in this slice, and
-no claim of external signing recovery or certified proof publication. A trapped
-local signature is rolled back with its result and cannot escape the callback.
-
-`MemoryIssuer::revoke_browser` verifies the captured browser against the original
-account/login selectors and atomically revokes that login. Exact repeats return
-the original deadline. Initial/renewal work completing later stays fenced; other
-devices and retained completed results remain available. Missing or pruned records
-refuse logout. The interruption fixture also refuses logout after an upgrade
-that skips its issuer checkpoint. The installed `auth_logout_tests` cover these boundaries,
-malformed input and post-mutation encoding failure rolling back revocation.
-There is no Canic login index or reinterpretation of a browser as an account.
-Receiver logout remains its separate, unchanged unit-input operation.
-
-The [optional browser adapter](../../crates/canic/browser/README.md) now implements
-Auth's issuer transport and adapts this login-specific logout to Auth cleanup.
-It checks the original intent against the selected Ed25519 device's public key
-before issuance, and derives the expected browser signer from that key.
-It preserves original signer roles and clock conversion across lookup. Its generated codecs come
-from the mounted Rust DTOs. The installed profile slice below advances
-[Canic #11](https://github.com/dragginzgame/canic/issues/11).
+The local-signing fixture exercises reply rollback within a callback. Paid threshold signing has a separate dispatch and recovery boundary. [Managed issuer contract](#managed-browser-issuer-contract-156)
 
 ## Installed profile/browser composition
 
-The witness's optional `profile` feature reuses `canic-profile-worker::state`
-without the worker's standalone entrypoints. There is one profile persistence
-engine, with the same immutable owner/user binding, revision and capacity rules.
-Auth supplies an authenticated subject under the receiver's one protected issuer
-namespace. A browser is a transport identity; being an operator or controller
-does not give access to a user's profile. The default profile worker remains
-unchanged and does not acquire an Auth dependency.
-
-Prepare the simulator/npm inputs, then select an already installed Chromium:
+Run the headless browser suite with a prepared simulator, npm inputs and an installed Chromium:
 
 ```sh
 make qualification-setup auth-browser-prepare
 CANIC_AUTH_BROWSER_EXECUTABLE=/absolute/path/to/chromium make auth-profile-test
 ```
 
-This downloads no browser and runs headless, with no desktop windows. The browser
-uses the real Platform SDK and Auth coordinator/journal against the simulator's
-HTTP gateway with an explicit root key. The first profile canister issues credentials and also accepts them for its own
-profile endpoints. A second profile canister accepts the same issuer. Each
-receiver has an explicit Root grant. The single-Root test below exercises
-the hub and shard topology separately. Qualification keys are public fixed seeds.
+Two private profile receivers share an issuer and have separate Root grants. The fixture uses public test keys. It exercises account isolation, scoped reads and writes, interrupted issuance and renewal, logout recovery, and replay after key replacement. A receiver that loses its checkpoint stays closed. After refreshing a revoked grant, it refuses the former session even when the browser still reports it as ready. The independently enrolled receiver continues serving its user.
 
-Eleven browser cases cover lost issuance, renewal and admission replies across renderer
-reopening, independent device/user logins, profile isolation and immutable IDs,
-reply-encoding failure rolling back actual profile writes, renewal and original
-result lookup, logout/cleanup reopening, retained credential replay refusal,
-wrong-scope admission with actual Unconfirmed cleanup, another renderer's logout
-fencing a suspended SDK signer, and logout before an actual issuer result reaches
-the coordinator. A blocked browser HTTP request preserves the cleanup attempt and
-deadline across renderer loss; resumed cleanup confirms only authenticated replies.
-An attempt timing out at the original cleanup deadline is explicitly resumed from
-that same journal, never assigned a fresh deadline. The late issuer result cannot
-restore readiness, and its unknown issuance remains visible even after confirmed
-cleanup. Replacement uses a fresh key and journal; Auth refuses overwriting even
-a finished journal. The old journal and revoked issuer login remain retained.
-The fixture delays terminal key disposal until replacement admission, then checks
-the exact old binding before deletion. Replayed old revocations leave the new
-session and immutable profile owner intact; disposing an active login refuses
-before invoking host custody. These are public fixed-seed custody hooks, not a
-production wallet or key-deletion guarantee. The issuer fixture admits five retained
-logins and three slots per account to include the revoked predecessor; revocation
-does not reclaim its slot. The native harness independently observes six committed
-signatures, five logins and exactly two successful profile writes.
-The browser interruption fixture deliberately skips the Auth checkpoint on upgrade.
-Both profiles reopen, but the receiver refuses the previously active login and
-returns `Closed` on refresh.
-
-The independent device requests only `read`: its authenticated profile read succeeds
-while a write is refused without changing the stored profile. The final browser case
-revokes one actual Root grant using a controller-signed HTTP call, then refreshes
-that receiver through its existing direct enrollment pull. Cached browser readiness
-cannot authorize reads or writes after that refresh. An exact configuration retry
-cannot clear revocation, and the independently enrolled receiver remains usable.
-Native observations require zero committed writes at the revoked receiver.
-This checks authority at application execution; it does not claim that Root revocation
-instantly invalidates a receiver's still-fresh earlier snapshot.
-
-The local clock mapping subtracts one second from credential/session deadlines.
-It is an explicit fixture assumption, not production cross-clock synchronization.
-Auth's verification bucket starts empty; the harness allows twenty seconds of
-simulated policy time before real-time browser progression. It does not bypass
-budgets or extend accepted credentials/snapshots. Node output is bounded to 64 KiB
-per stream and 90 seconds; the simulator has a separate 180-second lifetime.
-
-This proves local composition, not a shipped Auth-enabled profile deployment.
-The late-result case holds a real authenticated result after server completion;
-it does not pause the issuer's remote entropy callback. Installed native tests
-cover that callback fence and authority loss separately. Canic #11 now has installed
-evidence for its selected Ed25519 browser flow. The Canic #9 prerequisite now has
-an installed same-receiver supersession proof using Testkit 0.109.0's bounded
-`advance_time`, supplied by [Tooling #11](https://github.com/dragginzgame/ic-tooling/issues/11).
-The original production receipt window is unchanged. A stale active completion
-cannot clear a newer pending refresh or overwrite its committed revoked snapshot;
-both release orders preserve supplier metadata, deadlines and counters. Raw clock
-changes and automatic progress remain forbidden while replies are held.
-Production key custody,
-certified issuer proofs remain unqualified. The stable Ed25519 path is described below.
+The [browser qualification record](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/demos/auth.md#installed-profilebrowser-composition) describes the injected failures, fixture clock and observed writes.
 
 ## Internet Identity account handoff for Toko
 
@@ -362,23 +254,7 @@ verifier about that principal, checks the application's allowed grants, and chec
 the deadline again after obtaining entropy. Its disposable signing key binds the
 account to the distinct browser public key. Toko owns these admission decisions.
 
-### Installed Toko witness
-
-From a prepared Toko checkout run `make test-ii-signup`. Its preparation and pinned
-inputs are in `docs/development.md` under “Local Internet Identity signup”. The
-verifier uses DFINITY's Git revision `24da86edfd05bee13874e3f5a5da92f5b7978ee2`.
-The browser driver, verifier and test issuer are in `qualification/ii/browser.mjs`,
-`qualification/toko-ii-verifier` and `qualification/toko-ii-test-issuer`.
-
-The headless Chromium witness signs in to an installed II with a passkey, presents
-the signed attributes, rejects a consumed nonce, and refuses credential issuance
-to an unrelated self-authenticating key. The issuer binds the accepted account
-to the browser key, and both hub and assigned shard enforce the resulting session.
-The browser recovers an interrupted logout, then a fresh sign-in with a different
-browser key returns to the same account, route and edited profile. The Canic
-integration run also exercised a plain finish call from the unrelated key without
-an II bundle. This covers the local handoff in [#21](https://github.com/dragginzgame/canic/issues/21).
-It uses a disposable issuer and local root of trust.
+Toko owns the passkey, verifier and end-to-end signup rehearsal. Use its [local signup guide](https://github.com/dragginzgame/toko#try-local-signup) for the current commands.
 
 ### Opt-in receiver
 
@@ -439,8 +315,7 @@ Named Store-backed creations and shard-pool approvals bind the encoded receiver
 policy and the original application arguments to the approved install. An
 independent hub installer can obtain those bytes from
 `FleetConfig::receiver_install_args` with the resolved Root principal. The
-whole-fleet bootstrap cannot yet bind an unresolved future Root into an app's
-install envelope. Bootstrap infrastructure first for that arrangement.
+named-service issuer path reserves the issuer principal and resolves the Root before installing receivers. For an explicit issuer principal, `fleet plan` requires a resolved Root for receiver installation. Bootstrap infrastructure first and plan the named Store-backed children.
 
 Put the callable mount under `src/endpoints/` and the lifecycle mount in
 `src/lifecycle.rs`. The app supplies a storage-opening function. Fresh install passes
@@ -549,167 +424,30 @@ and shard reopen both application data and the Auth checkpoint. The installed
 User Directory qualification checks that private reads stay closed until fresh
 enrollment and recover the original account's row after refresh.
 
-## Toko signup and private shard reads
+## Refresh a receiver
 
-Toko's local signup witness uses the hub as its Auth receiver. A browser with
-an expired hub session can renew at the installed issuer, look up that exact
-renewal and present it to the hub. The hub recovers the original Toko user ID
-and shard for the verified issuer and subject. A route identifies the destination;
-the shard must make its own admission decision for any private read.
+Use an explicit Auth grant for an already bound receiver. For children created later under an approved branch, use [placement enrollment](#enroll-future-children-during-placement). Root records each verified child independently. If its first refresh fails, placement can return the installed child with enrollment pending. Private reads require a session admitted at that receiver.
 
-From the Toko checkout, with the documented Testkit server prepared:
+| Receiver controller | Where the operator sends a signed refresh |
+| --- | --- |
+| Root | Call `refresh_auth_receiver` on Root with the registered receiver principal. Root calls `canic_refresh_auth` on the receiver. |
+| Independent operator | Call `canic_refresh_auth` directly on the receiver using the unit request from `enrollment::encode_refresh_request()`. |
 
-```sh
-make test-signup
-```
+The receiver checks the caller and pulls its own snapshot from its configured Root. A transport timeout leaves the outcome unknown. An overlapping call cannot replace an active refresh. If Root goes offline, the last accepted snapshot remains usable only until its original freshness deadline. After revocation or expiry, a successful configuration call alone cannot authorize private reads.
 
-### One Root for the hub and managed shards
-
-Declare one `[[apps.toko.fleets.local.auth]]` table per **bound receiver slot**.
-Each table contains all the grant fields listed above. Use the same `root` slot
-and reviewed Root Wasm for both. For example, the hub table selects
-`receiver = "user_hub"` and `receiver_controller = "operator"`. The shard
-table selects its concrete slot, such as `receiver = "user_shard"`, and
-`receiver_controller = "root"` (the default). Each shard instance needs its
-own principal and approval. Declaring a component or allocating a placement key
-does not enroll future instances. Existing single-table declarations still work.
-
-With the local fleet bound, retain the two plans separately:
-
-```sh
-canic fleet auth plan --app toko --fleet local --receiver user_hub --controller "$OPERATOR"
-canic fleet auth plan --app toko --fleet local --receiver user_shard --controller "$OPERATOR"
-canic fleet apply "$HUB_PLAN" --app toko --fleet local --identity "$IDENTITY"
-canic fleet apply "$SHARD_PLAN" --app toko --fleet local --identity "$IDENTITY"
-```
-
-To retire the shard, use its original configuration operation. Apply the returned
-revocation plan and explicitly refresh the shard to observe the change:
-
-```sh
-canic fleet auth plan-revocation "$SHARD_PLAN" --app toko --fleet local
-canic fleet apply "$SHARD_REVOCATION_PLAN" --app toko --fleet local --identity "$IDENTITY"
-```
-
-Mount `canic::mount_auth_refresh_endpoint!(crate::auth::pull_enrollment);` on
-each receiver with `auth-enrollment` enabled. The async handler returns
-`Result<(), enrollment::Error>` and uses the application's existing receiver
-and its `begin → entropy → prepare → fetch → finish` sequence. The mount checks
-the current IC caller against the canister's controllers before invoking the
-handler. The installer has no residual refresh permission after control transfers.
-
-| Update signed by the operator | Destination | Wire request |
-| --- | --- | --- |
-| `canic_refresh_auth` | Operator-controlled hub | `enrollment::REFRESH` with unit |
-| `refresh_auth_receiver` | Shard's Root | `enrollment::TRIGGER_REFRESH` with the shard principal |
-
-Both receivers mount `canic::mount_auth_refresh_endpoint!`. A direct caller sends
-`enrollment::encode_refresh_request()?` to `enrollment::REFRESH_METHOD` and
-decodes the returned bytes with `enrollment::decode_refresh_response`. A valid
-request from an unrelated caller returns the typed `Error::Binding`. A malformed
-frame traps during admission. The receiver contract uses the same method ID and
-limits for either controller topology.
-
-Root accepts the second update only from a controller and only for a registered
-receiver. It sends a single cycle-free `canic_refresh_auth` update to that receiver.
-The shard sees Root as its controller and calls back to its configured Root for
-its own snapshot. The hub never has to proxy this call. Decode each result as
-`Result<(), enrollment::Error>` with its response method ID. A transport
-timeout leaves the refresh outcome unknown. Readiness and grant receipts do
-not authorize automatic retries.
-
-For example, a Rust operator client can encode the shard trigger using the
-existing Wire codec. Submit these bytes in a signed update to Root:
-
-```rust
-use canic::auth::enrollment;
-let bytes = ic_wire::encode(
-    &shard_principal,
-    ic_wire::Encoding::Frame {
-        method: enrollment::TRIGGER_REFRESH,
-        direction: ic_wire::Direction::Request,
-    },
-    enrollment::LIMITS,
-)?;
-```
-
-The historical single-grant Root lacked this trigger. Use a fresh installation
-for the current Auth contract. Root retains one stable record per receiver, including its grant, revision,
-last request and reply, and terminal revocation. Root validates those records
-on every reopen. A damaged record prevents reopening.
-
-For a direct profile read, Toko's existing `user_shard::get_me` already looks
-up the verified issuer and subject. Keep its input free of account selectors.
-In the installed journey, check each boundary separately: a new shard starts
-closed, an admitted user reads their own record on their assigned shard, the
-other shard returns no record for that user, and an unenrolled caller cannot
-read either. Exercise revocation both before and after the receiver refreshes;
-the last accepted snapshot has a bounded freshness window. On upgrade, the
-application reopens its database and the receiver reopens its own Auth checkpoint.
-Serving sessions also requires an authenticated enrollment refresh.
-
-Legacy review at `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` covered
-`crates/canic-core/src/domain/policy/pure/auth/root_provisioning/{mod.rs,tests/mod.rs}`
-and its history at `e8605c44ffaf77ceb7ddaf85b374f42b7a48703d`. That policy
-checked the protected fleet audience, allowed role scopes and issuer deadlines.
-Those obligations still apply. The rewrite additionally binds each snapshot
-to the actual receiver principal and an individual refresh challenge.
+Legacy revision `377fbce` checked fleet audience, role scopes and issuer deadlines in `crates/canic-core/src/domain/policy/pure/auth/root_provisioning/`. Canic additionally binds each snapshot to the actual receiver principal and refresh challenge.
 
 ## Run locally
 
-After `make canic` and `make qualification-setup`:
-
-```sh
-make auth-test
-make auth-clippy auth-doc
-```
-
-For the installed enrollment concurrency and expiry cases alone:
+With prepared PocketIC, run `make auth-test` for the installed Auth suite. To focus on a particular boundary:
 
 ```sh
 bash scripts/dev/test-auth.sh auth_enrollment_tests
+bash scripts/dev/test-auth.sh auth_issuer_tests
+bash scripts/dev/test-auth.sh auth_logout_tests
 ```
 
-The concurrent case independently counts committed reservations, direct Root
-dispatches and installed snapshots: an overlapping refresh cannot renew the
-original deadline or create another call. The expiry case separates Root and
-receiver onto two subnets so each real await can be interrupted. Expiry while
-obtaining entropy leaves admission closed; expiry while fetching a snapshot
-preserves the previous supplier metadata and application entry. Only a later
-explicit refresh reserves a new window. These counters belong to the fixture,
-not the production protocol. A Testkit 0.107.3 barrier now delays genuine Root
-responses before publication for two independent receivers. Releasing the revoked
-receiver first cannot install or replace the other's active grant, challenge or
-deadline. The installer alone selects that qualification-only barrier; it supplies
-no snapshot or authenticated marker. There are no simulated-time jumps while held.
-A separate same-receiver case uses the bounded Testkit clock operation described
-above and releases the expired continuation before or after the newer revoked
-snapshot. This is controlled callback ordering, not arbitrary network scheduling.
-
-The authority-loss case stops a still-active Root after a real
-session is admitted. A transport rejection leaves
-the previous snapshot and session deadlines intact. Failed refreshes retain their
-original busy window; a later explicit retry cannot extend the old authority.
-Queries admit the original session immediately before freshness expires and refuse
-at and after that boundary. Root loss is not an instantaneous broadcast to
-receivers: their already accepted authority remains bounded by its original lease.
-
-The test builds through the same public artifact owner used by applications:
-
-```sh
-canic artifact build --manifest qualification/Cargo.toml --package canic-auth-witness --output target/auth/receiver.wasm
-canic artifact build --package canic-root --output target/auth/root.wasm
-canic artifact inspect target/auth/receiver.wasm
-```
-
-This uses PocketIC and synthetic cycles. It opens no browser and deploys nothing
-to mainnet. The qualification-only canister is a separate application artifact,
-not another shipped adapter package or default Canic dependency.
-
-A Root that never issued a grant reopens its empty grant history after upgrade.
-After a grant, the same receiver stays ineligible for recycling even after
-revocation or upgrade. A managed Root upgrade compares the grant history before
-and after installation. Schedule it while refreshes and grant changes are quiet.
+The enrollment cases exercise concurrent refreshes, lost callbacks, Root outages and expiry. Issuer and logout cases check exact replay, signature counts, rotation during renewal and reply rollback. Browser qualification needs Chromium and runs separately. [Browser setup](#installed-profilebrowser-composition)
 
 ## Inputs and limits
 
@@ -719,21 +457,16 @@ Auth 0.56.0 uses a new portable-claims signing domain and rejects earlier claims
 
 Auth 0.57.0 names the audience field `application_id` in Rust and TypeScript. It preserves 0.56.0 signed claims and checkpoint layouts.
 
-Both lockfiles select registry engine `ic-auth` 0.57.0, `ic-auth-wire` 0.54.0 and
-`ic-auth-protocol-types` 0.45.0. The private browser client is packed from the
-independently qualified supplier revision `5c242bdda39e4b4a6acef560ab6b479ba7b615d2`. Session
+The product and qualification Cargo lockfiles record the selected registry engine and Wire contracts. Session
 admission and read replies carry the verified optional `ext` field (up to
 4096 bytes). In a scoped endpoint, `auth.user_id()` returns these verified bytes
 as `Option<&[u8]>`. Pre-registration sessions may have no binding. Toko can
 interpret the bytes as a ULID and still route by `auth.subject()`. The basic `auth` feature selects
 only passive contracts; `auth-enrollment` selects `receiver-stable` and
-`ed25519-verification`. Only the qualification application's issuer additionally
-selects `issuer-stable` and Platform's local signing API. No sibling edits, source copies or supplier publication
-are required. The exact tested artifact is recorded in
+`ed25519-verification`. Applications can mount credential issuance with `auth-issuer`. The qualification fixture also exercises local signing. The exact tested artifact is recorded in
 [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).
 
-Application signing and the native test verifier now select registry Platform
-0.35.1's `ed25519` capability as `ic-platform-crypto`. Enrollment and the qualification issuer both call `canic::entropy::fresh(300)`.
+Application signing and the native test verifier use Platform’s `ed25519` capability as `ic-platform-crypto`. Enrollment and the qualification issuer both call `canic::entropy::fresh(300)`.
 The helper uses Platform’s `raw_rand` codec with a six-byte request budget and
 a 42-byte reply budget.
 Application canisters can enable Canic's `raw-rand` feature and call
@@ -742,39 +475,12 @@ A failure returns to the caller after that attempt. The application owns ID
 generation and rechecks authorization after the await. Enrollment separately
 rechecks its challenge and deadline. [Canic #34](https://github.com/dragginzgame/canic/issues/34)
 
-Product and qualification select Protocol 0.3.5 with Testkit 0.109.0.
-The witness and its real Root use Runtime 0.23.17, and committed
-Auth source uses the matching Types 0.21.2 boundary. Browser logout and transport
-shipped in 0.219.0; [Canic #16](https://github.com/dragginzgame/canic/issues/16) and
-[Canic #17](https://github.com/dragginzgame/canic/issues/17) are complete.
-Production custody and the full application journey remain separate.
-
-The witness has a controller-approved Root grant and a public test signer,
-two session slots and bounded replay/verification state. It
-proves caller mismatch and unauthorized configuration refusal, malformed frames,
-ordinary cryptographic refusal charges, exact retries, current authority reads,
-logout/replay, and actual reply-encoder failure rolling back Auth and application
-state. It also covers a real enrollment callback trap, retained busy admission,
-freshness-only refresh preserving the original session, in-flight revocation,
-and a deliberately skipped checkpoint leaving the interruption witness closed. Native contract cases cover forged
-bindings, stale/expired/conflicting replies and terminal revocation.
-
-Canic's installed Ed25519 qualification covers the issuer lifecycle in
-[#10](https://github.com/dragginzgame/canic/issues/10) and the profile browser
-journey in [#11](https://github.com/dragginzgame/canic/issues/11). Two accounts
-can recover independently after choosing the same issuance operation ID. The
-receiver also returns the original receipt when a renderer loses the admission
-reply and reopens its journal. See the [runnable qualification](../../qualification/README.md)
-for enrollment, recovery, device replacement, logout and upgrade coverage.
-
-Production key custody and certified proofs require separate qualification.
+A controller-approved Root grant bounds each receiver’s admission. During managed Root maintenance, Host compares the retained enrollment commitment before and after installation. Coordinate refreshes and grant changes during that window. [Installed Auth qualification](../../qualification/README.md#root-managed-peer-installation-and-recovery)
 
 ## Stateful Auth storage
 
 Auth is optional. A fleet selecting `receiver_policy` always gets a stable
-receiver. Remove the former `storage` field from the table. Install fresh
-roles built for IC Auth 0.53. The installed upgrade tests cover receivers
-created with this release. Keep earlier fleets on their original executables.
+receiver. A fresh installation uses the supplier selected in the workspace lockfile. Upgrades require a compatible checkpoint. Earlier fleets with unsupported layouts require their original executables.
 
 The receiver seals the supplier checkpoint and its own configuration and
 challenge sequence. Reopen requires the successor canister version, matching

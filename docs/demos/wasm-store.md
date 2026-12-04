@@ -1,60 +1,8 @@
 # Versioned Wasm Store
 
-Implementation and passive protocol now live in
-[ic-wasm-store](https://github.com/dragginzgame/ic-wasm-store).
-Canic selects the same locked crates.io protocol in both Cargo workspaces and
-the matching runtime as a Host artifact input. `canic artifact build --package ic-wasm-store`
-builds that registry archive with its packaged lockfile. Both selections and the
-archive's protocol must match; Git/path overrides are refused. No sibling
-checkout is needed. Host selects the toolchain in the consumer workspace, then runs
-Cargo for the published archive outside the consumer’s local Cargo configuration.
+Canic supplies a Root and a separate Wasm Store for each managed subnet Root. Host builds Store from the registry runtime archive and its packaged lockfile, using the matching passive protocol. On fresh bootstrap the operator installs Store on Root’s subnet and hands control to Root. Root publishes approved releases and installs managed children. The Store owns immutable manifests, bytes, quotas and pins. [Supplier repository](https://github.com/dragginzgame/ic-wasm-store) · [Store design contract](../design/canic-system-design.md#per-fleet-versioned-wasm-store)
 
-Every app automatically includes Root and its Wasm Store.
-
-Application children refer to `parent = "root"`. During fresh fleet bootstrap,
-Host uses the operator's signer to install Root from its local Wasm and the
-separate `store` slot from `artifacts/wasm_store.wasm`. Host then hands
-control of Store to Root.
-Each fleet binds its own principals. Builds reject explicit Root, Store and Coordinator definitions. When removing them, ensure the application build workspace's Cargo.lock
-selects both supplier packages and the matching Store protocol.
-
-Both workspaces select the published Store 0.15.2 runtime and protocol. Root uses IC Wire 0.34.5. Root uses the frame budgets published by the Store protocol for metadata and chunk transfer. The separately built Store runtime selects Wire 0.34.3 in its packaged lockfile. Install a fresh Store. The 0.15.0 runtime uses new stable artifact and settings records and refuses upgrades from 0.14.x and earlier. The following evidence applies to Store 0.6.0.
-A local Root-managed upgrade from 0.5.2 preserved the populated Store’s stable
-memory. [Qualification record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#wasm-store-052-to-060--2026-11-21)
-
-Store 0.6.0 used Storage 0.78 for its four named allocations. A fleet with the 0.3.3
-Store on Storage 0.74.1 must retain its qualified executable. Installing 0.4.0 over that directory traps during upgrade.
-The endpoint identities and Store record encodings are preserved, but the
-underlying directory format changed.
-
-The supplier also supports exact removal/restoration and tombstones. Root now
-forwards exact deletion/cancellation through `remove_store_artifact`; Host retains their
-exact signed attempts under the existing journal lock. New Root attempts use Store 0.8’s
-`observe_preservation` (method 117): explicit active/removed entries ordered by name, active
-before removed, then version. The retained cursor includes that flag, and a
-separate digest domain commits to the entry kind. Pre-cut Roots retain their original scan contracts, digests and refusals.
-Deploy the 0.8 Store with a fresh Root. Existing pairs finish maintenance on their original executables. Fresh Roots retain a journal and Store delivery record for each child in separate stable tables.
-
-The historical 0.2.3 rollout upgraded Store under the old Root before
-upgrading Root. New attempts require the versioned supplier endpoint; no probing
-or fallback selects a weaker scan. `bash scripts/dev/test-store.sh preservation`
-qualifies removed/cancelled labels through Root and Store replacement, alongside
-the historical refusal/migration case. These tests stage removal through the
-fixture controller; the separate CLI witness below qualifies Host settlement.
-
-`bash scripts/dev/test-store.sh removal` exercises actual Root deletion/cancellation,
-pinned and wrong-manifest refusal, authorization, malformed requests, maintenance
-fencing, shared-byte retention and tombstone quota. Its fixture retains the exact
-successful response and expires the original removal deadline before restoration;
-replaying that old request then fails. An injected lost Root reply demonstrates
-why observing absence cannot replace a receipt. Root does not deduplicate freshly
-signed repeats or renew deadlines; Host owns those restrictions.
-
-The current Host accepts Store upgrade plan version 1 with an explicit attempt sequence. Root receives changes
-through `maintain_store`, reports the exact attempt through
-`observe_store_maintenance`, and reconciles an issued effect through
-`recover_store_maintenance`. Host refuses superseded Store upgrade approvals
-before dispatch. A refusal leaves the original attempt and deadline intact.
+Use a fresh Store for the stable-format cut from 0.14.x to 0.15.0. Operations retained by an older pair stay with their qualified executables. The [historical transition record](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/demos/wasm-store.md) identifies the earlier formats and installed rollback cases.
 
 ## Removal and exact restoration
 
@@ -99,26 +47,7 @@ CLI against installed Root/Store: shared bytes survive deletion, successful
 restoration needs new authority, fresh replay of the old payload expires, and an
 injected lost cancellation reply remains blocked despite observed absence.
 
-The standalone Store is the first implementation of the
-[per-fleet artifact contract](../design/canic-system-design.md#per-fleet-versioned-wasm-store).
-It keeps immutable `(name, version)` releases, content hashes and ordered chunks
-outside Root. Uploads resume from missing positions; publication checks every
-chunk and the complete raw payload. A second label for identical content reuses
-bytes. Preparing a new version never removes earlier releases.
-
-Root now supports explicit Store-backed creation and serial upgrades. It retains
-immutable references, pin evidence and complete upgrade history in its original
-artifact allocation, with no application Wasm bytes. Named `fleet plan --release`
-now selects a completed publication for child creation and upgrades. Serial named
-upgrades require the retained whole-fleet creation approval and completed predecessors.
-Fresh whole fleets with a declared Store publish immutable child releases before
-admission and support bounded serial upgrades. Existing-fleet migration remains
-unimplemented; retained inline deployments keep their current limits and contracts.
-The explicit removal/restoration flow above covers independent publications.
-Canic exposes no reset or pin-release flow; incomplete uploads retain their
-reservation until an admitted cancellation succeeds. No deployment approval or application readiness follows from Store
-publication. Host and Store check bounded raw Wasm framing and byte integrity. Full
-executable validation remains with the IC installation boundary.
+For the installed preservation and removal cases, run `bash scripts/dev/test-store.sh preservation` and `bash scripts/dev/test-store.sh removal` with prepared PocketIC.
 
 ## Whole-fleet artifacts
 
@@ -146,68 +75,7 @@ Keep `--config`, `--fleet` and any `--state-dir` override when selecting a journ
 Bad records are reported alongside valid rows and exit 1; they are never treated
 as empty or complete. Missing journals remain absent.
 
-`canic app init starter --source starter` generates Root, one `wasm-store` child
-and one application definition, with zero fleets. Declare the deployment separately
-with `canic fleet init mainnet --app starter --network ic`. Custom fresh fleets can declare the same topology with one or two application children,
-with built Wasm inputs and no existing ID bindings. The usual whole-fleet plan
-selects Store delivery automatically. Release names are application canister names;
-versions are full content hashes, frozen with the ordered chunk commitments.
-There is no mutable latest selection or extra configuration switch.
-
-From the app's config directory, after `make canic` and signer preparation:
-
-```sh
-canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
-canic fleet status FLEET_OPERATION --app starter --fleet mainnet
-canic fleet apply FLEET_OPERATION --app starter --fleet mainnet --identity canic-mainnet
-```
-
-Apply spends the reviewed creation budget: 4T total for Root, Store and one app,
-or 5T with two apps. It creates Root/Store, hands Store to Root, publishes every
-selected child release, then admits children using exact references. The whole-fleet approval covers publication and child installation. Root uses
-native IC snapshots on the subnet. Application
-artifacts can be up to 8 MiB each, subject to Store quota. Identical content under
-different application names reuses bytes. Root's scheduled work can continue
-after the operator leaves. New plans dispatch when approved prerequisites are ready,
-within ten minutes of planning; bootstrap and publication use that same window.
-Resume the same operation promptly after an interruption rather than making a new
-approval. Reconcile observes publication but cannot publish or admit a new child.
-`--cycles` sets the total fleet debit: Store receives a separate 1T allowance,
-and Root receives the remainder, including child funding. Store consumes no
-application slot. Reconcile reports blocked until apply admits all children;
-recovering Store alone is not fleet completion. Cancellation is unavailable after
-effect preparation. Store addition/removal or replacement on a retained fleet
-requires a separately qualified adoption/maintenance contract. Generation does
-not modify existing projects or migrate retained inline fleets.
-
-A completed one-child fleet can also add its second child through the same
-publication-then-creation sequence. The additional creation has its own approval
-and draws its attachment from Root's existing balance; the original fleet
-approval and debit stay unchanged. See [adding a child](root.md#add-a-child-to-a-completed-fleet).
-
-After creation completes, change and rebuild one child. For an unpublished
-artifact, planning returns publication authority first. Apply it, then replan
-and review installation. A generated app recipe can rebuild just the selected
-child while keeping the existing Root and Store artifacts:
-
-```sh
-canic app build --app starter --canister app
-canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
-canic fleet apply PUBLICATION_OPERATION --app starter --fleet mainnet --identity canic-mainnet
-canic fleet plan --app starter --fleet mainnet --identity canic-mainnet
-canic fleet apply UPGRADE_OPERATION --app starter --fleet mainnet --identity canic-mainnet
-```
-
-Repeat that upgrade apply after dispatch to retain completion. Each child retains
-the complete upgrade history. Pending installation must finish before a successor; exact
-replanning retains its original schedule and authority. After child work completes,
-a Root-only artifact change uses the same maintenance plan/apply flow while
-preserving full Store custody. See [Root maintenance](root.md#root-maintenance).
-An existing release with retained publication completion can be selected directly
-for the next upgrade, including after Root maintenance. This reuses historical
-artifact evidence; it cannot renew an unfinished publication's old code authority.
-Bounded repeat Store replacements are qualified below; inline-to-Store migration
-remains an unqualified Host flow.
+For a fresh fleet, [bootstrap](root.md#deploy-the-generated-application) binds the infrastructure hashes and publishes the permanent children’s releases before installation. Each label includes the complete artifact hash. A later change to a child in a completed pool-free fleet may need two approvals: first publication of the new bytes, then upgrade of the existing child. Review the operation returned at each step. [Child upgrade commands](root.md#upgrade-the-existing-child)
 
 ## Standalone artifact inspection
 
@@ -218,165 +86,15 @@ canic artifact build --package ic-wasm-store --output target/wasm_store.wasm
 canic artifact inspect target/wasm_store.wasm
 ```
 
-These commands build and inspect locally. They do not install the Store or open
-a browser. `make store-test` runs native and installed PocketIC qualification
-after `make qualification-setup`; it uses synthetic cycles and requires local
-loopback access. `make store-clippy` checks the installed integration harness;
-`make root-clippy` and `make root-doc` cover the management runtime and contracts.
-The supplier repository owns Store runtime/protocol checks and standalone installed
-qualification. Run installed build suites sequentially: their feature variants
-share Cargo output paths.
+This builds and inspects the locked Store without installing it. For simulator coverage, prepare PocketIC with `make qualification-setup`, then run `make store-test`.
 
-Store management requires the current IC controller. The controller can query published
-chunks with `read` or use `grant_read` to authorize a named installer to fetch chunks
-for an exact pin through the `read_granted` update. `prepare`, `put` and
-`publish` are idempotent for exact retained commitments. `inspect(Status)` queries
-release progress and `observe(Status)` returns it through a replicated call.
-`inspect(List)` returns at most four metadata entries after an exclusive release
-cursor. These transport distinctions do not grant fresh installation authority.
-`configure` changes admission quotas without reinstalling; `inspect(Info)`/`observe(Info)`
-report their usage through query/replicated reads. Root controls the Store during
-autonomous work. Root's controller-only
-`publish_store_artifact` endpoint accepts three commands from
-`canic-management-protocol::publication`: prepare an immutable manifest, supply
-one chunk, or publish. Read retained progress with `observe_store(ReleaseStatus)`. Each request binds a canonical
-Store principal and a dispatch deadline within five minutes. Root performs one
-call with a five-second bounded wait and no cycle attachment, storage write,
-background retry, deployment or cache preparation. Store independently checks
-that Root controls it. There is no arbitrary method/management forwarding.
+## Replace the fleet Store
 
-This route remains usable after the external operator hands Store control to
-Root. Publication tests use actual Root calls, resume an incomplete upload after
-Root maintenance, retain earlier releases, and prove that Root stable bytes stay
-unchanged. Exact replays return retained progress. Malformed frames, unauthorized
-callers, invalid targets and expired dispatch preserve state. Fault point 12 in
-qualification builds makes Root's reply encoder trap after each remote mutation:
-Store commits survive, replicated observation reconstructs progress, and exact
-replay does not add a reservation or another chunk. Local callback rollback is
-not remote rollback. Call/decode/binding failures return uncertainty; a lost reply
-is never evidence of no effect. The calling Host must retain exact commands and
-source/code authority before using this route in fleet operations.
+Use a completed fleet with no unfinished child or publication work. Change only the reviewed Store artifact. Keep the replacement bytes with Host so recovery remains possible while Store is unavailable. The supported replacement fits one 1 MiB management-cache chunk.
 
-Root also explicitly mounts `observe_store`: one replicated `observe(Info)` call
-under the same controller, target and deadline checks. It returns Store's bounded
-initialized-state report, without a release label, application slot or storage
-write. `make store-readiness-test` proves refusal before controller handover,
-successful actual Root calls afterward, and unchanged state across repeated reads,
-reply fault 12 and Root maintenance. Invalid/expired requests and unavailable
-targets cannot produce a successful report. This is one readiness input for
-bootstrap; it does not certify module identity, sole control or sufficient quota
-for future work. Host binds certified code/controller evidence separately in
-named Store bootstrap.
+Root closes admission for the approved attempt, scans the closed catalog, then issues stop once. It verifies stopped status, old code and sole control before installing the exact successor. After restart, admission stays closed until Root finishes the second scan and explicitly activates that same verified attempt. The scans compare ordered release metadata, aliases, pins, incomplete uploads and quota counters. The installed preservation test separately compares stable bytes. [Maintenance authority and recovery boundaries](../design/canic-system-design.md#per-fleet-versioned-wasm-store)
 
-For preservation inspection, Store's replicated `observe(Custody)` takes one exact
-release and returns its progress plus every retained pin on the shared artifact.
-Pins preserve their original owner, operation and release label, including former
-controllers and different labels sharing those bytes. Root mounts
-the custody variant of `observe_store` under the same controller/target/deadline checks, so a
-Root-owned Store does not need to give the external operator direct access.
-The result is bounded by one manifest and 32 compact pin records, reads metadata
-only and creates no Root copy. It is not an atomic catalog snapshot, payload
-integrity scan, maintenance approval or proof of installed code. Run the focused installed observation witness
-with `bash scripts/dev/test-store.sh custody` after simulator preparation.
-
-Store's `admission` endpoint accepts only close, observe and activate. It captures
-the controller and retains the exact operation and increasing sequence in its
-existing settings allocation. Root forwards close and activate through `change_store_admission`. Controllers read the retained attempt through the Admission selector of `observe_store`. Both enforce the original deadline and placement fence. While
-closed, prepare/put/publish, pin acquisition, quota changes and fresh cache work
-are refused; reads and exact attempt recovery remain available. Store upgrades
-leave the gate closed until explicit matching activation. Old cache callbacks
-are fenced even if admission has reopened. The gate does not certify that earlier
-remote calls have drained or authorize installation. These are runtime primitives,
-not another CLI upgrade path. `bash scripts/dev/test-store.sh admission` qualifies
-them locally; its test controller still performs Store installation explicitly.
-Store record migration and downgrade restrictions are owned by the supplier's
-[settings codec](https://github.com/dragginzgame/ic-wasm-store/blob/05755252817fdaff23455ab6550d98695fe3a169/crates/ic-wasm-store/src/state/records.rs).
-
-Root's `maintain_store` (Stage, Advance, Install or Activate) and
-`observe_store_maintenance` mounts now qualify the next boundary under sole Root
-control. Root retains each immutable approval and stop-request commitment outside
-Store. Root retains each attempt and verifies the ordered history during maintenance. It fences child/publication mutations and raw gate changes, closes Store,
-then issues stop once. Lost callbacks recover through observations; expiry never
-renews dispatch authority. A stopped observation establishes this drain boundary.
-The Root metadata cell preserves current and completed Store attempts across supported Root upgrades. A pre-cut Root keeps its original
-executable and evidence. Existing complete child-custody
-observations refuse any retained Store maintenance, including completion,
-preventing the current Host Root-maintenance path from omitting it.
-Run `bash scripts/dev/test-store.sh quiescence` for the installed proof.
-
-Before stop, Root now walks `observe_preservation` one release per continuation.
-Each page requires the exact closed attempt and captured owner. Root retains the
-quota/counters, ordered metadata digest and last release, rather than a catalog
-copy. It requires unchanged counters, strictly increasing keys, the expected
-release count and an explicit end page. Aliases, incomplete-upload progress and
-all shared pins are included. Root replacement resumes the retained cursor;
-concurrent replies cannot count it twice. This does not scan payload bytes or
-commit management-cache contents. The current Root refuses the old CUJ5 backing. The predecessor retains its original stop and scan evidence.
-Older Stores lacking this endpoint cannot complete the new pre-stop scan.
-
-The explicit `maintain_store` Install request accepts the approved raw replacement
-(at most 1 MiB for this first infrastructure path). Root uploads it once to Store's
-management chunk cache, records exact upload/install commitments, and installs it
-through Platform's existing chunked management contract. Host keeps the durable
-bytes; Root never stores them. Lost upload replies recover by chunk observation;
-installation recovery checks the approved replacement code and sole Root control.
-Issued effects are never repeated, including after Root replacement.
-
-The continuation starts the replacement with admission closed, repeats the same
-catalog scan, and requires complete matching preservation before Verified.
-The Advance request leaves admission closed. Only an explicit
-Activate request issues the matching Store activation; lost replies
-recover by observation. Ready is retained historical completion, not a fresh
-readiness guarantee. It releases child/publication fences while retaining the
-operation. Every new effect retains the original deadline; observation after
-expiry cannot authorize a new start or activation. Rejected or incompatible
-replacements remain blocked without installation replay.
-
-`bash scripts/dev/test-store.sh maintenance` qualifies this runtime path using
-sole Root control and compares all Store stable bytes before/after replacement,
-including payloads, pins and an unfinished upload. Runtime verification itself
-compares metadata; it is not a full payload integrity scan. A retained 0.215 Root
-completes the first replacement before migrating, then the fixture admits seven
-successors, recovers a lost second upload callback and refuses a ninth attempt.
-Historical replay returns its own evidence without touching a successor. Callbacks
-match both approval and phase. The CLI witness below qualifies two replacements
-followed by Root and child upgrades; mainnet maintenance remains unqualified.
-
-`fleet status` reads Root's maintenance metadata without a signer or continuation.
-It selects only Roots and known Store identities from retained Store bootstrap
-plans. A Root built with `store_maintenance_status` reports closure, stopping,
-installation, verification and activation separately. Older Roots report unknown
-when that method is unavailable. Configuration roles alone do not select queries.
-The report is uncertified; completed maintenance is historical evidence, not
-current Store admission or readiness. Terminal and localhost views identify the
-reported attempt. `fleet status` and apply/reconcile progress identify their own
-retained attempt, which may precede the latest fleet report. `--details` includes
-the original deadline and catalog counts before and after maintenance. Root preserves one record per attempt. Host verifies those records by ordinal during Root maintenance.
-For an existing selected app/fleet with its retained journal:
-
-```sh
-canic fleet status --details
-canic fleet status --json
-```
-
-The same report appears in the opt-in localhost viewer. No view signs requests,
-advances maintenance or changes completion receipts.
-
-For Host reconciliation, Root mounts a distinct controller-only
-`recover_store_maintenance`. It observes already-issued outcomes and can finish
-post-install catalog verification, retaining that evidence locally. It never
-issues a fresh close, stop, upload, install, start or activation, even with a live
-approval. It retains the original operator and deadline; expired dispatch may
-still be observed. The Advance request to `maintain_store` can dispatch new effects
-and must not be used as observation-only recovery. The existing fleet commands
-use these explicit contracts for bounded repeat Store replacements.
-
-Before and after a signed Root installation, Host calls `observe_root_custody`
-as the controller. The reply contains every service child journal, its artifact
-and lifecycle evidence, the current Store operation and its completed predecessors.
-Host compares the reply with the approved maintenance plan on both sides of the
-installation. Any unapproved evidence blocks completion. Store plans bind the
-sequence and read the exact approval with `observe_store_maintenance(Some(approval))`.
+Use `canic fleet status --details` for public Root observations or `canic fleet status OPERATION` for the retained journal. A public report alone cannot advance maintenance. Before a subsequent Root upgrade, Host checks the paged custody evidence for all child deliveries and Store attempts.
 
 For a completed local fleet created on this Root generation, change the Store
 Wasm input to the reviewed replacement. Run these commands from the app directory
@@ -412,26 +130,23 @@ sequence and code transition. The current scope is at most 1 MiB of replacement 
 cancellation, history eviction or mainnet maintenance is qualified. Exhaustion or an
 unrecoverable effect remains blocked with its original evidence.
 
+## Bootstrap Store for an existing Root
+
 To create a Store, use the existing named `fleet plan` workflow. The selected
 fleet must have a bound top-level `root` and an unbound `wasm-store` child with a
 Wasm input. The reviewed Root executable must mount `observe_store` and
 `publish_store_artifact`. Planning retains exact Store bytes, Root identity/code,
 operator, network and creation budget; it creates nothing.
 
-From the app's config directory, after installing this CLI with `make canic`,
-building Store, and binding the existing Root ID, declare the Store if absent.
-The Wasm path is relative to the config. Substitute reviewed hashes and returned
-operation/Store IDs below. Apply creates a canister using synthetic cycles on a
-local fleet or debits the operator's cycles-ledger account on mainnet (default
-ceiling 1T, including the ledger fee):
+For named bootstrap, select the supplied Store slot in a fleet with a bound Root and unbound Store. Substitute the reviewed Root hash and the digest printed by the plan:
 
 ```sh
-canic app canister add store --app starter --type wasm-store --parent root --wasm target/wasm_store.wasm
 canic fleet plan --app starter --fleet mainnet --canister store --root-module ROOT_SHA256 --identity canic-mainnet
 canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 canic fleet status OPERATION --app starter --fleet mainnet
-canic fleet canister bind store --app starter --fleet mainnet --id STORE_ID
 ```
+
+Once completion is verified, use `canic fleet canister bind store --app starter --fleet mainnet --id STORE_ID` if later named operations require the explicit binding.
 
 Creation retains Root's certified subnet first and explicitly selects that subnet
 through the cycles ledger; local creation routes through Root. A changed Root
@@ -455,7 +170,9 @@ completion evidence, not perpetual readiness or a Store maintenance contract.
 For new unbound Root/Store/app deployments, use the
 [whole-fleet workflow](#whole-fleet-artifacts).
 
-The fleet Host uses this route for explicit publication into an existing
+## Publish a named artifact
+
+Host uses this route for explicit publication into an existing
 Store. Prerequisites: the selected fleet has bound `root` and `store` slots, with
 roles `root` and `wasm-store`; `store` and the app-defined artifact slot
 `app` share that Root parent. The artifact slot has a Wasm path. Root must have
@@ -509,6 +226,8 @@ immutable version and rejects mismatched code and missing receipt evidence. It
 then creates a child from a published release above the inline size limit, recovers
 a lost admission reply, reconstructs a cleared cache during upgrade, calls the
 upgraded application and proves replay creates no extra canisters.
+
+## Pins and the installation cache
 
 `pin` retains an exact published manifest for the authenticated caller's operation.
 The identity is caller, operation digest and artifact hash; an operation can pin
@@ -632,10 +351,4 @@ canic fleet plan --app starter --fleet mainnet --canister app --release NEXT_PUB
 canic fleet apply UPGRADE_OPERATION --app starter --fleet mainnet --identity canic-mainnet
 ```
 
-The final command is the greeting demo's read-only query. Root obtains an exact
-Store pin, prepares/reconstructs the derived management cache and performs the
-upgrade through its existing effect owner. A retained whole-fleet creation approval lets named
-planning use the same bounded serial history, Root/Store maintenance bindings and
-completion checks as whole-fleet convergence. Standalone named deployments without
-that fleet history retain their first-upgrade limit. No live mainnet run or latency
-improvement is claimed.
+Apply performs the approved upgrade. Root obtains the exact release pin and prepares the management cache. A named deployment backed by whole-fleet history can use successive approvals against the last verified predecessor. Standalone named deployments without that history retain their first-upgrade limit.

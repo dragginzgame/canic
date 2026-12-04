@@ -57,14 +57,14 @@ canic app build
 
 An app can build with zero fleets. For an existing Rust workspace, use `canic app init NAME` and `canic app canister add` to declare its existing packages. [Application template](apps/template/README.md)
 
-When you're ready to plan a mainnet fleet, run these commands from the generated directory with your ICP CLI identity. Replace `my-operator` with its name.
+For mainnet, build the artifacts and fund the selected ICP operator’s cycles-ledger account. From the generated directory, declare the fleet and start the interactive deployment:
 
 ```sh
 canic fleet init mainnet --network ic
-canic fleet plan --identity my-operator
+canic fleet deploy --fleet mainnet --identity my-operator
 ```
 
-Review the network, controller, artifacts, cycle ceilings and deadline. The plan prints the exact apply command. Running it authorizes spending from the operator's funded cycles-ledger account. If an attempt is interrupted, inspect and resume the same operation. Preserve the fleet's journal and signed attempts. [Deployment, funding and recovery](docs/demos/root.md#deploy-the-generated-application) · [Existing standalone journals](docs/demos/standalone-journal.md)
+Bootstrap installs Root, Store and the permanent services. If the fleet declares placement pools, a separate approval publishes their artifacts and authorizes growth. Review each digest and its cycle budget before approving. After an interruption, use the same operator and deployment journal. For automation, use the individual review and apply commands. [Deployment stages and recovery](docs/demos/root.md#deploy-the-generated-application)
 
 ## Inspect the fleet
 
@@ -96,14 +96,14 @@ This reads public ICP and cycles-ledger balances for the Canic operator's defaul
 
 ### Release groups
 
-Choose `tools` for Host, the CLI and its embedded console, or `runtime` for the SDK, macros, management crates, the retirement module and Root. Examples follow the runtime version and stay private. The qualification workspace keeps its own package versions. A tools release leaves deployed fleets on their installed Wasm.
+Choose `tools` for Host, the CLI and its embedded console, or `runtime` for the SDK, macros, management crates, the retirement module, Coordinator and Root. Examples follow the runtime version and stay private. The qualification workspace keeps its own package versions. A tools release leaves deployed fleets on their installed Wasm.
 
 ```sh
 make deps-list
-make RELEASE_GROUP=tools release-prepare VERSION=0.288.1
+make RELEASE_GROUP=tools release-prepare VERSION="$NEXT_VERSION"
 ```
 
-Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Use a clean delivery checkout with the prepared simulator for publication. Each publication qualifies the CLI against the current Root from the release checkout and its committed lockfiles. When both groups are ready, prepare their versions individually and put both tags on the same commit. Select both groups in one publication to run the shared suite once and submit their versioned packages to Cargo in dependency order.
+Set `NEXT_VERSION` to the pending tools version before running release preparation. Preparation matches the pending group changelog and updates the selected manifests and both lockfiles. Commit the reviewed changes and tag the release commit as `tools-v<VERSION>` or `runtime-v<VERSION>`. Push the prepared commit and selected tags to GitHub first. Then publish the eligible crates from that same clean commit with the prepared simulator. Each publication qualifies the CLI against the current Root from the release checkout and its committed lockfiles. When both groups are ready, prepare their versions individually and put both tags on the same commit. Select both groups in one publication to run the shared suite once and submit their versioned packages to Cargo in dependency order.
 
 ```sh
 # Publish just the tools.
@@ -126,7 +126,7 @@ When a new command requires a newer Root contract, identify the required runtime
 
 ### Browse database rows with Explorer
 
-For a canister using `canic/db-store` and IC DB 0.52.5, mount browse alongside
+For a canister using `canic/db-store` and IC DB, mount browse alongside
 the application's existing `mount_db!`. Supply the attached session, a function
 `authorize(caller: ic_db::Principal) -> Result<(), String>` that checks the
 application's browse permission, and the fields Explorer may read. Include every

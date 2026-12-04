@@ -1,6 +1,6 @@
 # Canic system design
 
-For shipped commands and tested fleet behavior, start with the [current command contract](#current-command-contract) and [qualification guide](../../qualification/README.md). For planned work, see the [delivery plan](#16-delivery-plan-with-deletion-gates), [deferred ideas](#18-deferred-ideas-and-paused-slices) and [open design decisions](#19-decisions-required-before-implementation).
+For shipped commands and tested fleet behavior, start with the [current command contract](#current-command-contract) and [qualification guide](../../qualification/README.md). For planned work, see the [delivery plan](#16-delivery-plan-with-deletion-gates), [deferred ideas](#18-deferred-ideas-and-paused-slices) and [design decisions and their evidence requirements](#19-decisions-required-before-implementation).
 
 Status: accepted architectural basis; implementation is working toward M2, with narrow M3 autonomy and preservation paths qualified. See the [current qualification scope](../../qualification/README.md) and [dated evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md). Retiring milestone names from test packages does not declare a milestone gate complete.
 Date: 2026-11-14. Domain/configuration consistency reviewed against the implemented CLI; see the [review evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#domain-and-configuration-review).
@@ -33,7 +33,7 @@ The core journeys are:
 3. Add another subnet and grow shared or dedicated workers within explicit capacity and funding limits.
 4. Continue operating during operator absence, subject to finite delegated authority.
 5. Diagnose an incomplete operation and resume its original work without paying twice.
-6. Compose Auth, IcyDB, Blob or another runtime without duplicate lifecycle or memory ownership.
+6. Compose Auth, IC DB, Blob or another runtime without duplicate lifecycle or memory ownership.
 7. Capture and restore an application-consistent checkpoint when the application supplies the necessary protocol.
 8. Eventually change a persistent production installation while preserving explicitly promised identity, state and outstanding obligations.
 9. Release disposable capacity, reclaim controlled resources, or destroy an installation under a separately reviewed disposition.
@@ -87,8 +87,7 @@ or require replacing the existing mainnet demos before their successor qualifies
 - Keep initial operator handover simple: retain configuration, exact artifacts and
   journals, then provision the receiving operator's signer authority separately.
   This is the working default, not a promise of reconstruction from on-chain data
-  after losing the journals. Application frontend integration remains deferred;
-  the existing read-only fleet visualization stays in scope.
+  after losing the journals. Canic serves the fleet console and can launch the app’s declared local frontend. The app owns its frontend and browser sign-in.
 
 Deliver these as small usable increments within M2/M3. The existing reusable
 app definition and Root-plus-app journey extend to Root/Store/app through the
@@ -465,20 +464,14 @@ context, endpoint mounts and outbound calls. Sharing a library does not imply
 shared memory, a shared canister or permission to call another role. Select the
 library modules and supplier features each host actually needs. Root and Wasm
 Store remain supplied infrastructure; applications do not copy their implementations.
-Every Canic app has a supplied Root and a separate Wasm Store from Root’s locked build workspace. Fleets may be declared later. Root creates and upgrades application children only from published Store releases. A single independently deployed canister is outside the Canic deployment model. The hard cut applies to fresh fleets; retained inline journals belong to their original executables. A future Coordinator belongs with supplied
-infrastructure if its global responsibility is admitted.
+Every Canic app has a supplied Root and a separate Wasm Store from Root’s locked build workspace. Fleets may be declared later. Root creates and upgrades application children only from published Store releases. A single independently deployed canister is outside the Canic deployment model. The hard cut applies to fresh fleets; retained inline journals belong to their original executables. A coordinated fleet also has an operator-installed Coordinator shared by its subnet Roots.
 This layout is a recommended composition, not another scaffold generator or a
 requirement to split a small single-purpose actor into extra packages.
 
-Platform replacement adoption is a cohort migration, not a version-only update.
-Canic 0.218 introduced Runtime 0.23.14 and Timers 0.46.0 with one exact executor
-guard. The pending patch adoption selects Runtime/Macros/Guard 0.23.16 and Timers
-0.46.3 with the same ownership and stopped-upgrade requirements.
 Product and qualification actors use Platform's explicit query, update and lifecycle
 macros; codecs remain with Wire. Runtime's completion owns the matching refund.
 Submission refusal, remote rejection and unknown outcome remain distinct; no new
-retry authority follows a timeout or callback failure. Storage 0.74.1's retained
-Runtime 0.22.5 edge supplies raw stable-memory access only, not another executor.
+retry authority follows a timeout or callback failure.
 Generated IC exports require a scoped unsafe-code expectation supplied by Platform;
 workspace policy denies handwritten unsafe code while permitting those exports.
 
@@ -497,21 +490,15 @@ the version, as can subsequent application execution; its observation checks the
 approved code/controller and a later version, without rewriting the installation
 evidence. See the [IC version contract](https://docs.internetcomputer.org/references/ic-interface-spec/canister-interface/#canister-version).
 
-Blob 0.103.1, the incoming Store 0.3.1 selection and committed Auth and DB inputs use Types 0.21.2 at
-actual runtime public boundaries. Optional adapters stay optional. The installed
-qualification paths retain predecessor data, interruption and rollback obligations.
-The original artifact probe now schedules through Timers rather than a separate
-heartbeat execution path; issued effects remain blocked after uncertain callbacks.
-
 Platform replacement is qualified locally under [Canic #14](https://github.com/dragginzgame/canic/issues/14).
-Host and runtime engines use Protocol 0.3.5 for management and ledger framing,
+Host and runtime engines use Platform Protocol for management and ledger framing,
 including complete management settings, chunked installation and required status
 versions. Runtime calls use canonical Types directly; legacy codec/principal
 conversion dependencies are removed. Fixed native wire fixtures captured with
 independent old encoders prove retained bytes, including absent fields in type tables.
 Topology 0.109.2 uses the published Platform/Protocol/Types cohort directly;
 Host placement and subnet comparison use canonical Types without conversion.
-Host uses Platform 0.34.13's native transport for certified controller/subnet/module
+Host uses Platform’s native transport for certified controller/subnet/module
 observations, queries and retained dispatch/status, with the existing bounded
 polling owner. The legacy Agent and Platform 0.33.7 dependencies are removed.
 Preserve exact ICP-signed bytes, request IDs, custody, original deadlines and stored
@@ -521,7 +508,7 @@ readable but blocked before network access. Mainnet pins its public DER key and
 root subnet. Platform authenticates observations; Canic owns the five-minute
 staleness limit, existing allowance for certified future time, and finite traversal
 and HTTP budgets. No automatic trust migration or re-signing path exists.
-Host uses Platform 0.34.13's prepared-packet admission for both signed and explicit
+Host uses Platform’s prepared-packet admission for both signed and explicit
 anonymous updates/status reads ([Platform #25](https://github.com/dragginzgame/ic-platform/issues/25)).
 The approved controller selects the profile; failed signature checks cannot select
 anonymous admission. Platform owns authentication and status-path binding; Canic
@@ -530,14 +517,7 @@ bytes and the existing local journey without an unsigned dispatcher or fallback.
 Do not retain a parallel dispatcher or introduce Canic-owned transport/codec
 replacements. Keys stay with ICP CLI.
 
-Testkit 0.108.0 owns bounded server/instance lifecycle and uses Protocol 0.3 for
-held-reply fixtures. Product and qualification callers share Protocol 0.3.5;
-the old qualification Protocol 0.2 edge is removed. Topology 0.109.2 and Timers 0.46.3 remove the former
-Platform/Runtime patch blockers ([Query #2](https://github.com/dragginzgame/ic-query/issues/2),
-[Scheduling #3](https://github.com/dragginzgame/ic-scheduling/issues/3)). Both
-workspaces resolve the modern cohort through compatible supplier requirements.
-Qualification Auth signing/verification selects Platform 0.34.13 Ed25519 and bounded Protocol
-raw-rand framing without renewing enrollment or issuer reservations.
+Testkit owns the bounded simulator and instance lifecycle. The [qualification workspace](../../qualification/README.md) exercises held replies and recovery against the locked suppliers.
 
 The maintainer selected extraction of the versioned Wasm Store into
 `dragginzgame/ic-wasm-store`, a separate repository and product/qualification
@@ -652,7 +632,7 @@ The application specification is reusable across fleets: fleets reference its
 logical components rather than copying artifact/type/child definitions. Concrete
 allocations, network trust, placement, funding and controller assignments remain
 fleet-owned. The generated starter and whole-fleet planner consume this same
-model. Migration from today's concrete slot declarations must preserve retained
+model. Any change to the slot representation must preserve retained
 principal bindings and plan digests; editing source configuration cannot amend an
 already approved operation. Reusable app definitions do not require a generic
 group catalogue or independently deployed group canisters.
@@ -666,16 +646,7 @@ definitions are reusable types, not a permanent promise of one canister each.
 The current named-definition projection remains a bounded implementation; instance
 allocation and deployment topology require their own consumer decisions.
 
-Toko's current rewrite has replaced its greeting shell with the application library
-at `crates/toko`; `apps/toko` contains the fleetless configuration and planned thin
-hub/shard host boundaries. The inspected `toko-new` checkout has no deployable host
-packages or build recipes yet. Config initialization preserves workspace manifests
-and application source. Explicit `--source` remains the separate greeting-demo
-generator, not required application scaffolding. Supplied Root and Store stay
-with their owners. [Canic #19](https://github.com/dragginzgame/canic/issues/19)
-owns the missing generic shard allocation/lookup contract;
-[Canic #20](https://github.com/dragginzgame/canic/issues/20) tracks DB-backed upgrade preservation under the revised Storage contract in §13. Neither library tests nor greeting/probe success establish
-installed database/schema admission or authenticated application readiness.
+App initialization preserves the workspace manifests and source. Use `--source` to generate a starter in an unused directory. For runnable consumers see the [examples](../../apps/examples/README.md). The [qualification guide](../../qualification/README.md) identifies the installed shard, DB and Auth cases.
 
 Example apps live in `apps/examples/<name>/`. An app's build recipe may select
 Cargo features for the Wasm artifact through `build.features`. For example,
@@ -753,7 +724,8 @@ deployment; a selector may be omitted only when its choice is unique. See the
 | Add a deployment declaration | `canic fleet init FLEET --app APP --network NETWORK` resolves the app definitions with no existing-ID bindings, without creating canisters or journals |
 | Define reusable canisters | `canic app canister add SLOT --app APP [--type TYPE] [--parent SLOT] [--wasm PATH]`, `canic app canister list --app APP`; app-owned topology and artifact inputs, shared by all fleets |
 | Bind and list deployment identities | `canic fleet canister bind SLOT --app APP --fleet FLEET --id PRINCIPAL`, `canic fleet show --app APP --fleet FLEET`; observation declarations only, never controller or deployment approval; unknown definitions, occupied bindings and conflicting membership refuse |
-| Review and execute a starter fleet or one deployment | `canic fleet plan --controller PRINCIPAL` selects fleet creation, publication or the next installation approval; `--canister SLOT` selects one deployment; `canic fleet apply DIGEST` resumes that exact approval |
+| Deploy a fleet interactively | `canic fleet deploy --identity OPERATOR` reviews bootstrap and then the applicable placement approvals. For automation use `fleet bootstrap review/apply` and `fleet placement review/apply`. |
+| Review a pool-free fleet or a named deployment | `canic fleet plan --controller PRINCIPAL` selects fleet creation, publication or the next installation approval; `--canister SLOT` selects one deployment; `canic fleet apply DIGEST` resumes that exact approval |
 | Investigate or continue the original operation | `canic fleet status DIGEST`, `canic fleet apply DIGEST` |
 | Inspect fleet declarations offline | `canic fleet show` |
 | Observe | `canic fleet status`, `canic fleet status --watch`, `canic fleet view REPORT` |
@@ -767,7 +739,7 @@ Markers describe build composition without establishing readiness or authority.
 
 Only structured output (`--json`) is global. App/fleet selection and journal
 arguments belong to deployment actions, not artifact inspection, saved-report
-viewing or wallet queries. Without a canister, Wasm override or target,
+viewing or wallet queries. For fleets declaring pools, use the deployment stages above. On a pool-free fleet, without a canister, Wasm override or target,
 `fleet plan` consumes the selected fleet's declared Root, mandatory Store and declared application artifacts. Fresh creation refuses unsupported trees, existing
 bindings and competing individual plans rather than deploying a partial fleet.
 Its immutable approval names the future Root as the
@@ -804,9 +776,9 @@ parallel command hierarchy speculatively.
 
 Read-only commands must clearly disclose paid observations where applicable; planning is mutation-free, not necessarily cost-free at every remote provider. Automatic discovery has bounded calls and bytes. Preparation never silently installs tools inside validation.
 
-Every mutating operation requires a human-readable preview and a structured JSON form binding the same digest. JSON stdout is machine output; progress uses stderr, and experimental schema changes must be documented. Errors need a typed cause, operation identity, effect certainty, current owner, and admissible next action. Resuming means continuing original authority; it never means inventing a new retry allowance. Broader error/preview contracts remain qualification requirements where the current one-canister CLI does not yet implement them.
+Every mutating operation requires a human-readable preview and a structured JSON form binding the same digest. JSON stdout is machine output; progress uses stderr, and experimental schema changes must be documented. Errors need a typed cause, operation identity, effect certainty, current owner, and admissible next action. Resuming means continuing original authority; it never means inventing a new retry allowance. The qualification guide identifies which operations exercise these guarantees.
 
-Remove synonyms unless they serve genuinely different audiences. Do not retain `ensure`, `deploy`, `apply` and an internal repair command as independent orchestration owners. An eventual shorthand may call the same plan/apply flow.
+Remove synonyms unless they serve genuinely different audiences. Do not retain `ensure`, `deploy`, `apply` and an internal repair command as independent orchestration owners. The guided `fleet deploy` command uses the same stage owners as explicit review and apply.
 
 ## 6 Authority and security
 
@@ -1754,139 +1726,17 @@ journey at `377fbceb3994c9d1f3033979ef4e4ce9e6b85801` without its role catalogue
 
 ### Legacy placement and peer authority for Toko (#52 and #53)
 
-Root supports ten shared shard identities across its pools (#148). The first eight and the dedicated and permanent child IDs retain their original raw slots. The two additional shards use the top two raw IDs and a distinct binary identity tag. The shard ledger records them in its existing ninth and tenth array entries. Retained ordinals identify prior allocations across growth and reopen.
+A hub assigns keys to shared shards. A registry binds each stable application key to a dedicated child. A project and its singleton ledger are separate allocations. The registry owns its completed-key index. Root owns the approved requester, release, installation terms, reserved slot, charge and original creation result. An exact retry recovers the original claim even when capacity has since filled. A late result for a recycled principal must match the original slot and generation.
 
+Each Root independently enforces its fleet’s `subnet_child_limit` on its subnet. The default is 40,000. A larger ceiling requires an explicit limit and `allow_large_subnet = true`. The Coordinator grants no creation authority. Root counts existing reservations and reserves capacity in the same commit as a new creation intent. An unknown outcome retains the reservation. Assigning another key to an existing shard consumes no new child slot.
 
-The predecessor fixture already declares both kinds of placement needed by
-Toko. Its user hub shares shards by capacity. Its index hub resolves a named
-key to a dedicated instance. Both declare child types and separate per-parent
-spawn grants. Use the sharding behavior for accounts and the index behavior
-for project creation requests. A project key identifies one child for its
-lifetime. A shard capacity setting describes how many keys may share a child.
-[Legacy fleet fixture, pinned revision](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/qualification/apps/test/test-configs/managed-component-group.toml)
+Placement also has per-pool limits and a finite slot representation. Root currently has ten shared shard identities and eight instance identities shared with workers. Permanent services have a separate namespace. For a count increase, retain the original release, install arguments, budget and deadline, and set `increase_from` to the previously approved count. An exact retry preserves the original increase. A stale count cannot authorize a different increase, and a pool increase cannot raise the subnet ceiling. Existing shared-shard assignments retain their routes.
 
-For #52, carry over exact pending-claim replay, binding only a matching direct
-child of the approved role, and refusing late completion for a recycled
-principal. Keep the rewrite's existing HRW selection for shared shards and
-Root's retained creation evidence for both flows. Elapsed time alone cannot
-release an uncertain creation budget. The predecessor tests exercise both
-placement families; the installed two-hub witness exercises the transition from a full
-two-slot Root to concurrent shared and dedicated placement.
-[Index regressions and history](https://github.com/dragginzgame/canic-legacy/blame/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-core/src/workflow/placement/index/tests.rs)
-and [sharding regressions](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-core/src/workflow/placement/sharding/tests.rs).
+After permanent installation, `canic fleet placement review --identity OPERATOR` prepares the Store publication and placement terms. The operator approves the exact digest with `fleet placement apply`. Each grant binds its own parent and allowance. The registry grant retains `max_instances`. Removing that signed count would require a distinct approval contract. [Installed placement and capacity cases](../../qualification/README.md#runtime-shard-placement)
 
-Root allocates shared shards from a dedicated list of placement identities. Permanent services have a separate namespace. A count increase preserves existing assignments, HRW inputs and
-retained claim identities. A readiness result belongs to a shard claim only when
-the slot and retained creation generation match. Dedicated project slots need
-their own approval and a custody format that accounts for every issued child.
+For a fixed named peer, the receiver can use `canic::guard::require_canister("project_hub")`. It checks the actual caller against the locally retained directory from its admitted publisher. A missing name denies access. After suspension, recheck mutable application permission for the original caller before another protected effect.
 
-The Root controller can retain an `InstancePool` grant alongside the shared
-pool. Each approval binds its hub, child component, Store release, creation
-budget and deadline. For projects, Root verifies that the exact installation
-frame names itself as installer and the approved project registry as parent.
-The first project approval changes the placement record format in the existing
-lease. Shared-only fleets retain the predecessor encoding. An exact approval
-retry acknowledges the original terms, including the original deadline.
-The project registry calls `canic::sharding::registry::assign_instance(key)` with a stable
-application request key. `lookup_instance(root, key)` observes the same claim
-after a lost reply. First admission retains the key and Store-backed creation
-together. The initial two dedicated child identities (2 and 3) share the engine's existing
-storage leases and timers. The first accepted creation writes the extended
-artifact and placement formats. Ordinary two-slot request decoding
-continues to reject these identities. The installed witness recovers both
-projects and the full shared pool after a Root upgrade.
-
-Declare the project component and its parent in the app. The fleet can then
-select registry placement alone or alongside its existing shard pool. Both pools
-use the same Root and Store with independent parents and creation budgets.
-
-```toml
-[apps.toko.fleets.local.registry]
-component = "project"
-root = "root"
-store = "store"
-release = { name = "project", version = "v1" }
-max_instances = 2
-creation_budget = 2000000000000
-# Set expires_at_ns to the agreed future Unix deadline in nanoseconds before planning.
-# Set install_args to a config-relative file if the project requires application bytes.
-```
-
-After bootstrap, `canic --json fleet placement review --identity OPERATOR` returns the placement terms and operation for approval.
-A fleet with one or more pools gets a `placement_pools` review. Each entry in
-`shards` contains the decoded grant and exact request for Root’s
-`approve_child_creation` endpoint. The corresponding `routes` entry holds the
-request for the owning hub. Planning is local. Root checks the submitting controller.
-
-**Dedicated allocation decision.** For fresh fleets each Root enforces its own
-subnet child limit independently. Dedicated projects should grow under that
-limit, retaining one claim per registry request. The Coordinator grants no
-creation authority. A retry must return the original claim even when the
-subnet has filled. This is a fresh-fleet cut; a counted predecessor approval
-must never authorize additional projects by being decoded as an uncounted grant.
-The pinned legacy index regressions above cover the same claim ownership and
-recovery boundary.
-
-One Root owns its fleet's managed-child ceiling on one subnet. Permanent-service and placement plans
-default to 40,000 when `subnet_child_limit` is absent. A smaller explicit limit
-takes precedence. A larger limit requires both a finite `subnet_child_limit`
-and `allow_large_subnet = true` in the fleet table. The controller submits the
-exact Root-bound capacity request. A flag alone leaves the default in force;
-approval of a count changes no pool grant, funding or deadline. This is the
-operator's explicit exception for a large subnet, not proof of subnet ownership.
-An installed ceiling can be raised above 40,000 by a new explicit large-subnet
-approval. Exact retries preserve the ceiling; replaying a lower approval refuses.
-
-For a fleet combining permanent canisters and elastic placement, the approved
-`subnet_child_limit` is the absolute backstop for every child this Root creates
-on its managed subnet. Permanent hubs and a Root-created Store consume it too.
-Each placement system also enforces its own count ceiling. Pool ceilings can
-sum to more than the backstop: they grant permission to grow subject to remaining
-subnet capacity. Root must reserve new capacity before dispatch, in the same
-local commit as the creation intent. An unresolved create keeps its reservation.
-Returning an existing assignment or placing another key on an existing shard
-consumes no additional child capacity. A pool count increase cannot raise the
-subnet backstop.
-
-The registry retains completed project keys on its own Storage lease. Root authenticates the registry and retains the opaque creation request and its installation evidence. Resolve an exact
-retry through that index before reserving a slot. On reopen, check every project
-claim against its indexed position and refuse a missing or inconsistent index.
-The previous sharding Root layout requires its original executable.
-Fresh placement Roots use keyed placement records and the `canic.placement.configure_subnet_capacity.v1` frame, which retains the explicit large-subnet opt-in. Root retains each funding approval in its own row. Each application payer retains its operator and revocation path. Roots with earlier placement ledgers require their original executable. The subnet ceiling is separate from the capacities of permanent services,
-shared shards and registry instances. A project and its singleton ledger each
-consume one reservation. The current slot representation still bounds each
-family separately; larger registries need indexed child journals and Store custody.
-
-Root counts ordinary reservations already present when the ceiling is admitted.
-Its placement table records each ordinary slot reserved for a permanent child.
-Shard selection skips these slots. On reopen Root checks total reservations
-against its creation journal. The installed directory suite races both placement
-systems for the last slot and recovers the winning assignment after Root upgrade.
-
-To raise a live pool from two to six, keep its original release, install bytes,
-cycle budget and deadline. Set its count to six and `increase_from = 2` in the
-same pool table. Submit its `increases[].request` to `increase_pool_limit` as the
-Root controller. Replaying an exact increase acknowledges the retained change.
-A stale count cannot authorize a different change. An unresolved creation still
-occupies capacity. The 0.239.0 two-slot whole-fleet approval and custody APIs
-retain their original scope.
-
-For #53 the receiver declares the permitted service with
-`guard = canic::guard::require_canister("project_hub")` on its endpoint. The application opens
-the retained `DIRECTORY` during install or upgrade. The guard
-checks the actual IC caller against the exact service name in the local directory
-admitted from the retained publisher. Missing names deny access. Fixed published
-bindings survive upgrades and directory growth. The sender resolves its destination
-by name. The receiver owns policy changes through its executable. Mutable
-application conditions must be rechecked after an await before another protected
-effect, using the original caller. Guards compose with Rust's short-circuiting
-`Result::and_then` and `Result::or_else`.
-
-Legacy at `377fbce` checked the transport caller locally and revalidated at
-effect boundaries. Keep those properties. The fixed-hub flow needs no independent
-operator grant, generation or per-method delivery ledger. This is a hard cut for
-the experimental peer-enabled installation layout; use a fresh installation.
-[Legacy admission API](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-core/src/access/caller_authority/mod.rs).
+Legacy revision `377fbce` showed why shared-shard routing, keyed claims and caller authority need separate owners. The retained regressions cover pending-claim replay, binding only the approved direct child, and refusing late completion after principal reuse. [Fleet fixture](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/qualification/apps/test/test-configs/managed-component-group.toml) · [Index regressions](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-core/src/workflow/placement/index/tests.rs) · [Caller admission](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic-core/src/access/caller_authority/mod.rs)
 
 #### Role admission for dynamic children
 
@@ -2112,212 +1962,17 @@ Wasm Store show the total in both positions because every endpoint is supplied. 
 
 ### Placement ownership on fresh fleets
 
-The operator calls each hub directly under the operator grant bound in its installation. The hub authorizes its own administration and carries out its local routing work. Root is the sole creator and installer of managed children. A hub owns its
-pool configuration, growth ordinals, keys per shard, routes, occupancy and
-drain decisions. A registry owns keyed claims and singleton selection. These
-records must survive upgrades of the hub or registry that admitted the work.
+The operator administers each hub directly under its installation grant. The hub owns routes, keys per shard, occupancy and drain decisions. A registry owns keyed claims and singleton selection. Each requester retains its claim before dispatch. Root creates and installs children under an explicit grant and retains the payer, charge, generation and installation evidence.
 
-Root's creation authority binds the requesting canister, approved child role
-and artifact, an opaque request identity, payment ceiling and deadline. Root
-retains the charge, child identity, installation evidence and uncertain effects.
-The requester binds its logical claim to that request before dispatch and
-recovers the same request after interruption. Releasing a route cannot
-authorize Root to reset a child. Controller-changing and destructive effects
-retain their own exact approvals and generation checks.
+An acquisition can settle in one call with sufficient attached cycles. A zero-cycle call can request a quote. A spare requiring remote inspection may also return a quote. Recovery uses the same demand and maximum. Looking up a claim spends no cycles on creation. Releasing a route grants no authority to reset or transfer the child. Within a compatible fleet, upgrade reopens the original records and leaves uncertain effects under their original approvals.
 
-The hub takes its immutable keys-per-shard policy through a direct operator call. Completed project lookups use the registry’s local index. Root retains the per-role creation allowances, paid request identities and singleton creation records. The ownership cut moves those to their application owners on fresh fleets.
-The earlier placement and retirement evidence at `377fbce` above applies to
-both halves of this change.
+A controller may redeliver an existing directory revision to a known service. Root administers Root-funded child grants. Application parents administer their own grants. An outstanding debit survives a change to funding policy.
 
-The Root endpoint cut is for fresh fleets. Existing installations and Host journals
-are disposable and have no migration path into this contract. Within the fresh
-generation, upgrades reopen retained state and recovery remains bound to the
-original approvals, effects and signed bytes. Deployment evidence is distinct
-from maintenance custody. Lookup of a placement cannot reserve or charge cycles.
-An acquisition carries the original demand and maximum and may settle on its
-first call when cycles are attached. Zero attached cycles can request a quote;
-a spare that needs remote inspection can return a quote for later settlement.
-Root retains the payer and charge, the hub owns routes, and per-family grants
-remain explicit. This keeps the caller and allocation distinctions covered by
-the legacy placement index regressions at `377fbce` while consolidating the
-new Root's public methods.
+For application endpoints, Canic binds export names, guards and passive Wire contracts, Platform invokes the IC entrypoint, and Wire owns framing and validation. The application owns mutable authorization, storage and lifecycle. A scoped handler must recheck its authorization after suspension before further protected effects. Testkit’s native call adapter is confined to tests. [Endpoint ownership](#endpoint-ownership-and-actor-composition) · [Declaring and inspecting endpoints](../wire-ci.md) · [Receiver composition](../demos/auth.md#hubs-without-a-database)
 
-Root's controller calls `redeliver_directory_revision` to repeat delivery for an existing
-service and revision. Revision changes, unknown recipients, invalid or unavailable directories,
-and unconfirmed deliveries have distinct Wire replies. Root’s controller calls `change_child_funding` with an explicit
-`Configure` approval or `Stop` child principal for a Root-funded child. Application
-parents administer their own grants. Both paths retain outstanding debits under the
-funding policy studied at legacy revision `377fbce` below.
-The controller's shard and standby observations and the former Root's standby handoff
-observation are replicated calls. Fresh Roots expose `execute_snapshot_step` and `lookup_snapshot_step` with
-the existing snapshot frames. Each step reserves its own reply budget and records its original result under the operation and step identity. Opening the ledger does not load previous result payloads. Signed calls retain their original method names.
+For a direct peer call, the sender selects an admitted destination and uses the shared `canic::method::Contract` with a bounded or explicitly unbounded wait. The application retains its original ticket and distinguishes refusal before dispatch, a remote rejection, an uncertain effect and a reply codec failure. An endpoint mount supplies no retry or lifecycle policy. For existing Storage directories, reopen with the original owner, complete names, prefix and budgets before opening application cells. [Storage qualification](../../qualification/README.md#storage-080-adoption)
 
-
-A hub without a database can mount the retained role and Auth receiver lifecycle
-directly. Canic restores the topology and receiver before optional application
-post-upgrade work. Install and reinstall call init with the fresh envelope.
-Pre-upgrade work and receiver sealing share the upgrade transaction. Issuer-only
-callbacks compare the real caller with the receiver’s installed issuer.
-
-Native inspection is opt-in. Endpoint declarations own the effective name, mode,
-Wire ID and Rust request and reply roots. The native tool collects the linked
-actor's declarations and uses Wire's named schema graph or explicit typed
-consumer evidence. A missing schema reports the method and direction. Legacy
-revision `377fbce` emitted name and mode in `canic-macros/src/adapter`; those
-fields alone cannot detect nested payload changes. The Wasm request path has no
-schema inventory.
-
-The agreed application interface is a Rust function with `#[canic::query]` or
-`#[canic::update]` and Canic's `endpoints` feature. Public functions use standard
-Wire defaults. A private function selects `scope = "write"` (or its required
-scope). Its Rust parameters describe only the Wire request. The attribute binds
-`auth` locally to the verified caller's issuer, subject, optional issuer-attested application ID and required scope.
-The application interprets `auth.user_id()` and chooses its routing key. Reauthorization also checks the original ID.
-An async invocation retains its own binding and rechecks before further effects. An existing shared protocol selects
-`contract = path::Type` to retain its original ID, directional budgets and
-types. Both declarations use the same Canic codec and Platform entrypoint.
-The attributes support synchronous queries and synchronous or asynchronous updates. The Rust function supplies its export name and request/reply types. New methods
-default to the Wire hash of that name, a unit request for an empty argument list,
-and a 16 KiB frame in each direction. Each direction also allows 384 KiB of
-Wire allocation accounting, 4,096 node visits and depth 16. The frame limit
-includes the header. `limits` sets both directions and `reply_limits` can
-select a separate reply budget. An existing protocol supplies
-its fixed method ID once through `Contract::ID` and can specify different limits. The default permits ingress;
-a selected `guard` runs before argument copy. On scoped endpoints a synchronous
-`scope_guard` may check application ownership using the same admitted
-`Authorization` as the handler. Its refusal returns the endpoint’s typed error
-before the handler starts. The handler owns
-checks on decoded data and must recheck affected authority or state after a
-suspension. A synchronous reply-encoding trap rolls back that message;
-an async callback cannot undo work committed before its await.
-
-For #51, reuse the predecessor's native schema producer pattern. The host
-executable links the actual actor, obtains typed endpoint declarations and
-checks their identities against the finalized Wasm. Supplier-owned raw methods
-can contribute their payload schemas. The legacy typed path requires Wire
-schema support on both roots. Toko also has Serde-only and recursive roots;
-their schema coverage needs its own qualification.
-[Legacy schema producer](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic/src/endpoint/schema/producer/mod.rs)
-and [typed declaration regression](https://github.com/dragginzgame/canic-legacy/blob/377fbceb3994c9d1f3033979ef4e4ce9e6b85801/crates/canic/tests/wire_schema/mod.rs).
-
-For a direct call the application protocol can implement `canic::method::Contract`.
-It supplies the export, Wire ID, both shapes and both budgets. The receiving
-function uses `#[canic::update(contract = ProtocolType)]`; the sender selects an admitted
-principal and calls `method::call::<ProtocolType>(target, wait_seconds, &input)`
-or explicitly selects `method::call_unbounded::<ProtocolType>(target, &input)`.
-Both use the same request frame, directional limits and result handling. With
-an unbounded wait, the caller can remain suspended until the callee responds.
-One attempt returns a typed reply, dispatch refusal, rejection, unknown outcome
-or codec failure. The application owns its original ticket and reconciliation.
-Platform captures the transport reply before Wire enforces the declared budget.
-
-Applications may select the `entropy` feature and call `canic::entropy::fresh(10).await`
-for one bounded management request. Platform owns the raw_rand codecs and
-transport. Enrollment retains its original freshness and challenge checks.
-The application owns its identifiers and authorization after suspension.
-
-The legacy `crates/canic-macros/src/endpoint/typed_tests.rs` at
-`fa92d886ef9beee824de3ec900832722fef85bd2` required bounded Wire
-codecs on owned endpoints. The rewrite preserves that contract through
-Platform entrypoints and Wire frames, with an installed byte-compatibility
-and rollback witness. Application mounts contribute no storage or lifecycle.
-
-For a retained single-owner directory, `storage::bootstrap_with_prefix` takes
-the original authority, dot-terminated prefix, complete key set and
-`ic_storage::StorageConfig`. Use `StorageConfig::default()` for a prior
-`MemoryRuntime::new` layout, or supply the original explicit budgets.
-Every retained name must be declared, including currently unused names.
-A directory with extra owners needs its composed grants. Applications reopen
-their cells and validate payload schemas after Storage admits the directory.
-
-The stateless example and generated starter own their greeting handlers and Wire
-contract. Canic supplies the ordinary query/update attributes and the readiness
-mount. The managed counter demonstrates application-owned persistent state.
-See the [demo guide](../demos/demo.md) for its current runnable boundary.
-
-The explicitly started local demo session lives in qualification. Testkit owns
-its bounded simulator/instance lifetime; the existing CLI creates a fresh local
-actor declaration and owns all application build/deployment operations. Its
-single unparented actor is a direct Host rehearsal, not an alternate managed
-fleet topology or an override of the mainnet app's parent relationships. Stop
-on input, interruption or the one-hour limit; never attach a new instance to an
-old journal. No background daemon, automatic window or production CLI dependency
-on Testkit is introduced.
-
-The optional `db` adapter now mounts application-owned typed inspection, query
-and write handlers through Platform hooks. Applications supply passive Wire
-contracts and synchronous caller authorization before request decoding; IC DB
-remains an independent library with its own durable codec and fluent semantics.
-The adapter owns no schema, query planner, authority store or lifecycle hooks.
-`make db-test` qualifies the actual library through sparse pages, batch refusal,
-reply rollback, upgrades and maintenance closure. The v1 status diagnostic reports the schema fingerprint and admission status. Native application CLI access remains IC DB's separate consumer work;
-query/write DTOs and exposure policy stay application-owned.
-
-Stateful roles and provisioning select storage and Auth independently of a database. Applications select their IC DB version. The schema mount instantiates the application's typed session over Canic's admitted leases and the existing key/nonce/principal incarnation. Canic projects diagnostics from that engine on install and reopen. This preserves the committed-directory-before-startup ordering qualified in canic-legacy `377fbce`, `crates/canic-icydb/src/lifecycle` and `tests/participant.rs`.
-
-This follows the existing Blob mount pattern and retains IcyDB
-`6d421e3601a3d71e42af23ea5fe6b168cb6ef2ac`
-`crates/icydb/src/guards/mod.rs` authorization-before-request behavior. It does
-not import generated SQL endpoints or session execution into Canic. The earlier
-IC DB integration experiment is promoted here, not a second endpoint owner.
-
-Accepted direction, 2026-11-14: Canic owns endpoint composition for explicitly
-mounted actor capabilities. Platform owns generic IC entrypoint macros. Wire
-owns message encoding and validation without knowledge of deployed endpoints.
-This is the implementation destination, not a claim that the migration has shipped.
-
-| Owner | Responsibility | Boundary |
-| --- | --- | --- |
-| IC Wire | Bounded framing, serialization, decoding and validation of caller-supplied protocol identities | No exported-method catalogue, endpoint mounting, IC entrypoint macros, authorization or lifecycle |
-| IC Platform / Runtime | Generic IC entrypoint macros, exports, execution context, argument handling, guard invocation and reply machinery | Explicit codec/guard hooks; no Wire-specific endpoint policy or Canic actor model |
-| Canic | Compose selected actor adapters; bind exported names, protocol contracts, access rules and readiness requirements; derive the managed endpoint catalogue | Delegate codecs to Wire and IC execution to Platform; no copied codec, executor or universal Core |
-| IC Testkit Wire | Optional native encode/call/decode convenience over Testkit's simulator client | Test-only; no Canic runtime, endpoint catalogue, installation, lifecycle or retry policy |
-
-Suppliers expose ordinary typed capabilities and remain usable without Canic.
-The application explicitly mounts a Canic adapter for a selected capability;
-Canic binds its handler to an exported name, passive protocol contract and access
-decision. Platform generates the actual IC entrypoint and invokes the selected
-hooks. Wire encodes and validates bytes. Endpoint mounting adds no implicit
-timers, storage allocations, lifecycle participants or management authority;
-those remain explicit at the application's composition root.
-
-Keep protocol types, stable method IDs and directional limits passive and usable
-by hosts and tests without a runtime dependency. An exported method name and a
-Wire method ID are distinct: multiple exports may intentionally use one protocol
-contract. Wire may check that supplied ID without knowing any exported function.
-Canic derives endpoint views from the mounted declarations rather than maintaining
-a second authoritative catalogue. Any Canic-specific declaration macro belongs
-in Canic and emits Platform hooks; it must not implement IC execution itself.
-Use the smallest declaration mechanism demonstrated by the selected actor adapters.
-
-Retire the separate `ic-wire-endpoint` and endpoint-macro implementation after
-inventorying and migrating its supported consumers. Canic consumes Wire's codec
-API directly through its composition path, rather than adding a guard hook to
-Wire Endpoint as the long-term solution. Non-Canic consumers can compose
-Platform's explicit codec hooks directly. Preserve Wire's independent codec and
-value-schema functionality; removing endpoint ownership is not a frame-format change.
-
-The first Canic migration covers the shared management endpoints mounted by Root
-and the profile manager, including creation and upgrade. Remove superseded
-handwritten codec wrappers while preserving export names, exact bytes, explicit
-IDs/limits, authorization-before-copy ordering, rejection versus trap behaviour,
-one dispatch/reply path and synchronous/async callback rollback boundaries.
-Qualify valid and malformed calls, wrong identity/direction, oversized frames,
-unauthorized callers and relevant reply-encoding failures through installed
-endpoints. Supplier retirement follows migrated caller evidence; no package
-rename, compatibility facade or replacement generic adapter framework is required.
-
-Track the implementation in [Canic #2](https://github.com/dragginzgame/canic/issues/2),
-supplier retirement in [Wire #61](https://github.com/dragginzgame/ic-wire/issues/61),
-generic hooks in [Platform #164](https://github.com/dragginzgame/ic-platform/issues/164),
-and test adapter alignment in [IC Tooling #359](https://github.com/dragginzgame/ic-tooling/issues/359).
-
-The first local Canic implementation now explicitly mounts Root and profile-manager
-management methods through `canic_management::mount_endpoints!`, using the existing
-Platform hooks and Wire codec API. Its [installed evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#endpoint-composition-ownership-decision)
-covers admission and reply rollback. This fixed management adapter does not yet
-supply general actor declarations or catalogue generation; supplier retirement
-remains separate work.
+The legacy native schema producer at `377fbce` and typed endpoint tests at `fa92d886` motivated checking both request and reply schemas independently from the installed export. The [original endpoint review](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/design/canic-system-design.md#placement-ownership-on-fresh-fleets) records predecessor paths and adapter decisions.
 
 ### Protocol and artifact contracts
 
@@ -2329,342 +1984,34 @@ Build records bind exact sources, selected lock graph, toolchain, features, targ
 
 ### Per-fleet versioned Wasm Store
 
-The Root controlling the fleet Store may publish immutable releases for any
-application descendant in its declared tree, including a ledger beneath a project.
-An occupied placement pool or a full child allowance permits publication and
-read-only Store observations. Publication consumes no child slot and leaves
-install authority, pool artifact pins, and maintenance admission in their existing owners.
-On an occupied placement Root, public child creation and upgrade evidence share
-the `child_status` query. Child and Store maintenance
-status remain readable. Their replicated observations still require a controller.
-Publication, deployment evidence and approved Store-backed child operations retain
-their existing authority. Permanent child creation requires declared capacity.
-The mixed Store admission endpoint (including its observe variant), removal,
-maintenance effects and full Root maintenance custody stay
-fenced. Their approvals omit live placement custody. A query or observation cannot authorize those effects.
+Each managed Root has a mandatory versioned Wasm Store on its subnet. Host retains the bootstrap artifacts, binds the certified subnet before signing, installs Store, hands control to Root and verifies readiness, module and sole controller before child installation. Store bootstrap has its own creation debit. Root’s installation journal retains release references and effect evidence. Store owns artifact bytes, catalog, quotas and pins.
 
-Root records its first successful grant in a dedicated stable lease. A Root
-that has never issued a grant reopens its empty authority map. After any grant,
-upgrade loses Root’s in-memory grant history and fences recycling and enrollment.
+**Publication and installation.** A controller can publish a release for any declared descendant, including a project’s ledger. Review resolves each release to its exact Store, immutable manifest, ordered chunk hashes, byte length and module hash. Repeating an identical publication is idempotent. Rebinding its name and version to different content is refused. Incomplete uploads cannot be installed. Root pins the approved release before use. The IC chunk store is a rebuildable cache on the target subnet. Root verifies the installed code and controllers before accepting child readiness. [Store bootstrap and publication](../demos/wasm-store.md#whole-fleet-artifacts)
 
-Every production Root includes Auth, role issuance, standby pools and Blob
-maintenance. The fleet selects operations and grants at runtime. This storage
-layout requires a fresh fleet. Root create and maintenance approvals over
-1,900,000 bytes use a distinct signed plan domain (version 12). Host uploads
-ordered one-MiB chunks to the target Root's IC chunk store and installs by the
-approved whole-module hash. The journal retains the original signed arguments,
-deadline and reply per upload and install. Host never clears unrelated chunks.
-Legacy `377fbce` distinguished per-project singleton ledgers from globally indexed
-Root services in `docs/design/archive/0.64-service-singleton-topology/0.64-design.md`.
-The descendant's logical parent determines its singleton scope; publication binds
-the common Root and Store independently of the depth of that parent.
-For a singleton selected by the fleet receiver policy, the grant retains the
-Auth install template and the original application bytes. Root binds the
-requesting project's principal inside the topology frame at allocation, then
-wraps that frame in the approved receiver policy. Unselected ledgers use the
-plain topology frame. Both paths share the same parent-generation reservation
-and payment receipt. Receiver enrollment and post-upgrade refresh remain explicit.
+A full child allowance or occupied placement pool still permits publication and read-only status. Publication uses no child slot and changes no child grant. A child upgrade uses the existing slot. Reserved peers retain separate slots and exact install approvals. For a per-project singleton, Root binds the requesting project into the approved topology and, when selected, wraps it in the approved Auth receiver policy. A public status query grants no deployment authority. Replicated custody reads require the controller. While placement is occupied, Root fences Store admission changes, removal, maintenance and its recovery endpoint, and full Root custody reads. Controllers can still observe child deployments and Store maintenance attempts.
 
-For peers with immutable install arguments, Root can reserve two existing empty standby canisters for permanent service slots before either install. Each reservation persists until used and occupies capacity. The operator can install each child independently with the exact reserved principal and peer bytes. Root remains sole controller.
+**Removal and restoration.** Store refuses removal of pinned content and retains tombstones. Host uses the canonical fleet journal to fence competing mutations for the label, including nested publications. Before removal or restoration it requires settled predecessor mutations and expiration of their dispatch windows. A lost reply remains unresolved even after expiry or observed absence. Restoring exact bytes requires a new publication approval bound to the settled removal. Reconciliation cannot create a first signature. [Removal and exact restoration](../demos/wasm-store.md#removal-and-exact-restoration)
 
-A fleet with an approved child ceiling can upgrade an ordinary Store-backed
-permanent service in its existing slot. New Host plans use the child-deployment
-evidence contract to verify the exact upgrade approval, successor reference and
-retained pin. The same report cannot authorize maintenance of Root: it does
-not enumerate placement holdings. An upgrade does not reserve another child.
+**Store maintenance.** The approval binds the operator, Store, predecessor code, successor module, next attempt sequence and original deadline. Root owns the management calls. Host retains the replacement bytes independently of Store. An unfinished or uncertain attempt fences replacement. Root preserves completed attempts for later custody checks.
 
-Selected on 2026-11-15. Store implements versioned publication, chunk custody,
-quota changes, durable pins and bounded management-cache preparation. Root
-qualifies reference-backed effects/custody, controller-mediated publication and
-replicated Store observation after handover. Fleet Host/CLI publication works
-with an already-bound Store; named Store bootstrap now combines direct creation,
-installation, controller handover and replicated readiness in the same retained
-operation. Creation selects the approved Root's certified subnet, retained before
-signing; changed placement blocks recovery. Store observation establishes
-initialized state through Root's actual call path, alongside separate certified
-code and sole-controller checks. No application child slot is reserved.
-Whole-fleet planning now includes an optional declared Store, bound to the same
-Root creation output and completed before application admission. Its separate 1T
-creation debit appears in the total approval; no app slot is consumed. Retained
-Store slots cannot be added or removed through replan; a changed executable selects
-a separate maintenance approval after completed work.
-Fresh fleets with a declared Store publish both selected application artifacts
-before either child admission. The immutable release label is the application
-canister name plus the complete content hash; manifests and future Store creation
-output are bound by the original fleet approval. Changed child artifacts first
-produce an independent publication approval through existing plan/apply; after
-publication completes, replan approves installation separately. A completed
-release remains reusable after reviewed Root maintenance; this does not renew
-unfinished publication authority under different Root code. The existing
-bounded serial upgrade chain retains target, code, source and slot authority.
-Current Root installations accept only the identified service journal and Store delivery format. Previous images require their original executable. Host Root maintenance binds the
-Store identity/code and every child's original creation and historical upgrade
-delivery, including retention pins and cache deadlines. Host requests the selected child and approval when observing deployment. During Root maintenance it reads the inventory, every service slot and every upgrade in separate replicated pages. Empty slots are explicit. Each pass must observe one Root revision and match the approved custody before and after the original direct install attempt;
-legacy inline observations cannot substitute. Store authority/code/placement and
-child identity/code/controllers are independently checked. Only completed
-maintenance advances Root code authority for subsequent work. Two Host-driven
-Store upgrades followed by Root and child upgrades now have an installed CLI witness; inline-to-Store migration remains
-unqualified. See the
-[current scope](../demos/wasm-store.md). The full contract below still requires
-pin release, reclamation and fleet integration. Each managed
-fleet owns a separate Store with a persistent, dynamically extensible catalog.
-Adding artifacts or versions must not require rebuilding or reinstalling Root or
-Store. The first implementation serves one subnet. Its canister tree is:
+1. Close Store admission for the exact attempt. Capture quota, counters and a complete ordered digest of active and removed release metadata, including staged uploads, aliases and pins. Each bounded page must advance the cursor under the same owner and attempt. Require the explicit end page. A closed gate alone does not prove in-flight work has drained.
+2. Issue stop once. Verify stopped status, predecessor code and sole Root control before installation. Retain the exact chunk upload, install request and sender version. A lost upload reply can be observed in the cache. A lost install reply requires evidence of the approved successor under sole Root control.
+3. Start with admission closed. Repeat the scan and require matching metadata before accepting verification. Only explicit activation for the verified attempt reopens Store. The runtime scan covers metadata. Installed qualification separately compares stable payload bytes.
+4. Reconcile through the restricted recovery endpoint. It may observe issued effects and retain evidence after expiry. Fresh stop, upload, install, start and activation require the applicable unexpired authority. Public status never advances the journal. See the [Store guide](../demos/wasm-store.md) for continuation bounds, supported transitions and operator recovery.
 
-```text
-Root
-├─ wasm-store
-└─ app
-```
+**Root maintenance.** Host checks the complete child inventory, historical deliveries and pins, Store identity and code, and all retained Store attempts before and after the original direct Root install. Each paged inventory pass must observe one Root revision. Incomplete evidence blocks maintenance. A child deployment receipt cannot substitute for whole-Root custody. Completing a Root upgrade changes the approved code for subsequent work without renewing a pending Store or child operation. [Root maintenance](../demos/root.md#root-maintenance)
 
-The external operator controls Root and is displayed separately. Root owns
-management effects and deployment approval. Store owns artifact publication,
-storage and delivery; it cannot authorize an application upgrade. Root's durable
-records contain references and evidence, not Wasm payloads or a mirrored catalog.
-Bounded transient transfer buffers are allowed; they are not a second repository.
-Root's explicit publication endpoint forwards one typed prepare/chunk/publish/observe
-command under actual controller authority and a bounded dispatch deadline. Store
-independently checks Root control and retains immutable publication outcomes. Root
-keeps no publication catalog or retry journal. A failed Root reply after dispatch
-cannot roll back Store; the operator retains the exact command and reconstructs
-progress by replicated Store observation. Publication never grants install authority.
-
-| Concern | Required contract |
-| --- | --- |
-| Artifact identity | Immutable content digest, exact length, encoding, ordered chunk hashes and build/protocol metadata. Specify stored-byte and installed-module hashes separately where encoding changes them. |
-| Release versions | A logical artifact name plus an explicit version resolves to one immutable manifest. Repeating identical publication is idempotent; assigning different bytes to that version is refused. Paginated history survives selection of a newer release. |
-| Selected release | A mutable, authenticated selection points to a published version. Selection changes are retained and do not deploy anything. Plan review resolves it once to the exact manifest/hash and Store binding; apply never resolves a moving “latest” again. |
-| Upload | Authenticated, bounded, resumable chunk staging with reserved capacity. Verify each chunk and the complete ordered payload before atomic publication. Interrupted uploads remain incomplete and cannot be installed; identical committed chunks can be reused. |
-| Dynamic capacity | Store owns explicit byte, artifact, version, staging and request/work limits with visible usage/headroom. Authorized limit changes preserve data and require no reinstall; platform ceilings still apply. No fixed two-version array, whole-catalog payload rewrite or inherited 512 KiB child/approximately 1 MiB fleet product ceiling. |
-| Retention | Root obtains an idempotent durable pin for the exact approved operation before relying on availability. Pin acquisition and release have retained outcomes. Pending, uncertain and recovery-required artifacts cannot be evicted; rollback candidates have an explicit retention policy. Expiry or a lost release reply alone does not prove that a pin can be removed. |
-| Deletion | Reject deletion of pinned content. Removing a selection does not delete its release. Explicit bounded reclamation removes eligible bytes while retaining version/hash history and an availability/tombstone record; it cannot permit reuse of a version for different bytes. |
-| Observation | Show versions, selected and deployed hashes separately, upload progress, pins/blockers, bytes/headroom and delivery-cache readiness. Catalog listings read metadata rather than scanning artifact payloads. |
-
-Stable Store bytes are authoritative; the IC management chunk store is a
-rebuildable installation cache. Verify cached chunk presence and restore only
-missing chunks from the exact pinned artifact. Root remains the caller of
-`install_chunked_code`. The IC requires its chunk-store canister to share the
-target's subnet, and the caller to control that store or be the store itself.
-Root controlling both Store and application satisfies the selected graph. See the
-[management-canister specification](https://docs.internetcomputer.org/references/ic-interface-spec/management-canister/#ic-method-install_chunked_code).
-Multi-subnet fleets retain one logical version authority but must qualify
-subnet-local delivery and its controller graph before use; a remote Store is not
-automatically a usable management chunk source. Do not duplicate release policy
-or make Root the durable cross-subnet payload repository.
-
-Bootstrap uses the existing reviewed host/effect path to establish Root and Store
-under exact hashes, typed creation outputs and bounded budgets, then verifies
-Store readiness before admitting dependent application effects. Store bootstrap
-and replacement must not depend on fetching their only recovery executable from
-that same unavailable Store. Host retains the exact infrastructure executables
-and the selected recovery export. Store maintenance preserves catalog, payloads,
-staged uploads and pins across two executables; Root retains the maintenance
-journal outside Store. A Store outage blocks dependent installation, not normal
-application calls or access to Root's retained operation status.
-
-Root accepts four explicit commands through `maintain_store`: Stage retains
-the approval, Advance continues it, Install supplies the approved Wasm, and
-Activate reopens admission after verification. Host signs the selected command.
-`observe_store_maintenance` reads retained evidence, `recover_store_maintenance`
-resolves issued effects, and `store_maintenance_status` serves the public query.
-New Store upgrade plans have their own digest domain. Retained plans keep their
-original endpoint names, frames and deadlines.
-
-The first preservation observation is a bounded replicated read of one release's
-progress and all retention obligations on its shared artifact. It uses existing
-Store metadata and Root's typed controller/deadline route; former pin owners and
-other labels remain visible. This adds no mirror catalog or maintenance owner.
-Separate reads are not an atomic catalog snapshot. Store's persistent admission
-gate closes publication, quota, pin and fresh cache work while retaining read
-access. It binds a monotonic sequence, operation and actual controller; only the
-same attempt/owner can activate it. Reopening storage during upgrade leaves the
-gate unchanged. Delayed closure cannot re-close an activated attempt, and stale
-activation cannot reopen a successor. Cache continuations retain their admission
-generation and cannot continue through a close/reopen cycle. Already-dispatched
-remote cache work may still finish: closed admission is not proof of drained calls.
-Root forwards this fixed contract without an installation effect or catalog copy.
-Its explicit maintenance mounts now retain one immutable approval outside Store,
-fence new child/publication mutations and raw gate changes, close Store and issue
-stop once. Intent and call enqueue share the local dispatch commit; separate
-callback faults qualify recovery through observation without repeating stop.
-Root replacement preserves that record. Stopped status under the approved old
-code and sole Root control establishes the drain boundary, even when observed
-after the dispatch deadline. This does not rely on canister-version arithmetic.
-The Root metadata cell retains current and completed Store attempts. Existing child-only reads refuse Store custody; after a second
-attempt, full-history observation is required so Root maintenance cannot omit any
-predecessor. Older executables reject the new journal rather than losing history.
-
-Before issuing stop, Root captures a bounded ordered metadata commitment over
-the closed Store catalog, one release per continuation. Every page checks the
-same closed attempt and captured owner. Root retains quota/counters, a digest,
-cursor and count; it never mirrors the catalog. Aliases, incomplete-upload
-progress and shared pins participate. Strict key progression, unchanged counters,
-matching release count and an explicit end page prevent incomplete enumeration.
-Concurrent responses to one cursor can commit only once, and Root replacement
-preserves progress. This is a metadata preservation boundary, not payload hashing
-or a cache snapshot. The current Root refuses CUJ5 journals. Already-stopped
-records and Stores without the new observation cannot acquire it by assumption.
-
-New attempts select Store 0.8’s explicit active/removed entry and defined
-`(name, removed, version)` order. The selected scan contract survives before the
-first page; its cursor retains the removed flag, and its digest has a separate
-domain including the entry kind. Root retains only entry-scan evidence. Unsupported Store scans block before stop. Existing fleets and attempts require their original executables.
-
-Root's separate `remove_store_artifact` contract forwards one exact deletion or cancellation
-under captured controller authority and the original dispatch deadline. Store
-still owns pin refusal, immutable tombstones and quota. The call uses unbounded
-wait so a successful reply follows the actual Store response, rather than a
-best-effort timeout; a stalled or lost outcome remains blocked. See the IC's
-[message-execution guarantees](https://docs.internetcomputer.org/references/message-execution-properties/).
-Root adds no removal catalog or retry journal. Its caller must retain the exact
-signed attempt, settle every removal for the label, and let all original dispatch
-deadlines expire before restoration. Expiry alone does not settle an already-issued
-call; a catalog observation cannot replace a missing receipt. Store requests have
-content identity, not restoration generations, so a newly signed repeat is a new
-mutation. Host now enforces these obligations under its existing journal lock.
-Removal is a v4 PlanAction derived from an independent publication, with the exact
-manifest reconstructed from retained bytes. Before removal, every known matching
-publication mutation must have a retained successful reply and an expired dispatch
-window. All publication paths, including nested fleet work, consult removal fences.
-Restoration is a new v3 publication approval carrying an optional exact predecessor
-removal digest; omission preserves historical approval bytes. Every known removal
-must be a successfully settled, expired ancestor before restoration can sign.
-Existing publication receipts cannot stand in for new authority. The CLI exposes
-artifact plan-removal/plan-restoration and uses the existing apply/status/reconcile
-owner. Reconcile cannot create a first removal signature. Current selection is
-limited to independent publications and unchanged reviewed Root/Store identities
-and code; nested source selection and repair after a retained refusal/unknown
-outcome remain unqualified. These guarantees cover one canonical Host journal,
-not independent journals or privileged manual calls.
-
-The explicit installation request supplies the approved replacement bytes, bounded
-to one 1 MiB management-cache chunk for this first infrastructure path. Host keeps
-their durable copy. Root records one upload and one exact chunked-install request,
-including the original sender version, without persisting Wasm. Lost upload replies
-recover through cache observation; installation recovery verifies the approved
-replacement under sole Root control. Issued upload/install/start/activation effects
-are never replayed. All fresh dispatch retains the original deadline and operator
-authority; post-deadline observations cannot grant fresh restart authority.
-
-Root starts the replacement with admission still closed and repeats the same
-bounded scan. Complete matching metadata is required before Verified. Explicit
-activation then opens only the exact Store attempt. The installed two-executable
-witness additionally compares all stable bytes, including payloads and pending
-uploads; runtime metadata comparison is not a full payload integrity scan.
-Completion releases mutation fences but retains the operation as historical
-evidence. Child-only custody must refuse even this completed record. An explicit
-controller-only Root custody read returns both child slots, complete artifact
-references and the Store operation synchronously, without effects or a Store call.
-Host Root-maintenance approvals can select that operation and require exact
-preflight/postflight equality through the existing direct installation path.
-The operation's captured owner, deadlines, catalog commitments and uncertain
-requests survive unchanged; maintaining Root does not renew Store authority.
-Older approvals keep their existing read contract and cannot omit a new operation.
-Whole-fleet planning selects this richer approval from authenticated retained
-Store-workflow completion; public diagnostics cannot supply it. Subsequent child
-artifact sources bind the completed Store attempt and new module. Their complete
-Root observation must retain that exact attempt, operator, Store code and Ready
-preservation evidence; no old-method probe or fallback is allowed.
-No drain observation alone authorizes installation.
-
-Existing fleet plan/apply/status/reconcile now qualify this installed path locally.
-A changed Store artifact requires completed child and publication work, with no
-other artifact change in the same approval. Host retains one original signed
-admission and bounded continuations; Root remains the sole management-effect owner.
-Completion points to an admitted signed Ready observation rather than duplicating
-the runtime journal. Apply permits at most 32 continuations per invocation and
-4096 observations per operation. Reaching a bound retains blocked exposure.
-Root retains every admitted attempt. Only a completed predecessor admits the next
-sequence and exact code transition; replay addresses the original approval and
-callbacks match both approval and phase. There is no reset, cancellation or history
-eviction. Live use, larger infrastructure replacements and explicit repair of
-blocked attempts need their own admitted consumer paths.
-
-The public Root maintenance query is a diagnostic projection of that same journal,
-not another evidence owner. Host selects it from retained Store bootstrap authority
-and a known Store identity, preserving the exact network binding. Missing endpoints
-and foreign Store reports remain unknown. Fleet views never advance the operation;
-an uncertified completed report establishes neither completion custody nor current
-Store admission or readiness.
-
-Host reconciliation must not call the effectful generic maintenance advance.
-The separate typed recovery contract captures the admitted phase and observes
-only already-issued outcomes or the post-install catalog. It may retain evidence
-after dispatch expiry, but cannot issue a fresh close, stop, upload, install,
-start or activation. Reuse the same Root journal and observation implementation;
-do not create a second workflow or renew operation authority.
-
-Deploying an older retained version is a new approved upgrade subject to the
-application's schema and lifecycle compatibility checks. Artifact availability
-does not make application-state rollback safe.
+The [original Store design and transition record](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/design/canic-system-design.md#per-fleet-versioned-wasm-store) retains the predecessor formats, legacy singleton review and rollout evidence.
 
 ### Deployment latency and Store transition
 
-Upload each distinct artifact once per fleet, reuse it across children and
-upgrades, and rebuild only missing management-cache chunks. Keep bounded transfer
-work separate from management-effect concurrency; faster publication must not
-introduce competing installs. Measure cold bootstrap, cold upload, warm reuse,
-upgrade and interrupted-resume paths separately: wall time, bytes transferred,
-management calls, cycles, build time, scheduled waiting and readiness observation.
-The acceptance witness includes an unchanged artifact reused by a second child
-with no payload re-upload while the verified cache remains available.
+Host publishes each distinct artifact once per fleet. Children use immutable Store references and pins. Rebuild missing management-cache chunks before installation. The publication witness measures cold interrupted upload and warm version reuse separately from bootstrap, installation and readiness. [Qualification guide](../../qualification/README.md)
 
-The installed publication witness records cold interrupted-upload and warm
-version-reuse command timings plus retained chunk payload totals. Its unique-chunk
-accounting includes deduplication within a single Wasm. This is a local publication
-baseline, not a full deployment or mainnet benchmark; build, bootstrap, scheduled
-waiting, installation and cycles still need separate measurements. See the
-[qualification guide](../../qualification/README.md) for the existing runner and
-report location.
+Ready work can dispatch as soon as its approved prerequisites hold. Host’s default creation and upgrade plans expire ten minutes after planning, including time spent on bootstrap, publication and admission. An explicit future dispatch time requires admission before dispatch. Root enforces its creation interval of ten minutes and upgrade interval of one hour. Reopening an operation preserves its timestamps, digest and signed attempts. An older Root that requires a future dispatch time needs an explicit schedule or separately approved maintenance.
 
-New fleet and individual managed plans dispatch once approved prerequisites are
-ready. They bind earliest dispatch to plan creation and expire ten minutes later;
-bootstrap, publication and admission consume that same immutable window. Host has
-one admission-cutoff calculation: equality with plan creation uses expiry, while
-an explicit future timestamp retains pre-dispatch admission. Historical approvals
-already have future timestamps and keep that original behavior. No new serialized
-mode, field or workflow is required. Deliberate future scheduling remains explicit.
-Root accepts an elapsed earliest-dispatch timestamp before original expiry through
-the same approval, pin, journal and timer. Creation retains its ten-minute interval
-bound; runtime upgrade retains its one-hour bound while Host plans select ten minutes.
-Installed local witnesses cover runtime boundaries and the public CLI's default
-fleet bootstrap and later child upgrade across Store recovery and Root maintenance.
-Older Root executables may reject the new timing: select an explicit future schedule
-or separately reviewed Root maintenance first. No endpoint probing, fallback or
-deadline renewal is authorized. Existing plans keep exact timestamps, digests and signed attempts;
-no performance change silently extends authority. Report phase timings before
-claiming a speedup; an extra canister can increase cold-bootstrap cost.
+Publication authorizes Store custody. Child installation needs its own approved release binding or the installation terms of a whole-fleet approval. Store maintenance binds the predecessor module and next attempt sequence. Root retains each attempt across upgrades and rejects replacement while an outcome is uncertain. An inline-to-Store transition requires proof of exact bytes, pins, outstanding approvals and operation evidence before retiring the old payloads. Keep an unsupported inline fleet on its original executable.
 
-Inline Root deployments retain their 512 KiB per-artifact and 1,048,512-byte
-combined custody limits. The Store-backed engine qualifies immutable
-references, pin/callback recovery and preserved upgrade history through the same
-effect owner. Fleet Host/CLI can publish an explicit immutable release through
-an already-bound Root-owned Store using the existing plan/apply/status/reconcile
-owners; this grants no installation authority. The approval binds both modules,
-principals and exact bytes, with separately retained read-only recovery. Named
-child planning now selects a completed publication operation, freezes its immutable
-manifest and Store code, and reuses the existing Store-backed creation/upgrade
-contracts. Observations validate complete source and pin custody. Fresh whole
-fleets publish content-hash releases, converge serial child upgrades and preserve
-full Store custody during Root maintenance. Repeated Store replacement qualifies subsequent Root and child upgrades. Root stores each attempt independently, preserves exact replay, and checks the approval and phase on each callback. Every successor binds the next sequence and predecessor code; incomplete
-or uncertain work cannot be replaced. Complete history survives Root maintenance
-and is never evicted. Inline-to-Store migration remains pending. See the
-[current implementation scope](../demos/wasm-store.md). First prove fresh
-Root/Store/app creation, multiple coexisting versions, interrupted upload/resume,
-hash/version conflicts, quota exhaustion, cache reconstruction, pin/deletion
-races, operator-absent installation and independent Root/Store maintenance.
-Adapt the applicable legacy regression cases recorded in the
-[Store decision evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#versioned-wasm-store-decision-2026-11-15).
-Integrate through the existing fleet plan/apply/status owners, not a second
-deployment engine or an unqualified set of parallel CLI commands.
-
-Existing Root-held artifacts move only through an explicitly qualified custody
-transition: verify exact Store bytes and pins, preserve every operation's original
-authority and evidence, then prove the upgraded owner uses those references
-before retiring its payload storage. Unfinished/uncertain old work blocks a
-transition unless that exact state has a preservation proof. Never rewrite old
-approvals, reset storage or reinstall to bypass migration. Fresh fleets can use
-the new contract before existing-fleet migration is supported.
+See the [Store operator contract](../demos/wasm-store.md) for recovery and the [original timing and transition review](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/design/canic-system-design.md#deployment-latency-and-store-transition) for historical limits.
 
 ### Direct calls and optional IC Relay
 
@@ -3259,7 +2606,7 @@ Tests should prove user-visible behavior and recovery boundaries, not preserve t
 
 The OpenChat-class workload is the strategic qualification target, not a chat product to implement. Include shared MultiUser-style workers, user indexes, groups and communities, mixed tenancy, multiple subnets, sustained growth, local funding and governed effects. Exclude the legacy one-User-canister model from this target, following the retained developer feedback. Reported estate sizes and fees in the old idea are historical input, not current benchmark facts.
 
-Use a small synthetic fixture for failure injection and topology, alongside a named application consumer. On 2026-11-17 the maintainer selected a **persistent counter in the fresh Canic demo**, replacing the profile app because the latter obscured the hands-on journey. The counter owns its value and recovery admission; Storage owns retained records. Capture and restore are explicit operator maintenance operations. Restore leaves writes fenced until the operator explicitly accepts and reopens the application. Pin the real inputs and measure the standalone baseline before expanding managed composition. The counter now has an installed Storage 0.78.0 preservation and fencing witness. Managed creation/upgrade and named counter calls now have a Root/Store CLI witness; the interactive local session prepares that managed counter fleet. The Root snapshot witness restores a stopped Root-controlled counter. Its installed recovery path starts fenced and requires separate operator acceptance and opening through Root. Toko deployment remains deferred. Passing a synthetic fixture alone does not establish the hands-on application's adoption or complete M2.
+Use a small synthetic fixture for failure injection and topology, alongside a named application consumer. On 2026-11-17 the maintainer selected a **persistent counter in the fresh Canic demo**, replacing the profile app because the latter obscured the hands-on journey. The counter owns its value and recovery admission; Storage owns retained records. Capture and restore are explicit operator maintenance operations. Restore leaves writes fenced until the operator explicitly accepts and reopens the application. Pin the real inputs and measure the standalone baseline before expanding managed composition. The counter now has an installed Storage 0.78.0 preservation and fencing witness. Managed creation/upgrade and named counter calls now have a Root/Store CLI witness; the interactive local session prepares that managed counter fleet. The Root snapshot witness restores a stopped Root-controlled counter. Its installed recovery path starts fenced and requires separate operator acceptance and opening through Root. Toko owns its application deployment and sign-in tests. Passing a synthetic fixture alone does not establish the hands-on application's adoption or complete M2.
 
 The retired profile packages are private fixtures in the separate qualification workspace, preserving the existing ownership, discovery, Auth/Blob composition and management regressions until those cases have qualified replacement owners. They are not the new demo or an additional product requirement. Their recorded mainnet identities and original journal stay available for explicit historical inspection; retirement grants no deletion, controller change or state reset.
 
@@ -3431,7 +2778,7 @@ All twelve topics are accounted for. Their old release positions are not carried
 
 ## 19 Decisions required before implementation
 
-The architecture is accepted as the basis for M0. The choices below still require their named evidence before implementation relies on them; architectural acceptance does not establish qualification.
+This table records the original design decisions and the evidence each called for. Consult the [qualification guide](../../qualification/README.md) for the cases implemented today. A row here alone does not establish an open task or a supported deployment path.
 
 | Decision | Recommended answer | Proof or consequence |
 | --- | --- | --- |

@@ -28,7 +28,8 @@ installer, never by editing installed bytes.
   Revisit the evidence when the question, predecessor or assumptions change.
 - Read the affected sections of the accepted
   [system design](docs/design/canic-system-design.md) before changing their contracts.
-  Its [scope register](docs/design/canic-system-design.md#17-complete-capability-disposition-register)
+  Use the CLI’s generated help for shipped commands and options. Dated qualification records and release notes describe their recorded revisions.
+  The design’s [scope register](docs/design/canic-system-design.md#17-complete-capability-disposition-register)
   governs implementation admission. Current qualification scope belongs in
   [qualification/README.md](qualification/README.md). Record shipped changes in the owning changelog. Neither release numbers
   nor renamed test packages establish milestone completion.
@@ -53,21 +54,18 @@ installer, never by editing installed bytes.
   IC entropy or issuing an IC call. Keep the surrounding decision logic shared.
   Apply the same rule to generated code, examples and qualification fixtures.
   Avoid native stubs and extra feature flags solely to satisfy the compiler.
-- The operator bootstraps Root. Root installs every other managed fleet canister.
+- The operator bootstraps Root and its colocated Wasm Store, then hands Store control to Root. For a coordinated fleet the operator also installs the Coordinator. Root installs managed application children.
   Use Root's retained installation evidence for directory publication. A hub's
   application parentage and its ability to request children are separate from installation.
 - Every Canic app uses a Root, mandatory separate versioned Wasm Store and application
   children. Root owns effect authority and retained evidence; Store owns durable
   artifact bytes, immutable releases and pins. Do not grow Root into an artifact
-  repository or implicitly migrate retained inline fleets. Cascading discovery,
-  subtree operations and singleton/scaling/shard/keyed allocation patterns are
-  admitted requirements, with general implementations still pending. Keep allocation,
-  placement, parentage and controller authority separate.
-- Exclude ICP conversion from Canic; operators fund cycles manually. Application
-  frontend integration and Toko deployment integration remain deferred. Toko's
-  existing workspace shell is admitted for fleetless definition/build qualification;
-  the selected persistence/recovery consumer is a small counter in the fresh
-  [demo fleet](docs/demos/demo.md), declared under `apps/examples/counter`. Capture and restore
+  repository or implicitly migrate retained inline fleets. For discovery, placement
+  and subtree operations, check the installed cases in [qualification](qualification/README.md)
+  before extending the contract. Keep allocation, placement, parentage and controller authority separate.
+- Operators fund cycles manually. Canic owns managed local fleet startup and the
+  fleet console. The application owns its frontend, sign-in and fixture permissions.
+  Use the [counter demo](docs/demos/demo.md) for persistence and recovery. Capture and restore
   are operator-triggered; restore stays fenced until explicit acceptance/reopening.
   The application owns its public counter, readiness and fence. Readiness alone cannot reopen writes.
   `fleet call` signs as the selected user. Journal exact request bytes, resume by observation
@@ -174,7 +172,7 @@ remain separate; do not pull optional supplier runtimes into default application
 
 Select the affected cases from the [qualification guide](qualification/README.md).
 Use synthetic cycles. Never enable `fault-injection` in live deployments.
-`maintenance-candidate` marks qualification builds.
+Use `maintenance-candidate` only on qualification fixtures that declare it.
 
 Host selects the registry Store runtime as a `cfg(any())` artifact input. Keep
 runtime and protocol versions aligned, including in the runtime archive’s lockfile.
@@ -229,12 +227,10 @@ together through `bash scripts/dev/test-store.sh db-roles`.
 
 ## Delivery and checks
 
-- From this workspace, “deploy” defaults to Canic. Before starting a release in
-  another repository, even when the request names it, ask for explicit confirmation
-  naming the target repository and publication destination. Proceed once confirmed.
-- A maintainer request to “deploy” authorizes the GitHub release commit and tag
-  and crates.io publication of eligible product packages in the selected release group. A live fleet
-  deployment requires a named fleet.
+- An unqualified “deploy” selects Canic. Push the current prepared group version
+  and tag to GitHub, then publish eligible packages at that version to crates.io.
+  Start the next version with the next batch. Honor an explicitly named
+  repository and destination. A live fleet deployment requires a named fleet.
 - Follow the shared [Toko Tooling release contract](TOKO-TOOLING.md#release-execution-and-recovery).
   Qualify and publish the captured release commit with its committed `Cargo.lock`
   and `qualification/Cargo.lock`. A supplier release or working-tree lockfile

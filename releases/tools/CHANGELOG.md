@@ -2,6 +2,22 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.303.1] - 2026-12-04
+
+### 🧪 Testing
+
+- `make qualification-setup` creates missing parent directories for the selected PocketIC installation. The signer and fleet restart check exercises this on a fresh simulator path.
+
+From the Canic checkout, prepare the simulator for local qualification:
+
+```sh
+make qualification-setup
+```
+
+### 📦 Dependencies
+
+- Both workspaces adopt Toko Tooling 0.47.7. The tools release locks IC DB 0.53.1, Wire 0.34.9 and Wasm Store 0.15.5 with its matching protocol.
+
 ## [0.303.0] - 2026-12-04
 
 ### 🛠️ Operator tools

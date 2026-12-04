@@ -172,74 +172,11 @@ make blob-test
 ```
 
 `make blob-test` builds Blob-only and optional profile-composed executables through
-Canic's existing artifact builder and runs ten installed tests with synthetic
-cycles. `make blob-clippy` and `make blob-doc` select the adapter and actual caller.
-The two artifacts and input receipts stay under `target/blob/`; no live IC or
-Caffeine request is issued. Optional feature selection keeps Blob/Storage/Runtime
-out of Canic's default runtime graph. The previous installed witness used published Blob 0.103.3,
-archive SHA-256 `559aa9a43ac96817d4c703285007e7bbd3b413b134efc2952d17646c04c52639`,
-from source `ff1aaafc75d80cd51c12f232dd758d4883a7aa21`.
-That witness used Runtime 0.23.16 and Types 0.21.2; Storage's older raw-memory
-runtime edge has no executor.
-The mutable sibling checkout stays read-only and is not a Cargo input.
+Canic's existing artifact builder and runs the installed tests with synthetic cycles. `make blob-clippy` and `make blob-doc` check the adapter and its caller.
 
-The input recorder resolves the supplier via locked Cargo metadata, requires
-the same registry archive in both locks, and records library hashes and consumer locks
-before/after each installed run. Release evidence is recorded in the
-[qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md).
+Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire`. The supplier owns the directional budgets and endpoint schemas. Blob Storage owns the Postcard persistence format. The predecessor tests check that a refused upgrade preserves the previous stable bytes and references. The input recorder reads locked Cargo metadata and records the selected supplier and consumer hashes for each run.
 
-Canic mounts the typed Update, Query and Management contracts from `ic-blob-storage-wire` 0.118.2 with IC Wire 0.34.6. The supplier owns both directional budgets and the endpoint schemas. Blob Storage owns the Postcard persistence format. Use fresh Blob backing for 0.118.0. The predecessor qualification checks that a refused upgrade preserves the previous stable bytes and references.
-The older input hashes below describe their dated run.
-
-## Original local qualification evidence — 2026-11-15
-
-The local supplier identifies itself as **0.100.6**, with HEAD
-`3c26f6c5c9bd0a32e0ad1a4c7d644f056c6c5e46` **plus dirty files**. This is not a claim
-that GitHub or crates.io contains the qualified input. No supplier change was
-necessary or made by Canic. Its separate qualification workspace was inspected
-read-only. A concurrent supplier version bump from 0.100.5 to 0.100.6 was detected
-at final inspection; both consumer locks and all focused checks were refreshed.
-
-`scripts/dev/blob-inputs.pl` records HEAD/status, per-file library/manifest/lock
-hashes and both consumer locks. `test-blob.sh` compares the receipts before and
-after its run. The recorded supplier-content digest is
-`018858ca8a04f3b68930b063aac5d22ec093da4b532b13b154b1345403ee64f3`.
-That digest covers the sorted path-to-hash map, including supplier context locks;
-the actual builds resolve through Canic's qualification lock, not Blob's lock.
-Consumer root lock SHA-256:
-`f75d30f4a0ca0a987517d979b508e719254a818650c7f1c21b2bcbecb1283fc8`;
-qualification lock:
-`3b166cfa6565a712271d5d18bd6b8f299e37c6e1917cc0339abe819db5a97943`.
-The source/lock receipts stayed identical before, after and at final inspection.
-
-The deployed witness graph has one Storage 0.74.1, Runtime 0.22.5, Types 0.20.4
-and Wire 0.22.3. Requalified after the requested Platform/Wire and Tooling
-0.44.0 adoption; supplier source bytes remain unchanged.
-Original Wasm SHA-256:
-`5f37416477383a8385d19597844643ed4128a2a7af375af6716088d5fe91ed0e`;
-candidate:
-`bbbb34567037869d3a49d487df0a283943e0a94b0c7e00689c686fcac396e4c3`.
-
-The five installed cases passed in 7.27 seconds:
-
-- Two users attach distinct references to one object; direct cross-user, forged
-  application-authority, controller-as-user and controller-as-manager calls refuse.
-- Catalog conflicts/capacity leave Blob unchanged. Failures after Blob mutation
-  and after both durable writes roll back both stores; successful release keeps
-  another live use. Historical replay cannot republish a released use.
-- Malformed, truncated, trailing, oversized, wrong-method and wrong-direction
-  frames at all seven application/adapter endpoints preserve stable memory.
-- Undrained upgrade and incompatible empty upgrade arguments refuse. Drain,
-  stop, two different executables, reopen and explicit activation preserve both
-  owners. Old drain replay does not close an active attempt; stale activation
-  cannot reopen a later attempt, including after another upgrade.
-- Disposable recipients refuse empty, corrupt and foreign stable memory rather
-  than initialize. The original application and Blob state remain unchanged.
-
-Focused native/Wasm Clippy and Rustdoc passed. The default Canic graph excludes
-Blob; the composed graph proves shared identities. Runtime logs are in
-`target/qualification/adoption/blob-test.log`; lint/doc and graph evidence is
-beside it. These are local simulator results, not mainnet, provider or macOS execution.
+The [original Blob measurements](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/demos/blob.md#original-local-qualification-evidence--2026-11-15) identify the historical supplier inputs and results.
 
 ## Fleet provisioning and maintenance
 

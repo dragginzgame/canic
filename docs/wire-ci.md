@@ -199,6 +199,8 @@ Host inspection reports each method’s effective `request_limits` and `reply_li
 
 ## Endpoint frames and stored values
 
+Application endpoints default to a 16 KiB frame, 384 KiB of allocation accounting, 4,096 node visits and depth 16 in each direction. Set `limits` for both directions and `reply_limits` for a different reply budget. A transport `guard` runs before argument copy. On a scoped handler, `scope_guard` receives the admitted authorization and may return the application’s error before the handler body runs.
+
 Use `canic::method::Contract` for typed request and reply framing. A client that discovers its method ID at runtime can use `canic::method::Frame` with `encode_frame` or `decode_frame`. Both paths require a method ID, a direction and the appropriate limits. Endpoint DTOs can import bounded types and `WireSchema` directly from `canic::method`. For the schema derive on a Serde DTO, use `#[wire(crate = "canic::method")]`.
 
 Applications own their persistent formats. New internal Serde records can use Postcard directly. The notebook keeps its v1 bounded Wire payload, including the empty extension block, through its direct IC Wire dependency.

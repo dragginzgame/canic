@@ -14,6 +14,6 @@ esac
 if [[ -e "$directory/pocket-ic" || -L "$directory/pocket-ic" ]]; then
     exec "$launcher" check "$directory"
 fi
-mkdir -p "$root/target/qualification"
+mkdir -p "$root/target/qualification" "$(dirname -- "$directory")"
 attempt=$(mktemp -d "$root/target/qualification/setup.XXXXXXXX")
 exec "$launcher" setup "$directory" "$attempt/evidence" "$(command -v curl)" "$(command -v gzip)"

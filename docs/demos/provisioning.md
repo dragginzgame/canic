@@ -1,202 +1,34 @@
-# Migrating Toko signup to ordinary application rows
+# Provision an account on its assigned shard
 
-The current checkout names the provisioning identity `AuthSubject { issuer, subject }`.
-Canic 0.244.0 and earlier expose it as `Account`. Updating the Rust type name
-preserves the published provisioning frame. The current User Directory adapter derives its hub-local routing key from the resource domain, issuer and subject. A fresh hub is required when moving from Root-owned account claims. Toko’s existing direct hub routing API keeps its subject key.
-
-## Durable hub routes in Canic 0.263.0
-
-Toko’s user hub assigns a shard with `routes::assign_shard` before it calls
-`provision_user`. To return a typed access refusal, append `Forbidden` to
-`UserHubError` and review the changed Wire reply baseline. Keep existing variants
-in order. In `apps/toko/user_hub/src/ops/mod.rs`, pass the check directly:
-
-```rust
-let placement = routes::assign_shard(USER_POOL, subject.into(), || auth.reauthorize())
-    .await
-    .map_err(|error| match error {
-        routes::ReservationError::Authorization(_) => Error::Forbidden,
-        routes::ReservationError::Placement(_) => Error::PlacementUnavailable,
-    })?;
-```
-
-Continue matching the successful `Placement` as before, including pending, full
-and growth refused. Only the assigned case can continue to shard provisioning.
-
-Toko’s discovery hub uses an attested project caller. Its `DiscoveryHubError` is
-a re-export of `DiscoveryShardError`, so append `Forbidden` to that shared enum
-and review the affected Wire baselines. In `ops::assign_shard`, accept
-`authorize: impl Fn() -> Result<(), DiscoveryHubError>` and return the inner error
-from `ReservationError::Authorization(error)`. Map `ReservationError::Placement(_)`
-to `DiscoveryHubError::Unavailable`. The endpoint can then use the same check
-both during assignment and immediately before dispatch to the cache shard:
-
-```rust
-let reauthorize = || attestation.reauthorize().map_err(|_| DiscoveryHubError::Forbidden);
-let shard = ops::assign_shard(wallet, &reauthorize).await?;
-reauthorize()?;
-```
-
-The installed Canic witness covers revocation during growth and recovery of
-the original allocation. In Toko’s installed `user_signup` and `discovery`
-suites, check the public typed reply and verify the refused request leaves the
-user profile or wallet association untouched.
-
-## Coordinated hub and shard update (Canic #61)
-
-In Toko’s `crates/toko/src/user/provisioning.rs`, add
-`type Refusal = ProvisionRefusal;` to `Users: Resource`. Derive Serde
-serialization and deserialization on Toko’s existing refusal enum. Include
-Wire schema evidence when building endpoint inspection or browser codecs.
-Keep the existing ULID, name validation, method name, limits and placement domain.
-
-- In the [shard handler](provisioning/provision_user.rs),
-  keep the parent guard, map a failed target check to `BindingConflict` and use
-  `user::provision(&binding, &request.data)?`. Return `Ok(binding)` only on success.
-- In the [hub handler](provisioning/register.rs),
-  pass `SendError::Progress` to the existing progress handler. Map
-  `SendError::Refused` into Toko’s existing `AccountError` before the ready transition.
-  This preserves Toko’s public registration reply.
+The User Directory example has two durable owners. The hub retains the route for the authenticated `(issuer, subject)`. The shard retains the user row. Canic supplies placement and verifies the acknowledgement. The application defines the resource domain, ID, data, refusal type and schema. Enable the `provisioning` feature on the actors. [Runnable hub](../../apps/examples/user-directory/hub/src/lib.rs) · [Runnable shard](../../apps/examples/user-directory/shard/src/lib.rs)
 
 ## Public API
 
-All names below live in `canic::sharding::provisioning`. Enable the existing
-`provisioning` feature on the actor graph. `Request`, `Binding`,
-and `Progress` keep their data shapes. The provisioning reply changes as described below.
+1. The hub calls `provisioning::place::<Users>(&auth, pool, retained_shard)`. A new account may request capacity. For a pending account, supply the original shard. Placement only looks up the retained route. A ready account can return locally under the required scope.
+2. After the await, check whether another registration already inserted the reservation. Only the winner allocates a new ID. Persist the account, shard, ID and any initial application data together before calling the shard. Retries send that original binding and payload.
+3. The shard authenticates its installed parent, checks `binding.check_target()`, and looks up the account. Insert on first use. A matching ID returns the original binding and preserves subsequent edits. A conflicting ID returns the application’s typed refusal.
+4. `assignment.send(&request)` checks the destination and allocation before dispatch, reauthorizes after suspension and verifies the returned binding and current allocation. Before marking the hub row ready, reload it and call `receipt.require_same(&retained_binding)`. Commit without another await.
 
-```rust
-pub async fn place<'a, R: Resource>(
-    auth: &'a Authorization,
-    pool: &'a str,
-    retained: Option<Principal>,
-) -> Result<Assignment<'a, R>, Progress>;
-
-impl<R: Resource> Assignment<'_, R> {
-    pub fn shard(&self) -> Principal;
-    pub async fn send(self, request: &Request<R::Id, R::Data>)
-        -> Result<Binding<R::Id>, SendError<R::Refusal>>;
-}
-
-impl<I> Binding<I> {
-    pub fn check_target(&self) -> Result<(), &'static str>;
-}
-impl<I: Eq> Binding<I> {
-    pub fn require_same(&self, retained: &Self);
-}
-```
-
-1. Validate the name synchronously, including on retries. An already-ready row
-   can return locally under the endpoint's write scope. Pass `&auth` to
-   `place`; it retains the scope declared on the endpoint. Supply the original shard for a pending row. That selects lookup
-   only. On a miss, the hub reserves a route locally, requesting capacity from Root only when needed.
-2. After placement, reuse the original row or reload the winner before inserting.
-   Generate `Ulid::generate_prand()` only in the missing-row branch. The unique
-   account lookup, insert and construction of the request execute without an
-   await. Send the stored ID, shard and initial name, even when the retry has
-   supplied a different name.
-3. `send` verifies the account and destination, checks the hub's retained slot,
-   generation and principal before dispatch and after the receipt, and rechecks
-   the session after suspension. Its successful result has already matched the
-   original request. Reload the local reservation, call `receipt.require_same`
-   and update that row synchronously. Keep the interval between verification
-   and the database write free of awaits.
-4. At the shard, check `binding.check_target()` before touching the database.
-   Validate the initial name even on replay. Match the immutable ID for the
-   bound account. Insert only when the unique lookup misses. A matching retry
-   acknowledges the original binding without replacing the current profile.
-
-The user-directory example reads its unique issuer/subject indexes through IC DB’s generated keys. Its schema tests check that the largest route and user rows fit in 1 KiB. Applications own their row budgets and lookup policy. The placement
-and transport APIs take no schema, database handle, callback or field names.
-
-| Outcome | What the handler can establish |
+| Outcome | Hub action |
 | --- | --- |
-| `PlacementPending` | Root reports an in-progress claim or busy creation. |
-| `ProvisionPending` | A reservation exists and the shard call produced no usable acknowledgement. Retry its original binding and payload. |
-| `SendError::Refused(reason)` | The shard returned the application refusal and the hub reverified the allocation. Propagate the reason and leave the reservation pending. |
-| `PoolFull` | The approved pool's capacity is exhausted. |
-| `PlacementUnavailable` | Root or the original target/allocation could not be verified. Preserve any pending reservation. |
-| `Ready` | An existing ready row was read, or the matching reservation was confirmed. |
-
-A conflicting decoded acknowledgement or lost write authority traps. The pending
-reservation survives. Controller membership does not authorize signup.
+| `PlacementPending` or `PoolFull` | Report pending creation or exhaustion of the approved capacity. |
+| `PlacementUnavailable` | Keep the pending reservation. The original target or allocation could not be verified. |
+| `ProvisionPending` | The shard may have committed. Retry the original binding and payload. |
+| `SendError::Refused(reason)` | Propagate the shard’s application refusal and keep the reservation pending. |
+| Matching acknowledgement | Confirm the original row. A conflicting acknowledgement or lost write authority traps. |
 
 ## Compatibility and qualification
 
-The shard reply changes from a bare binding to `Result<Binding<Id>, Resource::Refusal>`.
-Rebuild both ends and regenerate clients or manifests that decode it. Quiesce
-signups during the coordinated change. An undecodable mixed-version reply is
-uncertain even if the shard committed. Requests, method names/IDs, budgets, placement key (domain plus length-prefixed issuer and
-subject), HRW selector, install envelopes, fleet configuration, database leases,
-schemas and stored row bytes are unchanged. Toko continues to use a native ULID
-in its database and provisioning contract.
+The current shard reply is `Result<Binding<Id>, Resource::Refusal>`. A hub expecting the older bare binding can lose the acknowledgement even if the shard committed. Coordinate both actors and their clients when changing this contract. Moving Root-owned claims to hub-local routing requires a fresh hub. The [historical Toko migration](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/demos/provisioning.md) records the application-specific payloads, error mapping and tested predecessor.
 
-From Canic with a prepared local simulator:
+With prepared PocketIC, run the native routing checks and installed User Directory cases:
 
 ```sh
 cargo test --locked -p canic --features provisioning sharding::
 bash scripts/dev/test-store.sh user-directory
-bash scripts/dev/test-store.sh sharding
 ```
 
-The installed User Directory test runs a real Root, hub and two managed shards.
-It checks overlapping registrations, bounded capacity, independent Auth, a
-stopped shard, retry while Root is stopped and replay with a pending hub and a populated
-shard. The replay leaves the shard's stable memory byte-for-byte unchanged.
-A conflicting row on the real shard returns the typed refusal through the hub and preserves both stores. A controlled responder at the disposable shard then returns a wrong ID and,
-separately, the correct ID after logout. Neither response changes the pending
-hub. The native IC DB test also reopens a populated record after editing its
-name and checks a stale local confirmation against the winning reservation.
-
-### Disposable Toko rehearsal
-
-Before typed refusals, in a separate copy of Toko at `3ea25ea2d48d9c47356c99a8c585a7120e9506e3`, both role libraries
-compiled natively and as IC Wasm. The installed `signup` and `user_shard`
-cases passed on fresh installations and using these copied predecessor Wasms:
-
-| Role | Original SHA-256 |
-| --- | --- |
-| Hub | `4cda0d86c2dac8399f209759c437c8b870a32c479b879942994150da384fe988` |
-| Shard | `c9bf11a2f6168eee07881c004f0779b32c933e6520676593a4cd01b4fc8c464b` |
-
-The rehearsal extended signup with the direct parent retry after rename
-described below. The private profile still contained “Alice B” and the shard
-stable bytes were identical. It used Toko's prepared Root, Store and fixture
-issuer Wasms on PocketIC. Real Internet Identity login and production rollout
-remain separate qualification paths.
-
-### Run in Toko after migration
-
-The typed reply is in the local Canic checkout. For a local trial, select a compatible workspace version in both manifests and add this override at the workspace roots (paths relative
-to the manifest), then reconcile both lockfiles with Cargo and verify the
-resolved `canic` source with `cargo tree -i canic` in each workspace.
-
-```toml
-# toko-new/Cargo.toml
-[patch.crates-io]
-canic = { path = "../canic/crates/canic" }
-
-# toko-new/qualification/Cargo.toml (separate workspace)
-[patch.crates-io]
-canic = { path = "../../canic/crates/canic" }
-```
-
-From Toko's root with the prepared simulator, first copy the two original Wasms
-to an external predecessor directory before rebuilding. Run with the new actors,
-then repeat against the populated predecessor path.
-
-```sh
-export IC_TESTKIT_SERVER_DIRECTORY="$(cd ../canic && pwd)/target/qualification/server/prepared"
-cargo test --locked -p user_hub -p user_shard
-make test-signup test-user-shard
-TOKO_PREDECESSOR_FLEET_DIR=/absolute/path/to/predecessor make test-signup test-user-shard
-```
-
-Keep the rename/replay regression in Toko's installed signup suite. After Alice
-renames her profile, send the original `Provision<Users>` request from the hub
-to her shard, assert the returned binding and compare both her current name and
-the shard's stable bytes. A repeat call to a ready hub can return locally and
-does not exercise this shard branch. Toko owns the final adoption run with its
-selected lockfiles, actual predecessor Wasms and private account assertions.
+The installed cases exercise competing registrations, refusal from the assigned shard, lost acknowledgement, and logout during a pending call. An exact retry against a populated shard must preserve its stable bytes. [Qualification and expected outcomes](../../qualification/README.md#provision-an-account-on-its-assigned-shard)
 
 ### Project-funded singleton ledgers
 

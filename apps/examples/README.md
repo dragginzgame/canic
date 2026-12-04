@@ -32,7 +32,7 @@ canic fleet call --app counter --fleet local --canister counter --identity anony
 canic fleet stop --app counter --fleet local
 ```
 
-Repeat the start command to resume. For any other runnable example, replace `counter` in the start and show commands with `asset-library`, `metrics`, `miner-pool`, `notebook` or `user-directory`. Project Board is a design only.
+Repeat the start command to resume. For any other runnable example, replace `counter` in the start and status commands with `asset-library`, `metrics`, `miner-pool`, `notebook` or `user-directory`. Project Board is a design only.
 
 Restart reuses the simulator, installed principals and journal. Miner Pool authorizes up to four worker allocations and 4 trillion cycles in total acquisition charges, with no expiry. User Directory keeps its original seven-day shard approval across restarts. The Asset Library assigns the selected operator one catalog user and the manager role. The installed two-user qualification exercises ownership using two separate signers.
 

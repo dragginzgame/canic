@@ -32,7 +32,7 @@ inputs. Each runner selects its own cases and features.
 
 ## Managed local startup
 
-The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. Toko Tooling 0.47.1 selects ICP CLI 1.9.0 for Linux x86-64 and Apple silicon macOS. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
+The CLI test `cargo test --locked -p canic-cli --test local_start` checks anonymous-operator refusal and early frontend-port conflicts. The [installed tool catalog](../vendor/toko-tooling/ci/ic-tools.tsv) pins the ICP CLI for Linux x86-64 and Apple Silicon. Run `make install-ic-tools` and `make ic-tools-check` to prepare and verify the default signer. The product CI matrix runs `bash scripts/ci/test-local-signer.sh` on both hosts. It creates a disposable local ICP identity, uses the default signer for installation, stops and restarts the same fleet, and compares the signed requests and canister IDs. For a disposable local fleet, run `canic fleet start`, stop the fleet, and repeat startup with the same operator. For the managed Toko browser run, prepare the app fixture, start the fleet with the selected ICP operator, and sign in through Internet Identity. Toko’s browser test covers explicit operator nomination, project creation and recovery after the signing window expires. See the [Toko signup instructions](https://github.com/dragginzgame/toko#try-local-signup) and [local qualification evidence](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#managed-toko-local-startup-and-sign-in--2026-11-29).
 
 ## Root-managed peer installation and recovery
 
@@ -257,8 +257,7 @@ separately checks acknowledged membership and removal of retired children.
 The [hub](../apps/examples/user-directory/hub/src/lib.rs) and
 [shard](../apps/examples/user-directory/shard/src/lib.rs) are the runnable
 implementation. Run `bash scripts/dev/test-store.sh user-directory` with the
-prepared simulator. For Toko's existing payload, storage layout, exact migration
-and test commands, see the [provisioning migration](../docs/demos/provisioning.md).
+prepared simulator. See the [provisioning contract](../docs/demos/provisioning.md) for the hub and shard retry rules.
 
 The scoped reads and async registration use the handler-local `auth` identity.
 With a conflicting account ID on the installed shard, registration returns
@@ -293,9 +292,7 @@ mainnet work or existing-Root layout migration is qualified. Fresh Roots persist
 
 Use fresh backing for Auth, Blob and Wasm Store with these releases. Re-enroll Auth receivers and obtain new browser credentials.
 
-Both workspaces select Wire 0.34.6 for Canic and Auth Wire 0.54.0 for its Auth endpoints. Blob endpoints use the typed Blob Wire 0.118.2 contracts. Both workspaces select Storage 0.80.8. Auth 0.57.2, Blob Storage 0.118.2
-and the current DB witness consume leases from the same application bootstrap. The
-separate Wasm Store 0.15.0 uses Wire 0.34.1 from its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
+The [product lockfile](../Cargo.lock) selects the runtime suppliers. The [qualification lockfile](Cargo.lock) selects the tested integrations. Auth, Blob and the DB witness use leases from the application’s storage bootstrap. The separately built Store uses its packaged lockfile. Canic’s shared closed-core encoder is checked against the previous projection for both frame directions, payloads and resource-limit errors. Refusal tests reconstruct the positional frames their frozen Wasms accept. Stable Auth
 receivers and the qualification issuer pass the IC canister version to
 the supplier when sealing and reopening their checkpoints.
 
@@ -376,31 +373,7 @@ live in [qualification history](https://github.com/dragginzgame/canic/blob/00462
 
 ## Management-effect boundaries
 
-These installed PocketIC experiments ask whether the management owner can retain
-creation, funding and artifact evidence across traps and owner upgrades. They use
-the published Platform runtime and real local management calls. These are
-qualification fixtures, not a deployable Canic runtime or the Hello World CLI.
-
-From the repository root, after the normal development tool preparation:
-
-```sh
-rustup target add wasm32-unknown-unknown --toolchain 1.100.0
-cargo fetch --locked --manifest-path qualification/Cargo.toml
-make qualification-setup
-make effect-test
-```
-
-`qualification-setup` selects the registry’s `ic-testkit-server` CLI from the qualification lockfile. It checks an existing bundle offline or explicitly prepares Testkit’s authenticated PocketIC bundle
-under `target/qualification/server/prepared`. Tests only check that prepared bundle; they never
-download a server. An already prepared bundle can be selected with
-`IC_TESTKIT_SERVER_DIRECTORY=/absolute/path make effect-test`. Tests need permission
-to bind a local loopback port. They create isolated local instances, use synthetic
-cycles, and close each instance after its case. No mainnet endpoint or signer is
-configured.
-
-The runner builds the probe and selects its Wasm from Cargo artifact messages.
-It first checks that maximum retained evidence fits the Wire status contract,
-then runs five installed creation scenarios:
+After `make qualification-setup`, run `make effect-test` for creation, funding and executor maintenance, or `make effect-maintenance-test` for maintenance alone. The probe uses synthetic cycles on a local simulator. It checks that maximum retained evidence fits the Wire status frame and exercises five commit boundaries.
 
 | Scenario | Observation required |
 | --- | --- |
@@ -410,104 +383,17 @@ then runs five installed creation scenarios:
 | Commit principal, then trap in a separate self-call | Principal and original outcome survive; replay returns that evidence without creating another child |
 | No injected fault | Creation evidence and controller assignment are retained; replay has no creation effect |
 
-Each executor admits at most one creation and attaches 2 trillion synthetic
-cycles. The harness bootstraps it with PocketIC's default 100 trillion cycles.
-The reported executor balance decrease includes transferred cycles and execution
-charges; it is not a measurement of consumed cost alone or a mainnet quote.
-Uncertain attempts retain their full attachment as exposure and cannot reset it.
+The creation probe attaches 2T cycles. The funding probe deposits up to 1T into a live or deleted recipient. On rejection it retains the code and refund. A lost callback keeps the original exposure reserved. The harness uses independent counts, controllers and balances to detect duplicate effects. The executor may reconcile only from its own admissible evidence.
 
-PocketIC subnet counts and controller inspection are independent test oracles.
-They are not supplied to the executor to reconstruct a lost result. A child can
-exist while its principal is absent from the executor's committed evidence.
-The fixture deliberately demonstrates that blocked window rather than guessing
-the principal or automatically retrying.
-
-The funding experiment repeats the five interruption windows for both an empty
-live recipient and a deleted recipient on the same subnet. The latter produces
-a management rejection and refunds the attachment. Each fresh executor admits
-one deposit of at most 1 trillion synthetic cycles, retaining the destination,
-amount and exact management request. Successful callbacks retain completion with
-zero refund; rejecting callbacks retain their raw reject code and matching refund.
-Any unrefunded rejection exposure stays reserved. A retained result is returned
-on identical replay; an uncertain attempt stays blocked. Changed destinations
-or amounts cannot overwrite either slot state, including a fully refunded rejection.
-
-Independent recipient balances prove whether a second credit occurred. Executor
-balance changes help check physical refunds, but neither balance is accepted by
-the probe as operation evidence. A lost callback stays blocked even when the
-harness can see the transfer or refund. Separate admission cases check zero and
-excessive amounts, malformed principals and unauthorized callers, followed by a
-valid deposit to prove invalid commands did not consume the slot. Creation and
-funding use independent test slots; this is not a shared product allowance policy.
-
-The maintenance rehearsal uses two different executables with the same journal
-format. It captures both journals outside the executor, stops it, injects a trap
-after the candidate restores and writes stable memory, and restarts the surviving
-executable. It then performs a successful upgrade and repeats the failure with
-populated stable memory. Module identity, controller graph and exact journals
-must survive each failed upgrade; the successful upgrade must select the changed
-executable without resetting outstanding exposure. Replaying commands must create
-no extra child or deposit. Cases cover an empty slot, retained successes, a
-retained rejection/refund, lost callback evidence and failure in later work.
-An unauthorized principal must be unable to upgrade the executor.
-
-Run just that rehearsal with `make effect-maintenance-test`. `make effect-test` includes
-it alongside the creation/funding boundary cases. The runner builds both Wasms
-and saves their separate inputs under `target/effects/` before executing the tests.
-The checkpoint stores each journal in its existing bounded Wire frame, using
-one 64 KiB stable page through Platform Runtime. This isolated test owns that
-raw backing; it does not qualify a production `ic-storage` integration. Existing
-heap-only probes are not upgrade inputs: the harness installs fresh executors.
-
-These cases qualify a maintenance window after message executions have settled,
-including uncertain effects left by failed callbacks. They do not qualify
-upgrading with callbacks in flight, schema migration, unconditionally trapping
-pre-upgrade hooks, host crash recovery, governance, ledger-based funding, artifact
-availability during operator absence or mainnet executor maintenance. The host
-harness retains observations in memory, not a durable operator journal. Those
-remain separate proofs. The continuation is an actual self-call; an ordinary
-Rust-only `await` is not a commit boundary.
+The maintenance case stops the executor after messages settle, attempts a trapping upgrade and then installs a compatible successor. Both journals, identities, controllers and outstanding exposure must survive. Replaying the original approval must neither create another child nor credit the recipient twice. These cases use fresh executors and a fixture-owned stable page. Production Storage migration and upgrades with callbacks in flight require separate coverage.
 
 ## Artifact custody without the operator
 
-Run `make artifact-custody-test` after the same preparation. This separate fixture
-keeps the preceding creation/funding probe unchanged. It builds the actual Hello
-World worker and two executor executables from Cargo artifact records. The
-controller approves one exact target, uncompressed Wasm hash, retained module,
-dispatch time and interruption mode; invalid hashes, oversized uploads and
-unauthorized callers cannot consume the slot. An admitted approval cannot be
-replaced, even after a rejection or unknown outcome.
+Run `make artifact-custody-test` with prepared PocketIC. An executor retains one approval binding the worker principal, Wasm, module hash and dispatch time. After the executor upgrades, a timer uploads one chunk and installs the worker while the operator is absent.
 
-The executor survives a failed upgrade and a successful upgrade before dispatch.
-With no subsequent operator command, a test-only heartbeat uploads the retained
-bytes to its own IC-managed chunk store and calls `install_chunked_code` on an
-existing empty worker. This fixture qualifies the on-chain chunked API selected
-during the initial experiment; current supplier versions are pinned by Cargo.lock. It uses
-one chunk and adds no Store canister. Direct host installation remains the CLI
-baseline; this is not a second product deployment engine.
+The four cases cover success, lost upload and install callbacks, and refusal to overwrite installed code. A lost upload stays blocked even when the harness sees the chunk. A lost install can reconcile from module hash and sole-controller evidence. Exact replay must preserve the attempt count.
 
-Four installed cases cover success, a lost upload callback, a lost installation
-callback and refusal to install over existing code. A later executor upgrade
-must preserve the original request commitments and attempt counts. A lost upload
-callback remains blocked, even when the test oracle can see the stored chunk.
-A lost install callback can be reconciled through the management API's module
-hash and sole-controller evidence, without reinstalling or claiming that the
-original callback was retained. Worker canister versions independently check
-that rejected installs and repeated approvals did not replace code again.
-
-The fixture limits artifacts to 64 KiB. Its checkpoint owns raw stable backing
-only within this experiment; the provider chunk store is separately measured.
-Neither proves production Storage integration, a production scheduling policy,
-multi-chunk handling, chunk cleanup, callback-in-flight upgrades, application
-readiness or a mainnet cost estimate. The worker is pre-created by the harness.
-Product Root/growth fixtures separately qualify combined creation, installation,
-readiness, maintenance and fleet views; this probe does not replace those tests.
-The CLI's initial JSON/HTML inventory is separately exercised by `make journey-test`
-against two greeting deployments, an uncertain upgrade and a stopped provider.
-
-Focused checks are `make artifact-custody-clippy` and `make artifact-custody-doc`.
-The aggregate `make ci` includes the artifact experiment separately from
-`make effect-test`.
+The fixture uses a pre-created worker, the artifact bound declared by `canic_artifact_probe::MAX_WASM_BYTES` and raw stable backing. Use the Root and Store suites for production custody, multi-chunk publication and child readiness. Run `make artifact-custody-clippy` and `make artifact-custody-doc` for the probe’s static checks.
 
 ## Checks and evidence
 
@@ -574,7 +460,7 @@ mixed-lifecycle fixture by naming its application queries and updates, preservin
 their guards and reply budgets, and mounting inspection only if the fixture
 exercises that query. The installed Canic witness demonstrates these steps.
 
-The current witness selects IC DB and its schema macros at 0.52.2. Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
+Each DB-backed role selects one engine. The db-roles integration checks the mounted exports and runs a generated client against the installed catalog. It compares both directions of the original identifier and cursor frames, then uses the returned continuation to read the next catalog row. Run it with Node.js 24 and prepared PocketIC. The cursor query doubles the default byte budget for requests and replies while inheriting the allocation, node and depth limits.
 
 ```sh
 make qualification-setup

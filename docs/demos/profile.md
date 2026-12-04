@@ -21,28 +21,11 @@ make profile-clippy
 make profile-doc
 ```
 
-These are qualification commands, not application setup. The selected Storage
-0.76 migration still blocks the persistent cases. Test scripts select the
-qualification manifest explicitly when building profile artifacts and the private
-client; they continue using the normal product CLI for deployment effects.
+The profile suite builds the private worker, entry and client from the qualification workspace. See the [Storage qualification](../../qualification/README.md#storage-080-adoption) for current reopen coverage and predecessor restrictions.
 
-## Current mainnet demo
+## Historical profile fleet
 
-This heading retains the historical link target; the profile fleet is retired.
-Its four original identities and tree are preserved in
-[`qualification/fixtures/profile/canic.toml`](../../qualification/fixtures/profile/canic.toml).
-The journal resolves to the same repository-root `.canic` directory. For explicit
-read-only inspection from the repository root:
-
-```sh
-canic fleet show --config qualification/fixtures/profile/canic.toml
-canic fleet status --config qualification/fixtures/profile/canic.toml
-```
-
-No canister has been stopped, deleted, reassigned or reinstalled by retirement.
-Existing journals, approval digests and controller authority remain unchanged.
-The [qualification history](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#profile-mainnet-deployment-and-preservation)
-retains the actual deployment and preservation evidence.
+The [retired fleet declaration](../../qualification/fixtures/profile/canic.toml) retains the original bindings. The [deployment record](https://github.com/dragginzgame/canic/blob/004623bd955a18d4bcb8ac2f79aa5a514162b12b/docs/qualification/history.md#profile-mainnet-deployment-and-preservation) gives the observed mainnet results.
 
 ## Store-backed profile fleet
 

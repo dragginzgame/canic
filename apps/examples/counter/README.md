@@ -41,7 +41,7 @@ canic fleet status --app counter --fleet practice --serve --port 0
 Use `--fleet practice` for calls to that fleet.
 
 Both calls return the same stored value. A compatible upgrade preserves it.
-[Local session and upgrade instructions](../../../docs/demos/demo.md)
+[Installed upgrade and snapshot checks](../../../docs/demos/demo.md#installed-qualification)
 
 ## Compare fleets with and without a Coordinator
 
