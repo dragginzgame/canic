@@ -101,6 +101,13 @@ pub(crate) fn put(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 pub(crate) fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
+    read_with_identity(path, limit).map(|(bytes, _)| bytes)
+}
+
+pub(crate) fn read_with_identity(
+    path: &Path,
+    limit: usize,
+) -> Result<(Vec<u8>, ic_host_artifacts::Identity)> {
     if path.as_os_str().as_encoded_bytes().ends_with(b"/") {
         return Err(Error::Invalid("record requires a file name".into()));
     }
@@ -131,9 +138,7 @@ pub(crate) fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
             limit: limit as u64,
         }));
     }
-    let (bytes, _) = ic_host_artifacts::read(file, ic_host_artifacts::Length::AtMost(limit as u64))
-        .map_err(supplier)?;
-    Ok(bytes)
+    ic_host_artifacts::read(file, ic_host_artifacts::Length::AtMost(limit as u64)).map_err(supplier)
 }
 
 pub(crate) fn json<T: DeserializeOwned>(path: &Path) -> Result<T> {

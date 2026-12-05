@@ -17,6 +17,34 @@ release_metadata_regular() {
     [[ -f "$root/$path" ]]
 }
 
+# shellcheck disable=SC2329 # Invoked by the transaction's EXIT trap.
+release_metadata_rollback() {
+    local status="$1" scratch="$2" path
+    shift 2
+    trap - EXIT INT TERM
+    [[ "$status" != 0 ]] || status=1
+    for path in "$@"; do
+        if release_metadata_regular . "$path" &&
+            release_metadata_regular "$scratch/original" "$path" &&
+            cp -p -- "$scratch/original/$path" "./$path"; then
+            continue
+        fi
+        printf 'Metadata restoration failed: %s\n' "$path" >&2
+        status=1
+    done
+    printf 'Failed preparation; originals retained: %s\n' "$scratch" >&2
+    exit "$status"
+}
+
+# Bash 3.2 unwinds function locals before EXIT on explicit failure. Bind
+# recovery paths when arming the trap and read the exit status when it fires.
+release_metadata_arm_rollback() {
+    local paths
+    printf -v paths ' %q' "$@"
+    # shellcheck disable=SC2064 # The quoted path arguments must expand now.
+    trap 'release_metadata_rollback "$?"'"$paths" EXIT
+}
+
 # Run in a subshell so traps never replace the adapter's traps. RENDER receives
 # original and candidate roots; CHECK receives no arguments and reads the working
 # payload. Both callbacks must propagate failures explicitly (or be executables).
@@ -28,7 +56,7 @@ release_metadata_prepare() (
     [[ $# -ge 4 ]] || exit 2
     local template="$1" render="$2" check="$3" file other scratch
     shift 3
-    local selected=() installed=false complete=false
+    local selected=()
     for file in "$@"; do
         release_metadata_regular . "$file" || exit 1
         for other in ${selected[@]+"${selected[@]}"}; do
@@ -38,33 +66,7 @@ release_metadata_prepare() (
     done
     scratch="$(mktemp -d "$template")" || exit $?
     printf 'Release preparation originals retained: %s\n' "$scratch" >&2
-    # Traps retain even partial backups. Installation begins only after all
-    # selected originals and all candidates have been admitted successfully.
-    # shellcheck disable=SC2329 # Invoked by the EXIT trap in this subshell.
-    release_metadata_finish() {
-        local status=$? path
-        trap - EXIT INT TERM
-        if [[ "$complete" == true ]]; then
-            rm -rf -- "$scratch" || status=$?
-        else
-            [[ "$status" != 0 ]] || status=1
-            if [[ "$installed" == true ]]; then
-                for path in "${selected[@]}"; do
-                    if release_metadata_regular . "$path" &&
-                        release_metadata_regular "$scratch/original" "$path" &&
-                        cp -p -- "$scratch/original/$path" "./$path"; then
-                        :
-                    else
-                        printf 'Metadata restoration failed: %s\n' "$path" >&2
-                        status=1
-                    fi
-                done
-            fi
-            printf 'Failed preparation; originals retained: %s\n' "$scratch" >&2
-        fi
-        exit "$status"
-    }
-    trap release_metadata_finish EXIT
+    release_metadata_arm_rollback "$scratch"
     trap 'exit 130' INT
     trap 'exit 143' TERM
     mkdir "$scratch/original" "$scratch/candidate" || exit $?
@@ -81,7 +83,7 @@ release_metadata_prepare() (
         release_metadata_regular . "$file" || exit 1
         cmp -- "./$file" "$scratch/original/$file" || exit $?
     done
-    installed=true
+    release_metadata_arm_rollback "$scratch" "$@"
     for file in "${selected[@]}"; do
         cp -- "$scratch/candidate/$file" "./$file" || exit $?
     done
@@ -92,5 +94,6 @@ release_metadata_prepare() (
         release_metadata_regular . "$file" || exit 1
         cmp -- "$scratch/candidate/$file" "./$file" || exit $?
     done
-    complete=true
+    trap - EXIT INT TERM
+    rm -rf -- "$scratch"
 )

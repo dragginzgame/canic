@@ -353,6 +353,7 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
             &Store::open(&dir.join("journal")).unwrap(),
             &id,
             &value,
+            &[],
             &mut value.root.clone()
         )
         .unwrap()
@@ -1089,8 +1090,6 @@ component = "shard"
 root = "root"
 store = "store"
 release = { name = "shard", version = "1" }
-keys_per_shard = 10000
-max_shards = 2
 creation_budget = 2000000000000
 expires_at_ns = 9000000000000000000
 "#,

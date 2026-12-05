@@ -92,44 +92,49 @@ impl AppConfig {
                 target.template
             ))
         })?;
-        let mut slots = self.canisters.clone();
-        slots.retain(|name, slot| {
-            if matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store")) {
-                return true;
-            }
-            let mut ancestor = Some(name);
-            while let Some(key) = ancestor {
-                if template.services.contains(key) {
-                    return true;
-                }
-                ancestor = self.canisters.get(key).and_then(|c| c.parent.as_ref());
-            }
-            false
-        });
+        let slots: BTreeMap<_, _> = self
+            .canisters
+            .iter()
+            .filter(|(name, slot)| {
+                matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
+                    || std::iter::successors(Some(*name), |key| {
+                        self.canisters.get(*key)?.parent.as_ref()
+                    })
+                    .any(|ancestor| template.services.contains(ancestor))
+            })
+            .map(|(name, slot)| (name.clone(), slot.clone()))
+            .collect();
         let root = slots
             .iter()
             .find(|(_, c)| c.canister_type.as_deref() == Some("root"))
             .ok_or_else(|| Error::Invalid("missing supplied Root".into()))?
             .0
             .clone();
-        let mut declaration = fleet.clone();
-        declaration.routing_groups.clear();
-        declaration.subnets.clear();
-        declaration.initial_subnet = None;
-        declaration.standby_pool.clone_from(&target.standby_pool);
-        declaration.auth.clone_from(&target.auth);
-        declaration.policy = target.policy.clone();
-        declaration.policy.routing_services = fleet
-            .routing_groups
-            .values()
-            .filter(|group| group.template == target.template)
-            .map(|group| group.service.clone())
-            .collect();
-        declaration.policy.subnet_instance = Some(instance.to_owned());
-        declaration
-            .policy
-            .coordinator
-            .clone_from(&fleet.policy.coordinator);
+        let mut declaration = FleetDeclaration {
+            subnets: BTreeMap::new(),
+            routing_groups: BTreeMap::new(),
+            initial_subnet: None,
+            canisters: fleet.canisters.clone(),
+            network: fleet.network.clone(),
+            journal: fleet.journal.clone(),
+            local_placement_window_secs: fleet.local_placement_window_secs,
+            local_frontend: fleet.local_frontend.clone(),
+            local_fixture: fleet.local_fixture.clone(),
+            lifetime: fleet.lifetime,
+            auth: target.auth.clone(),
+            standby_pool: target.standby_pool.clone(),
+            policy: FleetPolicy {
+                routing_services: fleet
+                    .routing_groups
+                    .values()
+                    .filter(|group| group.template == target.template)
+                    .map(|group| group.service.clone())
+                    .collect(),
+                subnet_instance: Some(instance.to_owned()),
+                coordinator: fleet.policy.coordinator.clone(),
+                ..target.policy.clone()
+            },
+        };
         declaration.canisters.insert(
             root,
             CanisterBinding {
@@ -240,7 +245,9 @@ impl AppConfig {
         let (projected, config) = self.project_instance(declaration, instance)?;
         Ok(SelectedFleet {
             config: projected.resolve(&config)?,
-            ..fleet.clone()
+            frontend_port: fleet.frontend_port,
+            app: fleet.app.clone(),
+            fleet: fleet.fleet.clone(),
         })
     }
 }

@@ -3,7 +3,7 @@
     "file": "qualification/Cargo.toml",
     "rule": "cargo-exact",
     "subject": "ic-relay",
-    "value": "=0.2.7",
+    "value": "=0.2.9",
     "reason": "Peer recovery qualification fixes the registry release so both installed peers and the request generator use the same reviewed Relay frames.",
     "evidence": "qualification/README.md"
   }

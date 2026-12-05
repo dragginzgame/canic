@@ -304,8 +304,8 @@ async fn create_for_issued_row(
     Ok(outcome)
 }
 
-pub(in crate::engine) fn created_for_service(slot: ChildId) -> bool {
-    STATE.with_borrow(|s| s.as_ref().unwrap().pools.created_for_service(slot))
+pub(in crate::engine) fn needs_service_top_up(slot: ChildId, target: u64) -> bool {
+    STATE.with_borrow(|s| s.as_ref().unwrap().pools.needs_service_top_up(slot, target))
 }
 
 pub(in crate::engine) fn claimed(slot: ChildId) -> Option<Principal> {

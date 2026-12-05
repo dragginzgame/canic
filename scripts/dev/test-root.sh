@@ -31,16 +31,13 @@ git init --quiet "$scratch"
 cargo fmt --all --manifest-path "$scratch/project/Cargo.toml" -- --check
 cargo clippy --locked --manifest-path "$scratch/project/Cargo.toml" --target wasm32-unknown-unknown -- -D warnings
 cp -- "$scratch/project/artifacts/app.wasm" target/root/app.wasm
-"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --features greeting-v2 > target/root/app-v2.json
-cp -- "$(jq -r .wasm target/root/app-v2.json)" target/root/app-v2.wasm
+"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --features greeting-v2 --output target/root/app-v2.wasm > target/root/app-v2.json
 "$cli" artifact build --json --package canic-coordinator --output target/root/coordinator.wasm > target/root/coordinator.json
 cp -- "$scratch/project/artifacts/root.wasm" target/root/root.wasm
 cp -- "$scratch/project/artifacts/wasm_store.wasm" target/root/store.wasm
-"$cli" artifact build --json --package ic-wasm-store --features maintenance-candidate > target/root/store-maintenance.json
-cp -- "$(jq -r .wasm target/root/store-maintenance.json)" target/root/store-maintenance.wasm
+"$cli" artifact build --json --package ic-wasm-store --features maintenance-candidate --output target/root/store-maintenance.wasm > target/root/store-maintenance.json
 bash scripts/dev/prepare-root-maintenance-fixture.sh target/root/root.wasm target/root/maintenance.wasm
-"$cli" artifact build --json --package canic-root --features fault-injection > target/root/faults.json
-cp -- "$(jq -r .wasm target/root/faults.json)" target/root/faults.wasm
+"$cli" artifact build --json --package canic-root --features fault-injection --output target/root/faults.wasm > target/root/faults.json
 "$cli" artifact build --package canic-directory-witness --manifest qualification/Cargo.toml --output target/root/directory.wasm --json > target/root/directory.json
 # Exact profile-free selections avoid building unrelated historical applications.
 # All other filters retain the complete preparation contract.
@@ -54,15 +51,11 @@ fi
 if "$profile"; then
 for item in 'canic-profile-manager profile-manager' 'canic-profile-worker profile-worker'; do
     read -r package output <<< "$item"
-    "$cli" artifact build --json --package "$package" --manifest qualification/Cargo.toml > "target/root/$output.json"
-    cp -- "$(jq -r .wasm "target/root/$output.json")" "target/root/$output.wasm"
+    "$cli" artifact build --json --package "$package" --manifest qualification/Cargo.toml --output "target/root/$output.wasm" > "target/root/$output.json"
 done
-"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-worker --features profile-v2 > target/root/profile-worker-v2.json
-cp -- "$(jq -r .wasm target/root/profile-worker-v2.json)" target/root/profile-worker-v2.wasm
-"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-manager --features maintenance-candidate > target/root/profile-maintenance.json
-cp -- "$(jq -r .wasm target/root/profile-maintenance.json)" target/root/profile-maintenance.wasm
-"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-manager --features fault-injection > target/root/profile-faults.json
-cp -- "$(jq -r .wasm target/root/profile-faults.json)" target/root/profile-faults.wasm
+"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-worker --features profile-v2 --output target/root/profile-worker-v2.wasm > target/root/profile-worker-v2.json
+"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-manager --features maintenance-candidate --output target/root/profile-maintenance.wasm > target/root/profile-maintenance.json
+"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-manager --features fault-injection --output target/root/profile-faults.wasm > target/root/profile-faults.json
 fi
 CANIC_CLI="$cli" cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test root -- --nocapture "$@"
 printf 'Generated starter retained at %s/project\n' "$scratch"

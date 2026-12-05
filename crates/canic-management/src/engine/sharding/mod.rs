@@ -51,7 +51,6 @@ fn shard_index(slot: ChildId) -> usize {
 struct Ledger {
     ordinals: Vec<ChildId>,
     approval: ShardPool,
-    increases: Vec<u8>,
     generations: [Option<[u8; 32]>; SLOT_COUNT],
     principals: [Option<String>; SLOT_COUNT],
 }
@@ -197,13 +196,7 @@ impl Pools {
     }
 
     fn shard_slots(&self, ledger: &Ledger) -> Vec<ChildId> {
-        let limit = usize::from(
-            ledger
-                .increases
-                .last()
-                .copied()
-                .unwrap_or(ledger.approval.max_shards),
-        );
+        let limit = usize::from(self.pool_limit().min(stored::MAX_SHARDS));
         let mut slots: Vec<_> = ledger.allocated_slots().collect();
         let free = limit.saturating_sub(slots.len());
         slots.extend(
@@ -251,8 +244,7 @@ impl Pools {
                     .as_ref()
                     .expect("scheduled approval")
                     .creation_cycles;
-                if cycles == CREATION_CYCLES
-                    || self.created_for_service(slot)
+                if !self.needs_service_top_up(slot, cycles)
                     || self.startup_deposits.contains_key(&slot)
                 {
                     u128::from(cycles)
@@ -267,6 +259,10 @@ impl Pools {
         self.reservations
             .get(&slot)
             .map(|(terms, _)| terms.creation.creation_cycles)
+    }
+
+    fn needs_service_top_up(&self, slot: ChildId, target: u64) -> bool {
+        target != CREATION_CYCLES && !self.created_for_service(slot)
     }
 
     fn created_for_service(&self, slot: ChildId) -> bool {
@@ -317,7 +313,7 @@ impl Pools {
 }
 
 fn valid_limits(a: &ShardPool) -> bool {
-    (1..=stored::MAX_SHARDS).contains(&a.max_shards) && !a.pool.is_empty() && a.pool.len() <= 64
+    !a.pool.is_empty() && a.pool.len() <= 64
 }
 
 // The approved parent and Root must agree through every recognized envelope.
@@ -450,9 +446,7 @@ pub fn configure(a: ShardPool) -> Result<(), Refusal> {
         budget,
         |state, a| {
             let pools = &state.pools;
-            if a.max_shards > pools.pool_limit()
-                || pools.workers.values().any(|w| !compatible(a, &w.grant))
-            {
+            if pools.workers.values().any(|w| !compatible(a, &w.grant)) {
                 return Some(Err(Refusal::Binding));
             }
             if let Some(l) = pools.shards.get(&a.pool) {
@@ -500,7 +494,6 @@ pub fn configure(a: ShardPool) -> Result<(), Refusal> {
                 name.clone(),
                 Ledger {
                     ordinals: Vec::new(),
-                    increases: Vec::new(),
                     approval: a,
                     generations: [None; SLOT_COUNT],
                     principals: Default::default(),

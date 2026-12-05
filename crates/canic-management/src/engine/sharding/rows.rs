@@ -24,7 +24,7 @@ pub(super) enum Key {
     StandbyPolicy,
     Standby([u8; 4]),
     Return([u8; 4]),
-    Shard(String),
+    LegacyShard(String),
     Instances,
     InstanceIncreases,
     Project([u8; 4]),
@@ -34,6 +34,7 @@ pub(super) enum Key {
     WorkerClaim(String, [u8; 4]),
     ServiceReservation(ChildId),
     StartupDeposit(ChildId),
+    Shard(String),
 }
 
 fn encode(value: &impl Serialize) -> Vec<u8> {
@@ -109,6 +110,7 @@ impl PlacementRows {
                 Key::StandbyPolicy => pools.reserve_policy = Some(decode(b)),
                 Key::Standby(i) => push(&mut pools.standby, i, b),
                 Key::Return(i) => push(&mut pools.returns, i, b),
+                Key::LegacyShard(_) => panic!("predecessor shard pool requires a fresh install"),
                 Key::Shard(name) => {
                     pools.shards.insert(name, decode(b));
                 }

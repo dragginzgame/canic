@@ -116,6 +116,7 @@ pub struct Custody {
 /// Controller-only approval for Root-managed shard growth from one immutable release.
 /// The selected hub is independent of Root's two managed child identities.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct ShardPool {
     /// Exact application-owned initialization bytes for each created shard.
     pub arguments: crate::application::Arguments,
@@ -125,8 +126,6 @@ pub struct ShardPool {
     pub pool: String,
     /// Only this canister may request or observe private account placement.
     pub hub: String,
-    /// Maximum admitted children, within Root's qualified child bound.
-    pub max_shards: u8,
     /// Lifetime ceiling on requester charges for fresh creations and standby pool acquisitions.
     pub creation_budget: u64,
     /// Last time a new child management effect may be dispatched.
@@ -390,7 +389,7 @@ pub enum ChildCreationGrant {
 
 /// Wire identity for approving Root creation effects.
 pub const APPROVE_CHILD_CREATION: u64 =
-    ic_wire::method_id("canic.root.approve_child_creation_lifecycle.v1");
+    ic_wire::method_id("canic.root.approve_managed_child_creation.v1");
 
 /// Controller approval for child creation under one requester grant.
 pub struct ApproveChildCreation;
@@ -411,13 +410,12 @@ pub const CONFIGURE_SUBNET_CAPACITY: u64 =
 /// Count-only change bound to the complete previous grant.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum IncreasePoolLimit {
-    /// Current shared-shard grant and its new count.
-    Shards(ShardPool, u8),
     /// Current dedicated-instance grant and its new count.
     Instances(InstancePool, u8),
 }
 /// Increase one pool count without renewing funding or time.
-pub const INCREASE_POOL_LIMIT: u64 = ic_wire::method_id("canic.placement.increase_pool_limit.v1");
+pub const INCREASE_POOL_LIMIT: u64 =
+    ic_wire::method_id("canic.placement.increase_instance_limit.v1");
 
 /// Store metadata frame budget from the published protocol.
 pub const STORE_LIMITS: ic_wire::Limits = wire_limits(ic_wasm_store_protocol::LIMITS);

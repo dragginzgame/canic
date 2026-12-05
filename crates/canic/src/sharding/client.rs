@@ -86,13 +86,13 @@ pub async fn grow_shard(
     )
     .await
     {
+        Ok(Payment::Placed(Placement::Full, _)) => Ok(Placement::GrowthRefused),
         Ok(Payment::Placed(placement, _)) => Ok(placement),
         Err(super::payment::AcquireError::Refused(
-            super::payment::Refusal::BudgetExhausted | super::payment::Refusal::GrantExpired,
+            super::payment::Refusal::BudgetExhausted
+            | super::payment::Refusal::GrantExpired
+            | super::payment::Refusal::SubnetFull,
         )) => Ok(Placement::GrowthRefused),
-        Err(super::payment::AcquireError::Refused(super::payment::Refusal::SubnetFull)) => {
-            Ok(Placement::Full)
-        }
         Err(error) => Err(error),
         Ok(Payment::Quoted(_)) => Ok(Placement::Busy),
     }

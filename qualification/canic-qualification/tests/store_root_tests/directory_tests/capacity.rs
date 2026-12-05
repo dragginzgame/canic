@@ -128,7 +128,7 @@ pub(super) async fn exercise(
         )
         .unwrap()
     };
-    crate::store_root_tests::configure_routes(root, hub, "users", key_limit)
+    crate::store_root_tests::open_pool(root, hub, "users")
         .await
         .unwrap();
     let shard = stored::ShardPool {
@@ -136,7 +136,7 @@ pub(super) async fn exercise(
         root: root.id.to_text(),
         hub: hub.to_text(),
         pool: "users".into(),
-        max_shards: 1,
+
         creation_budget: management::CREATION_CYCLES,
         expires_at_ns: source.approval.expires_at_ns,
         reference: source.reference.clone(),
@@ -224,6 +224,12 @@ pub(super) async fn exercise(
         settle(root.pic).await;
         assert!(matches!(place(false, 1).await, Placement::Assigned(..)));
         if key_limit == 1 {
+            crate::store_root_tests::close_shard(
+                root,
+                hub,
+                place(false, 1).await.assigned_target().unwrap().unwrap().1,
+            )
+            .await;
             assert_eq!(place(false, 2).await, Placement::Full);
         } else {
             assert!(matches!(place(false, 2).await, Placement::Assigned(..)));
@@ -275,12 +281,15 @@ pub(super) async fn exercise(
                     Some((2, vec![hub, project]))
                 );
             }
-            Placement::Full => assert_eq!(place(dedicated, 1).await, Placement::Full),
+            Placement::Full if dedicated => assert_eq!(place(true, 1).await, Placement::Full),
+            Placement::GrowthRefused if !dedicated => {
+                assert_eq!(place(false, 1).await, Placement::GrowthRefused)
+            }
             other => panic!("unexpected placement {other:?}"),
         }
     }
     if limit == 5 {
-        crate::store_root_tests::configure_routes(root, hub, "profiles", key_limit)
+        crate::store_root_tests::open_pool(root, hub, "profiles")
             .await
             .unwrap();
         let second = stored::ShardPool {
@@ -372,7 +381,7 @@ pub(super) async fn separate_hub_pools(
             canister_type: pool.into(),
             application: vec![],
         };
-        crate::store_root_tests::configure_routes(root, parent, pool, 1)
+        crate::store_root_tests::open_pool(root, parent, pool)
             .await
             .unwrap();
         let grant = stored::ShardPool {
@@ -380,7 +389,7 @@ pub(super) async fn separate_hub_pools(
             hub: parent.to_text(),
             pool: pool.into(),
             arguments: management::application::Arguments::new(install.encode().unwrap()).unwrap(),
-            max_shards: 1,
+
             creation_budget: management::CREATION_CYCLES,
             expires_at_ns: source.approval.expires_at_ns,
             reference: source.reference.clone(),

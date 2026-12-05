@@ -126,6 +126,12 @@ fn planning_requires_exactly_one_controller_source() {
 
 #[test]
 fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_path_in_json() {
+    let table_for = |items: &[BuiltCanister]| {
+        let crate::Output::Text(table) = built(items, false) else {
+            panic!("expected build table")
+        };
+        table
+    };
     let mut build = BuiltCanister {
         version: "0.7.1".into(),
         canister: "user_shard".into(),
@@ -142,7 +148,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         build_ms: 2_340,
         client: None,
     };
-    let table = built(std::slice::from_ref(&build));
+    let table = table_for(std::slice::from_ref(&build));
     assert!(!table.contains("PARENT"));
     assert!(
         table
@@ -198,7 +204,7 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         build_ms: 0,
         client: None,
     };
-    assert!(!built(std::slice::from_ref(&store)).contains("[WASM_STORE]"));
+    assert!(!table_for(std::slice::from_ref(&store)).contains("[WASM_STORE]"));
     for (canister_type, badge) in [("root", "[ROOT]"), ("coordinator", "[COORDINATOR]")] {
         store.canister_type = Some(canister_type.into());
         assert_eq!(build_row(String::new(), &store, 2)[5], "n/a");
@@ -210,19 +216,31 @@ fn app_build_summary_marks_infrastructure_in_canister_column_and_keeps_codec_pat
         };
         assert_eq!(build_row(String::new(), &store, 2)[4], expected);
         assert!(
-            built(std::slice::from_ref(&store))
+            table_for(std::slice::from_ref(&store))
                 .lines()
                 .any(|row| row.split_whitespace().next() == Some(badge))
         );
     }
-    store.canister = "artifacts".into();
+    store.canister = "zzz_infrastructure".into();
     store.canister_type = Some("wasm-store".into());
     store.endpoint_count = 14;
     assert_eq!(
         serde_json::to_value(&hub).unwrap()["client"],
         "artifacts/user_shard.codec"
     );
-    let table = built(&[shard, hub, store]);
+    let items = [shard, hub, store];
+    let crate::Output::Json(json) = built(&items, true) else {
+        panic!("expected build JSON")
+    };
+    let names: Vec<_> = json["canisters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["canister"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["zzz_infrastructure", "user_hub", "user_shard"]);
+    let table = table_for(&items);
+    assert!(table.find("[WASM_STORE]").unwrap() < table.find("user_hub").unwrap());
     assert_eq!(table.matches("n/a").count(), 1);
     assert!(
         table

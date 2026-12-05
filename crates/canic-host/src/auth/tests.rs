@@ -537,6 +537,16 @@ fn fleet_policy_selects_fresh_install_bytes_without_creating_a_grant() {
         (service.name.as_str(), service.canister_type.as_str()),
         ("receiver", "shard")
     );
+    assert_eq!(
+        (service.hub_operator, service.funding_operator),
+        (None, None)
+    );
+    assert_eq!(
+        config
+            .bind_hub_operator("receiver", root, vec![5, 4])
+            .unwrap(),
+        [5, 4]
+    );
     let bindings = canic::topology::directory::DbService::from_receiver(&args, decoded.root)
         .unwrap()
         .unwrap();

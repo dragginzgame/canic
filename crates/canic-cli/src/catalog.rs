@@ -98,9 +98,23 @@ pub(crate) fn fleet_show(
     let config = canic_host::load_fleet_declarations(path, app, fleet)?;
     let (app, definition) = config.select_app(app)?;
     let (fleet, declaration) = definition.fleet_declaration(fleet)?;
+    if json {
+        let mut view = serde_json::json!(declaration);
+        if declaration.initial_subnet.is_some() {
+            let base = config.select(Some(app), Some(fleet))?;
+            for name in declaration.subnets.keys() {
+                let selected = definition.select_subnet(&base, name)?;
+                view["subnets"][name]["canisters"] = serde_json::json!(selected.config.canisters);
+            }
+        } else {
+            view["canisters"] = serde_json::json!(definition.resolve_slots(declaration)?);
+        }
+        return Ok(Output::Json(
+            serde_json::json!({"app":app,"fleet":fleet,"config":view,"config_path":path}),
+        ));
+    }
     if let Some(initial) = &declaration.initial_subnet {
         let base = config.select(Some(app), Some(fleet))?;
-        let mut views = serde_json::json!(declaration);
         let mut text = format!(
             "{app} / {fleet} · {}\n",
             network_label(&declaration.network)
@@ -123,38 +137,21 @@ pub(crate) fn fleet_show(
         }
         for (name, instance) in &declaration.subnets {
             let selected = definition.select_subnet(&base, name)?;
-            if json {
-                views["subnets"][name]["canisters"] = serde_json::json!(selected.config.canisters);
-            } else {
-                let initial = if name == initial { " · initial" } else { "" };
-                let title = format!(
-                    "Declared subnet {name} · {} · {}{initial}",
-                    instance.template, instance.subnet
-                );
-                text.push('\n');
-                text.push_str(&render_slots(
-                    &title,
-                    &selected.config.canisters,
-                    &instance.policy,
-                ));
-            }
+            let initial = if name == initial { " · initial" } else { "" };
+            let title = format!(
+                "Declared subnet {name} · {} · {}{initial}",
+                instance.template, instance.subnet
+            );
+            text.push('\n');
+            text.push_str(&render_slots(
+                &title,
+                &selected.config.canisters,
+                &instance.policy,
+            ));
         }
-        return Ok(if json {
-            Output::Json(
-                serde_json::json!({"app":app,"fleet":fleet,"config":views,"config_path":path}),
-            )
-        } else {
-            Output::Text(text)
-        });
+        return Ok(Output::Text(text));
     }
     let slots = definition.resolve_slots(declaration)?;
-    if json {
-        let mut config = serde_json::json!(declaration);
-        config["canisters"] = serde_json::json!(slots);
-        return Ok(Output::Json(
-            serde_json::json!({"app":app,"fleet":fleet,"config":config,"config_path":path}),
-        ));
-    }
     let frontend = declaration.local_frontend.as_ref().map_or_else(
         || "not configured".into(),
         |f| format!("http://localhost:{}/", f.port),
@@ -283,37 +280,46 @@ pub(crate) fn list(
             }
             let slots = definition.canisters.len();
             if apps_only {
-                rows.push(serde_json::json!({"app":app_name, "fleets":definition.fleets.len(), "config_path":item.path}));
-                app_rows.push([
-                    app_name.clone(),
-                    definition.fleets.len().to_string(),
-                    slots.to_string(),
-                    item.path.display().to_string(),
-                ]);
-            } else {
-                for (fleet, definition) in &definition.fleets {
-                    let binding = if matches!(definition.network, FleetNetwork::Unbound(_)) {
-                        canic_host::local_fleet::running_network(&item.path, app_name, fleet)?
-                            .map(FleetNetwork::Bound)
-                    } else {
-                        None
-                    };
-                    let network = binding.as_ref().unwrap_or(&definition.network);
-                    let state = canic_host::local_fleet::status(&item.path, app_name, fleet)?
-                        .or_else(|| {
-                            (matches!(definition.network, FleetNetwork::Unbound(_))
-                                && definition.lifetime.is_none())
-                            .then_some("not started")
-                        });
-                    rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":network, "local_state":state, "declared_canisters":slots, "config_path":item.path}));
-                    fleet_rows.push([
+                if json {
+                    rows.push(serde_json::json!({"app":app_name, "fleets":definition.fleets.len(), "config_path":item.path}));
+                } else {
+                    app_rows.push([
                         app_name.clone(),
-                        fleet.clone(),
+                        definition.fleets.len().to_string(),
                         slots.to_string(),
-                        network_label(network),
-                        state.unwrap_or("—").to_owned(),
                         item.path.display().to_string(),
                     ]);
+                }
+            } else {
+                for (fleet, definition) in &definition.fleets {
+                    let (state, binding) = if matches!(definition.network, FleetNetwork::Unbound(_))
+                    {
+                        canic_host::local_fleet::status_with_network(&item.path, app_name, fleet)?
+                    } else {
+                        (
+                            canic_host::local_fleet::status(&item.path, app_name, fleet)?,
+                            None,
+                        )
+                    };
+                    let binding = binding.map(FleetNetwork::Bound);
+                    let network = binding.as_ref().unwrap_or(&definition.network);
+                    let state = state.or_else(|| {
+                        (matches!(definition.network, FleetNetwork::Unbound(_))
+                            && definition.lifetime.is_none())
+                        .then_some("not started")
+                    });
+                    if json {
+                        rows.push(serde_json::json!({"app":app_name, "fleet":fleet, "network":network, "local_state":state, "declared_canisters":slots, "config_path":item.path}));
+                    } else {
+                        fleet_rows.push([
+                            app_name.clone(),
+                            fleet.clone(),
+                            slots.to_string(),
+                            network_label(network),
+                            state.unwrap_or("—").to_owned(),
+                            item.path.display().to_string(),
+                        ]);
+                    }
                 }
             }
         }

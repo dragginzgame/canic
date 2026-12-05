@@ -407,11 +407,10 @@ pub fn create_receiver_auth_plan(
     )?;
     require_change_access(&root_bytes)?;
     let root_artifact = artifact::admit_bounded(&root_bytes, artifact::MAX_ARTIFACT_BYTES)?;
-    let receiver_bytes = store::read(
+    let (_, receiver_artifact) = artifact::read_wasm(
         &selected.wasm_path(config_path, &config.receiver, None)?,
         artifact::MAX_ARTIFACT_BYTES,
     )?;
-    let receiver_artifact = artifact::admit_bounded(&receiver_bytes, artifact::MAX_ARTIFACT_BYTES)?;
     let now = crate::now()?;
     let proposed = Plan {
         version: plan::APPROVAL_VERSION,

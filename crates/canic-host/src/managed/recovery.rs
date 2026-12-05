@@ -2,7 +2,7 @@
 
 use super::{OBSERVATIONS, upgrade, wire::Method};
 use crate::{ApplyOutcome, Error, Plan, Result, operation, signed, supplier};
-use canic_management_protocol::{LIMITS, Status};
+use canic_management_protocol::Status;
 use ic_platform::native::ReadClient;
 use std::path::{Path, PathBuf};
 
@@ -97,28 +97,12 @@ pub(crate) async fn reconcile(
         let bytes = signed::reconcile(&path, plan, identity, icp, client).await?;
         match &evidence {
             Evidence::Creation(previous) => {
-                let current: Status = canic::method::decode_frame(
-                    &bytes,
-                    canic::method::Frame {
-                        method: Method::Reconcile.id(plan),
-                        direction: ic_wire::Direction::Response,
-                    },
-                    LIMITS,
-                )
-                .map_err(supplier)?;
+                let current: Status = Method::Reconcile.decode_status_reply(plan, &bytes)?;
                 super::validate(plan, Some(previous), &current)?;
             }
             Evidence::Upgrade(previous) => {
                 let current: canic_management_protocol::upgrade::Status =
-                    canic::method::decode_frame(
-                        &bytes,
-                        canic::method::Frame {
-                            method: Method::ReconcileUpgrade.id(plan),
-                            direction: ic_wire::Direction::Response,
-                        },
-                        LIMITS,
-                    )
-                    .map_err(supplier)?;
+                    Method::ReconcileUpgrade.decode_status_reply(plan, &bytes)?;
                 upgrade::validate(plan, Some(previous), &current)?;
             }
         }

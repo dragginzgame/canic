@@ -604,6 +604,37 @@ Read the
 [observability contract](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/engineering-details.md#metrics-and-logging)
 when adding, changing or reviewing metrics and logging.
 
+## Canister communication and subnet placement
+
+Review canister calls against intended production placement. Identify the caller,
+receiver, trigger and whether the route is same-subnet, cross-subnet or unknown.
+A single-subnet development fleet cannot establish production locality. For each
+production cross-subnet dependency, explain its purpose, expected call frequency
+including retries, and recovery after interruption or a lost reply. Count the
+underlying calls made by timers, batches and relays.
+
+Prefer browser orchestration when each receiver can authorize the user and
+independently verify the facts it relies on, and the operation can safely stop
+or resume if the tab closes between steps. Treat client input as untrusted.
+For example, a browser may suggest where to look for a holding; the ledger
+remains authoritative for ownership.
+
+Keep work on a canister when it requires that canister's identity, cycles or
+durable execution. Explain what depends on an immediate reply when choosing a
+synchronous exchange. Consider IC Relay when the workflow needs durable,
+ordered delivery with acknowledgement. Product owners choose placement, routes
+and traffic limits within these constraints.
+
+## Canister cycle funding
+
+Treat a configured cycle balance as a funding target. Accept ordinary drift of
+up to 5% in either direction wherever a target is used. For a 1T target,
+0.95T through 1.05T is acceptable. Fees and use change the balance continuously.
+Avoid extra reads, corrective transfers or reconciliation loops solely to prove
+the final balance. When funding is needed, record the exact transfer amount
+durably before sending it so recovery can identify the original payment after
+a lost reply. A balance change alone is insufficient evidence to pay again.
+
 ## IC application encoding
 
 Reusable libraries own domain operations, data contracts and retained-data codecs.
@@ -1106,7 +1137,7 @@ Explicit assignment instructions take precedence.
 Use owning GitHub issues for follow-up; no parallel local trackers. CI/issue
 maintenance and scheduled work run only when activated. Read [feedback details](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/engineering-details.md#feedback-and-handoff)
 when reporting findings across repositories or maintaining issues.
-Use the [shared audit methods](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/audits/README.md) for selected code/structural
+Use the [shared audit methods](https://github.com/dragginzgame/toko-tooling/blob/5e6f202cfda5dc47ced73499db1c96b83d835000/audits/README.md) for selected code/structural
 audits; adoption activates neither an audit schedule nor repair authority.
 
 ### Repository handoff files

@@ -6,6 +6,23 @@ use crate::{
 };
 use canic_host::{Error, PlanInput, PublicationInput, Result, SelectedFleet};
 
+pub(crate) fn retained_review(
+    journal: &std::path::Path,
+    operation: &str,
+    plan: &canic_host::Plan,
+    json: bool,
+) -> Result<Output> {
+    if json {
+        return Ok(Output::Json(
+            serde_json::json!({"operation": operation, "plan": plan}),
+        ));
+    }
+    let text = status::render(&canic_host::status(journal, operation)?, journal)?;
+    Ok(Output::Text(format!(
+        "{text}\nPlan retained; review before using fleet apply.\n"
+    )))
+}
+
 enum SlotPlan<'a> {
     Configured,
     Publication(PublicationInput),
@@ -81,6 +98,15 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
                 .ok_or_else(|| Error::Invalid("dispatch timestamp overflow".into()))
         })
         .transpose()?;
+    let next_apply = |digest: &str| {
+        progress::next(
+            command,
+            digest,
+            "apply",
+            args.identity.as_deref(),
+            config.config.policy.subnet_instance.as_deref(),
+        )
+    };
     let Some(slot) = args.canister.as_deref() else {
         if args.wasm.is_some() || args.target.is_some() {
             return Err(Error::Invalid("deployment requires a Canic fleet with Root and Wasm Store; select --canister or plan the whole fleet".into()));
@@ -96,13 +122,7 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
         if !json {
             let (operation, mut text) = status::plan_preview(&result, &state_dir)?;
             if let Some(digest) = operation {
-                text.push_str(&progress::next(
-                    command,
-                    digest,
-                    "apply",
-                    args.identity.as_deref(),
-                    config.config.policy.subnet_instance.as_deref(),
-                ));
+                text.push_str(&next_apply(digest));
             }
             return Ok(Output::Text(text));
         }
@@ -157,13 +177,7 @@ pub(super) fn run(command: &FleetCommand, args: &PlanArgs, json: bool) -> Result
     if !json {
         let state = canic_host::status(&state_dir, &digest)?;
         let mut text = status::render(&state, &state_dir)?;
-        text.push_str(&progress::next(
-            command,
-            &digest,
-            "apply",
-            args.identity.as_deref(),
-            config.config.policy.subnet_instance.as_deref(),
-        ));
+        text.push_str(&next_apply(&digest));
         return Ok(Output::Text(text));
     }
     Ok(Output::Json(

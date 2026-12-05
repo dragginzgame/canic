@@ -28,13 +28,6 @@ pub struct ShardPoolConfig {
     /// Wrap fresh install bytes with the resolved parent and installing Root.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub install_topology: bool,
-    /// Maximum lifetime shard count.
-    pub max_shards: u8,
-    /// Maximum live keys per shard.
-    pub keys_per_shard: u32,
-    /// Previous approved pool count when planning an increase on an existing Root.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub increase_from: Option<u8>,
     /// Lifetime ceiling on requester charges for fresh and reserve acquisitions.
     #[serde(deserialize_with = "super::funding::creation_budget")]
     pub creation_budget: u64,
@@ -307,18 +300,13 @@ fn validate_capacity(
             )));
         }
     }
-    for (pool, field, count, previous) in shards
-        .iter()
-        .map(|p| ("shard_pool", "max_shards", p.max_shards, p.increase_from))
-        .chain(instances.map(|p| {
-            (
-                "registry",
-                "max_instances",
-                p.max_instances,
-                p.increase_from,
-            )
-        }))
-    {
+    if let Some(instance) = instances {
+        let (pool, field, count, previous) = (
+            "registry",
+            "max_instances",
+            instance.max_instances,
+            instance.increase_from,
+        );
         if u32::from(count) > cap {
             return Err(Error::Invalid(format!(
                 "{pool}.{field} = {count} exceeds subnet_child_limit of {cap}"
@@ -359,12 +347,6 @@ impl ShardPoolConfig {
             &self.store,
             &self.release,
             self.install_args.as_deref(),
-        )?;
-        super::positive_count("shard_pool.max_shards", self.max_shards, stored::MAX_SHARDS)?;
-        super::positive_count(
-            "shard_pool.keys_per_shard",
-            self.keys_per_shard,
-            canic::sharding::MAX_KEYS_PER_SHARD,
         )?;
         validate_deadline("shard_pool", self.expires_at_ns)?;
         Ok(())
@@ -457,7 +439,6 @@ impl FleetConfig {
             pool: policy.component.clone(),
             root,
             hub,
-            max_shards: policy.max_shards,
             creation_budget: policy.creation_budget,
             expires_at_ns: policy.deadline()?,
             reference: stored::Reference {

@@ -15,10 +15,8 @@ for variant in v1 v2 reject; do
         v2) features=(--features profile-v2) ;;
         reject) features=(--features reject-upgrade) ;;
     esac
-    "$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-worker "${features[@]}" > "target/profile/$variant.json"
-    cp -- "$(jq -r .wasm "target/profile/$variant.json")" "target/profile/$variant.wasm"
+    "$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-worker "${features[@]}" --output "target/profile/$variant.wasm" > "target/profile/$variant.json"
 done
-"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-entry --features named-profile-witness > target/profile/entry.json
-cp -- "$(jq -r .wasm target/profile/entry.json)" target/profile/entry.wasm
+"$cli" artifact build --json --manifest qualification/Cargo.toml --package canic-profile-entry --features named-profile-witness --output target/profile/entry.wasm > target/profile/entry.json
 CANIC_CLI="$cli" CANIC_PROFILE_CLIENT="$client" cargo test --locked \
     --manifest-path qualification/Cargo.toml -p canic-qualification --test profile -- --nocapture

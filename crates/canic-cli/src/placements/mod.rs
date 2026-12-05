@@ -9,16 +9,9 @@ use ic_host_text::{bordered_table, escape};
 use std::collections::BTreeSet;
 
 pub(crate) fn output(report: &FleetPlacements, json: bool) -> Output {
-    let output = if json {
-        Output::Json(serde_json::json!(report))
-    } else {
-        Output::Text(render(report))
-    };
-    if report.collection_complete() {
-        output
-    } else {
-        Output::Partial(Box::new(output))
-    }
+    Output::report(report, json, report.collection_complete(), || {
+        render(report)
+    })
 }
 
 fn render(report: &FleetPlacements) -> String {

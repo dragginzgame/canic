@@ -2,6 +2,36 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.4] - 2026-12-05
+
+- Fresh shared-shard pools keep their scaling limits on the Hub. They start with one shard allowed and 100 seats per shard. Existing pool state and the old config fields require a fresh-install cutover. On a running user-directory fleet, inspect the retained policy, then allow a second shard on demand.
+
+```sh
+canic fleet call --canister hub --identity operator observe-shard-pool shard
+canic fleet call --canister hub --identity operator raise-shard-count shard 2
+```
+
+- Named upgrades reuse journal headers while checking fleet custody. Guided deployment and managed startup share placement decisions, and local configuration validates install inputs, startup allocations and fixture-issued Auth against the same permanent services.
+
+- Child creation and upgrade share status reply decoding and retained evidence replay. Service installs share operator binding, and the CLI shares retained-plan and partial-report rendering.
+
+- `canic app build` lists infrastructure first, followed by application canisters alphabetically by slot name. Text and JSON use the same order.
+
+With the counter example’s build dependencies prepared, inspect the build summary or its ordered JSON records.
+
+```sh
+canic app build --config apps/examples/counter/canic.toml
+canic app build --config apps/examples/counter/canic.toml --json
+```
+
+- The Host reuses the SHA-256 digest from bounded artifact reads. App builds index child names once, and fleet selection and reporting avoid repeated subnet projections and local state reads.
+
+- App builds read Cargo workspace layout once per selected workspace. Publication reuses the full Wasm digest when checking the approved release and its chunk hashes.
+
+### 🧪 Testing
+
+- The CLI status decoder test checks that a response for an unrelated method is rejected. [Canic #227 — Use a generic wrong method in the CLI status decoder test](https://github.com/dragginzgame/canic/issues/227)
+
 ## [0.304.3] - 2026-12-05
 
 ### ✨ Features

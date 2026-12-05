@@ -333,8 +333,6 @@ release={{name="user_shard",version="shard-v1"}}
 install_args="shard-init.bin"
 root="root"
 store="store"
-max_shards=2
-keys_per_shard=1
 creation_budget={}
 expires_at_ns={}
 "#,
@@ -389,6 +387,86 @@ expires_at_ns={}
     );
     assert_eq!(approval.reference.manifest, manifest);
     assert_eq!(approval.arguments.as_slice(), &init);
+    // The predecessor approved a count as part of the paid creation grant.
+    // Keep the original field order and Wire domain for this cutover witness.
+    #[derive(serde::Serialize)]
+    enum CappedGrant<'a> {
+        Shared(
+            (
+                &'a management::application::Arguments,
+                &'a str,
+                &'a str,
+                &'a str,
+                u8,
+                u64,
+                u64,
+                &'a stored::Reference,
+            ),
+        ),
+    }
+    let predecessor_domain = ic_wire::method_id("canic.root.approve_child_creation_lifecycle.v1");
+    let capped = CappedGrant::Shared((
+        &approval.arguments,
+        &approval.root,
+        &approval.pool,
+        &approval.hub,
+        2,
+        approval.creation_budget,
+        approval.expires_at_ns,
+        &approval.reference,
+    ));
+    let old_request = canic::method::encode_frame(
+        &capped,
+        canic::method::Frame {
+            method: predecessor_domain,
+            direction: ic_wire::Direction::Request,
+        },
+        stored::LIMITS,
+    )
+    .unwrap();
+    let old_call = async || {
+        pic.update_call(
+            root.id,
+            root.operator,
+            "approve_child_creation",
+            old_request.clone(),
+        )
+        .await
+    };
+    if inline.is_some() {
+        let reply = old_call().await.unwrap();
+        let old_result = canic::method::decode_frame::<Result<(), management::Refusal>>(
+            &reply,
+            canic::method::Frame {
+                method: predecessor_domain,
+                direction: ic_wire::Direction::Response,
+            },
+            stored::LIMITS,
+        )
+        .unwrap();
+        old_result.unwrap();
+        let retained = pic.get_stable_memory(root.id).await;
+        let refusal = canic_qualification::upgrade_stopped(
+            pic,
+            root.id,
+            root_wasm,
+            vec![],
+            Some(root.operator),
+        )
+        .await
+        .unwrap_err();
+        assert!(refusal.reject_message.contains("trapped"), "{refusal:?}");
+        assert!(pic.get_stable_memory(root.id).await == retained);
+        // The failed upgrade left the predecessor and its retained grant intact.
+        assert_eq!(old_call().await.unwrap(), reply);
+        assert_eq!(
+            owner.close(Duration::from_secs(10)).await,
+            ic_testkit::server::Deletion::Attempted
+        );
+        assert!(server.stop().unwrap().process.cleanup.is_empty());
+        return;
+    }
+    assert!(old_call().await.is_err());
     let reply = pic
         .update_call(root.id, root.operator, "approve_child_creation", bytes)
         .await
@@ -397,9 +475,7 @@ expires_at_ns={}
         canic::method::decode_frame(&reply, frame(ic_wire::Direction::Response), stored::LIMITS)
             .unwrap();
     configured.unwrap();
-    super::configure_routes(&root, hub, "user_shard", 1)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
     let mut changed = approval.clone();
     changed.arguments =
         management::application::Arguments::new(root.operator.as_slice().to_vec()).unwrap();
@@ -427,26 +503,6 @@ expires_at_ns={}
         panic!("{original:?}")
     };
     assert_eq!(*a, allocation);
-    if inline.is_some() {
-        let refusal = canic_qualification::upgrade_stopped(
-            pic,
-            root.id,
-            root_wasm,
-            vec![],
-            Some(root.operator),
-        )
-        .await
-        .unwrap_err();
-        assert!(refusal.reject_message.contains("trapped"), "{refusal:?}");
-        configure(&root, &approval).await.unwrap();
-        assert_eq!(user(pic, hub, alice, "signup").await, original);
-        assert_eq!(
-            owner.close(Duration::from_secs(10)).await,
-            ic_testkit::server::Deletion::Attempted
-        );
-        assert!(server.stop().unwrap().process.cleanup.is_empty());
-        return;
-    }
     // The same hub code, Root address, operator and account key confer no pool authority.
     let unrelated = pic
         .create_canister_with_settings(Some(root.operator), None)
@@ -458,7 +514,7 @@ expires_at_ns={}
         Some(root.operator),
     )
     .await;
-    super::configure_routes(&root, unrelated, "user_shard", 1)
+    super::open_pool(&root, unrelated, "user_shard")
         .await
         .unwrap();
     let retained = pic.get_stable_memory(root.id).await;
@@ -508,6 +564,15 @@ expires_at_ns={}
         )
         .await;
     assert_eq!(recovered, journal);
+    super::close_shard(&root, hub, first_pid.parse().unwrap()).await;
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Shards(2),
+    )
+    .await
+    .unwrap();
     let _discarded = pic.submit_call(hub, alice, "signup", vec![]).await.unwrap();
     assert!(matches!(
         user(pic, hub, bob, "signup").await,
@@ -520,6 +585,7 @@ expires_at_ns={}
     assert_ne!(b.slot, a.slot);
     assert_ne!(b.generation, a.generation);
     assert_ne!(first_pid, &second_pid);
+    super::close_shard(&root, hub, second_pid.parse().unwrap()).await;
     for pid in [first_pid, &second_pid] {
         let id = CanisterId::from_text(pid).unwrap();
         if toko_wasm.is_some() {
@@ -780,7 +846,6 @@ expires_at_ns = {}
             "[apps.toko.fleets.demo]",
             "[apps.toko.fleets.demo]\nsubnet_child_limit = 9",
         )
-        .replace("max_shards=2", "max_shards=6\nincrease_from=2")
         .replace("max_instances = 2", "max_instances = 6\nincrease_from=2");
     std::fs::write(&config, text).unwrap();
     let expanded: serde_json::Value = grants();
@@ -788,7 +853,15 @@ expires_at_ns = {}
         serde_json::from_value(expanded["capacity"]["approval"].clone()).unwrap();
     assert_eq!(cap.max_children, 9);
     let changes = expanded["increases"].as_array().unwrap();
-    assert_eq!(changes.len(), 2);
+    assert_eq!(changes.len(), 1);
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Shards(6),
+    )
+    .await
+    .unwrap();
     let old_request = |name| canic::method::Frame {
         method: ic_wire::method_id(name),
         direction: ic_wire::Direction::Request,
@@ -881,10 +954,10 @@ expires_at_ns = {}
         )
         .await;
     assert_eq!(stale, Err(management::Refusal::Occupied));
-    for change in [
-        stored::IncreasePoolLimit::Instances(projects.clone(), stored::MAX_INSTANCES + 1),
-        stored::IncreasePoolLimit::Shards(approval.clone(), stored::MAX_SHARDS + 1),
-    ] {
+    for change in [stored::IncreasePoolLimit::Instances(
+        projects.clone(),
+        stored::MAX_INSTANCES + 1,
+    )] {
         let result: Result<(), management::Refusal> = root
             .update(
                 "increase_pool_limit",
@@ -921,6 +994,12 @@ expires_at_ns = {}
     ));
     settle(pic).await;
     // Two hubs contend for the ninth slot. Drop both responses and resolve by their original keys.
+    super::close_shard(
+        &root,
+        hub,
+        third_shard.assigned_target().unwrap().unwrap().1,
+    )
+    .await;
     let fourth_user = CanisterId::self_authenticating(b"fourth");
     let _shard_call = pic
         .submit_call(hub, fourth_user, "signup", vec![])
@@ -939,7 +1018,8 @@ expires_at_ns = {}
     assert!(
         matches!(
             (&shard, &project_retry),
-            (Placement::Assigned(..), Placement::Full) | (Placement::Full, Placement::Assigned(..))
+            (Placement::Assigned(..), Placement::Full)
+                | (Placement::GrowthRefused, Placement::Assigned(..))
         ),
         "{shard:?} / {project_retry:?}"
     );
@@ -1028,16 +1108,14 @@ async fn exhausted_creation_authority_never_claims_a_key_or_creates_a_shard() {
         None,
     )
     .await;
-    super::configure_routes(&root, hub, "user_shard", 100_000)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
     let manifest = store.publish_bytes("one", b"\0asm\x01\0\0\0").await;
     let approval = stored::ShardPool {
         arguments: management::application::Arguments::new(vec![]).unwrap(),
         root: root.id.to_text(),
         hub: hub.to_text(),
         pool: "user_shard".into(),
-        max_shards: 2,
+
         creation_budget: 0,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
@@ -1096,17 +1174,15 @@ async fn exhausted_creation_authority_never_claims_a_key_or_creates_a_shard() {
         .await,
         Err(management::Refusal::Binding)
     );
-    // The subnet backstop does not increase the addressable shard family.
     assert_eq!(
-        configure(
+        super::raise_limit(
             &root,
-            &stored::ShardPool {
-                max_shards: stored::MAX_SHARDS + 1,
-                ..approval.clone()
-            }
+            hub,
+            "user_shard",
+            canic::sharding::PoolLimit::Shards(stored::MAX_SHARDS + 1)
         )
         .await,
-        Err(management::Refusal::Binding)
+        Err(canic::sharding::ShardError::InvalidPolicy)
     );
     configure(&root, &approval).await.unwrap();
     // A large backstop alone cannot authorize spending on either pool.
@@ -1237,9 +1313,7 @@ async fn lost_create_result_keeps_the_original_claim_and_blocks_another_creation
         None,
     )
     .await;
-    super::configure_routes(&root, hub, "user_shard", 1)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
     let manifest = supplier
         .publish_bytes(
             "shards",
@@ -1276,7 +1350,7 @@ async fn lost_create_result_keeps_the_original_claim_and_blocks_another_creation
         root: root.id.to_text(),
         hub: hub.to_text(),
         pool: "user_shard".into(),
-        max_shards: 2,
+
         creation_budget: 2 * management::CREATION_CYCLES,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
@@ -1512,7 +1586,7 @@ async fn grant_with_child(
         root: root.id.to_text(),
         hub: hub.to_text(),
         pool: "user_shard".into(),
-        max_shards: 2,
+
         creation_budget: 2 * management::CREATION_CYCLES,
         expires_at_ns: pic.get_time().await.as_nanos_since_unix_epoch() + 600_000_000_000,
         reference: stored::Reference {
@@ -1532,14 +1606,20 @@ async fn ten_shared_shards_keep_their_routes_across_root_reopen() {
     let wasm = std::fs::read(artifacts().join("root.wasm")).unwrap();
     let (root, store) = readiness_tests::fixture_with_root(pic, wasm.clone()).await;
     let (hub, mut grant) = fresh_user_shard_grant(&root, &store).await;
-    grant.max_shards = 10;
+
     grant.creation_budget = 10 * management::CREATION_CYCLES;
-    super::configure_routes(&root, hub, "user_shard", 1)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
     configure(&root, &grant).await.unwrap();
     let mut routes = Vec::new();
     let mut principals = std::collections::BTreeSet::new();
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Shards(10),
+    )
+    .await
+    .unwrap();
     for n in 0..10u8 {
         let account = CanisterId::self_authenticating([n]);
         assert!(matches!(
@@ -1551,6 +1631,7 @@ async fn ten_shared_shards_keep_their_routes_across_root_reopen() {
         let Placement::Assigned(_, principal) = &route else {
             panic!("shard {n}: {route:?}")
         };
+        super::close_shard(&root, hub, principal.parse().unwrap()).await;
         assert!(principals.insert(principal.clone()));
         routes.push((account, route));
     }
@@ -1577,8 +1658,8 @@ async fn approved_hub_recovers_its_first_growth_ordinal() {
     let pic = owner.client();
     let wasm = std::fs::read(artifacts().join("root.wasm")).unwrap();
     let (root, store) = readiness_tests::fixture_with_root(pic, wasm).await;
-    let (hub, mut grant) = fresh_user_shard_grant(&root, &store).await;
-    grant.max_shards = 1;
+    let (hub, grant) = fresh_user_shard_grant(&root, &store).await;
+
     root.update::<_, Result<(), management::Refusal>>(
         "configure_subnet_capacity",
         stored::CONFIGURE_SUBNET_CAPACITY,
@@ -1697,14 +1778,34 @@ async fn ten_thousand_keys_per_shard_survive_rollover_and_hub_reopen() {
     let (root, store) = readiness_tests::fixture_with_root(pic, wasm.clone()).await;
     let (hub, approval) = fresh_user_shard_grant(&root, &store).await;
 
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
     assert_eq!(
-        super::configure_routes(&root, hub, "user_shard", 100_001).await,
+        super::raise_limit(
+            &root,
+            hub,
+            "user_shard",
+            canic::sharding::PoolLimit::Seats(200_001)
+        )
+        .await,
         Err(canic::sharding::ShardError::InvalidPolicy)
     );
-    super::configure_routes(&root, hub, "user_shard", 10_000)
-        .await
-        .unwrap();
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Seats(10_000),
+    )
+    .await
+    .unwrap();
     configure(&root, &approval).await.unwrap();
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Shards(2),
+    )
+    .await
+    .unwrap();
     let account = |n: u32| CanisterId::self_authenticating(n.to_le_bytes());
     let mut assignments = Vec::new();
     for first in [1, 10_001] {
@@ -2183,9 +2284,40 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
     else {
         panic!("expected available spare")
     };
-    super::configure_routes(&root, hub, "user_shard", 2)
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
+    let policy = async || {
+        super::hub_method::<sharding::ObserveShardPool>(&root, hub, &"user_shard".into())
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        policy().await,
+        sharding::PoolStatus {
+            max_shards: 1,
+            seats_per_shard: 100,
+            allocated: 0
+        }
+    );
+    // Setup approvals from the predecessor cannot be submitted as a live change.
+    let obsolete = canic::method::encode_frame(
+        &("user_shard", 150_u32),
+        canic::method::Frame {
+            method: ic_wire::method_id("canic.hub.configure_shard_routes.v1"),
+            direction: ic_wire::Direction::Request,
+        },
+        sharding::LIMITS,
+    )
+    .unwrap();
+    assert!(
+        pic.update_call(
+            hub,
+            root.operator,
+            sharding::RaiseShardPoolLimit::NAME,
+            obsolete
+        )
         .await
-        .unwrap();
+        .is_err()
+    );
     configure(&root, &grant).await.unwrap();
     let grow = async |caller, ordinal| {
         pic.update_call(
@@ -2269,6 +2401,41 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         .await
         .unwrap();
     assert_eq!(register(bob).await, first);
+    // Fill the remaining 98 seats locally, then admit a second allocation.
+    for n in 0..98u8 {
+        assert_eq!(
+            user(pic, hub, CanisterId::self_authenticating([n]), "signup").await,
+            first
+        );
+    }
+    assert_eq!(register(carol).await, Placement::Full);
+    super::raise_limit(
+        &root,
+        hub,
+        "user_shard",
+        canic::sharding::PoolLimit::Shards(2),
+    )
+    .await
+    .unwrap();
+    super::raise_limit(&root, hub, "user_shard", sharding::PoolLimit::Seats(150))
+        .await
+        .unwrap();
+    assert_eq!(
+        user(
+            pic,
+            hub,
+            CanisterId::self_authenticating(b"extra seat"),
+            "signup"
+        )
+        .await,
+        first
+    );
+    super::close_shard(&root, hub, first_id).await;
+    let closed = super::hub_method::<sharding::ObserveShard>(&root, hub, &first_id)
+        .await
+        .unwrap();
+    assert!(!closed.accepting && !closed.draining);
+    assert_eq!(closed.live_placements, 101);
     pic.start_canister(root.id, Some(root.operator))
         .await
         .unwrap();
@@ -2310,6 +2477,7 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
         register(CanisterId::self_authenticating(b"dave")).await,
         second
     );
+    super::close_shard(&root, hub, second_id).await;
     assert_eq!(
         register(CanisterId::self_authenticating(b"eve")).await,
         Placement::Full
@@ -2346,6 +2514,15 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
     )
     .await
     .unwrap();
+    super::open_pool(&root, hub, "user_shard").await.unwrap();
+    assert_eq!(
+        policy().await,
+        sharding::PoolStatus {
+            max_shards: 2,
+            seats_per_shard: 150,
+            allocated: 2
+        }
+    );
     assert_eq!(register(alice).await, first);
     let raw = pic
         .query_call(hub, alice, "local_route", request("local_route"))

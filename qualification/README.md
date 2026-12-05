@@ -215,9 +215,9 @@ allocations. The hub retains each account's shard. Sharding Roots using the
 old account index require a fresh install.
 The fixture adds a project registry with a `[registry]` placement declaration to the same fleet, reruns
 `canic fleet plan`, and checks that the original shard request is byte-identical.
-The controller submits the CLI-generated project creation grant to Root’s `approve_child_creation`. The hub receives its routing limit directly through `canic_configure_shard_routes`.
+The controller submits the CLI-generated project creation grant to Root’s `approve_child_creation`. Fleet placement opens the named pool through `canic_open_shard_pool`. Its operator raises limits directly on the Hub.
 The fixture checks the topology frame, conflicting grants, unauthorized calls,
-upgrade with both grants and refusal to downgrade to the selected predecessor.
+upgrade with both grants and refusal to downgrade to the selected predecessor. Set `CANIC_PREDECESSOR_SHARD_ROOT_WASM` to a pre-cutover Root with the capped shared grant to exercise both upgrade directions and verify that a refused upgrade preserves the predecessor’s stable bytes.
 With both user slots full, one user submits two project keys through the project
 registry. The fixture discards the first reply, retries the key, and verifies two distinct
 ready children with the approved project registry as their database owner. The third

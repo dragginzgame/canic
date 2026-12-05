@@ -221,31 +221,27 @@ async fn start_inner(
     let mut selected = crate::load_fleet_config(path, Some(&app), Some(&fleet))?
         .select(Some(&app), Some(&fleet))?;
     stage(StartupProgress::Working("Plan initial installation"));
-    let (operation, pending) =
-        match crate::deployment::bootstrap(&journal, path, &selected, &controller)? {
-            BootstrapReview::Create { operation, .. } => (operation, true),
-            BootstrapReview::Unchanged { operation } => (operation, false),
-        };
-    if pending {
-        stage(StartupProgress::Stage("Install fleet canisters"));
-        let result = crate::deployment::wait_for_bootstrap(
-            &journal,
-            &selected,
-            &operation,
-            &identity,
-            icp,
-            Duration::from_secs(90),
-            Duration::from_millis(350),
-        )
-        .await?;
-        if !result.bootstrap_complete() {
-            return Err(Error::Blocked(format!(
-                "installation {operation} pending; rerun fleet start to resume"
-            )));
+    let operation = match crate::deployment::bootstrap(&journal, path, &selected, &controller)? {
+        BootstrapReview::Create { operation, .. } => {
+            stage(StartupProgress::Stage("Install fleet canisters"));
+            crate::deployment::wait_for_bootstrap(
+                &journal,
+                &selected,
+                &operation,
+                &identity,
+                icp,
+                Duration::from_secs(90),
+                Duration::from_millis(350),
+            )
+            .await?
+            .require_bootstrap_complete(&operation)?;
+            operation
         }
-    } else {
-        stage(StartupProgress::Stage("Reuse retained fleet installation"));
-    }
+        BootstrapReview::Unchanged { operation } => {
+            stage(StartupProgress::Stage("Reuse retained fleet installation"));
+            operation
+        }
+    };
     stage(StartupProgress::Working("Verify installed canisters"));
     let ids = installed_services(&operation, &selected, &journal, &controller, &mut stage).await?;
     let Network::Local { url, root_key, .. } = &selected.config.network else {
@@ -349,7 +345,7 @@ async fn start_inner(
         if selected.config.policy.review_window_secs.is_some() {
             placement_deadline = review.terms.local_window_deadline();
         }
-        if !review.complete {
+        if review.next_action() != crate::deployment::PlacementAction::Complete {
             crate::deployment::apply_placement(
                 &journal,
                 &selected,

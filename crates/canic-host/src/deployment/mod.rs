@@ -409,6 +409,35 @@ pub struct PlacementReview {
     pub started: bool,
 }
 
+/// Next operator decision for a retained placement.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum PlacementAction {
+    /// All steps have completed.
+    Complete,
+    /// An unused review can only be discarded.
+    Discard,
+    /// Continue the original started operation.
+    Resume,
+    /// Obtain approval before signing.
+    Approve,
+}
+
+impl PlacementReview {
+    /// Select the next step from retained placement evidence.
+    #[must_use]
+    pub fn next_action(&self) -> PlacementAction {
+        if self.complete {
+            PlacementAction::Complete
+        } else if self.needs_new_review {
+            PlacementAction::Discard
+        } else if self.started {
+            PlacementAction::Resume
+        } else {
+            PlacementAction::Approve
+        }
+    }
+}
+
 fn serialize_terms<S: serde::Serializer>(
     terms: &crate::PlacementPlan,
     serializer: S,
@@ -1084,15 +1113,14 @@ pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Opti
     }
     let mut expired_growth = Vec::new();
     let placement = if let Some(r) = review {
-        if r.complete {
-            expired_growth = r.terms.expired_growth(crate::now()?);
-            "complete"
-        } else if r.needs_new_review {
-            "unused review needs replacement"
-        } else if r.started {
-            "in progress"
-        } else {
-            "awaiting approval"
+        match r.next_action() {
+            PlacementAction::Complete => {
+                expired_growth = r.terms.expired_growth(crate::now()?);
+                "complete"
+            }
+            PlacementAction::Discard => "unused review needs replacement",
+            PlacementAction::Resume => "in progress",
+            PlacementAction::Approve => "awaiting approval",
         }
     } else if !configured {
         "not configured"

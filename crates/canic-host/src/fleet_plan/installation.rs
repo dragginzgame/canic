@@ -191,10 +191,12 @@ pub(super) fn prepare(
         deployment: Some(name(root_name)),
     };
     let definition = |index: usize| -> Result<FleetChild> {
-        let component = children[index].0;
-        let mut install_input = selected
-            .config
-            .policy
+        let (component, slot) = children[index];
+        let policy = &selected.config.policy;
+        let attested = policy.attestation_receivers.contains(component);
+        let route = selected.config.route_operator_type(component);
+        let funding = selected.config.funding_operator_type(component);
+        let mut install_input = policy
             .service_install_args
             .get(component)
             .map(|path| {
@@ -205,20 +207,15 @@ pub(super) fn prepare(
             })
             .transpose()?;
 
-        if selected.config.policy.routing_services.contains(component)
-            && !selected
-                .config
-                .policy
-                .attestation_receivers
-                .contains(component)
-            && selected.config.route_operator_type(component).is_none()
-            && selected.config.funding_operator_type(component).is_none()
+        if policy.routing_services.contains(component)
+            && !attested
+            && route.is_none()
+            && funding.is_none()
         {
             // Retain the slot name in Root's normal service evidence without granting administration.
             let args = canic::topology::directory::ServiceInstall {
                 name: component.clone(),
-                canister_type: children[index]
-                    .1
+                canister_type: slot
                     .canister_type
                     .clone()
                     .unwrap_or_else(|| component.clone()),
@@ -238,7 +235,7 @@ pub(super) fn prepare(
         Ok(FleetChild {
             upgrade_hooks,
             slot: ChildId::service(index).ok_or_else(invalid)?,
-            deployment: name(children[index].0),
+            deployment: name(component),
             parent: CreatedCanister {
                 operation: String::new(),
             },
@@ -248,29 +245,17 @@ pub(super) fn prepare(
             },
             release: crate::publication::manifest_with_digest(
                 ic_wasm_store_protocol::Release {
-                    name: children[index].0.clone(),
+                    name: component.clone(),
                     version,
                 },
                 bytes,
                 hash,
             ),
-            funding_operator_type: selected
-                .config
-                .funding_operator_type(children[index].0)
-                .map(str::to_owned),
-            route_operator_type: selected
-                .config
-                .route_operator_type(children[index].0)
-                .map(str::to_owned),
-            receiver: if selected.config.receiver_selected(children[index].0) {
+            funding_operator_type: funding.map(str::to_owned),
+            route_operator_type: route.map(str::to_owned),
+            receiver: if selected.config.receiver_selected(component) {
                 let application = install_input.take().unwrap_or_default();
-                if selected
-                    .config
-                    .policy
-                    .attestation_receivers
-                    .contains(component)
-                    && (application.len() != 16 || application == [0; 16])
-                {
+                if attested && (application.len() != 16 || application == [0; 16]) {
                     return Err(Error::Invalid(format!(
                         "service_install_args.{component} must supply a nonzero 16-byte DB service nonce"
                     )));
@@ -288,54 +273,39 @@ pub(super) fn prepare(
                 None
             },
             install_input,
-            receiver_type: selected
-                .config
-                .policy
-                .attestation_receivers
-                .contains(children[index].0)
-                .then(|| children[index].1.canister_type.clone())
-                .flatten(),
+            receiver_type: attested.then(|| slot.canister_type.clone()).flatten(),
             creation_cycles: service_cycles(component),
             execute_at_ns: dispatch,
         })
     };
-    let coordinator_bytes = selected
-        .config
-        .policy
-        .coordinator_cycles()
-        .filter(|_| fleet_origin.is_none())
-        .map(|_| {
-            store::read(
-                &config_path
-                    .with_file_name("artifacts")
-                    .join("coordinator.wasm"),
-                artifact::MAX_WASM,
-            )
-        })
-        .transpose()?;
-    let coordinator = coordinator_bytes
-        .as_ref()
-        .map(|bytes| -> Result<Plan> {
-            Ok(Plan {
-                action: crate::PlanAction::Create {
-                    bootstrap: None,
-                    cycles: selected
-                        .config
-                        .policy
-                        .coordinator_cycles()
-                        .ok_or_else(invalid)?,
-                },
-                artifact: artifact::admit(bytes)?,
-                deployment: Some(name("coordinator")),
-                created_at_ns: root.created_at_ns.checked_add(1).ok_or_else(invalid)?,
-                ..root.clone()
-            })
-        })
-        .transpose()?;
+    let (coordinator, coordinator_bytes) = if let Some(cycles) =
+        selected.config.policy.coordinator_cycles()
+        && fleet_origin.is_none()
+    {
+        let bytes = store::read(
+            &config_path
+                .with_file_name("artifacts")
+                .join("coordinator.wasm"),
+            artifact::MAX_WASM,
+        )?;
+        let coordinator = Plan {
+            action: crate::PlanAction::Create {
+                bootstrap: None,
+                cycles,
+            },
+            artifact: artifact::admit(&bytes)?,
+            deployment: Some(name("coordinator")),
+            created_at_ns: root.created_at_ns.checked_add(1).ok_or_else(invalid)?,
+            ..root.clone()
+        };
+        (Some(Box::new(coordinator)), Some(bytes))
+    } else {
+        (None, None)
+    };
     let plan = FleetPlan {
         subnet_instance: selected.config.policy.subnet_instance.clone(),
         fleet_origin: fleet_origin.map(str::to_owned),
-        coordinator: coordinator.map(Box::new),
+        coordinator,
         shard_verifier: selected.config.policy.has_attested_shards(),
         issuer_service,
         version: plan::APPROVAL_VERSION,

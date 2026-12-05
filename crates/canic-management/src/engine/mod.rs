@@ -568,16 +568,13 @@ fn admit(
         Origin::Paid(acquisition, _) => acquisition,
     };
     #[cfg(feature = "sharding")]
-    let attachment =
-        if approval.creation_cycles != CREATION_CYCLES && matches!(origin, Origin::Permanent(_)) {
-            if sharding::standby::created_for_service(slot) {
-                0
-            } else {
-                u128::from(approval.creation_cycles)
-            }
-        } else {
-            u128::from(selected.attachment(approval.creation_cycles))
-        };
+    let attachment = if matches!(origin, Origin::Permanent(_))
+        && sharding::standby::needs_service_top_up(slot, approval.creation_cycles)
+    {
+        u128::from(approval.creation_cycles)
+    } else {
+        u128::from(selected.attachment(approval.creation_cycles))
+    };
     #[cfg(feature = "sharding")]
     let generation = artifact
         .sources()
@@ -847,8 +844,7 @@ async fn step(slot: ChildId) {
             #[cfg(feature = "sharding")]
             if let Some(id) = sharding::standby::claimed(slot) {
                 let approval = s.approval.as_ref().expect("claimed approval");
-                if approval.creation_cycles != CREATION_CYCLES
-                    && !sharding::standby::created_for_service(slot)
+                if sharding::standby::needs_service_top_up(slot, approval.creation_cycles)
                     && let Err(failure) = sharding::funding::fund_reused_service(
                         slot,
                         id,

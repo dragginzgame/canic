@@ -297,21 +297,28 @@ impl FleetConfig {
         operator: &str,
         application: Vec<u8>,
     ) -> Result<Vec<u8>> {
-        let Some(canister_type) = self
-            .route_operator_type(name)
-            .or_else(|| self.funding_operator_type(name))
-        else {
+        self.bind_service_operator(name, operator, application, None)
+    }
+
+    fn bind_service_operator(
+        &self,
+        name: &str,
+        operator: &str,
+        application: Vec<u8>,
+        receiver_type: Option<&str>,
+    ) -> Result<Vec<u8>> {
+        let route = self.route_operator_type(name);
+        let funding = self.funding_operator_type(name);
+        let Some(canister_type) = receiver_type.or(route).or(funding) else {
             return Ok(application);
         };
+        let principal = route
+            .or(funding)
+            .map(|_| crate::network::principal(operator))
+            .transpose()?;
         canic::topology::directory::ServiceInstall {
-            hub_operator: self
-                .route_operator_type(name)
-                .map(|_| crate::network::principal(operator))
-                .transpose()?,
-            funding_operator: self
-                .funding_operator_type(name)
-                .map(|_| crate::network::principal(operator))
-                .transpose()?,
+            hub_operator: route.and(principal),
+            funding_operator: funding.and(principal),
             name: name.into(),
             canister_type: canister_type.into(),
             application,
@@ -331,7 +338,7 @@ impl FleetConfig {
         issuer_key: [u8; 32],
         operator: &str,
     ) -> Result<Vec<u8>> {
-        use canic::topology::directory::{DbService, ServiceInstall};
+        use canic::topology::directory::DbService;
         if !self
             .policy
             .attestation_receivers
@@ -343,27 +350,14 @@ impl FleetConfig {
         let canister_type = self
             .canisters
             .get(name)
-            .and_then(|c| c.canister_type.clone())
+            .and_then(|c| c.canister_type.as_deref())
             .ok_or_else(|| invalid("missing service type"))?;
         let nonce = nonce
             .try_into()
             .map_err(|_| invalid("DB service needs a 16-byte installation nonce"))?;
         let application = DbService { nonce, issuer_key }.encode().map_err(invalid)?;
-        let service = ServiceInstall {
-            funding_operator: self
-                .funding_operator_type(name)
-                .map(|_| crate::network::principal(operator))
-                .transpose()?,
-            hub_operator: self
-                .route_operator_type(name)
-                .map(|_| crate::network::principal(operator))
-                .transpose()?,
-            name: name.into(),
-            canister_type,
-            application,
-        }
-        .encode()
-        .map_err(invalid)?;
+        let service =
+            self.bind_service_operator(name, operator, application, Some(canister_type))?;
         self.receiver_install_args(name, root, service)
     }
 

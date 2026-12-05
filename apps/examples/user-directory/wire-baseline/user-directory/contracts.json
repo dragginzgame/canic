@@ -256,8 +256,8 @@
         "nodes": 1024
       }
     },
-    "canic_configure_shard_routes": {
-      "id": "0x8c0fce1786d45eba",
+    "canic_close_shard_admissions": {
+      "id": "0xac3a5c31607deea2",
       "mode": "update",
       "reply": {
         "rust": "core::result::Result<(), canic::sharding::ShardError>",
@@ -335,36 +335,80 @@
         "nodes": 1024
       },
       "request": {
-        "rust": "(alloc::string::String, u32)",
+        "rust": "canic::sharding::ShardTarget",
         "schema": {
           "Root": {
             "extensions": [],
             "items": [
               {
                 "k": "ref",
-                "name": "Wire_String__u32__b87f5511f8d3c341"
+                "name": "Wire_ShardTarget_0faa5d1d3bc98256"
               }
             ],
             "k": "extension-tuple"
           },
-          "Wire_String_76e26e9121e02e46": {
-            "k": "text"
-          },
-          "Wire_String__u32__b87f5511f8d3c341": {
-            "items": [
+          "Wire_Allocation_36c53f69779f0c6f": {
+            "fields": [
               {
-                "k": "ref",
-                "name": "Wire_String_76e26e9121e02e46"
+                "name": "slot",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u32_4d2bdf193e8526d1"
+                }
               },
               {
-                "k": "ref",
-                "name": "Wire_u32_4d2bdf193e8526d1"
+                "name": "generation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire__u8__32__a6c3ffa4fc6f7348"
+                }
               }
             ],
-            "k": "tuple"
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Bytes_ceafa818703233a0": {
+            "k": "bytes",
+            "max": 29
+          },
+          "Wire_Principal_f14095eb1cc0831f": {
+            "k": "ref",
+            "name": "Wire_Bytes_ceafa818703233a0"
+          },
+          "Wire_ShardTarget_0faa5d1d3bc98256": {
+            "fields": [
+              {
+                "name": "allocation",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Allocation_36c53f69779f0c6f"
+                }
+              },
+              {
+                "name": "shard",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_Principal_f14095eb1cc0831f"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire__u8__32__a6c3ffa4fc6f7348": {
+            "item": {
+              "k": "ref",
+              "name": "Wire_u8_08c48207b56753d8"
+            },
+            "k": "array",
+            "max": 32
           },
           "Wire_u32_4d2bdf193e8526d1": {
             "bits": 32,
+            "k": "u"
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
             "k": "u"
           }
         }
@@ -2312,7 +2356,7 @@
       }
     },
     "canic_observe_shard": {
-      "id": "0x6026ef51323d518b",
+      "id": "0x0b359eb340e3179e",
       "mode": "update",
       "reply": {
         "rust": "core::result::Result<canic::sharding::ShardStatus, canic::sharding::ShardError>",
@@ -2416,6 +2460,27 @@
                 }
               },
               {
+                "name": "accepting",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_bool_cd2fd49bc6b014bd"
+                }
+              },
+              {
+                "name": "admissions_closed",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_bool_cd2fd49bc6b014bd"
+                }
+              },
+              {
+                "name": "seats_per_shard",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u32_4d2bdf193e8526d1"
+                }
+              },
+              {
                 "name": "draining",
                 "value": {
                   "k": "ref",
@@ -2500,6 +2565,244 @@
           "Wire_Principal_f14095eb1cc0831f": {
             "k": "ref",
             "name": "Wire_Bytes_ceafa818703233a0"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
+      }
+    },
+    "canic_observe_shard_pool": {
+      "id": "0x52019bd5cb14af82",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<canic::sharding::PoolStatus, canic::sharding::ShardError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_f06a14ce7aa59c2a"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_PoolStatus_c15d7c95567fba4d": {
+            "fields": [
+              {
+                "name": "max_shards",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u8_08c48207b56753d8"
+                }
+              },
+              {
+                "name": "seats_per_shard",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u32_4d2bdf193e8526d1"
+                }
+              },
+              {
+                "name": "allocated",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u8_08c48207b56753d8"
+                }
+              }
+            ],
+            "fixed": true,
+            "k": "record"
+          },
+          "Wire_Result_f06a14ce7aa59c2a": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_ShardError_3595b6c90dd8221b"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire_PoolStatus_c15d7c95567fba4d"
+            }
+          },
+          "Wire_ShardError_3595b6c90dd8221b": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "UnknownShard",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "InvalidPolicy",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "ReleaseUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire_u32_4d2bdf193e8526d1": {
+            "bits": 32,
+            "k": "u"
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
+      },
+      "request": {
+        "rust": "alloc::string::String",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String_76e26e9121e02e46"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
+      }
+    },
+    "canic_open_shard_pool": {
+      "id": "0x25ffc01336d3c5b4",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<(), canic::sharding::ShardError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_6b63a4ca7625eb33"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Result_6b63a4ca7625eb33": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_ShardError_3595b6c90dd8221b"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire____07e11f07b4a6665a"
+            }
+          },
+          "Wire_ShardError_3595b6c90dd8221b": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "UnknownShard",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "InvalidPolicy",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "ReleaseUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
+      },
+      "request": {
+        "rust": "alloc::string::String",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String_76e26e9121e02e46"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
           }
         }
       },
@@ -2684,6 +2987,151 @@
         "bytes": 12,
         "depth": 8,
         "nodes": 32
+      }
+    },
+    "canic_raise_shard_pool_limit": {
+      "id": "0x341e623c2b85723a",
+      "mode": "update",
+      "reply": {
+        "rust": "core::result::Result<(), canic::sharding::ShardError>",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_Result_6b63a4ca7625eb33"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_Result_6b63a4ca7625eb33": {
+            "err": {
+              "k": "ref",
+              "name": "Wire_ShardError_3595b6c90dd8221b"
+            },
+            "k": "result",
+            "ok": {
+              "k": "ref",
+              "name": "Wire____07e11f07b4a6665a"
+            }
+          },
+          "Wire_ShardError_3595b6c90dd8221b": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Unauthorized",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 1,
+                "name": "UnknownShard",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 2,
+                "name": "GenerationChanged",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 3,
+                "name": "InvalidPolicy",
+                "value": {
+                  "k": "unit"
+                }
+              },
+              {
+                "id": 4,
+                "name": "ReleaseUnconfirmed",
+                "value": {
+                  "k": "unit"
+                }
+              }
+            ]
+          },
+          "Wire____07e11f07b4a6665a": {
+            "k": "unit"
+          }
+        }
+      },
+      "reply_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
+      },
+      "request": {
+        "rust": "(alloc::string::String, canic::sharding::PoolLimit)",
+        "schema": {
+          "Root": {
+            "extensions": [],
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_PoolLimit__7069549544bc9e22"
+              }
+            ],
+            "k": "extension-tuple"
+          },
+          "Wire_PoolLimit__7069549544bc9e22": {
+            "items": [
+              {
+                "k": "ref",
+                "name": "Wire_String_76e26e9121e02e46"
+              },
+              {
+                "k": "ref",
+                "name": "Wire_PoolLimit_d01cb17b11589ea6"
+              }
+            ],
+            "k": "tuple"
+          },
+          "Wire_PoolLimit_d01cb17b11589ea6": {
+            "k": "enum",
+            "variants": [
+              {
+                "id": 0,
+                "name": "Shards",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u8_08c48207b56753d8"
+                }
+              },
+              {
+                "id": 1,
+                "name": "Seats",
+                "value": {
+                  "k": "ref",
+                  "name": "Wire_u32_4d2bdf193e8526d1"
+                }
+              }
+            ]
+          },
+          "Wire_String_76e26e9121e02e46": {
+            "k": "text"
+          },
+          "Wire_u32_4d2bdf193e8526d1": {
+            "bits": 32,
+            "k": "u"
+          },
+          "Wire_u8_08c48207b56753d8": {
+            "bits": 8,
+            "k": "u"
+          }
+        }
+      },
+      "request_limits": {
+        "allocation": 32768,
+        "bytes": 1024,
+        "depth": 12,
+        "nodes": 1024
       }
     },
     "canic_read_routing_groups": {

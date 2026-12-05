@@ -38,8 +38,12 @@ fn hub_routes_reopen_ten_thousand_subjects_and_isolate_named_pools() {
     };
     open(true);
     let operator = Principal::from_slice(&[9, 1]);
-    routes::configure_shard_routes(operator, "users", 10_000).unwrap();
-    routes::configure_shard_routes(operator, "other", 1).unwrap();
+    routes::open_shard_pool(operator, "users").unwrap();
+    routes::raise_shard_pool_limit(operator, "users", crate::sharding::PoolLimit::Seats(10_000))
+        .unwrap();
+    routes::raise_shard_pool_limit(operator, "users", crate::sharding::PoolLimit::Shards(2))
+        .unwrap();
+    routes::open_shard_pool(operator, "other").unwrap();
     routes::record_shard("users", 0, target(2));
     for n in 0..10_000_u32 {
         assert_eq!(
@@ -102,15 +106,16 @@ fn drain_preserves_both_reservations_through_reopen_and_exact_confirmation() {
     let c = target(5);
     open(true);
     assert_eq!(
-        configure_shard_routes(alice, "users", 1),
+        open_shard_pool(alice, "users"),
         Err(super::super::ShardError::Unauthorized)
     );
-    configure_shard_routes(operator, "users", 2).unwrap();
-    configure_shard_routes(operator, "users", 2).unwrap();
+    open_shard_pool(operator, "users").unwrap();
+    open_shard_pool(operator, "users").unwrap();
     assert_eq!(
-        configure_shard_routes(operator, "users", 3),
+        raise_shard_pool_limit(operator, "users", PoolLimit::Seats(3)),
         Err(super::super::ShardError::InvalidPolicy)
     );
+    raise_shard_pool_limit(operator, "users", PoolLimit::Shards(3)).unwrap();
     for (n, shard) in [a.clone(), b.clone(), c.clone()].into_iter().enumerate() {
         record_shard("users", n.try_into().unwrap(), shard);
     }
@@ -130,8 +135,8 @@ fn drain_preserves_both_reservations_through_reopen_and_exact_confirmation() {
         Err(ReservationError::Authorization("scope lost"))
     );
     assert_eq!(get_shard("users", alice), Some(a.clone()));
-    assert!(fence(alice, &a).is_err());
-    assert_eq!(fence(operator, &a).unwrap().1, 1);
+    assert!(fence(alice, &a, true).is_err());
+    assert_eq!(fence(operator, &a, true).unwrap().1, 1);
     assert_eq!(
         local(prepare_move("users", alice, &a, || Err("forbidden"))),
         Err(ReservationError::Authorization("forbidden"))
@@ -147,9 +152,9 @@ fn drain_preserves_both_reservations_through_reopen_and_exact_confirmation() {
     INDEX.set(None);
     open(false);
     confirm_move("users", alice, &a, &b).unwrap();
-    assert_eq!(fence(operator, &a).unwrap().1, 0);
+    assert_eq!(fence(operator, &a, true).unwrap().1, 0);
     assert_eq!(observe(operator, b.shard).unwrap().live_placements, 1);
-    fence(operator, &c).unwrap();
+    fence(operator, &c, true).unwrap();
     assert!(confirm_move("users", alice, &c, &b).is_err());
 }
 
@@ -187,7 +192,16 @@ mod batch {
             keys[1],
             fresh.then_some((id(1), Some(id(9)))),
         );
-        configure_shard_routes(id(9), POOL, 2).unwrap();
+        if fresh {
+            open_shard_pool(id(9), POOL).unwrap();
+            raise_shard_pool_limit(id(9), POOL, PoolLimit::Shards(10)).unwrap();
+            // Small synthetic seats exercise interleaving at each growth await.
+            INDEX.with_borrow_mut(|index| {
+                let index = index.as_mut().unwrap();
+                index.roster.pools[0].limit = 2;
+                index.save_pool(0);
+            });
+        }
     }
 
     fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
@@ -381,4 +395,91 @@ mod batch {
             Err(ReservationError::Authorization("revoked"))
         );
     }
+}
+
+#[test]
+fn hub_limits_survive_reopen_and_closure_never_authorizes_a_drain() {
+    use super::*;
+    let memory = DefaultMemoryImpl::default();
+    let keys = ["hub.roster.v1", "hub.owners.v1"];
+    let operator = Principal::from_slice(&[9, 1]);
+    let root = Principal::from_slice(&[1, 1]);
+    let open_index = |fresh| {
+        let runtime = crate::storage::bootstrap(memory.clone(), fresh, "hub", &keys, 64);
+        open(
+            &runtime,
+            keys[0],
+            keys[1],
+            fresh.then_some((root, Some(operator))),
+        );
+    };
+    open_index(true);
+    open_shard_pool(operator, "users").unwrap();
+    let target = ShardTarget {
+        shard: Principal::from_slice(&[3, 1]),
+        allocation: super::super::Allocation {
+            slot: 3,
+            generation: [4; 32],
+        },
+    };
+    record_shard("users", 0, target.clone());
+    assert_eq!(
+        close_shard_admissions(root, &target),
+        Err(ShardError::Unauthorized)
+    );
+    let mut stale = target.clone();
+    stale.allocation.generation = [2; 32];
+    assert_eq!(
+        close_shard_admissions(operator, &stale),
+        Err(ShardError::GenerationChanged)
+    );
+    close_shard_admissions(operator, &target).unwrap();
+    close_shard_admissions(operator, &target).unwrap();
+    for limit in [
+        PoolLimit::Seats(150_000),
+        PoolLimit::Seats(200_000),
+        PoolLimit::Seats(200_000),
+        PoolLimit::Shards(2),
+    ] {
+        raise_shard_pool_limit(operator, "users", limit).unwrap();
+    }
+    assert_eq!(
+        raise_shard_pool_limit(operator, "users", PoolLimit::Seats(150_000)),
+        Err(ShardError::InvalidPolicy)
+    );
+    INDEX.set(None);
+    open_index(false);
+    open_shard_pool(operator, "users").unwrap();
+    assert_eq!(
+        observe_shard_pool(operator, "users").unwrap(),
+        PoolStatus {
+            max_shards: 2,
+            seats_per_shard: 200_000,
+            allocated: 1
+        }
+    );
+    let status = observe(operator, target.shard).unwrap();
+    assert_eq!(status.target, target);
+    assert_eq!(status.live_placements, 0);
+    assert!(status.admissions_closed);
+    assert!(!status.draining && !status.accepting);
+}
+
+#[test]
+#[should_panic(expected = "route authority")]
+fn predecessor_route_header_requires_a_fresh_install() {
+    use super::*;
+    let memory = DefaultMemoryImpl::default();
+    let keys = ["hub.roster.v1", "hub.owners.v1"];
+    {
+        let runtime = crate::storage::bootstrap(memory.clone(), true, "hub", &keys, 64);
+        let mut rows: StableBTreeMap<[u8; 3], Vec<u8>> =
+            crate::storage::map(&runtime, keys[0], true);
+        let root = Principal::from_slice(&[1, 1]);
+        rows.insert([0, 0, 0], bytes(&(root, Some(root))));
+        rows.insert([1, 0, 0], bytes(&("users", 77_u32)));
+        let _: Owners = crate::storage::map(&runtime, keys[1], true);
+    }
+    let runtime = crate::storage::bootstrap(memory, false, "hub", &keys, 64);
+    open(&runtime, keys[0], keys[1], None);
 }

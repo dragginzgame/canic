@@ -581,26 +581,32 @@ impl Config {
                         return Err(invalid("conflicts with shard or registry expires_at_ns"));
                     }
                 }
+                // Fleet bindings supply identities and subnets; the app owns type and parentage.
+                let slots = &definition.canisters;
+                let dynamic = config.policy.dynamic_components();
+                let service = |name: &str| {
+                    slots.get(name).filter(|s| {
+                        !dynamic.contains(name)
+                            && s.canister_type.as_deref() != Some("wasm-store")
+                            && s.parent
+                                .as_ref()
+                                .and_then(|p| slots.get(p))
+                                .is_some_and(|p| p.canister_type.as_deref() == Some("root"))
+                    })
+                };
                 for (slot, path) in &config.policy.service_install_args {
-                    let service = definition.canisters.get(slot);
-                    let selected =
-                        service.is_some_and(|s| {
-                            s.canister_type.as_deref() != Some("wasm-store")
-                                && s.parent
-                                    .as_ref()
-                                    .and_then(|parent| definition.canisters.get(parent))
-                                    .is_some_and(|parent| {
-                                        parent.canister_type.as_deref() == Some("root")
-                                    })
-                                && (!config.policy.attestation_receivers.contains(slot)
-                                    || config.policy.receiver_policy.as_ref().is_some_and(
-                                        |policy| {
-                                            s.canister_type.as_ref().is_some_and(|canister_type| {
-                                                policy.canister_types.contains(canister_type)
-                                            })
-                                        },
-                                    ))
-                        });
+                    let selected = service(slot).is_some_and(|s| {
+                        !config.policy.attestation_receivers.contains(slot)
+                            || config
+                                .policy
+                                .receiver_policy
+                                .as_ref()
+                                .is_some_and(|policy| {
+                                    s.canister_type
+                                        .as_ref()
+                                        .is_some_and(|t| policy.canister_types.contains(t))
+                                })
+                    });
                     if !selected || path.is_absolute() || path.as_os_str().is_empty() {
                         return Err(Error::Invalid(format!(
                             "apps.{app}.fleets.{fleet}.service_install_args.{slot} = {path:?}; expected a relative file for a permanent application service directly under Root"
@@ -648,17 +654,11 @@ impl Config {
                             "apps.{app}.fleets.{fleet}.local_service_cycles requires a persistent local fleet"
                         )));
                     }
-                    let slots = definition.resolve_slots(config)?;
                     for (name, amount) in &config.policy.local_service_cycles {
-                        if !slots.get(name).is_some_and(|s| {
-                            s.canister_type.as_deref() != Some("wasm-store")
-                                && s.parent
-                                    .as_ref()
-                                    .and_then(|p| slots.get(p))
-                                    .is_some_and(|p| p.canister_type.as_deref() == Some("root"))
-                        }) || !(canic_management_protocol::CREATION_CYCLES
-                            ..=canic_management_protocol::MAX_CREATION_BUDGET)
-                            .contains(amount)
+                        if service(name).is_none()
+                            || !(canic_management_protocol::CREATION_CYCLES
+                                ..=canic_management_protocol::MAX_CREATION_BUDGET)
+                                .contains(amount)
                         {
                             return Err(Error::Invalid(format!(
                                 "apps.{app}.fleets.{fleet}.local_service_cycles.{name} = {amount}; expected a direct application service and 1T through 100T cycles within the fleet ceiling"
@@ -697,22 +697,17 @@ impl Config {
                             grant.receiver
                         )));
                     }
-                    let slots = definition.resolve_slots(config)?;
                     let policy = config
                         .policy
                         .receiver_policy
                         .as_ref()
                         .expect("validated issuer");
-                    if !slots.get(&grant.receiver).is_some_and(|s| {
+                    if !service(&grant.receiver).is_some_and(|s| {
                         s.parent.as_deref() == Some(&policy.root)
                             && s.canister_type
                                 .as_ref()
                                 .is_some_and(|t| policy.canister_types.contains(t))
-                    }) || config
-                        .policy
-                        .dynamic_components()
-                        .contains(grant.receiver.as_str())
-                    {
+                    }) {
                         return Err(Error::Invalid(format!(
                             "apps.{app}.fleets.{fleet}.auth.receiver = {:?} must select a permanent service covered by receiver_policy.types",
                             grant.receiver
@@ -1511,7 +1506,10 @@ impl SelectedFleet {
 /// # Errors
 /// Refuses missing, malformed, unsupported or oversized configuration files.
 pub fn load_config(path: &Path) -> Result<Config> {
-    let mut config = load_declarations(path)?;
+    bind_and_validate(path, load_declarations(path)?)
+}
+
+fn bind_and_validate(path: &Path, mut config: Config) -> Result<Config> {
     crate::local_fleet::bind(path, &mut config)?;
     config.validate()?;
     Ok(config)
@@ -1600,10 +1598,7 @@ pub fn load_fleet_declarations(
 /// # Errors
 /// Refuses invalid selected declarations or retained network bindings.
 pub fn load_fleet_config(path: &Path, app: Option<&str>, fleet: Option<&str>) -> Result<Config> {
-    let mut config = load_fleet_declarations(path, app, fleet)?;
-    crate::local_fleet::bind(path, &mut config)?;
-    config.validate()?;
-    Ok(config)
+    bind_and_validate(path, load_fleet_declarations(path, app, fleet)?)
 }
 
 fn read_source(path: &Path) -> Result<SourceConfig> {

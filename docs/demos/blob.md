@@ -8,7 +8,7 @@ client or a production deployment recipe.
 
 With `canic/inspection` and `canic/blob` enabled, the supplier describes the request and reply schemas for all three mounted Blob endpoints. The default native schema registry can inspect them directly.
 
-The published 0.118.2 Service accepts the application’s Storage 0.80 lease.
+The published 0.118.6 Service accepts the application’s Storage 0.80 lease.
 Use `canic::blob::open_service` on install and reopen to attach the
 Canic metrics store and log sink. Custom lifecycle hooks call
 `canic::lifecycle::initialize_diagnostics()` first.

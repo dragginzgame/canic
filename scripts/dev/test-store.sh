@@ -31,8 +31,7 @@ build() {
     local name=$1 package=$2
     shift 2
     # The public builder owns artifact selection and retained build evidence.
-    "$cli" artifact build --package "$package" "$@" --json > "target/store/$name.json"
-    cp -- "$(jq -r .wasm "target/store/$name.json")" "target/store/$name.wasm"
+    "$cli" artifact build --package "$package" "$@" --json --output "target/store/$name.wasm" > "target/store/$name.json"
 }
 build_hub_example() {
     local name=$1
@@ -118,7 +117,7 @@ if [[ "$scope" == all || "$scope" == directory ]]; then
     "$cli" --json artifact endpoints "target/store/root.wasm" |
         jq -e '[.endpoints[].name] as $names |
             ($names | contains(["acquire_placement", "approve_child_creation", "configure_subnet_capacity", "increase_pool_limit", "change_child_funding", "change_auth_access"])) and
-            all("configure_child_funding", "stop_child_funding", "grant_auth_access", "replace_auth_access", "revoke_auth_access", "configure_capacity", "increase_pool", "canic_configure_shard_routes", "canic_observe_shard", "canic_begin_shard_drain", "configure_shards", "configure_instances", "configure_workers", "configure_singleton", "stop_application_child_funding"; . as $name | ($names | index($name) == null))' >/dev/null
+            all("configure_child_funding", "stop_child_funding", "grant_auth_access", "replace_auth_access", "revoke_auth_access", "configure_capacity", "increase_pool", "canic_open_shard_pool","canic_observe_shard_pool","canic_raise_shard_pool_limit","canic_close_shard_admissions", "canic_observe_shard", "canic_begin_shard_drain", "configure_shards", "configure_instances", "configure_workers", "configure_singleton", "stop_application_child_funding"; . as $name | ($names | index($name) == null))' >/dev/null
     help=$(cargo run --quiet --locked -p canic-root --bin canic-root-client -- encode --help)
     for action in change-child-funding change-auth-access approve-child-creation configure-subnet-capacity; do
         grep -qw -- "$action" <<<"$help"
@@ -133,7 +132,7 @@ fi
 if [[ "$scope" == all || "$scope" == user-directory ]]; then
     "$cli" app build --config apps/examples/user-directory/canic.toml
     "$cli" --json artifact endpoints apps/examples/user-directory/artifacts/user_hub.wasm |
-        jq -e '[.endpoints[].name] | contains(["canic_configure_shard_routes","canic_observe_shard","canic_begin_shard_drain"]) and (index("approve_child_creation") == null)' >/dev/null
+        jq -e '[.endpoints[].name] | contains(["canic_open_shard_pool","canic_observe_shard_pool","canic_raise_shard_pool_limit","canic_close_shard_admissions","canic_observe_shard","canic_begin_shard_drain"]) and (index("approve_child_creation") == null)' >/dev/null
     "$cli" --json artifact endpoints apps/examples/user-directory/artifacts/root.wasm |
         jq -e '[.endpoints[].name] | contains(["acquire_placement","refill_standby"])' >/dev/null
 fi

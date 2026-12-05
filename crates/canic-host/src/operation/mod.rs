@@ -130,6 +130,19 @@ pub enum ApplyOutcome {
 }
 
 impl ApplyOutcome {
+    /// Return verified bootstrap completion or a resumable pending result as an error.
+    /// # Errors
+    /// Returns a blocked error when the original deployment still needs to resume.
+    pub fn require_bootstrap_complete(self, id: &str) -> Result<Self> {
+        if self.bootstrap_complete() {
+            Ok(self)
+        } else {
+            Err(Error::Blocked(format!(
+                "bootstrap {id} is pending; resume the same deployment"
+            )))
+        }
+    }
+
     /// Whether applying bootstrap has verified the Store and all permanent children.
     #[must_use]
     pub fn bootstrap_complete(&self) -> bool {

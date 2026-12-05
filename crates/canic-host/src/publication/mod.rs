@@ -115,8 +115,15 @@ pub(crate) fn retain_publication(
     input: PublicationInput,
     expected: Option<&protocol::Manifest>,
 ) -> Result<(String, Plan)> {
-    let bytes = store::read(wasm, artifact::MAX_ARTIFACT_BYTES)?;
-    let (plan, bytes) = prepare_publication(bytes, selection, controller, input, expected)?;
+    let (bytes, identity) = store::read_with_identity(wasm, artifact::MAX_ARTIFACT_BYTES)?;
+    let plan = publication_plan(
+        &bytes,
+        identity.sha256,
+        selection,
+        controller,
+        input,
+        expected,
+    )?;
     plan::retain_locked(&store::Store::open(journal)?, plan, &bytes)
 }
 
@@ -127,6 +134,25 @@ pub(crate) fn prepare_publication(
     input: PublicationInput,
     expected: Option<&protocol::Manifest>,
 ) -> Result<(Plan, Vec<u8>)> {
+    let plan = publication_plan(
+        &bytes,
+        protocol::digest(&bytes),
+        selection,
+        controller,
+        input,
+        expected,
+    )?;
+    Ok((plan, bytes))
+}
+
+fn publication_plan(
+    bytes: &[u8],
+    hash: [u8; 32],
+    selection: &SelectedFleet,
+    controller: &str,
+    input: PublicationInput,
+    expected: Option<&protocol::Manifest>,
+) -> Result<Plan> {
     selection.validate()?;
     let slots = &selection.config.canisters;
     let child = slots
@@ -170,20 +196,24 @@ pub(crate) fn prepare_publication(
             version: input.version,
         },
     };
-    if expected
-        .is_some_and(|approved| release_manifest(binding.release.clone(), &bytes) != *approved)
-    {
+    if expected.is_some_and(|approved| {
+        manifest_with_digest(binding.release.clone(), bytes, hash) != *approved
+    }) {
         return Err(Error::Blocked(format!(
             "{} Wasm differs from the approved pool release",
             input.canister
         )));
     }
     let now = crate::now()?;
-    let plan = Plan {
+    artifact::check_wasm_header_and_size(bytes, artifact::MAX_ARTIFACT_BYTES)?;
+    Ok(Plan {
         version: crate::plan::APPROVAL_VERSION,
         network: selection.config.network.clone(),
         signer: controller.into(),
-        artifact: artifact::admit_bounded(&bytes, artifact::MAX_ARTIFACT_BYTES)?,
+        artifact: crate::Artifact {
+            sha256: crate::hex(&hash),
+            bytes: bytes.len(),
+        },
         action: PlanAction::Publish(binding),
         created_at_ns: now,
         expires_at_ns: now + 3_600_000_000_000,
@@ -192,8 +222,7 @@ pub(crate) fn prepare_publication(
             fleet: selection.fleet.clone(),
             canister: input.canister,
         }),
-    };
-    Ok((plan, bytes))
+    })
 }
 
 fn binding(plan: &Plan) -> Result<&Publication> {

@@ -36,13 +36,5 @@ pub(crate) fn run(command: &FleetAuthCommand, json: bool) -> canic_host::Result<
             canic_host::create_auth_revocation(&journal, operation, &selected)?
         }
     };
-    if json {
-        return Ok(Output::Json(
-            serde_json::json!({"operation": operation, "plan": plan}),
-        ));
-    }
-    Ok(Output::Text(format!(
-        "{}\nPlan retained; review before using fleet apply.\n",
-        crate::status::render(&canic_host::status(&journal, &operation)?, &journal)?
-    )))
+    crate::planning::retained_review(&journal, &operation, &plan, json)
 }

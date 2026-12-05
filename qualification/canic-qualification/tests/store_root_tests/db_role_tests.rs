@@ -276,9 +276,7 @@ async fn installed_roles(journey: Journey) {
     )
     .await
     .unwrap();
-    super::configure_routes(&root, hub, &pool.pool, 1)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, &pool.pool).await.unwrap();
     let grant = enrollment::Grant {
         receiver: ic_auth_protocol_types::Principal::from_slice(hub.as_slice()),
         issuer: policy.issuer,

@@ -1,7 +1,10 @@
 //! Native codec for direct administration of a user-directory hub.
 use canic::{
     method::Contract,
-    sharding::{Allocation, BeginShardDrain, ConfigureShardRoutes, ObserveShard, ShardTarget},
+    sharding::{
+        Allocation, BeginShardDrain, CloseShardAdmissions, ObserveShard, ObserveShardPool,
+        OpenShardPool, PoolLimit, RaiseShardPoolLimit, ShardTarget,
+    },
 };
 use clap::{Parser, Subcommand};
 use ic_platform_types::Principal;
@@ -24,8 +27,19 @@ enum Action {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Set the immutable number of live keys allowed on each shard of this pool.
-    ConfigureShardRoutes { pool: String, keys_per_shard: u32 },
+    /// Read the retained pool limits and roster size.
+    ObserveShardPool { pool: String },
+    /// Raise the number of permitted shard allocations.
+    RaiseShardCount { pool: String, maximum: u8 },
+    /// Raise the number of seats on each shard.
+    RaiseShardSeats { pool: String, maximum: u32 },
+    /// Close the exact allocation to new users.
+    CloseShardAdmissions {
+        shard: Principal,
+        slot: u32,
+        #[arg(value_parser = generation)]
+        generation: [u8; 32],
+    },
     /// Stop new placements on the exact allocation returned by observe-shard.
     DrainShard {
         shard: Principal,
@@ -58,12 +72,25 @@ fn request<M: Contract>(input: &M::Input) -> Result<Value, String> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let value = match Args::parse().action {
         Action::Encode {
+            command: Command::ObserveShardPool { pool },
+        } => request::<ObserveShardPool>(&pool)?,
+        Action::Encode {
+            command: Command::RaiseShardCount { pool, maximum },
+        } => request::<RaiseShardPoolLimit>(&(pool, PoolLimit::Shards(maximum)))?,
+        Action::Encode {
+            command: Command::RaiseShardSeats { pool, maximum },
+        } => request::<RaiseShardPoolLimit>(&(pool, PoolLimit::Seats(maximum)))?,
+        Action::Encode {
             command:
-                Command::ConfigureShardRoutes {
-                    pool,
-                    keys_per_shard,
+                Command::CloseShardAdmissions {
+                    shard,
+                    slot,
+                    generation,
                 },
-        } => request::<ConfigureShardRoutes>(&(pool, keys_per_shard))?,
+        } => request::<CloseShardAdmissions>(&ShardTarget {
+            shard,
+            allocation: Allocation { slot, generation },
+        })?,
         Action::Encode {
             command: Command::ObserveShard { shard },
         } => request::<ObserveShard>(&shard)?,
@@ -89,9 +116,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
-    if let Ok(reply) = ConfigureShardRoutes::decode_reply(bytes) {
+    if let Ok(reply) = OpenShardPool::decode_reply(bytes) {
         reply?;
         return Ok(json!({"configured":true}));
+    }
+    if let Ok(reply) = ObserveShardPool::decode_reply(bytes) {
+        return Ok(json!(reply?));
+    }
+    if let Ok(reply) = RaiseShardPoolLimit::decode_reply(bytes) {
+        reply?;
+        return Ok(json!({"raised":true}));
+    }
+    if let Ok(reply) = CloseShardAdmissions::decode_reply(bytes) {
+        reply?;
+        return Ok(json!({"closed":true}));
     }
     if let Ok(reply) = ObserveShard::decode_reply(bytes) {
         let status = reply?;
@@ -105,6 +143,9 @@ fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
             "slot": status.target.allocation.slot,
             "generation": generation,
             "draining": status.draining,
+            "accepting":status.accepting,
+            "admissions_closed":status.admissions_closed,
+            "seats_per_shard":status.seats_per_shard,
             "live_placements": status.live_placements,
         }));
     }

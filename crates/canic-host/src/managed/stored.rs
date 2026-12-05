@@ -152,82 +152,105 @@ fn slot(plan: &Plan) -> Result<ChildId> {
     plan.management().map(|m| m.slot).ok_or_else(invalid)
 }
 
-pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
-    use application::Deployment::{Application, Stored};
+pub(super) fn observe(
+    plan: &Plan,
+    owner: &crate::ManagedOwner,
+    frame: canic::method::Frame,
+) -> Result<Vec<u8>> {
+    canic::method::encode_frame(
+        &Some(application::DeploymentSelector {
+            slot: owner.slot,
+            value: if plan.target().is_some() {
+                Some(super::upgrade::approval(plan)?)
+            } else {
+                None
+            },
+        }),
+        frame,
+        application::LIMITS,
+    )
+    .map_err(supplier)
+}
+
+pub(super) fn funded(
+    plan: &Plan,
+    owner: &crate::ManagedOwner,
+    _: canic::method::Frame,
+) -> Result<Vec<u8>> {
     use canic::method::Contract as _;
-    let frame = canic::method::Frame {
-        method,
-        direction: ic_wire::Direction::Request,
+
+    let target = owner.reserved_child.clone();
+    let input = application_stage(plan, super::approval(plan)?)?;
+    application::StageFundedService::encode_request(&Request {
+        slot: owner.slot,
+        value: (target, input),
+    })
+    .map_err(supplier)
+}
+
+pub(super) fn reserved(
+    plan: &Plan,
+    owner: &crate::ManagedOwner,
+    frame: canic::method::Frame,
+) -> Result<Vec<u8>> {
+    let principal = owner.reserved_child.as_ref().ok_or_else(invalid)?;
+    let input = application_stage(plan, super::approval(plan)?)?;
+    canic::method::encode_frame(
+        &Request {
+            slot: owner.slot,
+            value: (principal, input),
+        },
+        frame,
+        wire::LIMITS,
+    )
+    .map_err(supplier)
+}
+
+pub(super) fn encode_creation(
+    plan: &Plan,
+    owner: &crate::ManagedOwner,
+    frame: canic::method::Frame,
+) -> Result<Vec<u8>> {
+    use application::Deployment::{Application, Stored};
+
+    let approval = super::approval(plan)?;
+    let value: application::Creation = if owner.uses_application_stage() {
+        Application(application_stage(plan, approval)?)
+    } else {
+        Stored(stage(plan, approval)?)
     };
-    let slot = slot(plan)?;
-    let configured = plan
-        .management()
-        .ok_or_else(invalid)?
-        .uses_application_stage();
-    match method {
-        application::CUSTODY | application::CHILD_EVIDENCE => canic::method::encode_frame(
-            &Some(application::DeploymentSelector {
-                slot,
-                value: if plan.target().is_some() {
-                    Some(super::upgrade::approval(plan)?)
-                } else {
-                    None
-                },
-            }),
-            frame,
-            application::LIMITS,
-        )
-        .map_err(supplier),
-        application::StageFundedService::ID => {
-            let target = plan
-                .management()
-                .ok_or_else(invalid)?
-                .reserved_child
-                .clone();
-            let input = application_stage(plan, super::approval(plan)?)?;
-            application::StageFundedService::encode_request(&Request {
-                slot,
-                value: (target, input),
-            })
-            .map_err(supplier)
-        }
-        application::STAGE_RESERVED => {
-            let principal = plan
-                .management()
-                .and_then(|m| m.reserved_child.as_ref())
-                .ok_or_else(invalid)?;
-            let input = application_stage(plan, super::approval(plan)?)?;
-            canic::method::encode_frame(
-                &Request {
-                    slot,
-                    value: (principal, input),
-                },
-                frame,
-                wire::LIMITS,
-            )
-            .map_err(supplier)
-        }
-        application::STAGE_CHILD_CREATION | application::RECONCILE_CHILD_CREATION => {
-            let approval = super::approval(plan)?;
-            let value: application::Creation = if configured {
-                Application(application_stage(plan, approval)?)
-            } else {
-                Stored(stage(plan, approval)?)
-            };
-            canic::method::encode_frame(&Request { slot, value }, frame, wire::LIMITS)
-                .map_err(supplier)
-        }
-        application::STAGE_CHILD_UPGRADE | application::RECONCILE_CHILD_UPGRADE => {
-            let value: application::Replacement = if configured {
-                Application(application_upgrade(plan)?)
-            } else {
-                Stored(stage(plan, super::upgrade::approval(plan)?)?)
-            };
-            canic::method::encode_frame(&Request { slot, value }, frame, wire::LIMITS)
-                .map_err(supplier)
-        }
-        _ => Err(invalid()),
-    }
+    canic::method::encode_frame(
+        &Request {
+            slot: owner.slot,
+            value,
+        },
+        frame,
+        wire::LIMITS,
+    )
+    .map_err(supplier)
+}
+
+pub(super) fn replacement(
+    plan: &Plan,
+    owner: &crate::ManagedOwner,
+    frame: canic::method::Frame,
+) -> Result<Vec<u8>> {
+    use application::Deployment::{Application, Stored};
+
+    let value: application::Replacement = if owner.uses_application_stage() {
+        Application(application_upgrade(plan)?)
+    } else {
+        Stored(stage(plan, super::upgrade::approval(plan)?)?)
+    };
+    canic::method::encode_frame(
+        &Request {
+            slot: owner.slot,
+            value,
+        },
+        frame,
+        wire::LIMITS,
+    )
+    .map_err(supplier)
 }
 
 fn custody(plan: &Plan, bytes: &[u8]) -> Result<application::Custody> {

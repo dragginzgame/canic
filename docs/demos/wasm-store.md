@@ -310,8 +310,10 @@ Root has no copy of this catalog or its payloads.
 ## Deploy a published release
 
 Use the completed publication operation from this fleet's retained journal.
-The named application must be the sole application child under its bound Root;
-Store is infrastructure and does not count as an application child. Keep the
+Select the application’s direct child slot under its bound Root with `--canister`.
+For a new installation, the slot must be unbound. Other application children
+can share that Root. For an upgrade, Host identifies the slot from the child’s
+retained creation receipt. Keep the
 app's configured Wasm input identical to the selected publication. Planning checks
 its completed signed publication evidence, app/fleet/network/operator and both
 owner identities, then freezes the exact manifest and Store code in the child

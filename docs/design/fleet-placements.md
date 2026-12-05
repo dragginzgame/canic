@@ -30,7 +30,8 @@ Text summarizes successful/configured reads, unresolved bindings, unbound slots
 and distinct subnets among successful reads. Unknown bindings do not contribute
 to the subnet count; these summaries add no queries and leave JSON unchanged.
 
-Both Canic workspaces select the published `ic-query-topology` 0.110.6. Query owns lookup policy and bounded protocol reads.
+The `ic-query-topology` crate owns lookup policy and bounded protocol reads.
+Its selected version is recorded in the [product lockfile](../../Cargo.lock) and [qualification lockfile](../../qualification/Cargo.lock).
 Canic owns config selection, application labels and output. Store's existing
 operation-bound placement checks and `fleet status`/watch budgets are unchanged.
 

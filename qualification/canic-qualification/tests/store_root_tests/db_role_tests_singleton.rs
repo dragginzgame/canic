@@ -320,8 +320,6 @@ root = "root"
 store = "store"
 release = {{ name = "ledger", version = "1" }}
 install_topology = true
-keys_per_shard = 10
-max_shards = 1
 creation_budget = 1_000_000_000_000
 expires_at_ns = {deadline}
 "#

@@ -8,16 +8,9 @@ use canic_host::subnet_comparison::FleetSubnetComparison;
 use ic_host_text::{bordered_table, escape};
 
 pub(crate) fn output(report: &FleetSubnetComparison, json: bool) -> Output {
-    let output = if json {
-        Output::Json(serde_json::json!(report))
-    } else {
-        Output::Text(render(report))
-    };
-    if report.observation.collection_complete {
-        output
-    } else {
-        Output::Partial(Box::new(output))
-    }
+    Output::report(report, json, report.observation.collection_complete, || {
+        render(report)
+    })
 }
 
 fn render(report: &FleetSubnetComparison) -> String {

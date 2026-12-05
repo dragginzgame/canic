@@ -2,6 +2,25 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.304.3] - 2026-12-05
+
+- Fresh shared-shard pools keep their scaling limits on the Hub. They start with one shard allowed and 100 seats per shard. Existing pool state and the old config fields require a fresh-install cutover. On a running user-directory fleet, inspect the retained policy, then allow a second shard on demand.
+
+```sh
+canic fleet call --canister hub --identity operator observe-shard-pool shard
+canic fleet call --canister hub --identity operator raise-shard-count shard 2
+```
+
+- Root now shares the same startup funding decision across admission, balance reservation and standby reuse. The existing 5% tolerance and lost-deposit recovery still apply.
+
+### 📦 Dependencies
+
+- Adopt IC Blob Storage and its Wire contract at 0.118.6 and IC DB at 0.53.6. Both workspaces resolve IC Storage 0.80.11.
+
+### 🎯 Qualification
+
+- Both workspaces select Toko Tooling 0.48.4. The peer recovery fixtures use IC Relay 0.2.9 to exercise lost acknowledgements and retry a pending delivery after upgrading both canisters.
+
 ## [0.304.2] - 2026-12-05
 
 ### ✨ Features

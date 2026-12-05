@@ -29,33 +29,25 @@ pub(super) fn validate(pools: &Pools) {
                 && pools.occupied_slots() <= capacity.max_children as usize
         );
     }
-    for (initial, increases, family_limit) in std::iter::once((
-        pools.instances.as_ref().map(|a| a.max_instances),
-        &pools.instance_increases,
-        stored::MAX_INSTANCES,
-    ))
-    .chain(pools.shards.values().map(|l| {
-        (
-            Some(l.approval.max_shards),
-            &l.increases,
-            stored::MAX_SHARDS,
-        )
-    })) {
-        if !increases.is_empty() {
-            let cap = pools
-                .capacity
-                .as_ref()
-                .expect("approved subnet ceiling")
-                .max_children;
-            let original = initial.expect("original pool grant");
-            assert!(
+    let increases = &pools.instance_increases;
+    if !increases.is_empty() {
+        let cap = pools
+            .capacity
+            .as_ref()
+            .expect("approved subnet ceiling")
+            .max_children;
+        let original = pools
+            .instances
+            .as_ref()
+            .expect("original pool grant")
+            .max_instances;
+        assert!(
                 original < increases[0]
                     && increases.windows(2).all(|w| w[0] < w[1])
                     && increases
                         .last()
-                        .is_some_and(|&count| count <= family_limit && u32::from(count) <= cap)
+                        .is_some_and(|&count| count <= stored::MAX_INSTANCES && u32::from(count) <= cap)
             );
-        }
     }
     if let Some(grant) = &pools.instances {
         assert!(grant.max_instances <= pools.pool_limit());
@@ -81,7 +73,7 @@ pub(super) fn validate(pools: &Pools) {
         for slot in l.allocated_slots() {
             assert!(owned.insert(slot));
         }
-        assert!(valid_limits(&l.approval) && l.approval.max_shards <= pools.pool_limit());
+        assert!(valid_limits(&l.approval));
         check_shard_topology(&l.approval).expect("retained shard topology");
         for (index, principal) in l.principals.iter().enumerate() {
             assert!(principal.is_none() || l.generations[index].is_some());

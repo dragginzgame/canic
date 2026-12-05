@@ -9,16 +9,9 @@ use ic_host_text::{bordered_table, escape};
 use std::fmt::Write as _;
 
 pub(crate) fn output(report: &FleetArtifacts, json: bool, details: bool) -> Output {
-    let output = if json {
-        Output::Json(serde_json::json!(report))
-    } else {
-        Output::Text(render(report, details))
-    };
-    if report.issues.is_empty() {
-        output
-    } else {
-        Output::Partial(Box::new(output))
-    }
+    Output::report(report, json, report.issues.is_empty(), || {
+        render(report, details)
+    })
 }
 
 pub(crate) fn run(
@@ -69,15 +62,7 @@ pub(crate) fn run(
             canic_host::create_restoration_plan(&journal, operation, &selected)?
         }
     };
-    if json {
-        return Ok(Output::Json(
-            serde_json::json!({"operation": operation, "plan": plan}),
-        ));
-    }
-    let text = crate::status::render(&canic_host::status(&journal, &operation)?, &journal)?;
-    Ok(Output::Text(format!(
-        "{text}\nPlan retained; review before using fleet apply.\n"
-    )))
+    crate::planning::retained_review(&journal, &operation, &plan, json)
 }
 
 fn render(report: &FleetArtifacts, details: bool) -> String {

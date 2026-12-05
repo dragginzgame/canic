@@ -21,7 +21,7 @@ pub struct PlacementPlan {
     pub enrollment: Option<crate::deployment::Enrollment>,
 
     /// Direct hub configuration indexed by the creation grant’s pool.
-    pub routes: std::collections::BTreeMap<String, crate::PoolGrant<(String, u32)>>,
+    pub routes: std::collections::BTreeMap<String, crate::PoolGrant<String>>,
     /// Shared ceiling to approve before pool growth.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capacity: Option<crate::PoolGrant<canic_management_protocol::stored::SubnetCapacity>>,

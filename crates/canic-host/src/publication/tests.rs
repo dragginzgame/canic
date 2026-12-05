@@ -393,21 +393,25 @@ fn pool_publication_refuses_artifact_drift_before_retaining_a_plan() {
         original,
     );
     std::fs::write(&wasm, [original.as_slice(), b"changed"].concat()).unwrap();
-    let publish = || {
+    let publish = |expected| {
         retain_publication(
             &journal,
             &wasm,
             &selection(),
             &input().signer,
             publication("1"),
-            Some(&manifest),
+            Some(expected),
         )
     };
-    assert!(matches!(publish(), Err(Error::Blocked(_))));
+    assert!(matches!(publish(&manifest), Err(Error::Blocked(_))));
     assert!(!journal.exists());
     std::fs::write(&wasm, original).unwrap();
+    let mut different_chunk = manifest.clone();
+    different_chunk.chunks[0][0] ^= 1;
+    assert!(matches!(publish(&different_chunk), Err(Error::Blocked(_))));
+    assert!(!journal.exists());
     assert_eq!(
-        publish().unwrap().1.artifact.sha256,
+        publish(&manifest).unwrap().1.artifact.sha256,
         crate::hex(&manifest.hash)
     );
 }

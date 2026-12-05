@@ -1,8 +1,8 @@
 //! Authenticated one-use child upgrade custody through the existing plan and signer.
 use super::{complete, stage_evidence, wire::Method};
-use crate::{ApplyOutcome, Error, Plan, Result, network::principal, operation, supplier};
+use crate::{ApplyOutcome, Error, Plan, Result, network::principal, operation};
 use canic_management_protocol::{
-    LIMITS, Refusal,
+    Refusal,
     upgrade::{Approval, Phase, Status},
 };
 use std::path::Path;
@@ -121,15 +121,8 @@ fn progress(phase: Phase) -> u8 {
 }
 
 fn stage_reply(plan: &Plan, bytes: &[u8]) -> Result<Status> {
-    let reply: std::result::Result<Status, Refusal> = canic::method::decode_frame(
-        bytes,
-        canic::method::Frame {
-            method: Method::StageUpgrade.id(plan),
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .map_err(supplier)?;
+    let reply: std::result::Result<Status, Refusal> =
+        Method::StageUpgrade.decode_status_reply(plan, bytes)?;
     reply.map_err(|refusal| {
         Error::Blocked(format!(
             "Root refused upgrade: {refusal:?}; original attempt retained"
@@ -147,33 +140,12 @@ pub(crate) fn evidence_with_source(
 ) -> Result<Option<(Status, Option<canic_management_protocol::stored::Delivery>)>> {
     super::fold_evidence(
         dir,
-        [Method::ReconcileUpgrade, Method::ObserveUpgrade],
+        plan,
+        Method::ReconcileUpgrade,
         stage_evidence(dir, |bytes| stage_reply(plan, bytes))?,
         |old, new| validate(plan, old, new),
         |status| *status == Status::default(),
-        |method, bytes| {
-            let method = method.id(plan);
-            if matches!(
-                method,
-                canic_management_protocol::application::CHILD_EVIDENCE
-                    | canic_management_protocol::application::CUSTODY
-            ) {
-                super::stored::upgrade_evidence(plan, bytes)
-            } else {
-                Ok((
-                    canic::method::decode_frame(
-                        bytes,
-                        canic::method::Frame {
-                            method,
-                            direction: ic_wire::Direction::Response,
-                        },
-                        LIMITS,
-                    )
-                    .map_err(supplier)?,
-                    None,
-                ))
-            }
-        },
+        super::stored::upgrade_evidence,
     )
 }
 

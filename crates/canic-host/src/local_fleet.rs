@@ -152,15 +152,27 @@ fn bind_local(
 /// # Errors
 /// Refuses invalid names or an unreadable or non-local binding.
 pub fn running_network(path: &Path, app: &str, fleet: &str) -> Result<Option<Network>> {
-    if status(path, app, fleet)? != Some("running") {
-        return Ok(None);
+    status_with_network(path, app, fleet).map(|(_, network)| network)
+}
+
+/// Observe the local lifecycle state and read the binding only when the owner is running.
+/// # Errors
+/// Refuses invalid names or an unreadable or non-local running binding.
+pub fn status_with_network(
+    path: &Path,
+    app: &str,
+    fleet: &str,
+) -> Result<(Option<&'static str>, Option<Network>)> {
+    let state = status(path, app, fleet)?;
+    if state != Some("running") {
+        return Ok((state, None));
     }
     let binding: Network = store::json(&directory(path, app, fleet).join("network.json"))?;
     if !matches!(binding, Network::Local { .. }) {
         return Err(Error::Blocked("expected a local simulator binding".into()));
     }
     binding.validate()?;
-    Ok(Some(binding))
+    Ok((state, Some(binding)))
 }
 
 fn state(dir: &Path) -> Result<Option<&'static str>> {

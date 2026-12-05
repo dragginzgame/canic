@@ -115,7 +115,11 @@ pub(crate) fn build_definition(
         )
         .map_err(supplier)?,
     );
+    let mut children_by_parent = std::collections::BTreeMap::<_, Vec<&str>>::new();
     for (name, canister) in &app.canisters {
+        if let Some(parent) = &canister.parent {
+            children_by_parent.entry(parent).or_default().push(name);
+        }
         let recipe = canister.build.as_ref().ok_or_else(|| Error::Invalid(format!("canister {name} has no build recipe; add build.manifest and build.package to its app definition")))?;
         let manifest = base
             .join(&recipe.manifest)
@@ -172,6 +176,7 @@ pub(crate) fn build_definition(
             "app build output would replace its config, workspace manifest, Cargo.lock or reviewed Wire baseline".into(),
         ));
     }
+    let mut workspaces = std::collections::BTreeMap::new();
     let mut built = Vec::new();
     for (name, definition, recipe, manifest, output) in recipes {
         match selection {
@@ -206,13 +211,15 @@ pub(crate) fn build_definition(
             )
             .map_err(crate::artifact::cargo_failure)?;
         }
-        let children = app
-            .canisters
-            .iter()
-            .filter(|(_, child)| child.parent.as_ref() == Some(name))
-            .map(|(name, _)| name.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let build = match workspaces.entry(manifest.clone()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(crate::artifact::WorkspaceBuild::load(&manifest)?)
+            }
+        };
+        let children = children_by_parent
+            .get(name)
+            .map_or_else(String::new, |names| names.join(" "));
         let features = &recipe.features;
         let source = crate::artifact::build_manifest(&manifest, &recipe.package)?;
         let crate::artifact::BuildReport {
@@ -223,7 +230,7 @@ pub(crate) fn build_definition(
             canic_endpoint_count,
             modules,
         } = crate::artifact::build_for_type(
-            &manifest,
+            build,
             &source,
             &recipe.package,
             features,

@@ -138,7 +138,7 @@ impl PlacementPlan {
         let fleet = &selected.config;
         let (deadlines, signing_cap) = placement_deadlines(&fleet.policy, now)?;
         check_permanent_wasm(selected, config_path)?;
-        use canic::{method::Contract, sharding::ConfigureShardRoutes};
+        use canic::{method::Contract, sharding::OpenShardPool};
         let mut manifest =
             |component: &str, release: &ic_wasm_store_protocol::Release| -> Result<_> {
                 let (bytes, hooks) = checked_wasm(selected, config_path, component, true)?;
@@ -153,19 +153,11 @@ impl PlacementPlan {
             let (manifest, upgrade_hooks) = manifest(&pool.component, &pool.release)?;
             let args = install_args(config_path, pool.install_args.as_deref())?;
             let approval = fleet.approve_shard_policy(pool, manifest, upgrade_hooks, args, pin)?;
-            if let Some(old) = pool.increase_from {
-                let mut prior = approval.clone();
-                prior.max_shards = old;
-                increases.push(grant(
-                    stored::IncreasePoolLimit::Shards(prior, approval.max_shards),
-                    stored::INCREASE_POOL_LIMIT,
-                )?);
-            }
-            let input = (approval.pool.clone(), pool.keys_per_shard);
+            let input = approval.pool.clone();
             routes.insert(
                 approval.pool.clone(),
                 PoolGrant {
-                    request: ConfigureShardRoutes::encode_request(&input).map_err(supplier)?,
+                    request: OpenShardPool::encode_request(&input).map_err(supplier)?,
                     approval: input,
                 },
             );

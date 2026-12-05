@@ -879,8 +879,6 @@ component = "shard"
 root = "root"
 store = "store"
 release = { name = "shard", version = "v1" }
-keys_per_shard = 1
-max_shards = 2
 creation_budget = "100T"
 expires_at_ns = 1800000000000000000
 "#;
@@ -936,7 +934,6 @@ expires_at_ns = 1800000000000000000
     for invalid in [
         source.replace("store = { id", "typo = { id"),
         source.replace("ryjl3-tyaaa-aaaaa-aaaba-cai", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
-        source.replace("max_shards = 2", "max_shards = 11"),
         source.replace("100T", "100.000000000001T"),
     ] {
         assert!(
@@ -961,8 +958,6 @@ component = "shard"
 root = "root"
 store = "store"
 release = { name = "shard", version = "v1" }
-keys_per_shard = 1
-max_shards = 2
 creation_budget = 2000000000000
 "#;
     let config: Config = toml::from_str(source).unwrap();
@@ -972,63 +967,13 @@ creation_budget = 2000000000000
         toml::from_str::<Config>(&toml::to_string(&config).unwrap()).unwrap(),
         config
     );
-    let expanded = source
-        .replace(
-            "[apps.toko.fleets.local]",
-            "[apps.toko.fleets.local]\nsubnet_child_limit = 8",
-        )
-        .replace("max_shards = 2", "max_shards = 3\nincrease_from = 2");
-    toml::from_str::<Config>(&expanded)
-        .unwrap()
-        .validate()
-        .unwrap();
-    for (setting, value, expected) in [
-        (
-            "keys_per_shard = 1",
-            "keys_per_shard = 100001",
-            "shard_pool.keys_per_shard = 100001; supported range is 1..=100000",
-        ),
-        (
-            "keys_per_shard = 1",
-            "keys_per_shard = 1\nexpires_at_ns = 0",
-            "shard_pool.expires_at_ns = 0 must be a positive Unix timestamp",
-        ),
-    ] {
-        let error = toml::from_str::<Config>(&source.replace(setting, value))
-            .unwrap()
-            .validate()
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains(&format!("apps.toko.fleets.local: {expected}")),
-            "{error}"
-        );
+    for field in ["keys_per_shard", "max_shards", "increase_from"] {
+        let obsolete = format!("{source}\n{field} = 2");
+        let error = toml::from_str::<Config>(&obsolete).unwrap_err().to_string();
+        assert!(error.contains(field), "{error}");
     }
-    for keys in [10_000, 100_000] {
-        let declared = source.replace("keys_per_shard = 1", &format!("keys_per_shard = {keys}"));
-        toml::from_str::<Config>(&declared)
-            .unwrap()
-            .validate()
-            .unwrap();
-    }
-    toml::from_str::<Config>(
-        &expanded.replace("subnet_child_limit = 8", "subnet_child_limit = 20010"),
-    )
-    .unwrap()
-    .validate()
-    .unwrap();
-    toml::from_str::<Config>(&source.replace("max_shards = 2", "max_shards = 10"))
-        .unwrap()
-        .validate()
-        .unwrap();
     for invalid in [
-        expanded.replace("increase_from = 2", "increase_from = 0"),
-        expanded.replace("increase_from = 2", "increase_from = 3"),
-        expanded.replace("subnet_child_limit = 8", "subnet_child_limit = 2"),
-        expanded.replace("subnet_child_limit = 8", "subnet_child_limit = 0"),
-        source.replace("keys_per_shard = 1", "keys_per_shard = 0"),
-        source.replace("keys_per_shard = 1", "keys_per_shard = 100001"),
-        source.replace("max_shards = 2", "max_shards = 11"),
+        format!("{source}\nexpires_at_ns = 0"),
         source.replace("kind = \"Local\"", "kind = \"Local\", url = \"http://localhost:8000\""),
         source.replace("[[apps.toko.fleets.local.shard_pools]]", "[apps.toko.fleets.local.canisters]\nhub = { id = \"aaaaa-aa\" }\n[[apps.toko.fleets.local.shard_pools]]"),
     ] {
@@ -1420,17 +1365,12 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
             root: "root".into(),
             store: "store".into(),
             release: fleet.policy.worker_pools[0].release.clone(),
-            max_shards: 1,
-            keys_per_shard: 3,
             creation_budget: 0,
             expires_at_ns: Some(u64::MAX),
             install_args: None,
             install_topology: true,
-            increase_from: None,
         });
     }
-    fleet.policy.shard_pools[1].max_shards = 2;
-    fleet.policy.shard_pools[1].increase_from = Some(1);
     let mut selected = config.select(None, None).unwrap();
     let header = b"\0asm\x01\0\0\0";
     let mut hub = header.to_vec();
@@ -1452,13 +1392,7 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
         increases,
         ..
     } = plan(&selected).unwrap();
-    let mut previous = shards[1].approval.clone();
-    previous.max_shards = 1;
-    assert_eq!(increases.len(), 1);
-    assert_eq!(
-        increases[0].approval,
-        canic_management_protocol::stored::IncreasePoolLimit::Shards(previous, 2)
-    );
+    assert!(increases.is_empty());
     assert_eq!(shards.len(), 2);
     assert_ne!(shards[0].approval.pool, shards[1].approval.pool);
     assert_eq!(shards[0].approval.hub, workers[0].approval.hub);
@@ -1941,6 +1875,36 @@ fn checkout_selection_and_initialization_share_app_ownership() {
     std::fs::write(&sibling, "[invalid").unwrap();
     let error = resolve_config_path(&nested, None, Some("demo")).unwrap_err();
     assert!(error.to_string().contains(sibling.to_str().unwrap()));
+}
+
+#[test]
+fn only_permanent_root_services_take_install_inputs_and_startup_cycles() {
+    let source = include_str!("../../../../apps/examples/user-directory/canic.toml");
+    for field in ["service_install_args", "local_service_cycles"] {
+        let value = if field == "service_install_args" {
+            "\"nonce.bin\""
+        } else {
+            "2_000_000_000_000"
+        };
+        for slot in ["hub", "store", "root", "shard"] {
+            let declaration = source.replace(
+                "service_install_args = { hub = \"hub-nonce.bin\" }",
+                &format!("{field} = {{ {slot} = {value} }}"),
+            );
+            let config: Config = toml::from_str(&declaration).unwrap();
+            let result = config.validate();
+            if slot == "hub" {
+                result.unwrap();
+            } else {
+                assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains(&format!("{field}.{slot}"))
+                );
+            }
+        }
+    }
 }
 
 #[test]

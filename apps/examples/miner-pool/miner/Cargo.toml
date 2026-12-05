@@ -1,6 +1,6 @@
 [package]
 name = "example-miner-pool-miner"
-version = "0.304.2"
+version = "0.304.3"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true

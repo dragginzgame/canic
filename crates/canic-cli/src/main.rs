@@ -37,6 +37,26 @@ enum Output {
     Partial(Box<Output>),
 }
 
+impl Output {
+    fn report<T: serde::Serialize>(
+        report: &T,
+        json: bool,
+        complete: bool,
+        render: impl FnOnce() -> String,
+    ) -> Self {
+        let output = if json {
+            Self::Json(serde_json::json!(report))
+        } else {
+            Self::Text(render())
+        };
+        if complete {
+            output
+        } else {
+            Self::Partial(Box::new(output))
+        }
+    }
+}
+
 fn error_text(error: &Error, json: bool) -> String {
     let message = error.to_string();
     if json {
@@ -74,10 +94,7 @@ async fn run(cli: &Cli) -> canic_host::Result<Output> {
                 selection.app.as_deref(),
                 canister.as_deref(),
             )?;
-            if !cli.json {
-                return Ok(Output::Text(progress::built(&built)));
-            }
-            Ok(serde_json::json!({"canisters":built}))
+            return Ok(progress::built(&built, cli.json));
         }
         Commands::App(AppCommand::ExportWire { selection, out }) => {
             let path = canic_host::export_wire(
@@ -461,23 +478,19 @@ async fn run_fleet(cli: &Cli, command: &FleetCommand) -> canic_host::Result<Outp
             identity,
             signer,
             scope,
-        } => {
-            let state_dir = scope.operation_dir(digest)?;
-            let outcome = canic_host::apply(&state_dir, digest, identity, &signer.icp_bin).await?;
-            if !cli.json {
-                return Ok(Output::Text(progress::applied(&outcome, command)));
-            }
-            Ok(serde_json::json!(outcome))
         }
-        FleetCommand::Reconcile {
+        | FleetCommand::Reconcile {
             digest,
             identity,
             signer,
             scope,
         } => {
             let state_dir = scope.operation_dir(digest)?;
-            let outcome =
-                canic_host::reconcile(&state_dir, digest, identity, &signer.icp_bin).await?;
+            let outcome = if matches!(command, FleetCommand::Apply { .. }) {
+                canic_host::apply(&state_dir, digest, identity, &signer.icp_bin).await?
+            } else {
+                canic_host::reconcile(&state_dir, digest, identity, &signer.icp_bin).await?
+            };
             if !cli.json {
                 return Ok(Output::Text(progress::applied(&outcome, command)));
             }

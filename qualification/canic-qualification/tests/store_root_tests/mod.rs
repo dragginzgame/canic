@@ -709,25 +709,51 @@ fn placement_request(demand: canic::sharding::payment::Demand) -> Vec<u8> {
     AcquirePlacement::encode_request(&(demand, maximum)).unwrap()
 }
 
-async fn configure_routes(
+async fn hub_method<M: canic::method::Contract>(
+    root: &Client<'_>,
+    hub: CanisterId,
+    input: &M::Input,
+) -> M::Output {
+    let reply = root
+        .pic
+        .update_call(
+            hub,
+            root.operator,
+            M::NAME,
+            M::encode_request(input).unwrap(),
+        )
+        .await
+        .unwrap();
+    M::decode_reply(&reply).unwrap()
+}
+
+async fn open_pool(
     root: &Client<'_>,
     hub: CanisterId,
     pool: &str,
-    limit: u32,
 ) -> Result<(), canic::sharding::ShardError> {
-    use canic::{method::Contract, sharding::ConfigureShardRoutes};
-    Client {
-        pic: root.pic,
-        id: hub,
-        operator: root.operator,
-    }
-    .update(
-        ConfigureShardRoutes::NAME,
-        ConfigureShardRoutes::ID,
-        &(pool, limit),
-        ConfigureShardRoutes::REPLY,
-    )
-    .await
+    hub_method::<canic::sharding::OpenShardPool>(root, hub, &pool.to_owned()).await
+}
+
+async fn raise_limit(
+    root: &Client<'_>,
+    hub: CanisterId,
+    pool: &str,
+    limit: canic::sharding::PoolLimit,
+) -> Result<(), canic::sharding::ShardError> {
+    hub_method::<canic::sharding::RaiseShardPoolLimit>(root, hub, &(pool.to_owned(), limit)).await
+}
+
+async fn close_shard(
+    root: &Client<'_>,
+    hub: CanisterId,
+    shard: canic::sharding::routes::Principal,
+) {
+    use canic::sharding::{CloseShardAdmissions, ObserveShard};
+    let status = hub_method::<ObserveShard>(root, hub, &shard).await.unwrap();
+    hub_method::<CloseShardAdmissions>(root, hub, &status.target)
+        .await
+        .unwrap();
 }
 
 fn hub_args(root: &Client<'_>) -> Vec<u8> {

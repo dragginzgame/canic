@@ -1,4 +1,4 @@
-//! Subnet-wide admission and exact count-only changes for the two placement families.
+//! Subnet-wide admission and count increases for dedicated instances.
 use super::{Pools, STATE, admit_pool_change, api};
 use canic::sharding::standby::{Asset, TransferPhase};
 use canic_management_protocol::{Refusal, stored};
@@ -122,11 +122,6 @@ pub(super) fn initialize(
     if state.pools.occupied_slots() + permanent.len() + additional > capacity.max_children as usize
         || state
             .pools
-            .shards
-            .values()
-            .any(|l| u32::from(l.approval.max_shards) > capacity.max_children)
-        || state
-            .pools
             .instances
             .as_ref()
             .is_some_and(|p| u32::from(p.max_instances) > capacity.max_children)
@@ -159,46 +154,16 @@ pub fn increase_pool_limit(change: stored::IncreasePoolLimit) -> Result<(), Refu
             .as_ref()
             .ok_or(Refusal::Binding)?
             .max_children;
-        let (initial, previous, next, history, deadline, family_limit, key) = match change {
-            stored::IncreasePoolLimit::Shards(mut old, next) => {
-                let ledger = state
-                    .pools
-                    .shards
-                    .get_mut(&old.pool)
-                    .ok_or(Refusal::Binding)?;
-                let initial = &ledger.approval;
-                let previous = std::mem::replace(&mut old.max_shards, initial.max_shards);
-                if &old != initial {
-                    return Err(Refusal::Binding);
-                }
-                (
-                    initial.max_shards,
-                    previous,
-                    next,
-                    &mut ledger.increases,
-                    initial.expires_at_ns,
-                    stored::MAX_SHARDS,
-                    super::Key::Shard(old.pool),
-                )
-            }
-            stored::IncreasePoolLimit::Instances(mut old, next) => {
-                let initial = state.pools.instances.as_ref().ok_or(Refusal::Binding)?;
-                let previous = std::mem::replace(&mut old.max_instances, initial.max_instances);
-                if &old != initial {
-                    return Err(Refusal::Binding);
-                }
-                (
-                    initial.max_instances,
-                    previous,
-                    next,
-                    &mut state.pools.instance_increases,
-                    initial.expires_at_ns,
-                    stored::MAX_INSTANCES,
-                    super::Key::InstanceIncreases,
-                )
-            }
-        };
-        if next <= previous || u32::from(next) > cap || next > family_limit {
+        let stored::IncreasePoolLimit::Instances(mut old, next) = change;
+        let grant = state.pools.instances.as_ref().ok_or(Refusal::Binding)?;
+        let initial = grant.max_instances;
+        let previous = std::mem::replace(&mut old.max_instances, initial);
+        if &old != grant {
+            return Err(Refusal::Binding);
+        }
+        let history = &mut state.pools.instance_increases;
+        let deadline = grant.expires_at_ns;
+        if next <= previous || u32::from(next) > cap || next > stored::MAX_INSTANCES {
             return Err(Refusal::Binding);
         }
         let mut current = initial;
@@ -215,12 +180,7 @@ pub fn increase_pool_limit(change: stored::IncreasePoolLimit) -> Result<(), Refu
             return Err(Refusal::Time);
         }
         history.push(next);
-        match key {
-            super::Key::Shard(ref name) => state
-                .pool
-                .put(&super::Key::Shard(name.clone()), &state.pools.shards[name]),
-            _ => state.pool.put(&key, &state.pools.instance_increases),
-        }
+        state.pool.put(&super::Key::InstanceIncreases, history);
         Ok(())
     })
 }

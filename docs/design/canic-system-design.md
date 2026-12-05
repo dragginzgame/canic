@@ -1161,14 +1161,12 @@ an unauthorized growth request and a stale generation separately. Internet
 Identity integration and private account records stay application-owned.
 
 The maintainer selected Root-owned growth on authenticated demand from the
-configured hub. The operator approves the pool, shard capacity, maximum count
-and cycle budget. Root retains each original create/install attempt; uncertainty
+configured hub. The operator approves Root’s creation terms and budget. The Hub retains the pool’s seat and shard limits. Root retains each original create/install attempt; uncertainty
 keeps its slot and funding reserved. An account key keeps its first binding for
 the lifetime of the pool, including abandoned signups. Lookup of a replaced
 allocation returns unavailable with the original identity and generation.
 
-The hard backstop is 100,000 live placement keys per shard. Toko's intended
-fleet policy is 10,000 keys per shard with two shards. Rollover at 10,001
+The Hub supports up to 200,000 reservations per shard. Qualification exercises an operator-approved policy of 10,000 seats and two shards. Rollover at 10,001
 and refusal at 20,001 must preserve lookup and retry for existing assignments.
 The hub retains its account index and occupancy in the same Storage bootstrap.
 Root retains one slot and installation generation per capacity ordinal. The
@@ -1228,9 +1226,7 @@ release decrementing occupancy and concurrent assignment retaining the first
 mapping. The installed acceptance case needs both invariants across evacuation.
 
 The local installed witness exercises this contract on a fresh Root with the
-`sharding` feature. It starts with a two-shard grant and an independently installed hub.
-Root uses the approved pool count to select eligible shard identities in stable HRW order.
-A controller-approved count increase admits more identities under the shared subnet ceiling.
+`sharding` feature. Fresh named pools start with one shard allowed and 100 reservations per shard. The Hub retains both limits and admission closures. Its operator can raise either limit independently. Root retains creation authority, the subnet ceiling, spending and ordinal allocation evidence. A full Hub at its shard limit returns Full locally. Pool configuration has a fresh-install cutover; old approvals cannot acquire broader authority. Legacy 377fbce, crates/canic-core/src/ops/storage/placement/sharding and its tests, retain activation and occupancy with the roster across reopen. Keep those invariants on the Hub.
 Toko owns login, account identity, user ID generation, payload validation and
 the private user record. In the User Directory example the authenticated hub calls
 `place` with its pending shard, if any. After placement it reloads the unique
@@ -1289,8 +1285,6 @@ root = "root"
 store = "store"
 release = { name = "user_shard", version = "v1" }
 install_args = "shard-init.bin"
-max_shards = 2
-keys_per_shard = 32
 creation_budget = 2000000000000
 expires_at_ns = 1800000000000000000
 ```
@@ -1303,15 +1297,13 @@ hashing the declared Wasm and reading the optional binary init argument relative
 to the config. Review retains an operation binding the exact publications and grants for placement apply.
 Choose a real deadline and immutable shard release for each approval. The
 operator submits the typed creation grant to Root’s controller-only
-`approve_child_creation` endpoint and the separate `canic_configure_shard_routes`
+`approve_child_creation` endpoint and the separate `canic_open_shard_pool`
 request to the hub. The fleet plan includes the exact frames for both recipients.
 The application supplies its bounded installation bytes, for example an encoded
 trusted hub principal. Root retains them in its existing application creation
 journal and binds them to the generation and Store pin. An empty argument
 uses the existing Store-only path. Replaying the exact grant is idempotent.
-One Root can authorize several named shard pools, named worker pools and a registry. Multiple shard pools share an explicit subnet child limit. Each
-shard admits 1–100,000 live keys. Without an explicit subnet ceiling each pool
-is limited to two children. A controller-approved subnet ceiling counts all addressable
+One Root can authorize several named shard pools, named worker pools and a registry. Multiple shard pools share an explicit subnet child limit. The Hub separately enforces its own pool limits. A controller-approved subnet ceiling counts all addressable
 children in total, including permanent children created by that Root. Each creation reserves the engine's fixed creation attachment.
 The deadline restricts new child effects. Existing capacity and lookup persist.
 
@@ -1854,7 +1846,7 @@ The registry helper derives its Root request key as SHA-256 over the literal ASC
 
 Each Root independently enforces its fleet’s `subnet_child_limit` on its subnet. The default is 40,000. A larger ceiling requires an explicit limit and `allow_large_subnet = true`. The Coordinator grants no creation authority. Root counts existing reservations and reserves capacity in the same commit as a new creation intent. An unknown outcome retains the reservation. Assigning another key to an existing shard consumes no new child slot.
 
-Placement also has per-pool limits and a finite slot representation. Root currently has ten shared shard identities and eight instance identities shared with workers. Permanent services have a separate namespace. For a count increase, retain the original release, install arguments, budget and deadline, and set `increase_from` to the previously approved count. An exact retry preserves the original increase. A stale count cannot authorize a different increase, and a pool increase cannot raise the subnet ceiling. Existing shared-shard assignments retain their routes.
+Placement also has per-pool limits and a finite slot representation. Root currently has ten shared shard identities and eight instance identities shared with workers. Permanent services have a separate namespace. For a dedicated-instance count increase, retain the original release, install arguments, budget and deadline, and set `increase_from` to the previously approved count. An exact retry preserves the original increase. A stale count cannot authorize a different increase, and a pool increase cannot raise the subnet ceiling. Existing shared-shard assignments retain their routes.
 
 After permanent installation, `canic fleet placement review --identity OPERATOR` prepares the Store publication and placement terms. The operator approves the exact digest with `fleet placement apply`. Each grant binds its own parent and allowance. The registry grant retains `max_instances`. Removing that signed count would require a distinct approval contract. [Installed placement and capacity cases](../../qualification/README.md#runtime-shard-placement)
 

@@ -45,8 +45,12 @@ creation_budget = 2000000000000
 
 Host uses the registry's Store and deadline. Publish the ledger release first.
 After capacity and registry approval, submit the planned per-parent request to Root’s
-`approve_child_creation` endpoint. This path currently accepts a plain
-topology install. Host refuses a selected Auth receiver policy for the ledger.
+`approve_child_creation` endpoint. By default, Root installs the ledger with
+its project as its application parent. To install it as an Auth receiver,
+include the ledger’s canister type in the fleet’s `receiver_policy.types`.
+To authorize future ledgers to accept sessions, also approve a `pool_auth`
+grant for the ledger component. The [installed singleton test](../../qualification/canic-qualification/tests/store_root_tests/db_role_tests_singleton.rs)
+shows the receiver policy and grant together.
 
 The project calls `canic::sharding::payment::acquire_placement` with the installed Root,
 `Demand::Singleton("project_ledger".into())`, its maximum debit and zero cycles.

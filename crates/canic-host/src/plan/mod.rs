@@ -397,7 +397,7 @@ pub(crate) fn prepare(
     } else {
         artifact::MAX_WASM
     };
-    let bytes = store::read(wasm, limit)?;
+    let (bytes, artifact) = artifact::read_payload(wasm, limit)?;
     let mut management = management;
     if let Some(owner) = &mut management {
         owner.upgrade_hooks = artifact::upgrade_hooks(&bytes)?;
@@ -440,12 +440,13 @@ pub(crate) fn prepare(
         .map_err(|e| Error::Invalid(e.into()))?
         .is_some();
     }
+    artifact::check_wasm_header_and_size(&bytes, limit)?;
     let plan = Plan {
         version: APPROVAL_VERSION,
         deployment,
         network: input.network,
         signer: input.signer,
-        artifact: artifact::admit_bounded(&bytes, limit)?,
+        artifact,
         action,
         created_at_ns: now,
         expires_at_ns,
@@ -471,12 +472,24 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
         }
         // Resolve inherited maintenance custody before comparing a retained named approval.
         let mut individual = Vec::new();
-        for existing_id in entries {
-            let dir = root.join(&existing_id);
-            if !crate::fleet_plan::exists(&dir)? {
-                individual.push(existing_id);
-                continue;
+        let mut fleets = Vec::new();
+        for id in entries {
+            let dir = root.join(&id);
+            if crate::fleet_plan::exists(&dir)? {
+                fleets.push(id);
+            } else {
+                let header = load_header(&dir, &id)?;
+                if header.application_call().is_none()
+                    && header.auth().is_none()
+                    && header.removal().is_none()
+                    && !publication_predecessors.contains(&id)
+                {
+                    individual.push((id, header));
+                }
             }
+        }
+        for existing_id in fleets {
+            let dir = root.join(&existing_id);
             if plan.publication().is_some() {
                 continue;
             }
@@ -485,7 +498,7 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 continue;
             }
             if fleet.reserves(&name) {
-                let predecessors = crate::fleet_plan::permits_upgrade(store, &existing_id, &fleet, &mut plan)?
+                let predecessors = crate::fleet_plan::permits_upgrade(store, &existing_id, &fleet, &individual, &mut plan)?
                     .ok_or_else(|| Error::Blocked(format!("fleet already belongs to operation {existing_id}; resume that whole-fleet approval")))?;
                 if fleet_predecessors.replace(predecessors).is_some() {
                     return Err(Error::Blocked(
@@ -495,16 +508,8 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 }
             }
         }
-        for existing_id in individual {
+        for (existing_id, existing) in individual {
             let dir = root.join(&existing_id);
-            let existing = load_header(&dir, &existing_id)?;
-            if existing.application_call().is_some()
-                || existing.auth().is_some()
-                || existing.removal().is_some()
-                || publication_predecessors.contains(&existing_id)
-            {
-                continue;
-            }
             // Only the shared history owner can prove that these earlier upgrades completed.
             if fleet_predecessors
                 .as_ref()
@@ -549,7 +554,9 @@ pub(crate) fn retain_locked(store: &Store, mut plan: Plan, bytes: &[u8]) -> Resu
                 )));
             }
             if existing.deployment.as_ref() == Some(&name) {
-                load_payload(&dir, &existing)?;
+                if fleet_predecessors.is_none() {
+                    load_payload(&dir, &existing)?;
+                }
                 // Creation remains immutable alongside upgrades. Fleet history above
                 // owns successor admission; standalone named children keep the first-upgrade bound.
                 if existing.network == plan.network
@@ -664,21 +671,13 @@ pub(crate) fn load(dir: &Path, digest: &str) -> Result<(Plan, Vec<u8>)> {
 }
 
 pub(crate) fn load_payload(dir: &Path, plan: &Plan) -> Result<Vec<u8>> {
-    let bytes = if plan.application_call().is_some() {
-        store::read(
+    let (bytes, actual) = if plan.application_call().is_some() {
+        artifact::read_payload(
             &dir.join("request.bin"),
             crate::application::MAX_REQUEST_BYTES,
         )?
     } else {
-        store::read(&dir.join("module.wasm"), plan.artifact_limit())?
-    };
-    let actual = if plan.application_call().is_some() {
-        Artifact {
-            sha256: artifact::digest(&bytes),
-            bytes: bytes.len(),
-        }
-    } else {
-        artifact::admit_bounded(&bytes, plan.artifact_limit())?
+        artifact::read_wasm(&dir.join("module.wasm"), plan.artifact_limit())?
     };
     if actual != plan.artifact {
         return Err(Error::Invalid(

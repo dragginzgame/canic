@@ -230,10 +230,7 @@ pub fn create_managed_plan(
                     .bind_hub_operator(canister, &input.signer, arguments)?;
             receiver_config.receiver_install_args(canister, &root, application)?
         }
-    } else if input.target.is_none()
-        && (selection.config.route_operator_type(canister).is_some()
-            || selection.config.funding_operator_type(canister).is_some())
-    {
+    } else if input.target.is_none() {
         selection
             .config
             .bind_hub_operator(canister, &input.signer, arguments)?
@@ -420,15 +417,8 @@ fn validate(plan: &Plan, previous: Option<&Status>, status: &Status) -> Result<(
 }
 
 fn stage_reply(plan: &Plan, bytes: &[u8]) -> Result<Status> {
-    let reply: std::result::Result<Status, Refusal> = canic::method::decode_frame(
-        bytes,
-        canic::method::Frame {
-            method: Method::Stage.id(plan),
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .map_err(supplier)?;
+    let reply: std::result::Result<Status, Refusal> =
+        Method::Stage.decode_status_reply(plan, bytes)?;
     reply.map_err(|refusal| {
         Error::Blocked(format!(
             "Root refused admission: {refusal:?}; original attempt retained"
@@ -450,12 +440,15 @@ fn stage_evidence<T>(dir: &Path, decode: impl FnOnce(&[u8]) -> Result<T>) -> Res
 
 fn visit_observations(
     dir: &Path,
-    [reconcile, observe]: [Method; 2],
+    reconcile: Method,
     mut visit: impl FnMut(Method, &[u8]) -> Result<()>,
 ) -> Result<()> {
     for index in 0..OBSERVATIONS {
         let base = dir.join(format!("observe/{index}"));
-        for (name, method) in [("reconcile/reply.bin", reconcile), ("reply.bin", observe)] {
+        for (name, method) in [
+            ("reconcile/reply.bin", reconcile),
+            ("reply.bin", Method::Observe),
+        ] {
             let path = base.join(name);
             if path.try_exists().map_err(supplier)? {
                 visit(
@@ -475,13 +468,14 @@ pub(crate) fn evidence(dir: &Path, plan: &Plan) -> Result<Option<Status>> {
 
 type Evidence<S> = (S, Option<canic_management_protocol::stored::Delivery>);
 
-fn fold_evidence<S>(
+fn fold_evidence<S: serde::de::DeserializeOwned>(
     dir: &Path,
-    methods: [Method; 2],
+    plan: &Plan,
+    reconcile: Method,
     staged: Option<S>,
     validate: impl Fn(Option<&S>, &S) -> Result<()>,
     empty: impl Fn(&S) -> bool,
-    decode: impl Fn(Method, &[u8]) -> Result<Evidence<S>>,
+    custody: impl Fn(&Plan, &[u8]) -> Result<Evidence<S>>,
 ) -> Result<Option<Evidence<S>>> {
     let mut latest = if let Some(status) = staged {
         validate(None, &status)?;
@@ -489,8 +483,12 @@ fn fold_evidence<S>(
     } else {
         None
     };
-    visit_observations(dir, methods, |method, bytes| {
-        let (status, source) = decode(method, bytes)?;
+    visit_observations(dir, reconcile, |method, bytes| {
+        let (status, source) = if matches!(method, Method::Observe) {
+            custody(plan, bytes)?
+        } else {
+            (method.decode_status_reply(plan, bytes)?, None)
+        };
         if latest.is_none() && empty(&status) {
             return Ok(());
         }
@@ -509,22 +507,12 @@ pub(crate) fn evidence_with_source(
 ) -> Result<Option<(Status, Option<canic_management_protocol::stored::Delivery>)>> {
     fold_evidence(
         dir,
-        [Method::Reconcile, Method::Observe],
+        plan,
+        Method::Reconcile,
         stage_evidence(dir, |bytes| stage_reply(plan, bytes))?,
         |old, new| validate(plan, old, new),
         |status| status.phase == Phase::Empty && status.approval.is_none(),
-        |method, bytes| {
-            let method = method.id(plan);
-            if matches!(
-                method,
-                canic_management_protocol::application::CHILD_EVIDENCE
-                    | canic_management_protocol::application::CUSTODY
-            ) {
-                stored::creation_evidence(plan, bytes)
-            } else {
-                Ok((decode_observation(method, bytes)?, None))
-            }
-        },
+        stored::creation_evidence,
     )
 }
 
@@ -684,16 +672,4 @@ async fn complete(
         store::put_json(&dir.join("receipt.json"), &receipt)?;
     }
     Ok(ApplyOutcome::Complete(receipt))
-}
-
-fn decode_observation(method: u64, bytes: &[u8]) -> Result<Status> {
-    canic::method::decode_frame(
-        bytes,
-        canic::method::Frame {
-            method,
-            direction: ic_wire::Direction::Response,
-        },
-        LIMITS,
-    )
-    .map_err(supplier)
 }

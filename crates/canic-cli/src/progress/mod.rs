@@ -132,11 +132,24 @@ fn build_row(label: String, item: &BuiltCanister, mount_width: usize) -> [String
     ]
 }
 
-pub(crate) fn built(built: &[BuiltCanister]) -> String {
+pub(crate) fn built(built: &[BuiltCanister], json: bool) -> crate::Output {
     use Alignment::{Left, Right};
 
     let mut ordered: Vec<_> = built.iter().collect();
-    ordered.sort_by_key(|item| &item.canister);
+    ordered.sort_by_key(|item| {
+        let badge = item
+            .canister_type
+            .as_deref()
+            .and_then(crate::topology::infrastructure_badge);
+        (
+            badge.is_none(),
+            badge.unwrap_or(&item.canister),
+            &item.canister,
+        )
+    });
+    if json {
+        return crate::Output::Json(serde_json::json!({"canisters": ordered}));
+    }
     let mount_width = built
         .iter()
         .filter_map(parenthesized_count)
@@ -171,7 +184,9 @@ pub(crate) fn built(built: &[BuiltCanister]) -> String {
         }),
         crate::args::ColorMode::Auto.stdout(),
     );
-    format!("Built app canisters\n\n{table}\n\nNothing deployed.\n")
+    crate::Output::Text(format!(
+        "Built app canisters\n\n{table}\n\nNothing deployed.\n"
+    ))
 }
 
 fn outcome(value: &ApplyOutcome, text: &mut String, now: Option<u128>) -> bool {

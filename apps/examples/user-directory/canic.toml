@@ -25,8 +25,6 @@ store = "store"
 release = { name = "shard", version = "1" }
 install_topology = true
 install_args = "shard-nonce.bin"
-keys_per_shard = 1
-max_shards = 2
 creation_budget = 2_000_000_000_000
 
 [apps.user-directory.fleets.local.receiver_policy]

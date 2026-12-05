@@ -31,7 +31,7 @@ pub(crate) fn placement_terms(plan: &canic_host::PlacementPlan) -> Result<String
         enrollment,
         standby,
         increases,
-        routes,
+        routes: _,
         pool_auth,
         service_auth,
         shards,
@@ -91,11 +91,7 @@ pub(crate) fn placement_terms(plan: &canic_host::PlacementPlan) -> Result<String
                 ).unwrap();
     }
     for shard in shards {
-        write_shard(
-            &mut text,
-            &shard.approval,
-            routes[&shard.approval.pool].approval.1,
-        );
+        write_shard(&mut text, &shard.approval);
     }
     if let Some(instance) = instances {
         write_allocation(&mut text, "Registry", &instance.approval);
@@ -197,15 +193,14 @@ fn pool_terms(
     for change in increases {
         use canic_management_protocol::stored::IncreasePoolLimit;
         let (pool, old, new) = match &change.approval {
-            IncreasePoolLimit::Shards(a, n) => (&a.pool, a.max_shards, n),
             IncreasePoolLimit::Instances(a, n) => (&a.component, a.max_instances, n),
         };
         writeln!(text, "Increase {}: {old} → {new} children", escape(pool)).unwrap();
     }
 }
 
-fn write_shard(text: &mut String, a: &canic_management_protocol::stored::ShardPool, keys: u32) {
-    writeln!(text, "\nShared shards · {}\nRoot: {}\nHub: {}\nCreation limit: {} shards\nHub policy: {keys} live keys per shard\nInit bytes (hex): {}", escape(&a.pool), a.root, a.hub, a.max_shards, hex(a.arguments.as_slice())).unwrap();
+fn write_shard(text: &mut String, a: &canic_management_protocol::stored::ShardPool) {
+    writeln!(text, "\nShared shards · {}\nRoot: {}\nHub: {}\nScaling limits: retained by Hub\nInit bytes (hex): {}", escape(&a.pool), a.root, a.hub, hex(a.arguments.as_slice())).unwrap();
     pool_release(text, &a.reference, a.creation_budget, a.expires_at_ns);
 }
 

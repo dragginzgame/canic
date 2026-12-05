@@ -135,22 +135,6 @@ async fn directory(journey: Journey) {
     let upgrade_after_first = matches!(journey, Journey::Upgrade);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/examples/user-directory");
     let wasm = |name: &str| std::fs::read(dir.join(format!("artifacts/{name}.wasm"))).unwrap();
-    let predecessor = std::env::var_os("CANIC_PREDECESSOR_DIRECTORY_ROLES").filter(|_| {
-        !matches!(
-            journey,
-            Journey::Upgrade
-                | Journey::IdleSignIn
-                | Journey::InterruptedEnrollment
-                | Journey::PoolEnrollment
-        )
-    });
-    let initial_roles = predecessor
-        .as_ref()
-        .map_or_else(|| dir.join("artifacts"), std::path::PathBuf::from);
-    let initial_role = |name: &str| {
-        let path = initial_roles.join(format!("{name}.wasm"));
-        std::fs::read(path).unwrap()
-    };
     let (mut server, mut instance) = support::instance_with(
         &canic_qualification::server_directory(),
         PocketIcBuilder::new()
@@ -217,7 +201,7 @@ async fn directory(journey: Journey) {
         .publish_named(
             &policy.release.name,
             &policy.release.version,
-            &initial_role("user_shard"),
+            &wasm("user_shard"),
         )
         .await;
     let nonce = std::fs::read(dir.join(policy.install_args.as_ref().unwrap())).unwrap();
@@ -234,14 +218,7 @@ async fn directory(journey: Journey) {
     pic.set_controllers(store.id, Some(root.operator), vec![root.id])
         .await
         .unwrap();
-    let args = if predecessor.is_some() {
-        let service = fleet
-            .bind_hub_operator("hub", &root.operator.to_text(), vec![5; 16])
-            .unwrap();
-        fleet
-            .receiver_install_args("hub", &pool.root, service)
-            .unwrap()
-    } else {
+    let args = {
         let pin: Result<ic_wire::Bytes<32>, RoleError> = root
             .update(
                 PrepareRoleKey::NAME,
@@ -265,7 +242,7 @@ async fn directory(journey: Journey) {
     pic.set_controllers(hub, Some(root.operator), vec![root.operator, root.id])
         .await
         .unwrap();
-    pic.install_canister(hub, initial_role("user_hub"), args, Some(root.id))
+    pic.install_canister(hub, wasm("user_hub"), args, Some(root.id))
         .await;
     root.update::<_, Result<(), management::Refusal>>(
         "approve_child_creation",
@@ -275,9 +252,7 @@ async fn directory(journey: Journey) {
     )
     .await
     .unwrap();
-    super::configure_routes(&root, hub, &pool.pool, 1)
-        .await
-        .unwrap();
+    super::open_pool(&root, hub, &pool.pool).await.unwrap();
     let grant = enrollment::Grant {
         receiver: Principal::from_slice(hub.as_slice()),
         issuer: install.issuer,
@@ -349,6 +324,14 @@ async fn directory(journey: Journey) {
     }
     enroll(&root, hub, &grant, false).await;
     let mut replay_snapshot = None;
+    super::raise_limit(
+        &root,
+        hub,
+        &pool.pool,
+        canic::sharding::PoolLimit::Shards(2),
+    )
+    .await
+    .unwrap();
     let mut assigned = Vec::new();
     for device in [9, 10, 11] {
         // Receiver verification credit accrues against replica time.
@@ -825,7 +808,7 @@ async fn directory(journey: Journey) {
                 canic_qualification::upgrade_stopped(
                     pic,
                     target,
-                    initial_role(role),
+                    wasm(role),
                     vec![],
                     Some(controller),
                 )
@@ -880,6 +863,7 @@ async fn directory(journey: Journey) {
                 None
             );
         }
+        super::close_shard(&root, hub, shard.to_text().parse().unwrap()).await;
         assigned.push((shard, id));
     }
     assert_eq!(assigned.len(), 2);

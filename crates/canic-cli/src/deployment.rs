@@ -6,7 +6,7 @@ use crate::{
 };
 use canic_host::{
     Error, Result,
-    deployment::{self, BootstrapReview},
+    deployment::{self, BootstrapReview, PlacementAction},
 };
 use std::io::{IsTerminal, Write};
 use std::time::Duration;
@@ -239,12 +239,8 @@ async fn run_stage(
                 Duration::from_secs(180),
                 Duration::from_secs(1),
             )
-            .await?;
-            if !result.bootstrap_complete() {
-                return Err(Error::Blocked(format!(
-                    "bootstrap {digest} is pending; resume the same deployment"
-                )));
-            }
+            .await?
+            .require_bootstrap_complete(&digest)?;
             if !guided {
                 return Ok(output(
                     serde_json::json!(result),
@@ -277,7 +273,8 @@ async fn run_stage(
             "{}Placement digest: {}\nSetup signing deadline (Unix ns): {}\n",
             text, review.operation, review.expires_at_ns
         );
-        if review.needs_new_review {
+        let action = review.next_action();
+        if action == PlacementAction::Discard {
             let next = progress::next(command, &review.operation, "discard", Some(identity), None);
             let message =
                 format!("{text}This unused review has too little time left to sign.{next}");
@@ -291,14 +288,14 @@ async fn run_stage(
             let next = progress::next(command, &review.operation, "apply", Some(identity), None);
             return Ok(output(serde_json::json!(review), format!("{text}{next}")));
         }
-        if review.complete {
+        if action == PlacementAction::Complete {
             return Ok((
                 Output::Text(format!("Placement complete ({}).\n", review.operation)),
                 true,
             ));
         }
         eprintln!("{text}");
-        if !review.started && !confirm("placement")? {
+        if action == PlacementAction::Approve && !confirm("placement")? {
             return Ok((Output::Text("Placement awaiting approval.\n".into()), false));
         }
         review.operation

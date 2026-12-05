@@ -17,8 +17,7 @@ for variant in root manager faults maintenance worker; do
         maintenance) package=canic-profile-manager; features=(--features maintenance-candidate) ;;
         worker) package=canic-profile-worker ;;
     esac
-    "$cli" artifact build --json --manifest "$manifest" --package "$package" "${features[@]}" > "target/endpoints/$variant.json"
-    cp -- "$(jq -r .wasm "target/endpoints/$variant.json")" "target/endpoints/$variant.wasm"
+    "$cli" artifact build --json --manifest "$manifest" --package "$package" "${features[@]}" --output "target/endpoints/$variant.wasm" > "target/endpoints/$variant.json"
 done
 "$cli" artifact build --package ic-wasm-store --output target/endpoints/store.wasm --json > target/endpoints/store.json
 cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test endpoints -- --nocapture

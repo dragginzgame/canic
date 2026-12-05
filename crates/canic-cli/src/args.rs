@@ -641,29 +641,33 @@ impl RootSelection {
         if d.subnets.is_empty() && self.subnet.is_none() {
             return Ok(r);
         }
-        let names = d
-            .subnets
-            .keys()
-            .filter(|name| {
-                slot.is_none_or(|s| {
-                    app.select_subnet(&r.fleet, name)
-                        .is_ok_and(|f| f.config.canisters.contains_key(s))
+        let name = if let Some(name) = self.subnet.as_deref() {
+            name
+        } else {
+            let names = d
+                .subnets
+                .keys()
+                .map(String::as_str)
+                .filter(|name| {
+                    slot.is_none_or(|s| {
+                        app.select_subnet(&r.fleet, name)
+                            .is_ok_and(|f| f.config.canisters.contains_key(s))
+                    })
                 })
-            })
-            .collect::<Vec<_>>();
-        let name = match (self.subnet.as_deref(), names.as_slice()) {
-            (Some(n), _) => n,
-            (None, [n]) => n,
-            (None, []) => {
-                return Err(canic_host::Error::Invalid(format!(
-                    "no subnet declares slot {slot:?}"
-                )));
-            }
-            _ => {
-                return Err(canic_host::Error::Invalid(format!(
-                    "select --subnet from {}",
-                    names.into_iter().cloned().collect::<Vec<_>>().join(", ")
-                )));
+                .collect::<Vec<_>>();
+            match names.as_slice() {
+                [n] => *n,
+                [] => {
+                    return Err(canic_host::Error::Invalid(format!(
+                        "no subnet declares slot {slot:?}"
+                    )));
+                }
+                _ => {
+                    return Err(canic_host::Error::Invalid(format!(
+                        "select --subnet from {}",
+                        names.join(", ")
+                    )));
+                }
             }
         };
         (r.fleet, r.journal) =

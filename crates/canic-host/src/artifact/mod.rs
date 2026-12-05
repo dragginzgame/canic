@@ -107,6 +107,21 @@ pub(crate) fn check_wasm_header_and_size(bytes: &[u8], limit: usize) -> Result<(
     Ok(())
 }
 
+pub(crate) fn read_payload(path: &Path, limit: usize) -> Result<(Vec<u8>, Artifact)> {
+    let (bytes, identity) = crate::store::read_with_identity(path, limit)?;
+    let artifact = Artifact {
+        bytes: bytes.len(),
+        sha256: hex(&identity.sha256),
+    };
+    Ok((bytes, artifact))
+}
+
+pub(crate) fn read_wasm(path: &Path, limit: usize) -> Result<(Vec<u8>, Artifact)> {
+    let (bytes, artifact) = read_payload(path, limit)?;
+    check_wasm_header_and_size(&bytes, limit)?;
+    Ok((bytes, artifact))
+}
+
 /// Inspect bounded Wasm bytes without executing or installing them.
 ///
 /// # Errors
@@ -114,8 +129,7 @@ pub(crate) fn check_wasm_header_and_size(bytes: &[u8], limit: usize) -> Result<(
 pub fn inspect(path: &Path) -> Result<Artifact> {
     // Inspection follows caller-selected aliases; retained-record reads do not.
     let resolved = path.canonicalize().map_err(supplier)?;
-    let bytes = crate::store::read(&resolved, MAX_ARTIFACT_BYTES)?;
-    admit_bounded(&bytes, MAX_ARTIFACT_BYTES)
+    read_wasm(&resolved, MAX_ARTIFACT_BYTES).map(|(_, artifact)| artifact)
 }
 
 /// Directional Wire bounds declared by the shipped module.
@@ -165,8 +179,9 @@ pub fn endpoints(path: &Path) -> Result<Vec<WasmEndpoint>> {
 /// # Errors
 /// Refuses a missing or mismatched local artifact before interpreting its exports.
 pub fn installed_endpoints(path: &Path, module_hash: &str) -> Result<Vec<WasmEndpoint>> {
-    let bytes = crate::store::read(&path.canonicalize().map_err(supplier)?, MAX_ARTIFACT_BYTES)?;
-    let hash = digest(&bytes);
+    let (bytes, artifact) =
+        read_payload(&path.canonicalize().map_err(supplier)?, MAX_ARTIFACT_BYTES)?;
+    let hash = artifact.sha256;
     if hash != module_hash {
         return Err(Error::Invalid(format!(
             "local Wasm {hash} differs from installed {module_hash}"
@@ -270,7 +285,7 @@ pub fn build_report(
 ) -> Result<BuildReport> {
     let source = build_manifest(manifest, package)?;
     build_for_type(
-        manifest,
+        &WorkspaceBuild::load(manifest)?,
         &source,
         package,
         features,
@@ -280,8 +295,53 @@ pub fn build_report(
     )
 }
 
+#[derive(Deserialize)]
+struct CargoLayout {
+    target_directory: PathBuf,
+    build_directory: PathBuf,
+    packages: Vec<source_layout::Package>,
+}
+
+pub(crate) struct WorkspaceBuild {
+    directory: PathBuf,
+    layout: CargoLayout,
+}
+
+impl WorkspaceBuild {
+    pub(crate) fn load(manifest: &Path) -> Result<Self> {
+        let manifest = manifest.canonicalize().map_err(supplier)?;
+        let workspace = manifest
+            .parent()
+            .ok_or_else(|| Error::Invalid("manifest has no parent".into()))?;
+        let layout: CargoLayout = serde_json::from_slice(
+            &crate::process::capture(
+                Command::new("cargo")
+                    .current_dir(workspace)
+                    .args([
+                        "metadata",
+                        "--locked",
+                        "--no-deps",
+                        "--format-version",
+                        "1",
+                        "--manifest-path",
+                    ])
+                    .arg(&manifest),
+                8 * 1024 * 1024,
+                1024 * 1024,
+                Duration::from_secs(60),
+            )
+            .map_err(cargo_failure)?,
+        )
+        .map_err(supplier)?;
+        Ok(Self {
+            directory: workspace.into(),
+            layout,
+        })
+    }
+}
+
 pub(crate) fn build_for_type(
-    workspace_manifest: &Path,
+    build: &WorkspaceBuild,
     source: &BuildSource,
     package: &str,
     features: &[String],
@@ -289,10 +349,7 @@ pub(crate) fn build_for_type(
     canister_type: Option<&str>,
     children: Option<&str>,
 ) -> Result<BuildReport> {
-    let workspace_manifest = workspace_manifest.canonicalize().map_err(supplier)?;
-    let workspace = workspace_manifest
-        .parent()
-        .ok_or_else(|| Error::Invalid("manifest has no parent".into()))?;
+    let layout = &build.layout;
     let manifest = &source.manifest;
     // Dependencies can also emit cdylib artifacts. Resolve Cargo's exact selected
     // package identity instead of treating every Wasm in the build as ours.
@@ -317,41 +374,13 @@ pub(crate) fn build_for_type(
         ))
     })?;
     let version = fragment.rsplit('@').next().unwrap_or(fragment).to_owned();
-    // Cargo's package/feature-specific intermediates remain cached. Its final
-    // cdylib filename is shared across variants, so isolate only the final links.
-    #[derive(Deserialize)]
-    struct Layout {
-        target_directory: PathBuf,
-        build_directory: PathBuf,
-        packages: Vec<source_layout::Package>,
-    }
-    let layout: Layout = serde_json::from_slice(
-        &crate::process::capture(
-            Command::new("cargo")
-                .current_dir(workspace)
-                .args([
-                    "metadata",
-                    "--locked",
-                    "--no-deps",
-                    "--format-version",
-                    "1",
-                    "--manifest-path",
-                ])
-                .arg(&workspace_manifest),
-            8 * 1024 * 1024,
-            1024 * 1024,
-            Duration::from_secs(60),
-        )
-        .map_err(cargo_failure)?,
-    )
-    .map_err(supplier)?;
     if let Some(selected) = layout.packages.iter().find(|p| p.id == package_id) {
         selected.validate()?;
     }
     let cache = if package == "ic-wasm-store" {
-        workspace.join("target/store-build")
+        build.directory.join("target/store-build")
     } else {
-        layout.build_directory
+        layout.build_directory.clone()
     };
     let outputs = layout.target_directory.join("canic-artifacts");
     crate::output_publication::prepare(&outputs, 0o700)?;
@@ -405,8 +434,7 @@ pub(crate) fn build_for_type(
     }
     let output = build_output(&mut command)?;
     let path = selected_wasm(&output, package_id)?;
-    let bytes = crate::store::read(&path, MAX_ARTIFACT_BYTES)?;
-    let artifact = admit_bounded(&bytes, MAX_ARTIFACT_BYTES)?;
+    let (bytes, artifact) = read_wasm(&path, MAX_ARTIFACT_BYTES)?;
     let CompiledMetadata {
         modules,
         endpoint_count,

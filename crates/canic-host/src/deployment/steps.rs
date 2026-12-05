@@ -223,12 +223,7 @@ pub(crate) fn prepare(
             .parent
             .as_deref()
             .ok_or_else(|| Error::Invalid(format!("missing hub for {name}")))?;
-        call(
-            canic::sharding::ConfigureShardRoutes::NAME,
-            hub,
-            name,
-            &g.request,
-        )?;
+        call(canic::sharding::OpenShardPool::NAME, hub, name, &g.request)?;
     }
     for (name, _, request) in grants {
         call(stored::ApproveChildCreation::NAME, root, name, request)?;
@@ -283,9 +278,7 @@ pub(crate) fn check_reply(method: &str, bytes: &[u8]) -> Result<()> {
         stored::ConfigureSubnetCapacity::NAME => check::<stored::ConfigureSubnetCapacity, _>(bytes),
         stored::ConfigureStandby::NAME => check::<stored::ConfigureStandby, _>(bytes),
         stored::ApproveChildCreation::NAME => check::<stored::ApproveChildCreation, _>(bytes),
-        canic::sharding::ConfigureShardRoutes::NAME => {
-            check::<canic::sharding::ConfigureShardRoutes, _>(bytes)
-        }
+        canic::sharding::OpenShardPool::NAME => check::<canic::sharding::OpenShardPool, _>(bytes),
         _ => Err(Error::Invalid("unexpected placement method".into())),
     }
 }

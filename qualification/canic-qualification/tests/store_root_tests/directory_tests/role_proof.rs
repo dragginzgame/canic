@@ -538,6 +538,33 @@ pub(super) async fn exercise(
         observed["slot"].to_string(),
         observed["generation"].as_str().unwrap().into(),
     ];
+    let mut admission_request = drain_request.clone();
+    admission_request[0] = "close-shard-admissions".into();
+    assert_eq!(
+        command(hub, "hub.client", admission_request).await["closed"],
+        true
+    );
+    let raised = command(
+        hub,
+        "hub.client",
+        vec!["raise-shard-seats".into(), "users".into(), "150".into()],
+    )
+    .await;
+    assert_eq!(raised["raised"], true);
+    let policy = command(
+        hub,
+        "hub.client",
+        vec!["observe-shard-pool".into(), "users".into()],
+    )
+    .await;
+    assert_eq!(
+        policy,
+        serde_json::json!({"allocated":1,"max_shards":1,"seats_per_shard":150})
+    );
+    let admissions = inspect().await;
+    assert_eq!(admissions["accepting"], false);
+    assert_eq!(admissions["draining"], false);
+    assert_eq!(admissions["admissions_closed"], true);
     let drain = async || command(hub, "hub.client", drain_request.clone()).await;
     let release = async |key: u8, target: canic::sharding::ShardTarget| {
         receiver
@@ -656,6 +683,15 @@ pub(super) async fn exercise(
     assert_eq!(retirement_status().await, Ok((deadline, 0)));
     assert_eq!(place(1u8).await, Placement::Full);
     assert_eq!(place(3u8).await, Placement::Full);
+    assert_eq!(
+        command(
+            hub,
+            "hub.client",
+            vec!["raise-shard-count".into(), "users".into(), "2".into()]
+        )
+        .await["raised"],
+        true
+    );
     // Exercise the shipped retirement module independently of Root's effect orchestration.
     let wasm = std::fs::read(artifacts().join("retired.wasm")).unwrap();
     let binding = Receipt {

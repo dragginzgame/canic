@@ -65,7 +65,7 @@ pub(super) async fn exercise(
             (1, stored::RefillStatus::Unconfigured)
         );
     }
-    crate::store_root_tests::configure_routes(root, user, "users", if from_spare { 2 } else { 1 })
+    crate::store_root_tests::open_pool(root, user, "users")
         .await
         .unwrap();
     let mut arguments = args(user, "user_shard", vec![]);
@@ -93,12 +93,22 @@ pub(super) async fn exercise(
         )
         .unwrap();
     }
+    if from_spare {
+        crate::store_root_tests::raise_limit(
+            root,
+            user,
+            "users",
+            canic::sharding::PoolLimit::Shards(2),
+        )
+        .await
+        .unwrap();
+    }
     let shard_pool = stored::ShardPool {
         arguments,
         root: root.id.to_text(),
         hub: user.to_text(),
         pool: "users".into(),
-        max_shards: if from_spare { 2 } else { 1 },
+
         creation_budget: 3 * management::CREATION_CYCLES,
         expires_at_ns: source.approval.expires_at_ns,
         reference: source.reference.clone(),

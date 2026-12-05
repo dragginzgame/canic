@@ -2,11 +2,14 @@
 #[cfg(test)]
 mod tests;
 
-use super::{Placement, ShardTarget, grow_shard};
+use super::{Placement, PoolLimit, PoolStatus, ShardError, ShardTarget, grow_shard};
 pub use ic_platform_types::Principal;
 use ic_storage::{DefaultMemoryImpl, MemoryRuntime, adapter::StableBTreeMap};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+
+// A distinct header key fences the predecessor (Root-owned count) on both upgrade and downgrade.
+const HUB_POLICY_HEADER: [u8; 3] = [0, 1, 0];
 
 const LIMITS: ic_wire::Limits = ic_wire::Limits {
     bytes: 16384,
@@ -19,6 +22,7 @@ const LIMITS: ic_wire::Limits = ic_wire::Limits {
 struct Pool {
     name: String,
     limit: u32,
+    max_shards: u8,
     shards: Vec<Shard>,
 }
 #[derive(Serialize, Deserialize)]
@@ -26,6 +30,7 @@ struct Shard {
     target: ShardTarget,
     occupied: u32,
     draining: bool,
+    closed: bool,
 }
 struct Roster {
     operator: Option<Principal>,
@@ -53,6 +58,14 @@ fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
         .expect("retained route roster row")
 }
 impl Index {
+    fn save_pool(&mut self, index: usize) {
+        let p = &self.roster.pools[index];
+        self.rows.insert(
+            [1, index.try_into().expect("pool ordinal"), 0],
+            bytes(&(&p.name, p.limit, p.max_shards)),
+        );
+    }
+
     fn save_shard(&mut self, pool: usize, shard: usize) {
         self.rows.insert(
             [
@@ -97,9 +110,9 @@ pub fn open(
             ),
             "invalid hub operator"
         );
-        rows.insert([0, 0, 0], bytes(&(root, operator)));
+        rows.insert(HUB_POLICY_HEADER, bytes(&(root, operator)));
     }
-    let (root, operator) = decode(&rows.get(&[0, 0, 0]).expect("route authority"));
+    let (root, operator) = decode(&rows.get(&HUB_POLICY_HEADER).expect("route authority"));
     let mut roster = Roster {
         root,
         operator,
@@ -107,13 +120,18 @@ pub fn open(
     };
     for entry in rows.iter() {
         match *entry.key() {
-            [0, 0, 0] => (),
+            HUB_POLICY_HEADER => (),
             [1, n, 0] => {
                 assert_eq!(usize::from(n), roster.pools.len(), "pool ordinal");
-                let (name, limit) = decode(&entry.value());
+                let (name, limit, max_shards) = decode(&entry.value());
+                assert!(
+                    (1..=super::MAX_KEYS_PER_SHARD).contains(&limit)
+                        && (1..=super::MAX_POOL_SHARDS).contains(&max_shards)
+                );
                 roster.pools.push(Pool {
                     name,
                     limit,
+                    max_shards,
                     shards: Vec::new(),
                 });
             }
@@ -126,6 +144,12 @@ pub fn open(
         }
     }
     let owners: Owners = crate::storage::map(runtime, owners_key, fresh);
+    assert!(
+        roster
+            .pools
+            .iter()
+            .all(|p| p.shards.len() <= usize::from(p.max_shards))
+    );
     let occupied: u64 = roster
         .pools
         .iter()
@@ -297,9 +321,7 @@ impl Index {
                 continue;
             }
             let roster = &self.roster.pools[pool];
-            while slot < roster.shards.len()
-                && (roster.shards[slot].draining || roster.shards[slot].occupied == roster.limit)
-            {
+            while slot < roster.shards.len() && !roster.shards[slot].accepting(roster.limit) {
                 slot += 1;
             }
             if slot == roster.shards.len() {
@@ -340,7 +362,7 @@ async fn reserve_batch<E>(
     let mut growth_stop = None;
     let mut awaited = false;
     let stopped = loop {
-        let (root, ordinal) = INDEX
+        let (root, ordinal, maximum) = INDEX
             .with_borrow_mut(|index| {
                 let index = index.as_mut().expect("open routes");
                 let n = index
@@ -351,11 +373,15 @@ async fn reserve_batch<E>(
                 Ok((
                     index.roster.root,
                     u8::try_from(index.roster.pools[n].shards.len()).expect("shard ordinal"),
+                    index.roster.pools[n].max_shards,
                 ))
             })
             .map_err(ReservationError::Placement)?;
         if routes.len() == subjects.len() {
             break None;
+        }
+        if ordinal >= maximum {
+            break Some(Placement::Full);
         }
         if let Some((requested, reason)) = growth_stop.take()
             && ordinal == requested
@@ -393,38 +419,84 @@ async fn reserve_batch<E>(
     Ok(BatchReservation { routes, stopped })
 }
 
-/// Approve one pool's immutable routing limit on this hub.
-#[doc(hidden)]
-pub fn configure_shard_routes(
+fn with_operator<T>(
     caller: Principal,
-    pool: &str,
-    limit: u32,
-) -> Result<(), super::ShardError> {
-    use super::ShardError;
+    f: impl FnOnce(&mut Index) -> Result<T, ShardError>,
+) -> Result<T, ShardError> {
     INDEX.with_borrow_mut(|index| {
         let index = index.as_mut().expect("open routes");
         if index.roster.operator != Some(caller) {
             return Err(ShardError::Unauthorized);
         }
-        if pool.is_empty() || pool.len() > 64 || !(1..=super::MAX_KEYS_PER_SHARD).contains(&limit) {
+        f(index)
+    })
+}
+
+/// Open a named pool once. Replay preserves all retained limits.
+/// # Errors
+/// Refuses unauthorized callers or invalid pool names and counts.
+pub fn open_shard_pool(caller: Principal, pool: &str) -> Result<(), ShardError> {
+    with_operator(caller, |index| {
+        if pool.is_empty() || pool.len() > 64 {
             return Err(ShardError::InvalidPolicy);
         }
-        if let Some(n) = index.roster.pool(pool) {
-            return (index.roster.pools[n].limit == limit)
-                .then_some(())
-                .ok_or(ShardError::InvalidPolicy);
+        if index.roster.pool(pool).is_some() {
+            return Ok(());
         }
-        if index.roster.pools.len() >= 32 {
+        let n = index.roster.pools.len();
+        if n >= 32 {
             return Err(ShardError::InvalidPolicy);
         }
         index.roster.pools.push(Pool {
             name: pool.to_owned(),
-            limit,
-            shards: vec![],
+            limit: 100,
+            max_shards: 1,
+            shards: Vec::new(),
         });
-        let n = u8::try_from(index.roster.pools.len() - 1).unwrap();
-        index.rows.insert([1, n, 0], bytes(&(pool, limit)));
+        index.save_pool(n);
         Ok(())
+    })
+}
+
+/// Raise one absolute limit without changing any account route.
+/// # Errors
+/// Refuses unauthorized callers, unknown pools, reductions and unsupported limits.
+pub fn raise_shard_pool_limit(
+    caller: Principal,
+    pool: &str,
+    limit: PoolLimit,
+) -> Result<(), ShardError> {
+    with_operator(caller, |index| {
+        let n = index.roster.pool(pool).ok_or(ShardError::UnknownShard)?;
+        let p = &mut index.roster.pools[n];
+        match limit {
+            PoolLimit::Seats(v) if (p.limit..=super::MAX_KEYS_PER_SHARD).contains(&v) => {
+                p.limit = v
+            }
+            PoolLimit::Shards(v) if (p.max_shards..=super::MAX_POOL_SHARDS).contains(&v) => {
+                p.max_shards = v
+            }
+            _ => return Err(ShardError::InvalidPolicy),
+        }
+        index.save_pool(n);
+        Ok(())
+    })
+}
+
+/// Read the active limits even before the first shard is created.
+/// # Errors
+/// Refuses unauthorized callers and unknown pools.
+/// # Panics
+/// Requires an opened index with a valid, bounded shard roster.
+pub fn observe_shard_pool(caller: Principal, pool: &str) -> Result<PoolStatus, ShardError> {
+    with_operator(caller, |index| {
+        let n = index.roster.pool(pool).ok_or(ShardError::UnknownShard)?;
+        let p = &index.roster.pools[n];
+        Ok(PoolStatus {
+            max_shards: p.max_shards,
+            seats_per_shard: p.limit,
+            allocated: p.shards.len().try_into().expect("pool roster"),
+        })
     })
 }
 
@@ -432,6 +504,7 @@ fn record_shard(pool: &str, ordinal: u8, target: ShardTarget) {
     INDEX.with_borrow_mut(|i| {
         let i = i.as_mut().expect("open routes");
         let n = i.roster.pool(pool).expect("configured pool");
+        assert!(ordinal < i.roster.pools[n].max_shards);
         let shards = &mut i.roster.pools[n].shards;
         if let Some(old) = shards.get(usize::from(ordinal)) {
             assert_eq!(old.target, target, "capacity binding changed");
@@ -442,6 +515,7 @@ fn record_shard(pool: &str, ordinal: u8, target: ShardTarget) {
                 target,
                 occupied: 0,
                 draining: false,
+                closed: false,
             });
             i.save_shard(n, usize::from(ordinal));
         }
@@ -552,27 +626,37 @@ fn observe(
             .roster
             .pools
             .iter()
-            .flat_map(|pool| &pool.shards)
-            .filter(|shard| shard.target.shard == principal);
-        let shard = shards.next().ok_or(super::ShardError::UnknownShard)?;
+            .flat_map(|pool| pool.shards.iter().map(move |shard| (pool.limit, shard)))
+            .filter(|(_, shard)| shard.target.shard == principal);
+        let (limit, shard) = shards.next().ok_or(super::ShardError::UnknownShard)?;
         if shards.next().is_some() {
             return Err(super::ShardError::GenerationChanged);
         }
-        Ok(shard.status())
+        Ok(shard.status(limit))
     })
 }
 
 impl Shard {
-    fn status(&self) -> super::ShardStatus {
+    fn accepting(&self, limit: u32) -> bool {
+        !self.closed && !self.draining && self.occupied < limit
+    }
+    fn status(&self, limit: u32) -> super::ShardStatus {
         super::ShardStatus {
             target: self.target.clone(),
             draining: self.draining,
+            accepting: self.accepting(limit),
+            admissions_closed: self.closed,
+            seats_per_shard: limit,
             live_placements: self.occupied,
         }
     }
 }
 
-fn fence(caller: Principal, target: &ShardTarget) -> Result<(Principal, u32), super::ShardError> {
+fn fence(
+    caller: Principal,
+    target: &ShardTarget,
+    drain: bool,
+) -> Result<(Principal, u32), super::ShardError> {
     INDEX.with_borrow_mut(|index| {
         let index = index.as_mut().expect("open routes");
         if index.roster.operator != Some(caller) {
@@ -592,12 +676,20 @@ fn fence(caller: Principal, target: &ShardTarget) -> Result<(Principal, u32), su
             })
             .ok_or(super::ShardError::GenerationChanged)?;
         let occupied = shard.occupied;
-        if !shard.draining {
-            shard.draining = true;
+        if !shard.closed || (drain && !shard.draining) {
+            shard.closed = true;
+            shard.draining |= drain;
             index.save_shard(pool, slot);
         }
         Ok((index.roster.root, occupied))
     })
+}
+
+/// Close new admissions locally and retain the exact allocation.
+/// # Errors
+/// Refuses unauthorized callers and stale targets.
+pub fn close_shard_admissions(caller: Principal, target: &ShardTarget) -> Result<(), ShardError> {
+    fence(caller, target, false).map(|_| ())
 }
 
 /// Fence the exact generation locally. Release it to its creator once evacuated.
@@ -606,7 +698,7 @@ fn fence(caller: Principal, target: &ShardTarget) -> Result<(Principal, u32), su
 /// # Panics
 /// Requires an open hub.
 pub async fn begin_shard_drain(target: ShardTarget) -> Result<u32, super::ShardError> {
-    let (root, occupied) = fence(ic_platform_runtime::system::caller(), &target)?;
+    let (root, occupied) = fence(ic_platform_runtime::system::caller(), &target, true)?;
     if occupied == 0 {
         crate::method::call::<super::ReleaseChildAllocation>(
             root,
@@ -627,14 +719,39 @@ pub async fn begin_shard_drain(target: ShardTarget) -> Result<u32, super::ShardE
 #[macro_export]
 macro_rules! mount_hub_routes {
     () => {
-        #[$crate::__canic_update(contract = $crate::sharding::ConfigureShardRoutes)]
-        fn configure_shard_routes(
-            input: (String, u32),
+        #[$crate::__canic_update(contract = $crate::sharding::OpenShardPool)]
+        fn open_shard_pool(pool: String) -> Result<(), $crate::sharding::ShardError> {
+            $crate::sharding::routes::open_shard_pool(
+                $crate::__private::runtime::system::caller(),
+                &pool,
+            )
+        }
+        #[$crate::__canic_update(contract = $crate::sharding::RaiseShardPoolLimit)]
+        fn raise_shard_pool_limit(
+            input: (String, $crate::sharding::PoolLimit),
         ) -> Result<(), $crate::sharding::ShardError> {
-            $crate::sharding::routes::configure_shard_routes(
+            $crate::sharding::routes::raise_shard_pool_limit(
                 $crate::__private::runtime::system::caller(),
                 &input.0,
                 input.1,
+            )
+        }
+        #[$crate::__canic_update(contract = $crate::sharding::ObserveShardPool)]
+        fn observe_shard_pool(
+            pool: String,
+        ) -> Result<$crate::sharding::PoolStatus, $crate::sharding::ShardError> {
+            $crate::sharding::routes::observe_shard_pool(
+                $crate::__private::runtime::system::caller(),
+                &pool,
+            )
+        }
+        #[$crate::__canic_update(contract = $crate::sharding::CloseShardAdmissions)]
+        fn close_shard_admissions(
+            target: $crate::sharding::ShardTarget,
+        ) -> Result<(), $crate::sharding::ShardError> {
+            $crate::sharding::routes::close_shard_admissions(
+                $crate::__private::runtime::system::caller(),
+                &target,
             )
         }
         #[$crate::__canic_update(contract = $crate::sharding::ObserveShard)]

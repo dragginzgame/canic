@@ -9,12 +9,8 @@ records=$(mktemp target/journey/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
 cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 bash scripts/dev/test-locked-root.sh "$cli"
-"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml > target/journey/v1.json
-v1=$(jq -r '.wasm' target/journey/v1.json)
-cp "$v1" target/journey/hello-v1.wasm
-"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --features greeting-v2 > target/journey/v2.json
-v2=$(jq -r '.wasm' target/journey/v2.json)
-cp "$v2" target/journey/hello-v2.wasm
+"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --output target/journey/hello-v1.wasm > target/journey/v1.json
+"$cli" artifact build --json --package canic-greeting-witness --manifest qualification/Cargo.toml --features greeting-v2 --output target/journey/hello-v2.wasm > target/journey/v2.json
 "$cli" artifact build --package canic-root --output target/journey/root.wasm
 "$cli" artifact build --package ic-wasm-store --output target/journey/store.wasm
 CANIC_CLI="$cli" CANIC_HELLO_V1="$root/target/journey/hello-v1.wasm" CANIC_HELLO_V2="$root/target/journey/hello-v2.wasm" \

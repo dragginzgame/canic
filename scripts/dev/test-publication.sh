@@ -9,16 +9,14 @@ cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
 for entry in root:canic-root coordinator:canic-coordinator store:ic-wasm-store; do
     name=${entry%%:*}
     package=${entry#*:}
-    "$cli" artifact build --package "$package" --json > "target/publication/$name.json"
-    cp -- "$(jq -r .wasm "target/publication/$name.json")" "target/publication/$name.wasm"
+    "$cli" artifact build --package "$package" --json --output "target/publication/$name.wasm" > "target/publication/$name.json"
 done
 "$cli" artifact build --manifest qualification/Cargo.toml --package canic-greeting-witness --output target/publication/app.wasm --json > target/publication/app.json
 bash scripts/dev/prepare-root-maintenance-fixture.sh target/publication/root.wasm target/publication/root-maintenance.wasm
 for entry in root-faults:canic-root:fault-injection store-candidate:ic-wasm-store:maintenance-candidate; do
     name=${entry%%:*}
     rest=${entry#*:}
-    "$cli" artifact build --package "${rest%%:*}" --features "${rest#*:}" --json > "target/publication/$name.json"
-    cp -- "$(jq -r .wasm "target/publication/$name.json")" "target/publication/$name.wasm"
+    "$cli" artifact build --package "${rest%%:*}" --features "${rest#*:}" --json --output "target/publication/$name.wasm" > "target/publication/$name.json"
 done
 if [[ $# == 0 || "${1:-}" == staged_deployment* || "${1:-}" == installed_pool_issuer ]]; then
     cargo build --locked -p canic-root --bin canic-root-client --message-format=json-render-diagnostics > "$records"

@@ -19,20 +19,23 @@ pub(super) fn successors(store: &Store, fleet: &FleetPlan) -> Result<Vec<(String
             continue;
         }
         let plan = crate::plan::load_header(&path, &operation)?;
-        if plan.application_call().is_none()
-            && plan.auth().is_none()
-            && plan.removal().is_none()
-            && plan.publication().is_none()
-            && plan
-                .deployment
-                .as_ref()
-                .is_some_and(|name| fleet.reserves(name))
-        {
+        if successor(fleet, &plan) {
             crate::plan::load_payload(&path, &plan)?;
             individual.push((operation, plan));
         }
     }
     Ok(individual)
+}
+
+fn successor(fleet: &FleetPlan, plan: &Plan) -> bool {
+    plan.application_call().is_none()
+        && plan.auth().is_none()
+        && plan.removal().is_none()
+        && plan.publication().is_none()
+        && plan
+            .deployment
+            .as_ref()
+            .is_some_and(|name| fleet.reserves(name))
 }
 
 pub(crate) fn installed_services(
@@ -78,13 +81,20 @@ pub(crate) fn permits_upgrade(
     store: &Store,
     id: &str,
     fleet: &FleetPlan,
+    headers: &[(String, Plan)],
     proposed: &mut Plan,
 ) -> Result<Option<Vec<String>>> {
     if !matches!(proposed.action, PlanAction::UpgradeChild { .. }) {
         return Ok(None);
     }
-    let individual = successors(store, fleet)?;
-    let Some(history) = load(store, id, fleet, &individual)? else {
+    let individual: Vec<_> = headers
+        .iter()
+        .filter(|(_, plan)| successor(fleet, plan))
+        .collect();
+    for (operation, plan) in &individual {
+        crate::plan::load_payload(&store.operation(operation)?, plan)?;
+    }
+    let Some(history) = load(store, id, fleet, individual.iter().copied())? else {
         return Ok(None);
     };
     let Some(index) = history
@@ -279,11 +289,11 @@ impl Child {
 }
 
 /// Missing initial completion is distinct from an invalid or unfinished successor chain.
-pub(super) fn load(
+pub(super) fn load<'a>(
     store: &Store,
     id: &str,
     fleet: &FleetPlan,
-    individual: &[(String, Plan)],
+    individual: impl IntoIterator<Item = &'a (String, Plan)>,
 ) -> Result<Option<History>> {
     let dir = store.operation(id)?;
     if let Some(c) = &fleet.coordinator
@@ -321,7 +331,7 @@ pub(super) fn load(
     };
     let mut store_operation: Option<canic_management_protocol::store_maintenance::Status> = None;
     let mut store_history = Vec::new();
-    let mut ordered: Vec<_> = individual.iter().collect();
+    let mut ordered: Vec<_> = individual.into_iter().collect();
     ordered.sort_by_key(|(_, value)| value.created_at_ns);
     let mut last_created = fleet.root.created_at_ns;
     let mut latest_id = id.to_owned();

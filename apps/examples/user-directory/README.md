@@ -20,8 +20,7 @@ the verified session’s issuer and subject. The application chooses the user ID
 | Root | Child creation, creation budgets and separate Auth grants for the hub and each shard. |
 | Wasm Store | The published shard executable used when the pool grows. |
 
-The [local fleet](canic.toml) admits one account per shard and two shards.
-The third distinct account receives `PoolFull`. Root controls the managed hub and shards. The hub is the shards’ application parent.
+The [local fleet](canic.toml) declares the shard release and creation budget. With fresh Hub limits, the 101st distinct account receives `PoolFull`. Root controls the managed hub and shards. The hub is the shards’ application parent.
 
 From the repository root:
 
@@ -39,14 +38,21 @@ canic app canister list
 canic app build
 ```
 
-For a fresh fleet, use the hub client and the operator identity approved at installation.
-Configure the number of keys per shard before the first registration. Inspect the shard
+A fresh Hub allows one shard and 100 user reservations per shard. The Hub stores the limits. From a running fleet, inspect them or approve additional capacity with the operator identity.
+
+```sh
+canic fleet call --canister hub --identity operator observe-shard-pool shard
+canic fleet call --canister hub --identity operator raise-shard-count shard 2
+canic fleet call --canister hub --identity operator raise-shard-seats shard 150
+```
+
+Once a shard exists, use the hub client and the approved operator identity to inspect it
 before draining it. Repeat drain after the application moves its last account so Root
 receives the exact generation release.
 
 ```sh
-canic fleet call --canister hub --identity operator configure-shard-routes shard 1
 canic fleet call --canister hub --identity operator observe-shard "$SHARD"
+canic fleet call --canister hub --identity operator close-shard-admissions "$SHARD" "$SLOT" "$GENERATION"
 canic fleet call --canister hub --identity operator drain-shard "$SHARD" "$SLOT" "$GENERATION"
 ```
 

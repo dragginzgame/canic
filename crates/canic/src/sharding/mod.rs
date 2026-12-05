@@ -83,22 +83,83 @@ pub struct ShardTarget {
 pub struct ShardStatus {
     /// Target to bind into a subsequent drain decision.
     pub target: ShardTarget,
-    /// Whether the allocation has stopped accepting new placements.
+    /// Whether a seat can currently be reserved.
+    pub accepting: bool,
+    /// Whether the operator has fenced new reservations on this allocation.
+    pub admissions_closed: bool,
+    /// Effective per-shard reservation limit of the owning pool.
+    pub seats_per_shard: u32,
+    /// Whether evacuation has been initiated.
     pub draining: bool,
     /// Live placements reported by the pool's route owner, including reservations.
     pub live_placements: u32,
 }
 
 /// Largest supported live occupancy of an individual shard.
-pub const MAX_KEYS_PER_SHARD: u32 = 100_000;
+pub const MAX_KEYS_PER_SHARD: u32 = 200_000;
 
-/// Install an immutable routing policy at the owning hub.
-pub struct ConfigureShardRoutes;
-impl crate::method::Contract for ConfigureShardRoutes {
-    const NAME: &'static str = "canic_configure_shard_routes";
-    const ID: u64 = ic_wire::method_id("canic.hub.configure_shard_routes.v1");
+/// Largest Hub roster supported by the shard allocation family.
+pub const MAX_POOL_SHARDS: u8 = 10;
+
+/// Operator-selected monotonic increase of one Hub policy limit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
+pub enum PoolLimit {
+    /// Maximum number of shard allocations.
+    Shards(u8),
+    /// Maximum reservations per allocation.
+    Seats(u32),
+}
+
+/// Effective policy and current roster size at the Hub.
+#[derive(Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inspection", derive(ic_wire::WireSchema))]
+pub struct PoolStatus {
+    /// Maximum shard allocations.
+    pub max_shards: u8,
+    /// Maximum reservations per shard.
+    pub seats_per_shard: u32,
+    /// Allocations already recorded on the roster.
+    pub allocated: u8,
+}
+
+/// Open a named pool using the Hub defaults, or acknowledge its existing policy.
+pub struct OpenShardPool;
+impl crate::method::Contract for OpenShardPool {
+    const NAME: &'static str = "canic_open_shard_pool";
+    const ID: u64 = ic_wire::method_id("canic.hub.open_shard_pool.v1");
     const REQUEST: ic_wire::Limits = LIMITS;
-    type Input = (String, u32);
+    type Input = String;
+    type Output = Result<(), ShardError>;
+}
+
+/// Raise a single named Hub limit.
+pub struct RaiseShardPoolLimit;
+impl crate::method::Contract for RaiseShardPoolLimit {
+    const NAME: &'static str = "canic_raise_shard_pool_limit";
+    const ID: u64 = ic_wire::method_id("canic.hub.raise_shard_pool_limit.v1");
+    const REQUEST: ic_wire::Limits = LIMITS;
+    type Input = (String, PoolLimit);
+    type Output = Result<(), ShardError>;
+}
+
+/// Observe the retained pool policy.
+pub struct ObserveShardPool;
+impl crate::method::Contract for ObserveShardPool {
+    const NAME: &'static str = "canic_observe_shard_pool";
+    const ID: u64 = ic_wire::method_id("canic.hub.observe_shard_pool.v1");
+    const REQUEST: ic_wire::Limits = LIMITS;
+    type Input = String;
+    type Output = Result<PoolStatus, ShardError>;
+}
+
+/// Close an exact allocation to new reservations.
+pub struct CloseShardAdmissions;
+impl crate::method::Contract for CloseShardAdmissions {
+    const NAME: &'static str = "canic_close_shard_admissions";
+    const ID: u64 = ic_wire::method_id("canic.hub.close_shard_admissions.v1");
+    const REQUEST: ic_wire::Limits = LIMITS;
+    type Input = ShardTarget;
     type Output = Result<(), ShardError>;
 }
 
@@ -107,7 +168,7 @@ pub struct ObserveShard;
 
 impl crate::method::Contract for ObserveShard {
     const NAME: &'static str = "canic_observe_shard";
-    const ID: u64 = ic_wire::method_id("canic.hub.observe_shard.v1");
+    const ID: u64 = ic_wire::method_id("canic.hub.observe_shard_admissions.v1");
     const REQUEST: ic_wire::Limits = LIMITS;
     type Input = ic_platform_types::Principal;
     type Output = Result<ShardStatus, ShardError>;
