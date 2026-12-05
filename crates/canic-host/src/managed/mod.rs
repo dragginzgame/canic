@@ -270,6 +270,7 @@ pub fn create_managed_plan(
             canister: canister.into(),
         }),
         Some(ManagedOwner {
+            service_cycles: None,
             child_evidence_only: pool_child_evidence || reserved_child.is_some(),
             reserved_child: reserved_child.map(str::to_owned),
             arguments,

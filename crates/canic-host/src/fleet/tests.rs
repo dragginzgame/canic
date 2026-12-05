@@ -98,6 +98,7 @@ pub(super) fn root_operation(network: Network) -> FleetOperation {
             canister: "app".into(),
         }),
         Some(crate::ManagedOwner {
+            service_cycles: None,
             child_evidence_only: false,
             arguments: Vec::new(),
             upgrade_hooks: false,

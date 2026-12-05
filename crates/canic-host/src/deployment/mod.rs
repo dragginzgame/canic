@@ -249,6 +249,22 @@ pub fn bootstrap(
                     "resume requires the original fleet and operator".into(),
                 ));
             }
+            for child in &plan.children {
+                let name = &child.deployment.canister;
+                let cycles = fleet
+                    .config
+                    .policy
+                    .local_service_cycles
+                    .get(name)
+                    .copied()
+                    .unwrap_or(canic_management_protocol::CREATION_CYCLES);
+                if child.creation_cycles != cycles {
+                    return Err(Error::Blocked(format!(
+                        "local_service_cycles.{name} = {cycles} differs from bootstrap allocation {}",
+                        child.creation_cycles
+                    )));
+                }
+            }
             let root_slot = fleet.config.infrastructure_slot("root")?;
             if plan.coordinator.is_some() != fleet.config.policy.coordinator.is_some()
                 || plan.root.action.root_subnet()
@@ -554,7 +570,7 @@ pub fn placement(
     fleet: &SelectedFleet,
     controller: &str,
 ) -> Result<Option<PlacementReview>> {
-    placement_review(journal, config, fleet, controller, None)
+    placement_review(journal, config, fleet, controller, None, None)
 }
 
 // Both journal generations can leave these records. Without their placement review,
@@ -604,12 +620,13 @@ fn refuse_orphaned_local_placement(
     Ok(())
 }
 
-fn placement_review(
+pub(crate) fn placement_review(
     journal: &Path,
     config: &Path,
     fleet: &SelectedFleet,
     controller: &str,
     coordinator: Option<&Enrollment>,
+    startup_key: Option<&str>,
 ) -> Result<Option<PlacementReview>> {
     let held = Store::open(journal)?;
     let (parent, bootstrap) = original(journal, fleet)?.ok_or_else(|| {
@@ -623,9 +640,57 @@ fn placement_review(
         ));
     }
     let base = held.operation(&parent)?;
-    let bound = installed(&base, &parent, &bootstrap, fleet)?;
+    let mut bound = installed(&base, &parent, &bootstrap, fleet)?;
+    bound.config.resolve_receiver_grants()?;
+    let mut services = std::collections::BTreeMap::new();
+    if let Some(key) = startup_key {
+        for decl in bound
+            .config
+            .auth
+            .iter()
+            .filter(|g| g.uses_installed_issuer())
+        {
+            let original = bootstrap
+                .children
+                .iter()
+                .find(|c| c.deployment.canister == decl.receiver)
+                .and_then(|c| c.receiver.as_ref());
+            if original.map(|r| &r.policy) != bound.config.policy.receiver_policy.as_ref()
+                || original.is_none()
+            {
+                return Err(Error::Blocked(format!(
+                    "auth.receiver {:?} does not match the original receiver installation policy",
+                    decl.receiver
+                )));
+            }
+            let mut resolved = decl.clone();
+            resolved.key = key.to_owned();
+            let principal = resolved.grant(&bound.config)?.receiver.to_text();
+            services.insert(
+                decl.receiver.clone(),
+                crate::ServiceAuthApproval {
+                    principal,
+                    terms: resolved,
+                },
+            );
+        }
+    }
     if let Some(review) = retained_placement(journal, &base, &parent)? {
+        if startup_key.is_some() && review.terms.service_auth != services {
+            return Err(Error::Blocked("permanent service Auth differs from the placement review; restore the original declaration or obtain fresh approval".into()));
+        }
         return Ok(Some(review));
+    }
+    if startup_key.is_none()
+        && bound
+            .config
+            .auth
+            .iter()
+            .any(crate::AuthConfig::uses_installed_issuer)
+    {
+        return Err(Error::Blocked(
+            "use fleet start to prepare the installed Auth issuer before placement".into(),
+        ));
     }
     let dir = base.join("placement");
     let local = crate::local_fleet::directory(config, &fleet.app, &fleet.fleet);
@@ -639,10 +704,10 @@ fn placement_review(
         && bootstrap.coordinator.is_none()
         && bound.config.policy.dynamic_components().is_empty()
         && bound.config.standby_pool.is_none()
+        && services.is_empty()
     {
         return Ok(None);
     }
-    let mut bound = bound;
     let now = crate::now()?;
     bound.config.policy.begin_review_window(now)?;
     bootstrap.bind_retained_modules(&base, &mut bound)?;
@@ -664,6 +729,17 @@ fn placement_review(
         },
     )?;
     let mut expires = (now + 3_600_000_000_000).min(signing_cap);
+    for (name, service) in &services {
+        let grant = &service.terms;
+        if now < grant.not_before_ns || now >= grant.expires_at_ns {
+            return Err(Error::Invalid(format!(
+                "auth receiver {name:?} window {}..{} must include review time {now}",
+                grant.not_before_ns, grant.expires_at_ns
+            )));
+        }
+        expires = expires.min(grant.expires_at_ns);
+    }
+    preview.service_auth = services;
     preview.enrollment = if let Some(owner) = coordinator {
         Some(root_enrollment(
             &base,
@@ -900,6 +976,30 @@ pub async fn apply_placement(
                     (principal(&root.canister)?, &child.artifact)
                 };
                 let client = step.network.client()?;
+                if let Some(name) = call.command.get(2)
+                    && let Some(grant) = terms.service_auth.get(name)
+                {
+                    let child = bootstrap
+                        .children
+                        .iter()
+                        .find(|c| &c.deployment.canister == name)
+                        .ok_or_else(|| {
+                            Error::Invalid("missing permanent Auth receiver installation".into())
+                        })?;
+                    let receiver = principal(name)?;
+                    if receiver != grant.principal {
+                        return Err(Error::Blocked(
+                            "Auth receiver differs from original installation".into(),
+                        ));
+                    }
+                    operation::verify_install(
+                        &client,
+                        crate::network::principal(receiver)?,
+                        principal(&root.canister)?,
+                        &child.artifact.sha256,
+                    )
+                    .await?;
+                }
                 let target = crate::network::principal(&call.canister)?;
                 operation::verify_install(&client, target, owner, &module.sha256).await?;
             }
@@ -940,7 +1040,12 @@ pub struct StageStatus {
 }
 
 pub(crate) fn stage_status(journal: &Path, fleet: &SelectedFleet) -> Result<Option<StageStatus>> {
-    let configured = fleet.config.policy.coordinator.is_some()
+    let configured = fleet
+        .config
+        .auth
+        .iter()
+        .any(crate::AuthConfig::uses_installed_issuer)
+        || fleet.config.policy.coordinator.is_some()
         || !fleet.config.policy.dynamic_components().is_empty()
         || fleet.config.standby_pool.is_some();
     let Some((id, plan)) = original(journal, fleet)? else {

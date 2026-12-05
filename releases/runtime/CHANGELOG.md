@@ -2,6 +2,19 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.304.2] - 2026-12-05
+
+### ✨ Features
+
+- Root honors a reviewed creation allocation for a permanent service. A reused standby keeps its principal. Root uses its existing deposit operation once when the standby's working balance is materially short. A pending transfer keeps its original exposure across restart. [Canic #226 — Evaluate funding named services at creation on managed local fleets](https://github.com/dragginzgame/canic/issues/226)
+
+With the prepared simulator, exercise fresh allocation and standby recovery.
+
+```sh
+bash scripts/dev/test-publication.sh installed_pool_issuer
+bash scripts/dev/test-store.sh dispatch
+```
+
 ## [0.304.1] - 2026-12-04
 
 - Carries the 0.304.0 runtime changes. Installed Blob recovery qualification now checks that expiry before start leaves the replacement module stopped, with its original install attempts and no uncertain-call failure. [#212 — Stop and start prechecks are recorded as uncertain](https://github.com/dragginzgame/canic/issues/212)

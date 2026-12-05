@@ -212,6 +212,9 @@ pub struct FleetPolicy {
     /// Derived instance identity for an exact subnet deployment approval.
     #[serde(skip)]
     pub subnet_instance: Option<String>,
+    /// Total creation allocations for selected permanent local services, in cycles.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub local_service_cycles: BTreeMap<String, u64>,
     /// Reviewed Auth terms keyed by the exact placement component.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pool_auth: BTreeMap<String, crate::PoolAuthConfig>,
@@ -637,6 +640,85 @@ impl Config {
                         )));
                     }
                 }
+                if !config.policy.local_service_cycles.is_empty() {
+                    if config.lifetime.is_some()
+                        || matches!(config.network, FleetNetwork::Bound(Network::Mainnet))
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.local_service_cycles requires a persistent local fleet"
+                        )));
+                    }
+                    let slots = definition.resolve_slots(config)?;
+                    for (name, amount) in &config.policy.local_service_cycles {
+                        if !slots.get(name).is_some_and(|s| {
+                            s.canister_type.as_deref() != Some("wasm-store")
+                                && s.parent
+                                    .as_ref()
+                                    .and_then(|p| slots.get(p))
+                                    .is_some_and(|p| p.canister_type.as_deref() == Some("root"))
+                        }) || !(canic_management_protocol::CREATION_CYCLES
+                            ..=canic_management_protocol::MAX_CREATION_BUDGET)
+                            .contains(amount)
+                        {
+                            return Err(Error::Invalid(format!(
+                                "apps.{app}.fleets.{fleet}.local_service_cycles.{name} = {amount}; expected a direct application service and 1T through 100T cycles within the fleet ceiling"
+                            )));
+                        }
+                    }
+                }
+                for (name, pool) in &config.policy.pool_auth {
+                    if pool.uses_installed_issuer()
+                        && (config.local_fixture.is_none()
+                            || config
+                                .policy
+                                .receiver_policy
+                                .as_ref()
+                                .and_then(|p| p.issuer.service())
+                                .is_none())
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.pool_auth.{name}.key = installed_issuer requires local_fixture.program and receiver_policy.issuer.service"
+                        )));
+                    }
+                }
+                for grant in config.auth.iter().filter(|g| g.uses_installed_issuer()) {
+                    if config.local_fixture.is_none()
+                        || config
+                            .policy
+                            .receiver_policy
+                            .as_ref()
+                            .and_then(|p| p.issuer.service())
+                            .is_none()
+                        || grant.receiver_controller != crate::ReceiverController::Root
+                        || grant.root_wasm.is_some()
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.auth receiver {:?} with key = installed_issuer requires a local fixture, named issuer and Root-controlled service",
+                            grant.receiver
+                        )));
+                    }
+                    let slots = definition.resolve_slots(config)?;
+                    let policy = config
+                        .policy
+                        .receiver_policy
+                        .as_ref()
+                        .expect("validated issuer");
+                    if !slots.get(&grant.receiver).is_some_and(|s| {
+                        s.parent.as_deref() == Some(&policy.root)
+                            && s.canister_type
+                                .as_ref()
+                                .is_some_and(|t| policy.canister_types.contains(t))
+                    }) || config
+                        .policy
+                        .dynamic_components()
+                        .contains(grant.receiver.as_str())
+                    {
+                        return Err(Error::Invalid(format!(
+                            "apps.{app}.fleets.{fleet}.auth.receiver = {:?} must select a permanent service covered by receiver_policy.types",
+                            grant.receiver
+                        )));
+                    }
+                }
                 if let Some(policy) = &config.policy.snapshots {
                     policy.validate().map_err(context)?;
                 }
@@ -650,7 +732,9 @@ impl Config {
                     ));
                 }
                 if matches!(config.network, FleetNetwork::Unbound(_)) {
-                    if !config.canisters.is_empty() || !config.auth.is_empty() {
+                    if !config.canisters.is_empty()
+                        || config.auth.iter().any(|g| !g.uses_installed_issuer())
+                    {
                         return Err(Error::Invalid(
                             "bind the local network before adding identities or Auth enrollment"
                                 .into(),
@@ -954,9 +1038,13 @@ impl FleetConfig {
                 )));
             }
         }
+        let mut principals = std::collections::BTreeSet::new();
         let mut receivers = std::collections::BTreeSet::new();
         for auth in &self.auth {
-            if !receivers.insert(auth.grant(self)?.receiver) {
+            if !auth.uses_installed_issuer() && !principals.insert(auth.grant(self)?.receiver) {
+                return Err(Error::Invalid("duplicate Auth receiver binding".into()));
+            }
+            if !receivers.insert(&auth.receiver) {
                 return Err(Error::Invalid("duplicate Auth receiver binding".into()));
             }
         }

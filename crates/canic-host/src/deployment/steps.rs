@@ -239,10 +239,29 @@ pub(crate) fn prepare(
             call(ChangeAuthAccess::NAME, root, name, &args)?;
         }
     }
+    for (name, service) in &terms.service_auth {
+        let grant = service.terms.grant(&fleet.config)?;
+        use canic::auth::enrollment::{AccessChange, ChangeAuthAccess};
+        let args = ChangeAuthAccess::encode_request(&AccessChange::Grant(grant.clone()))
+            .map_err(supplier)?;
+        call(ChangeAuthAccess::NAME, root, name, &args)?;
+        let args = RefreshReceiver::encode_request(&grant.receiver).map_err(supplier)?;
+        call(RefreshReceiver::NAME, root, name, &args)?;
+    }
     if let Some(g) = standby {
         call(stored::ConfigureStandby::NAME, root, root, &g.request)?;
     }
     Ok(steps)
+}
+
+struct RefreshReceiver;
+impl Contract for RefreshReceiver {
+    const NAME: &'static str = "refresh_auth_receiver";
+    const ID: u64 = canic::auth::enrollment::TRIGGER_REFRESH;
+    const REQUEST: ic_wire::Limits = canic::auth::enrollment::LIMITS;
+    const REPLY: ic_wire::Limits = Self::REQUEST;
+    type Input = canic::auth::enrollment::types::Principal;
+    type Output = std::result::Result<(), canic::auth::enrollment::Error>;
 }
 
 pub(crate) fn check_reply(method: &str, bytes: &[u8]) -> Result<()> {
@@ -258,6 +277,7 @@ pub(crate) fn check_reply(method: &str, bytes: &[u8]) -> Result<()> {
         canic::auth::enrollment::ChangeAuthAccess::NAME => {
             check::<canic::auth::enrollment::ChangeAuthAccess, _>(bytes)
         }
+        RefreshReceiver::NAME => check::<RefreshReceiver, _>(bytes),
         PrepareRootEnrollment::NAME => check::<PrepareRootEnrollment, _>(bytes),
         EnrollFleetRoot::NAME => check::<EnrollFleetRoot, _>(bytes),
         stored::ConfigureSubnetCapacity::NAME => check::<stored::ConfigureSubnetCapacity, _>(bytes),

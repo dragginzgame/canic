@@ -70,6 +70,7 @@ fn replanning_refuses_conflicting_and_duplicate_reservations_in_either_directory
         };
         if kind == 2 {
             first.action = PlanAction::CreateChild(ManagedOwner {
+                service_cycles: None,
                 child_evidence_only: false,
                 arguments: Vec::new(),
                 upgrade_hooks: false,
@@ -256,6 +257,7 @@ fn ready_admission_ends_at_original_expiry_and_scheduled_admission_stays_earlier
 fn incomplete_or_conflicting_record_authority_is_rejected_at_decode() {
     let mut plan = named_creation();
     plan.action = PlanAction::CreateChild(ManagedOwner {
+        service_cycles: None,
         slot: canic_management_protocol::children::ChildId::FIRST,
         source: crate::tests::stored_source("app", WASM),
         root: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),

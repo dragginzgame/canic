@@ -18,6 +18,7 @@ fn child_record(dir: &Path, wasm: &Path) -> (String, Plan) {
             canister: "app".into(),
         }),
         Some(ManagedOwner {
+            service_cycles: None,
             child_evidence_only: false,
             root: selection().config.canisters["root"].id.clone().unwrap(),
             root_module: "01".repeat(32),
@@ -249,6 +250,7 @@ fn check_named_upgrade_custody(slot: canic_management_protocol::children::ChildI
                 canister: "app".into(),
             }),
             Some(ManagedOwner {
+                service_cycles: None,
                 child_evidence_only: false,
                 arguments: Vec::new(),
                 upgrade_hooks: false,

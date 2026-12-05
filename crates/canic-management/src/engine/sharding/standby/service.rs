@@ -3,9 +3,7 @@ use super::{
     Asset, ChildId, Key, STATE, Source, api, create_for_issued_row, ordinal, reserved_cycles,
 };
 use crate::engine::sharding::{Acquisition, Pools, capacity};
-use canic_management_protocol::{
-    CREATION_CYCLES, Refusal, application::ServiceReservation, stored,
-};
+use canic_management_protocol::{Refusal, application::ServiceReservation, stored};
 
 enum Reservation {
     Existing(Option<String>),
@@ -18,7 +16,7 @@ pub(in crate::engine::sharding) fn validate_reservations(pools: &Pools) {
             slot.service_index().is_some()
                 && terms
                     .creation
-                    .validate(
+                    .validate_service(
                         &api::canister_self().to_text(),
                         terms.creation.execute_at_ns
                     )
@@ -51,6 +49,7 @@ pub async fn reserve_service(
     assert!(api::is_controller(&api::caller()));
     let maintenance = crate::engine::store_maintenance::active();
     let reserve = reserved_cycles();
+    let cycles = terms.creation.creation_cycles;
     let reservation = STATE.with_borrow_mut(|state| {
         let state = state.as_mut().expect("open Root");
         if let Some((original, index)) = state.pools.reservations.get(&slot) {
@@ -78,13 +77,13 @@ pub async fn reserve_service(
         let now = api::time();
         terms
             .creation
-            .validate(&api::canister_self().to_text(), now)?;
+            .validate_service(&api::canister_self().to_text(), now)?;
         if now < terms.creation.execute_at_ns {
             return Err(Refusal::Time);
         }
         let acquisition = state.pools.acquisition().map_err(|_| Refusal::Occupied)?;
         if ic_platform_runtime::raw::liquid_cycle_balance()
-            < reserve + u128::from(acquisition.attachment())
+            < reserve + u128::from(acquisition.attachment(cycles))
         {
             return Err(Refusal::Reserve);
         }
@@ -129,7 +128,7 @@ pub async fn reserve_service(
         Reservation::Dispatch(index) => index,
     };
     let raw = slot.index() as u32;
-    match create_for_issued_row(index, Source::Service(raw), CREATION_CYCLES, |id| {
+    match create_for_issued_row(index, Source::Service(raw), cycles, |id| {
         Asset::ReservedChild(id, raw)
     })
     .await

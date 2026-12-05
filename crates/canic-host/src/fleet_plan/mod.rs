@@ -221,6 +221,13 @@ impl FleetPlan {
     }
 
     fn contract(&self) -> &'static str {
+        if self
+            .children
+            .iter()
+            .any(|child| child.creation_cycles != canic_management_protocol::CREATION_CYCLES)
+        {
+            return "canic:managed-install/funded-service-fleet.v1";
+        }
         if self.subnet_instance.is_some() {
             return "canic:managed-install/subnet-instance.v1";
         }
@@ -322,8 +329,13 @@ impl FleetPlan {
                 crate::PlanAction::Create { .. } | crate::PlanAction::CreateRootOnSubnet { .. }
             )
             || matches!(self.root.action, crate::PlanAction::Create {bootstrap: Some(policy), ..} | crate::PlanAction::CreateRootOnSubnet {bootstrap: Some(policy), ..} if policy.services as usize != self.children.len())
-            || self.root.creation_cycles() / canic_management_protocol::CREATION_CYCLES
-                <= self.children.len() as u64
+            || u128::from(self.root.creation_cycles())
+                < self
+                    .children
+                    .iter()
+                    .map(|c| u128::from(c.creation_cycles))
+                    .sum::<u128>()
+                    + u128::from(canic_management_protocol::CREATION_CYCLES)
             || self
                 .children
                 .iter()
@@ -359,7 +371,11 @@ impl FleetPlan {
                 || child.deployment.canister == root.canister
                 || child.parent.operation != root_operation
                 || child.artifact.bytes > artifact::MAX_ARTIFACT_BYTES
-                || child.creation_cycles != canic_management_protocol::CREATION_CYCLES
+                || !(canic_management_protocol::CREATION_CYCLES
+                    ..=canic_management_protocol::MAX_CREATION_BUDGET)
+                    .contains(&child.creation_cycles)
+                || (child.creation_cycles != canic_management_protocol::CREATION_CYCLES
+                    && !matches!(self.root.network, crate::Network::Local { .. }))
                 || crate::decode_hash(&child.artifact.sha256).is_err()
                 || child.execute_at_ns < self.root.created_at_ns
                 || child.execute_at_ns.checked_add(CHILD_WINDOW_NS) != Some(self.root.expires_at_ns)
@@ -489,6 +505,8 @@ impl FleetPlan {
         let child = self.child(slot)?;
         self.verify_root_receipt(receipt)?;
         let mut owner = ManagedOwner {
+            service_cycles: (child.creation_cycles != canic_management_protocol::CREATION_CYCLES)
+                .then_some(child.creation_cycles),
             child_evidence_only: false,
             arguments: Vec::new(),
             upgrade_hooks: child.upgrade_hooks,
@@ -911,10 +929,10 @@ fn plan_permanent(
                     && old.store.deployment == value.store.deployment
                     && old.root.deployment == value.root.deployment
                     && old.children.iter().all(|old| {
-                        value
-                            .children
-                            .iter()
-                            .any(|new| new.deployment == old.deployment)
+                        value.children.iter().any(|new| {
+                            new.deployment == old.deployment
+                                && new.creation_cycles == old.creation_cycles
+                        })
                     })
                 {
                     if retained.is_some() {

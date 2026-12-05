@@ -154,6 +154,7 @@ fn slot(plan: &Plan) -> Result<ChildId> {
 
 pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
     use application::Deployment::{Application, Stored};
+    use canic::method::Contract as _;
     let frame = canic::method::Frame {
         method,
         direction: ic_wire::Direction::Request,
@@ -177,6 +178,19 @@ pub(super) fn arguments(plan: &Plan, method: u64) -> Result<Vec<u8>> {
             application::LIMITS,
         )
         .map_err(supplier),
+        application::StageFundedService::ID => {
+            let target = plan
+                .management()
+                .ok_or_else(invalid)?
+                .reserved_child
+                .clone();
+            let input = application_stage(plan, super::approval(plan)?)?;
+            application::StageFundedService::encode_request(&Request {
+                slot,
+                value: (target, input),
+            })
+            .map_err(supplier)
+        }
         application::STAGE_RESERVED => {
             let principal = plan
                 .management()

@@ -2652,7 +2652,7 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
         method::Contract,
         sharding::standby::{Asset, Refill, RefillStandby},
     };
-    use management::application::{ReserveService, ServiceReservation};
+    use management::application::{ReserveFundedService, ReserveService, ServiceReservation};
 
     let (mut server, owner) = support::instance(&canic_qualification::server_directory()).await;
     let pic = owner.client();
@@ -2697,7 +2697,7 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
         fleet: [2; 32],
         creation: management::Approval {
             manager: id.to_text(),
-            creation_cycles: management::CREATION_CYCLES,
+            creation_cycles: 4 * management::CREATION_CYCLES,
             execute_at_ns: now,
             expires_at_ns: now + 120_000_000_000,
             module_hash: [3; 32],
@@ -2723,12 +2723,25 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
     let subnet = pic.get_subnet(id).await.unwrap();
     let count = async || pic.get_subnet_metrics(subnet).await.unwrap().num_canisters;
     let before = count().await;
-    let bind = async |slot, value| {
+    assert_eq!(
         root.update::<_, Result<Option<String>, management::Refusal>>(
             ReserveService::NAME,
             ReserveService::ID,
+            &Request {
+                slot: ChildId::SECOND,
+                value: terms.clone()
+            },
+            ReserveService::REPLY
+        )
+        .await,
+        Err(management::Refusal::Binding)
+    );
+    let bind = async |slot, value| {
+        root.update::<_, Result<Option<String>, management::Refusal>>(
+            ReserveFundedService::NAME,
+            ReserveFundedService::ID,
             &Request { slot, value },
-            ReserveService::REPLY,
+            ReserveFundedService::REPLY,
         )
         .await
     };
@@ -2737,7 +2750,7 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
         Ok(Some(spare.to_text()))
     );
     assert_eq!(count().await, before);
-    let request = ReserveService::encode_request(&Request {
+    let request = ReserveFundedService::encode_request(&Request {
         slot: ChildId::FIRST,
         value: terms.clone(),
     })
@@ -2745,7 +2758,7 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
     // Drop the first ingress handle. A competing controller call sees the
     // original pending operation or the original principal.
     let _lost = pic
-        .submit_call(id, operator, ReserveService::NAME, request)
+        .submit_call(id, operator, ReserveFundedService::NAME, request)
         .await
         .unwrap();
     let concurrent = bind(ChildId::FIRST, terms.clone()).await.unwrap();
@@ -2755,6 +2768,14 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
     let created = bind(ChildId::FIRST, terms.clone()).await.unwrap().unwrap();
     assert!(concurrent.is_none_or(|p| p == created));
     assert_ne!(created, spare.to_text());
+    let balance = pic.cycle_balance(created.parse().unwrap()).await;
+    let total = u128::from(terms.creation.creation_cycles);
+    // The fixture charges a creation fee. Distinguish the custom allocation
+    // from the standard 1T creation without pinning the live balance.
+    assert!(
+        balance > total - u128::from(management::CREATION_CYCLES) && balance <= total,
+        "{balance}"
+    );
     assert_eq!(count().await, before + 1);
     canic_qualification::upgrade_stopped(pic, id, wasm, vec![], Some(operator))
         .await

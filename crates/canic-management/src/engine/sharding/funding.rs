@@ -11,6 +11,106 @@ use ic_platform_types::Principal;
 use ic_timers::{Lifetime, Observation, OnceDemand, OnceNext, OnceResult};
 use serde::{Deserialize, Serialize};
 
+/// Original one-time debit for a reused permanent principal. Its receipt shares the
+/// recurring funding owner's deposit settlement rules, but consumes no recurring grant.
+#[derive(Serialize, Deserialize)]
+pub(super) struct StartupDeposit {
+    pub(super) child: Principal,
+    pub(super) amount: u64,
+    pub(super) status: ChildFundingStatus,
+}
+
+fn shortfall(target: u64, balance: u128) -> u64 {
+    let gap = u128::from(target).saturating_sub(balance);
+    // A few percent of ordinary burn never requires a corrective payment.
+    if gap <= u128::from(target / 20) {
+        0
+    } else {
+        gap as u64
+    }
+}
+
+pub(in crate::engine) async fn fund_reused_service(
+    slot: ChildId,
+    child: Principal,
+    target: u64,
+    deadline: u64,
+) -> Result<(), canic_management_protocol::Failure> {
+    use canic_management_protocol::Failure;
+    let previous = STATE.with_borrow(|s| {
+        s.as_ref()
+            .unwrap()
+            .pools
+            .startup_deposits
+            .get(&slot)
+            .map(|d| {
+                if d.child != child || d.amount > target {
+                    Err(Failure::Mismatch)
+                } else if !d.status.issued && !d.status.closed && d.status.refund_cycles == Some(0)
+                {
+                    Ok(())
+                } else {
+                    Err(Failure::Uncertain)
+                }
+            })
+    });
+    if let Some(result) = previous {
+        return result;
+    }
+    let args = mgmt::CanisterArgs { canister_id: child }
+        .encode(1024)
+        .map_err(|_| Failure::InvalidReply)?;
+    let raw = management("canister_status", args, 0).await?;
+    let status =
+        mgmt::decode_canister_status(&raw, MANAGEMENT_LIMITS).map_err(|_| Failure::InvalidReply)?;
+    let resources = mgmt::decode_canister_resources(&raw, MANAGEMENT_LIMITS)
+        .map_err(|_| Failure::InvalidReply)?;
+    if status.settings.controllers != [api::canister_self()]
+        || status.module_hash.is_some()
+        || super::standby::claimed(slot) != Some(child)
+        || api::time() > deadline
+    {
+        return Err(Failure::Mismatch);
+    }
+    let amount = shortfall(target, resources.cycles.0.try_into().unwrap_or(u128::MAX));
+    if amount == 0 {
+        return Ok(());
+    }
+    if ic_platform_runtime::raw::liquid_cycle_balance() < reserved_cycles() {
+        return Err(Failure::NotSubmitted);
+    }
+    STATE.with_borrow_mut(|s| {
+        let s = s.as_mut().unwrap();
+        let deposit = StartupDeposit {
+            child,
+            amount,
+            status: ChildFundingStatus {
+                issued: true,
+                attempts: 1,
+                charged_cycles: amount,
+                ..Default::default()
+            },
+        };
+        s.pool.put(&super::Key::StartupDeposit(slot), &deposit);
+        assert!(s.pools.startup_deposits.insert(slot, deposit).is_none());
+    });
+    super::super::mutate(slot, |s| s.failure = Some(Failure::Uncertain));
+    let result = super::super::deposit_cycles(child, amount).await;
+    super::super::fault(slot, 27); // Lost deposit callback keeps the original issued amount.
+    STATE.with_borrow_mut(|s| {
+        let s = s.as_mut().unwrap();
+        let d = s.pools.startup_deposits.get_mut(&slot).unwrap();
+        let outcome = crate::funding::settle_deposit(&mut d.status, amount, None, result);
+        if outcome == Err(FundingError::CallNotSubmitted) {
+            s.pools.startup_deposits.remove(&slot);
+            s.pool.remove(&super::Key::StartupDeposit(slot));
+            return Err(Failure::NotSubmitted);
+        }
+        s.pool.put(&super::Key::StartupDeposit(slot), d);
+        outcome.map_err(|_| Failure::Uncertain)
+    })
+}
+
 const CHECK_NS: u64 = 60_000_000_000;
 
 #[derive(Serialize, Deserialize)]
@@ -311,5 +411,13 @@ mod tests {
             grant.status.refund_cycles = refund;
             assert_eq!(grant.settled(), paid);
         }
+    }
+
+    #[test]
+    fn startup_tolerates_burn_and_only_pays_a_material_shortfall() {
+        assert_eq!(shortfall(1_000, 990), 0);
+        assert_eq!(shortfall(1_000, 950), 0);
+        assert_eq!(shortfall(1_000, u128::MAX), 0);
+        assert_eq!(shortfall(1_000, 400), 600);
     }
 }

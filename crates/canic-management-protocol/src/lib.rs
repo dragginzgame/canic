@@ -50,7 +50,7 @@ pub struct Approval {
     pub manager: String,
     /// SHA-256 of the retained raw Wasm.
     pub module_hash: [u8; 32],
-    /// Must equal the fixed single-worker ceiling.
+    /// Total approved attachment. Dynamic workers use the fixed creation allowance.
     pub creation_cycles: u64,
     /// Earliest dispatch; may already have passed at admission. Future dispatch is within one hour.
     pub execute_at_ns: u64,
@@ -158,8 +158,20 @@ impl Approval {
     /// # Errors
     /// Returns a binding or time refusal.
     pub fn validate(&self, manager: &str, now: u64) -> Result<(), Refusal> {
+        if self.creation_cycles != CREATION_CYCLES {
+            return Err(Refusal::Binding);
+        }
+        self.validate_service(manager, now)
+    }
+
+    /// Validate an explicit permanent service creation debit against the fleet ceiling.
+    /// # Errors
+    /// Refuses an invalid manager, amount or dispatch window.
+    pub fn validate_service(&self, manager: &str, now: u64) -> Result<(), Refusal> {
         let a = self;
-        if a.manager != manager || a.creation_cycles != CREATION_CYCLES {
+        if a.manager != manager
+            || !(CREATION_CYCLES..=MAX_CREATION_BUDGET).contains(&a.creation_cycles)
+        {
             return Err(Refusal::Binding);
         }
         if a.expires_at_ns <= now

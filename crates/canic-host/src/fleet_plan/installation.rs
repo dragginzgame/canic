@@ -68,6 +68,28 @@ pub(super) fn prepare(
         artifact::MAX_ARTIFACT_BYTES,
     )?;
     let methods = artifact::exported_methods(&root_bytes)?;
+    if selected
+        .config
+        .policy
+        .local_service_cycles
+        .values()
+        .any(|cycles| *cycles != canic_management_protocol::CREATION_CYCLES)
+    {
+        use canic::method::Contract as _;
+        for method in [
+            canic_management_protocol::application::StageFundedService::NAME,
+            canic_management_protocol::application::ReserveFundedService::NAME,
+        ] {
+            if !methods
+                .iter()
+                .any(|m| m.mode == "update" && m.name == method)
+            {
+                return Err(Error::Invalid(format!(
+                    "local_service_cycles requires a Root exporting {method}"
+                )));
+            }
+        }
+    }
     if !selected.config.policy.attestation_receivers.is_empty()
         && [
             super::role_key::METHOD,
@@ -128,6 +150,15 @@ pub(super) fn prepare(
         .as_ref()
         .and_then(|p| p.issuer.service())
         .map(str::to_owned);
+    let service_cycles = |name: &str| {
+        selected
+            .config
+            .policy
+            .local_service_cycles
+            .get(name)
+            .copied()
+            .unwrap_or(canic_management_protocol::CREATION_CYCLES)
+    };
     let root = Plan {
         version: plan::APPROVAL_VERSION,
         network: selected.config.network.clone(),
@@ -147,8 +178,10 @@ pub(super) fn prepare(
                 Some(total) => total
                     .checked_sub(selected.config.policy.coordinator_cycles().unwrap_or(0))
                     .and_then(|remaining| remaining.checked_sub(STORE_CYCLES)),
-                None => (children.len() as u64 + 2)
-                    .checked_mul(canic_management_protocol::CREATION_CYCLES),
+                None => children.iter().try_fold(
+                    2 * canic_management_protocol::CREATION_CYCLES,
+                    |total, (name, _)| total.checked_add(service_cycles(name)),
+                ),
             }
             .ok_or_else(invalid)?,
         }
@@ -262,7 +295,7 @@ pub(super) fn prepare(
                 .contains(children[index].0)
                 .then(|| children[index].1.canister_type.clone())
                 .flatten(),
-            creation_cycles: canic_management_protocol::CREATION_CYCLES,
+            creation_cycles: service_cycles(component),
             execute_at_ns: dispatch,
         })
     };

@@ -4,7 +4,7 @@ use crate::{Error, Result, network::principal, signed, store, supplier};
 use canic::method::Contract;
 use canic_management_protocol::{
     Approval,
-    application::{ReserveService, ServiceReservation},
+    application::{ReserveFundedService, ReserveService, ServiceReservation},
     children::Request,
 };
 use std::path::Path;
@@ -31,25 +31,39 @@ fn call(fleet: &FleetPlan, root: &Receipt) -> Result<signed::Call<'static>> {
             },
         },
     };
+    let (method, bytes) = if child.creation_cycles == canic_management_protocol::CREATION_CYCLES {
+        (ReserveService::NAME, ReserveService::encode_request(&args))
+    } else {
+        (
+            ReserveFundedService::NAME,
+            ReserveFundedService::encode_request(&args),
+        )
+    };
     Ok(signed::Call {
         canister: id,
         effective: id,
-        method: ReserveService::NAME,
-        args: ReserveService::encode_request(&args).map_err(supplier)?,
+        method,
+        args: bytes.map_err(supplier)?,
     })
 }
 
 pub(super) fn retained(dir: &Path, fleet: &FleetPlan, root: &Receipt) -> Result<String> {
     let path = dir.join("issuer-service");
-    signed::validate_retained(&path, &fleet.root, &call(fleet, root)?)?;
-    let value = ReserveService::decode_reply(&store::read(&path.join("reply.bin"), 512)?)
-        .map_err(supplier)?
-        .map_err(|e| Error::Blocked(format!("Root refused the service reservation: {e:?}")))?
-        .ok_or_else(|| {
-            Error::Blocked(
-                "Root issued the approved service creation; its principal is unresolved".into(),
-            )
-        })?;
+    let original = call(fleet, root)?;
+    signed::validate_retained(&path, &fleet.root, &original)?;
+    let reply = store::read(&path.join("reply.bin"), 512)?;
+    let value = if original.method == ReserveFundedService::NAME {
+        ReserveFundedService::decode_reply(&reply)
+    } else {
+        ReserveService::decode_reply(&reply)
+    }
+    .map_err(supplier)?
+    .map_err(|e| Error::Blocked(format!("Root refused the service reservation: {e:?}")))?
+    .ok_or_else(|| {
+        Error::Blocked(
+            "Root issued the approved service creation; its principal is unresolved".into(),
+        )
+    })?;
     let id = principal(&value)?;
     if id.to_text() != value || id.as_slice().last() != Some(&1) || value == root.canister {
         return Err(invalid());

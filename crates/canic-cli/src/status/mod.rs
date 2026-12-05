@@ -33,6 +33,7 @@ pub(crate) fn placement_terms(plan: &canic_host::PlacementPlan) -> Result<String
         increases,
         routes,
         pool_auth,
+        service_auth,
         shards,
         instances,
         singleton,
@@ -53,6 +54,18 @@ pub(crate) fn placement_terms(plan: &canic_host::PlacementPlan) -> Result<String
         standby.as_ref().map(|g| &g.approval),
         increases,
     );
+    for (name, g) in service_auth {
+        writeln!(
+            text,
+            "Permanent Auth receiver {} ({}) issuer {} scopes {:?} until {}",
+            escape(name),
+            g.principal,
+            g.terms.issuer,
+            g.terms.scopes,
+            g.terms.expires_at_ns
+        )
+        .unwrap();
+    }
     for (component, g) in pool_auth {
         let scopes = g
             .terms

@@ -234,6 +234,7 @@ fn a_prior_receiver_upgrade_allows_grant_planning_but_a_root_upgrade_blocks_it()
                     module: "11".repeat(32),
                 },
                 owner: crate::ManagedOwner {
+                    service_cycles: None,
                     root,
                     root_module: "22".repeat(32),
                     slot: canic_management_protocol::children::ChildId::FIRST,

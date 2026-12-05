@@ -36,7 +36,7 @@ pub(super) fn stage(
     }
     input
         .approval
-        .validate(&api::canister_self().to_text(), api::time())?;
+        .validate_service(&api::canister_self().to_text(), api::time())?;
     delivery::admit(&input.reference, &input.approval.module_hash)?;
     let creation = delivery::retained(slot, stored::STAGE, &input);
     super::admit(

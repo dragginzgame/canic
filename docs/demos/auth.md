@@ -558,3 +558,26 @@ same configuration and protected key binding afterward. The local
 [checkpoint hooks](../../qualification/canic-auth-witness/src/issuer/checkpoint.rs)
 show these calls together. The application selects its signer. Mounting issuer
 endpoints makes no threshold-signing call.
+
+### Use an installed issuer during managed local startup
+
+For a persistent local fleet, set `receiver_policy.issuer = { service = "hub" }`, configure `local_fixture.program`, and set `key = "installed_issuer"` on each pool that should trust the Hub. Keep the pool’s scopes and validity window in the declaration.
+
+After verifying the installed services, `canic fleet start` calls the fixture with JSON on stdin. When `phase` is `prepare_pool_issuer`, use `issuer` (the verified Hub principal), initialize or reopen the Hub’s signing state, and print one JSON object with `issuer` and `key`. The key is the Hub’s 32-byte public verification key encoded as 64 lowercase hexadecimal digits. The fixture must return the same key on retry, including after a lost reply. The signing seed stays with the Hub.
+
+Host calls this phase once per start for all opted-in pools. It checks the returned principal and records the public key in each pool’s placement review. The existing `initialize` phase receives the placement approvals afterward. A restart that observes a different key stops before applying placement. Restore the original signing state to resume under that approval.
+
+### Enroll named services during local startup
+
+For an installed service selected by `receiver_policy.types`, add an entry to the local fleet’s existing `auth` list. The receiver must be a direct application child of Root. Use the installed issuer fixture described above.
+
+```toml
+[[apps.toko.fleets.local.auth]]
+receiver = "project_directory"
+key = "installed_issuer"
+scopes = ["read"]
+not_before_ns = 1
+expires_at_ns = 2000000000000000000
+```
+
+Choose a validity window that covers deployment. `canic fleet start` pins the installed receiver and the issuer from its install policy, grants the listed scopes through Root, then asks that receiver to refresh. Further starts reuse the retained results. Changed grant terms require fresh operator approval. Receiver lifecycle refresh after an upgrade remains the application's responsibility.

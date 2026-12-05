@@ -27,8 +27,19 @@ impl Method {
                 protocol::application::CHILD_EVIDENCE,
             );
         }
+        use canic::method::Contract as _;
         use protocol::application;
         match self {
+            Self::Stage
+                if plan
+                    .management()
+                    .is_some_and(|o| o.service_cycles.is_some()) =>
+            {
+                (
+                    application::StageFundedService::NAME,
+                    application::StageFundedService::ID,
+                )
+            }
             Self::Stage
                 if plan
                     .management()

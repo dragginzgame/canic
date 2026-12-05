@@ -1,6 +1,6 @@
 [package]
 name = "canic-host"
-version = "0.304.2"
+version = "0.304.3"
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -24,7 +24,7 @@ ic-host-artifacts.workspace = true
 ic-host-fs.workspace = true
 ic-host-process.workspace = true
 ic-host-text.workspace = true
-ic-platform = { workspace = true, features = ["ingress-packets", "native-signed-secp256k1"] }
+ic-platform = { workspace = true, features = ["ed25519", "ingress-packets", "native-signed-secp256k1"] }
 ic-platform-protocol = { workspace = true, features = ["ledger"] }
 ic-platform-types.workspace = true
 ic-query-topology.workspace = true
@@ -47,7 +47,6 @@ url.workspace = true
 wasmparser.workspace = true
 
 [dev-dependencies]
-ic-platform = { workspace = true, features = ["ed25519"] }
 tokio = { workspace = true, features = ["test-util"] }
 toko-tooling.workspace = true
 

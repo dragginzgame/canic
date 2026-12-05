@@ -2,6 +2,26 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.3] - 2026-12-05
+
+### ✨ Features
+
+- Managed local startup can obtain a named issuer’s public key from the application fixture before approving Auth for new pool members. [Fixture contract](../../docs/demos/auth.md#use-an-installed-issuer-during-managed-local-startup) · [Canic #224 — Resolve an installed issuer’s public key before managed local pool Auth approval](https://github.com/dragginzgame/canic/issues/224)
+- The existing local fleet Auth list can select permanent services for a reviewed grant and refresh at startup. [Named service setup](../../docs/demos/auth.md#enroll-named-services-during-local-startup) · [Canic #225 — Approve Auth for selected permanent services during managed fleet start](https://github.com/dragginzgame/canic/issues/225)
+- A fresh managed local fleet can set `local_service_cycles = { user_hub = 12_000_000_000_000 }` in its fleet table. Each amount is the total allocation in cycles and includes the creation fee on fresh creation. An omitted service retains the standard 1T allocation. The Root, Store and Coordinator remain subject to the aggregate 100T fleet ceiling. Restart verifies the original allocation without re-funding the service. Use a Root that supports custom allocations. [Canic #226 — Evaluate funding named services at creation on managed local fleets](https://github.com/dragginzgame/canic/issues/226)
+
+With a prepared local simulator, selected ICP identity and a fixture implementing `prepare_pool_issuer`, start the fleet and approve its declared pools.
+
+```sh
+canic fleet start
+```
+
+After an interrupted start, the same command checks the original issuer key and resumes the retained approval.
+
+```sh
+canic fleet start
+```
+
 ## [0.304.2] - 2026-12-04
 
 - Carries the 0.304.1 CLI and Host changes and selects the corrected 0.304.1 runtime release for their Canic dependencies.

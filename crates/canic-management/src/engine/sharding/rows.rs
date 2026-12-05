@@ -33,6 +33,7 @@ pub(super) enum Key {
     Worker(String),
     WorkerClaim(String, [u8; 4]),
     ServiceReservation(ChildId),
+    StartupDeposit(ChildId),
 }
 
 fn encode(value: &impl Serialize) -> Vec<u8> {
@@ -87,6 +88,9 @@ impl PlacementRows {
                 }
                 Key::Funding(id) => {
                     pools.funding.insert(id, decode(b));
+                }
+                Key::StartupDeposit(slot) => {
+                    pools.startup_deposits.insert(slot, decode(b));
                 }
                 Key::FundingReceipts => pools.receipts = decode(b),
                 Key::Quote(owner) => {

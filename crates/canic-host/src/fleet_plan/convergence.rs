@@ -13,6 +13,9 @@ pub struct PlacementPlan {
     /// Receiver authority for future verified children, keyed by placement component.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub pool_auth: std::collections::BTreeMap<String, crate::PoolAuthApproval>,
+    /// Grants to explicitly selected permanent service principals.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub service_auth: std::collections::BTreeMap<String, crate::ServiceAuthApproval>,
     /// Exact operator-controlled Coordinator and installed subnet Root for enrollment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrollment: Option<crate::deployment::Enrollment>,
@@ -177,6 +180,7 @@ pub(super) fn plan(
             artifact: selected.artifact.clone(),
             deployment: Some(selected.deployment.clone()),
             action: PlanAction::CreateChild(crate::ManagedOwner {
+                service_cycles: None,
                 child_evidence_only: arguments.is_some(),
                 arguments: arguments.unwrap_or_default(),
                 upgrade_hooks: selected.upgrade_hooks,

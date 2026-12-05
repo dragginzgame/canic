@@ -195,3 +195,109 @@ async fn future_dispatch_still_waits_and_expired_unstarted_work_does_not_create(
     let stopped = server.stop().unwrap();
     assert!(stopped.process.cleanup.is_empty(), "{stopped:?}");
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn reused_service_receives_one_startup_deposit_and_keeps_its_principal() {
+    reused_service(false).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn lost_standby_deposit_reply_never_authorizes_replacement() {
+    reused_service(true).await;
+}
+
+async fn reused_service(lose_reply: bool) {
+    use canic::{
+        method::Contract as _,
+        sharding::standby::{Asset, Refill, RefillStandby, StandbyPoolError},
+    };
+    let (_, binary) = support::inputs();
+    let (mut server, owner) = support::instance(&binary).await;
+    let pic = owner.client();
+    let (root, _, mut input, _) = fixture(pic, lose_reply).await;
+    root.update::<_, Result<(), management::Refusal>>(
+        "configure_subnet_capacity",
+        stored::CONFIGURE_SUBNET_CAPACITY,
+        &stored::SubnetCapacity {
+            root: root.id.to_text(),
+            max_children: 3,
+            allow_large_subnet: false,
+        },
+        stored::LIMITS,
+    )
+    .await
+    .unwrap();
+    let spare = root
+        .update::<_, Result<Asset, StandbyPoolError>>(
+            RefillStandby::NAME,
+            RefillStandby::ID,
+            &Refill {
+                root: root.id.to_text().parse().unwrap(),
+                sequence: 0,
+                cycles: management::CREATION_CYCLES,
+                expires_at_ns: input.approval.expires_at_ns,
+            },
+            RefillStandby::REPLY,
+        )
+        .await
+        .unwrap();
+    let Asset::Empty(spare) = spare else {
+        panic!("expected empty standby")
+    };
+    let spare = CanisterId::from_slice(spare.as_slice());
+    input.approval.creation_cycles = 4 * management::CREATION_CYCLES;
+    let before = pic.cycle_balance(spare).await;
+    assert!(before <= u128::from(management::CREATION_CYCLES));
+    assert_eq!(
+        stage(&root, &input).await,
+        Err(management::Refusal::Binding)
+    );
+    let stage_funded = async || {
+        use management::application::{Stage, StageFundedService};
+        root.update::<_, Result<management::Status, management::Refusal>>(
+            StageFundedService::NAME,
+            StageFundedService::ID,
+            &Request {
+                slot: ChildId::FIRST,
+                value: (
+                    None::<String>,
+                    Stage {
+                        source: input.clone(),
+                        arguments: management::application::Arguments::new(Vec::new()).unwrap(),
+                    },
+                ),
+            },
+            StageFundedService::REPLY,
+        )
+        .await
+        .unwrap()
+    };
+    if lose_reply {
+        inject(&root, 27).await;
+    }
+    stage_funded().await;
+    for _ in 0..3 {
+        settle(pic).await;
+    }
+    let ready = stage_funded().await;
+    if lose_reply {
+        assert_eq!(ready.failure, Some(management::Failure::Uncertain));
+        assert!(ready.worker.is_none());
+    } else {
+        assert_eq!(ready.phase, management::Phase::Ready, "{ready:?}");
+        assert_eq!(ready.worker.as_deref(), Some(spare.to_text().as_str()));
+    }
+    assert_eq!(ready.attempts[0], 0);
+    let target = u128::from(input.approval.creation_cycles);
+    let balance = pic.cycle_balance(spare).await;
+    assert!((target * 95 / 100..=target).contains(&balance), "{balance}");
+    maintain(&root).await;
+    assert_eq!(stage_funded().await.worker, ready.worker);
+    settle(pic).await;
+    assert!(pic.cycle_balance(spare).await <= balance);
+    assert_eq!(
+        owner.close(Duration::from_secs(10)).await,
+        ic_testkit::server::Deletion::Attempted
+    );
+    assert!(server.stop().unwrap().process.cleanup.is_empty());
+}

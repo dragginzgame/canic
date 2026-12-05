@@ -314,6 +314,7 @@ impl PlacementPlan {
         }
         let plan = PlacementPlan {
             pool_auth,
+            service_auth: Default::default(),
             enrollment: None,
             routes,
             singleton,

@@ -69,6 +69,7 @@ pub(super) struct Pools {
     receipts: crate::funding::receipts::History,
     evacuated: std::collections::BTreeSet<ChildId>,
     funding: BTreeMap<ChildId, funding::Grant>,
+    startup_deposits: BTreeMap<ChildId, funding::StartupDeposit>,
     quotes: BTreeMap<payment::Owner, payment::Reservation>,
     payments: BTreeMap<[u8; 32], payment::Receipt>,
     returns: Vec<standby::Returned>,
@@ -108,10 +109,10 @@ pub(super) enum Acquisition {
 }
 
 impl Acquisition {
-    pub(super) fn attachment(self) -> u64 {
+    pub(super) fn attachment(self, creation_cycles: u64) -> u64 {
         match self {
             Self::Reserve { .. } => 0,
-            Self::Create => CREATION_CYCLES,
+            Self::Create => creation_cycles,
         }
     }
 }
@@ -223,7 +224,7 @@ impl Pools {
         &ChildId::INSTANCES[..usize::from(count)]
     }
 
-    pub(super) fn scheduled_spares(&self, journals: &BTreeMap<ChildId, super::Journal>) -> usize {
+    pub(super) fn scheduled_spares(&self, journals: &BTreeMap<ChildId, super::Journal>) -> u128 {
         use canic::sharding::standby::Asset;
         // Only inventory and retired shard identities can own a standby claim.
         self.standby
@@ -243,7 +244,36 @@ impl Pools {
                     .is_some_and(|j| j.0.phase == Phase::Scheduled)
                     && self.standby_claim(*slot).is_some()
             })
-            .count()
+            .map(|slot| {
+                let cycles = journals[&slot]
+                    .0
+                    .approval
+                    .as_ref()
+                    .expect("scheduled approval")
+                    .creation_cycles;
+                if cycles == CREATION_CYCLES
+                    || self.created_for_service(slot)
+                    || self.startup_deposits.contains_key(&slot)
+                {
+                    u128::from(cycles)
+                } else {
+                    0
+                }
+            })
+            .sum()
+    }
+
+    pub(super) fn reserved_service_cycles(&self, slot: ChildId) -> Option<u64> {
+        self.reservations
+            .get(&slot)
+            .map(|(terms, _)| terms.creation.creation_cycles)
+    }
+
+    fn created_for_service(&self, slot: ChildId) -> bool {
+        self.reservations.get(&slot).is_some_and(|(_, index)| {
+            self.standby[*index as usize].0
+                == canic::sharding::standby::Source::Service(slot.index() as u32)
+        })
     }
 
     pub(super) fn standby_claim(&self, slot: ChildId) -> Option<Principal> {
@@ -847,6 +877,25 @@ fn validate_subnet_claims(
 }
 
 pub(super) fn validate_claims(state: &super::State) {
+    for (&slot, d) in &state.pools.startup_deposits {
+        let approval = state.journal.rows()[&slot]
+            .0
+            .approval
+            .as_ref()
+            .expect("startup deposit approval");
+        assert!(
+            state.pools.permanent.contains(&slot)
+                && !state.pools.created_for_service(slot)
+                && state.pools.standby_claim(slot) == Some(d.child)
+        );
+        assert!(
+            approval.creation_cycles > CREATION_CYCLES
+                && d.amount > 0
+                && d.amount <= approval.creation_cycles
+                && d.status.attempts == 1
+                && d.status.charged_cycles == d.amount
+        );
+    }
     #[cfg(feature = "role-issuer")]
     super::role_issuer::validate_closures(state, |p, g| {
         drain::closed_assignment(&state.pools, p, g)

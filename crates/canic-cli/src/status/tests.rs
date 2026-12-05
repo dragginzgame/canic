@@ -14,6 +14,7 @@ fn standby_pool_preview_uses_the_prepared_principals_and_terms() {
     };
     let plan = canic_host::PlacementPlan {
         pool_auth: Default::default(),
+        service_auth: Default::default(),
         routes: Default::default(),
         app: "miners".into(),
         fleet: "demo".into(),

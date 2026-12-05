@@ -218,7 +218,7 @@ async fn start_inner(
             "cannot remove the retained local issuer binding from this fleet".into(),
         ));
     }
-    let selected = crate::load_fleet_config(path, Some(&app), Some(&fleet))?
+    let mut selected = crate::load_fleet_config(path, Some(&app), Some(&fleet))?
         .select(Some(&app), Some(&fleet))?;
     stage(StartupProgress::Working("Plan initial installation"));
     let (operation, pending) =
@@ -248,6 +248,70 @@ async fn start_inner(
     }
     stage(StartupProgress::Working("Verify installed canisters"));
     let ids = installed_services(&operation, &selected, &journal, &controller, &mut stage).await?;
+    let Network::Local { url, root_key, .. } = &selected.config.network else {
+        return Err(Error::Invalid("expected a local network".into()));
+    };
+    let connection = dir
+        .canonicalize()
+        .map_err(supplier)?
+        .join("connection.json");
+    let mut value = serde_json::json!({"app":app,"fleet":fleet,"gateway":url,"root_key":root_key,"controller":controller,"canisters":ids});
+    let fixture_input = if let Some(fixture) = &declaration.local_fixture {
+        let mut policy = selected.config.policy.receiver_policy.clone();
+        if let Some(policy) = &mut policy
+            && let Some(slot) = policy.issuer.service()
+        {
+            policy.issuer = crate::IssuerSelection::Principal(
+                ids.get(slot)
+                    .ok_or_else(|| Error::Blocked(format!("missing installed issuer {slot}")))?
+                    .clone(),
+            );
+        }
+        let request = serde_json::json!({"phase":"initialize","connection":value, "settings":fixture.settings, "identity":identity,
+            "network":selected.config.network, "icp_bin":signer_path, "state_dir":dir.canonicalize().map_err(supplier)?,
+            "receiver_policy":policy,
+            "issuer":policy.as_ref().map(|p| &p.issuer)});
+        Some((fixture, request))
+    } else {
+        None
+    };
+    let installed_key_pools: Vec<_> = selected
+        .config
+        .policy
+        .pool_auth
+        .iter()
+        .filter(|(_, terms)| terms.uses_installed_issuer())
+        .map(|(name, _)| name.clone())
+        .collect();
+    let prepared = if !installed_key_pools.is_empty()
+        || selected
+            .config
+            .auth
+            .iter()
+            .any(crate::AuthConfig::uses_installed_issuer)
+    {
+        stage(StartupProgress::Working("Prepare installed pool issuer"));
+        let (fixture, input) = fixture_input.as_ref().ok_or_else(|| {
+            Error::Invalid("installed_issuer requires local_fixture.program".into())
+        })?;
+        let mut request = input.clone();
+        request["phase"] = "prepare_pool_issuer".into();
+        let reply: super::fixture::PoolIssuer =
+            super::fixture::invoke(fixture, path, &dir, &request)?;
+        reply.check(request["issuer"].as_str())?;
+        for terms in selected
+            .config
+            .policy
+            .pool_auth
+            .values_mut()
+            .filter(|t| t.uses_installed_issuer())
+        {
+            terms.key.clone_from(&reply.key);
+        }
+        Some(reply)
+    } else {
+        None
+    };
     let pools = selected
         .config
         .policy
@@ -264,7 +328,24 @@ async fn start_inner(
         ));
     }
     let mut placement_approvals = Vec::new();
-    if let Some(review) = crate::deployment::placement(&journal, path, &selected, &controller)? {
+    if let Some(review) = crate::deployment::placement_review(
+        &journal,
+        path,
+        &selected,
+        &controller,
+        None,
+        prepared.as_ref().map(|p| p.key.as_str()),
+    )? {
+        if prepared.is_none() && !review.terms.service_auth.is_empty() {
+            return Err(Error::Blocked(
+                "restore the approved permanent service Auth declaration before restarting".into(),
+            ));
+        }
+        if let Some(issuer) = &prepared {
+            for name in &installed_key_pools {
+                issuer.check_review(name, review.terms.pool_auth.get(name))?;
+            }
+        }
         if selected.config.policy.review_window_secs.is_some() {
             placement_deadline = review.terms.local_window_deadline();
         }
@@ -288,14 +369,6 @@ async fn start_inner(
             }
         }
     }
-    let Network::Local { url, root_key, .. } = &selected.config.network else {
-        return Err(Error::Invalid("expected a local network".into()));
-    };
-    let connection = dir
-        .canonicalize()
-        .map_err(supplier)?
-        .join("connection.json");
-    let mut value = serde_json::json!({"app":app,"fleet":fleet,"gateway":url,"root_key":root_key,"controller":controller,"canisters":ids});
     if let Some(deadline) = placement_deadline {
         value["placement_expires_at_ns"] = deadline.into();
     }
@@ -303,22 +376,9 @@ async fn start_inner(
         value["placement_approvals"] =
             serde_json::to_value(placement_approvals).map_err(supplier)?;
     }
-    if let Some(fixture) = &declaration.local_fixture {
+    if let Some((fixture, mut request)) = fixture_input {
         stage(StartupProgress::Working("Initialize application fixture"));
-        let mut policy = selected.config.policy.receiver_policy.clone();
-        if let Some(policy) = &mut policy
-            && let Some(slot) = policy.issuer.service()
-        {
-            policy.issuer = crate::IssuerSelection::Principal(
-                ids.get(slot)
-                    .ok_or_else(|| Error::Blocked(format!("missing installed issuer {slot}")))?
-                    .clone(),
-            );
-        }
-        let request = serde_json::json!({"phase":"initialize","connection":value, "settings":fixture.settings, "identity":identity,
-            "network":selected.config.network, "icp_bin":signer_path, "state_dir":dir.canonicalize().map_err(supplier)?,
-            "receiver_policy":policy,
-            "issuer":policy.as_ref().map(|p| &p.issuer)});
+        request["connection"] = value.clone();
         let result: serde_json::Map<String, serde_json::Value> =
             super::fixture::invoke(fixture, path, &dir, &request)?;
         value["fixture"] = result.into();

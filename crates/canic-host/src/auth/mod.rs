@@ -43,7 +43,7 @@ impl ReceiverController {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PoolAuthConfig {
-    /// Issuer verification key as 64 lowercase hexadecimal digits.
+    /// Issuer verification key as 64 lowercase hexadecimal digits, or `installed_issuer` in a managed local declaration.
     pub key: String,
     /// Ordered unique scopes accepted by the receiver.
     pub scopes: Vec<String>,
@@ -101,12 +101,21 @@ impl PoolAuthApproval {
 }
 
 impl PoolAuthConfig {
+    pub(crate) fn uses_installed_issuer(&self) -> bool {
+        self.key == "installed_issuer"
+    }
+
     pub(crate) fn resolve(
         &self,
         name: &str,
         args: &[u8],
         request: &[u8],
     ) -> Result<PoolAuthApproval> {
+        if self.uses_installed_issuer() {
+            return Err(invalid(&format!(
+                "pool_auth.{name}.key = installed_issuer requires fleet start to resolve the installed issuer key before placement"
+            )));
+        }
         let install = canic::auth::install::Install::decode(args)
             .ok()
             .filter(|i| i.pool_enrollment)
@@ -131,6 +140,15 @@ impl PoolAuthConfig {
         approval.grant()?;
         Ok(approval)
     }
+}
+
+/// Resolved direct grant and the installed principal selected by its receiver slot.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ServiceAuthApproval {
+    /// Exact receiver principal verified against the installation receipt.
+    pub principal: String,
+    /// Reviewed issuer, key, permissions and window for this service.
+    pub terms: AuthConfig,
 }
 
 /// Optional fleet-owned approval input; names select existing app canister definitions.
@@ -205,6 +223,10 @@ fn principal(value: &str) -> Result<wire::types::Principal> {
     Ok(wire::types::Principal::from_slice(id.as_slice()))
 }
 impl AuthConfig {
+    pub(crate) fn uses_installed_issuer(&self) -> bool {
+        self.key == "installed_issuer"
+    }
+
     pub(crate) fn grant(&self, fleet: &crate::FleetConfig) -> Result<wire::Grant> {
         if self.root == self.receiver {
             return Err(invalid("Auth authority and receiver must be distinct"));

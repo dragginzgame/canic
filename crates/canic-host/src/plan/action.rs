@@ -210,7 +210,9 @@ impl super::Plan {
             | PlanAction::BootstrapRoot { cycles }
             | PlanAction::Create { cycles, .. }
             | PlanAction::CreateStore { cycles, .. } => cycles,
-            PlanAction::CreateChild(_) => canic_management_protocol::CREATION_CYCLES,
+            PlanAction::CreateChild(ref owner) => owner
+                .service_cycles
+                .unwrap_or(canic_management_protocol::CREATION_CYCLES),
             _ => 0,
         }
     }
@@ -282,6 +284,9 @@ impl PlanAction {
             Self::BootstrapRoot { .. } => ROOT_BOOTSTRAP,
             Self::CreateStore { .. } => "canic:signer/store-bootstrap.v1",
             Self::UpgradeStore { .. } => "canic:signer/store-maintenance.v1",
+            Self::CreateChild(owner) if owner.service_cycles.is_some() => {
+                "canic:signer/funded-service-install.v1"
+            }
             Self::CreateChild(_) => "canic:signer/managed-child-install.v1",
             Self::UpgradeChild { .. } => "canic:signer/managed-child-upgrade.v1",
             Self::MaintainRoot { .. } => "canic:signer/service-root-maintenance.v1",

@@ -17,6 +17,42 @@ struct Issuer {
     issuer: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PoolIssuer {
+    issuer: String,
+    pub(super) key: String,
+}
+
+impl PoolIssuer {
+    pub(super) fn check(&self, expected: Option<&str>) -> Result<()> {
+        if Some(self.issuer.as_str()) != expected || !crate::is_lower_hex_32(&self.key) {
+            return Err(Error::Blocked("prepare_pool_issuer must return the exact installed issuer and its public key as 64 lowercase hexadecimal digits".into()));
+        }
+        if !ic_platform::ed25519::VerifyingKey::from_bytes(&crate::decode_hash(&self.key)?)
+            .is_ok_and(|key| !key.is_weak())
+        {
+            return Err(Error::Blocked(
+                "prepare_pool_issuer returned an invalid or weak Ed25519 public key".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_review(
+        &self,
+        name: &str,
+        approval: Option<&crate::PoolAuthApproval>,
+    ) -> Result<()> {
+        if !approval.is_some_and(|a| a.issuer.to_text() == self.issuer && a.terms.key == self.key) {
+            return Err(Error::Blocked(format!(
+                "pool_auth.{name}: installed issuer or key differs from the placement review; restore the reviewed issuer and key or explicitly authorize rotation"
+            )));
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn invoke<T: DeserializeOwned>(
     fixture: &LocalFixture,
     path: &Path,
@@ -152,6 +188,25 @@ pub(super) async fn reserve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pool_key_requires_the_installed_issuer_and_a_usable_public_key() {
+        let mut reply = PoolIssuer {
+            issuer: "rrkah-fqaaa-aaaaa-aaaaq-cai".into(),
+            key: "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c".into(),
+        };
+        assert!(reply.check(Some(&reply.issuer)).is_ok());
+        assert!(reply.check(Some("another issuer")).is_err());
+        for key in [
+            "00".repeat(32),
+            "ab".repeat(32),
+            "FF".repeat(32),
+            String::new(),
+        ] {
+            reply.key = key;
+            assert!(reply.check(Some(&reply.issuer)).is_err());
+        }
+    }
 
     #[test]
     fn failed_fixture_keeps_stderr_in_an_operator_only_log() {

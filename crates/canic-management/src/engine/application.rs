@@ -179,7 +179,7 @@ fn stage(
     input
         .source
         .approval
-        .validate(&api::canister_self().to_text(), api::time())?;
+        .validate_service(&api::canister_self().to_text(), api::time())?;
     delivery::admit(&input.source.reference, &input.source.approval.module_hash)?;
     admit_creation(super::Origin::Permanent(target), slot, input)
 }
@@ -421,6 +421,13 @@ pub fn stage_child_creation(
     slot: ChildId,
     input: application::Creation,
 ) -> Result<canic_management_protocol::Status, canic_management_protocol::Refusal> {
+    let amount = match &input {
+        application::Deployment::Stored(s) => s.approval.creation_cycles,
+        application::Deployment::Application(s) => s.source.approval.creation_cycles,
+    };
+    if amount != canic_management_protocol::CREATION_CYCLES {
+        return Err(Refusal::Binding);
+    }
     match input {
         application::Deployment::Stored(value) => super::stored_api::stage(slot, None, value),
         application::Deployment::Application(value) => stage(slot, None, value),
@@ -555,6 +562,42 @@ pub fn stage_reserved_child(
     target: &str,
     input: application::Stage<Approval>,
 ) -> Result<Status, Refusal> {
+    if input.source.approval.creation_cycles != canic_management_protocol::CREATION_CYCLES {
+        return Err(Refusal::Binding);
+    }
+    reserved(slot, target, input)
+}
+
+/// Admit the distinct funded-service contract against the original permanent slot.
+/// # Errors
+/// Refuses invalid amounts, targets or installation authority.
+/// # Panics
+/// Requires an initialized Root and its controller.
+#[cfg(feature = "sharding")]
+pub fn stage_funded_service(
+    slot: ChildId,
+    target: Option<&str>,
+    input: application::Stage<Approval>,
+) -> Result<Status, Refusal> {
+    if input.source.approval.creation_cycles <= canic_management_protocol::CREATION_CYCLES {
+        return Err(Refusal::Binding);
+    }
+    if let Some(target) = target {
+        return reserved(slot, target, input);
+    }
+    if !input.source.reference.upgrade_hooks && input.arguments.as_slice().is_empty() {
+        super::stored_api::stage(slot, None, input.source)
+    } else {
+        stage(slot, None, input)
+    }
+}
+
+#[cfg(feature = "sharding")]
+fn reserved(
+    slot: ChildId,
+    target: &str,
+    input: application::Stage<Approval>,
+) -> Result<Status, Refusal> {
     let principal =
         ic_platform_types::Principal::from_text(target).map_err(|_| Refusal::Binding)?;
     if target != principal.to_text() {
@@ -562,6 +605,12 @@ pub fn stage_reserved_child(
     }
     let assigned = STATE.with_borrow(|s| {
         let pools = &s.as_ref().expect("open Root").pools;
+        if pools
+            .reserved_service_cycles(slot)
+            .is_some_and(|cycles| cycles != input.source.approval.creation_cycles)
+        {
+            return None;
+        }
         pools
             .reserved_child(slot)
             .map(|(_, id)| id)

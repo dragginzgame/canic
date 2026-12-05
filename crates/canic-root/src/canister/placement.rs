@@ -379,5 +379,34 @@ async fn reserve_service(
         canic_management_protocol::application::ServiceReservation,
     >,
 ) -> Result<Option<String>, canic_management_protocol::Refusal> {
+    if input.value.creation.creation_cycles != canic_management_protocol::CREATION_CYCLES {
+        return Err(Refusal::Binding);
+    }
     sharding::standby::reserve_service(input.slot, input.value).await
+}
+
+#[canic::update(contract = canic_management_protocol::application::ReserveFundedService, guard = require_controller)]
+async fn reserve_funded_service(
+    input: canic_management_protocol::children::Request<
+        canic_management_protocol::application::ServiceReservation,
+    >,
+) -> Result<Option<String>, Refusal> {
+    if input.value.creation.creation_cycles <= canic_management_protocol::CREATION_CYCLES {
+        return Err(Refusal::Binding);
+    }
+    sharding::standby::reserve_service(input.slot, input.value).await
+}
+
+#[canic::update(contract = canic_management_protocol::application::StageFundedService, guard = require_controller)]
+fn stage_funded_service(
+    input: canic_management_protocol::children::Request<(
+        Option<String>,
+        canic_management_protocol::application::Stage<canic_management_protocol::Approval>,
+    )>,
+) -> Result<canic_management_protocol::Status, Refusal> {
+    canic_management::application::stage_funded_service(
+        input.slot,
+        input.value.0.as_deref(),
+        input.value.1,
+    )
 }

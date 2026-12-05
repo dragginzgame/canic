@@ -38,6 +38,9 @@ pub struct Plan {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManagedOwner {
+    /// Nondefault permanent service allocation selected by the local fleet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_cycles: Option<u64>,
     /// The approved role exports both Canic upgrade hooks.
     pub upgrade_hooks: bool,
     /// Observe permanent child evidence separately from other Root custody.
@@ -239,6 +242,11 @@ impl Plan {
                     "reserved child creation requires an exact principal and child evidence".into(),
                 ));
             }
+            if self.target().is_some() && managed.service_cycles.is_some() {
+                return Err(Error::Invalid(
+                    "a child upgrade cannot authorize a startup allocation".into(),
+                ));
+            }
             if managed.upgrade_attempt.is_some()
                 != (managed.upgrade_hooks && self.target().is_some())
                 || (self.target().is_some()
@@ -293,7 +301,18 @@ impl Plan {
                     ));
                 }
             }
-            PlanAction::CreateChild(_) => {}
+            PlanAction::CreateChild(owner) => {
+                if let Some(amount) = owner.service_cycles
+                    && (!matches!(self.network, Network::Local { .. })
+                        || !(canic_management_protocol::CREATION_CYCLES + 1
+                            ..=canic_management_protocol::MAX_CREATION_BUDGET)
+                            .contains(&amount))
+                {
+                    return Err(Error::Invalid(format!(
+                        "local service_cycles = {amount} is outside its approved range"
+                    )));
+                }
+            }
         }
         Ok(())
     }

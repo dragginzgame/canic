@@ -20,7 +20,7 @@ for entry in root-faults:canic-root:fault-injection store-candidate:ic-wasm-stor
     "$cli" artifact build --package "${rest%%:*}" --features "${rest#*:}" --json > "target/publication/$name.json"
     cp -- "$(jq -r .wasm "target/publication/$name.json")" "target/publication/$name.wasm"
 done
-if [[ $# == 0 || "${1:-}" == staged_deployment* ]]; then
+if [[ $# == 0 || "${1:-}" == staged_deployment* || "${1:-}" == installed_pool_issuer ]]; then
     cargo build --locked -p canic-root --bin canic-root-client --message-format=json-render-diagnostics > "$records"
     cp -- "$(bash scripts/dev/cargo-artifact.sh executable canic-root-client "$records")" target/publication/root.client
     "$cli" artifact build --manifest qualification/Cargo.toml --package canic-directory-witness --features placement,funding,role-probe --output target/publication/registry.wasm --json > target/publication/registry.json
@@ -39,6 +39,10 @@ if [[ $# == 0 || "${1:-}" == counter_managed:: ]]; then
         esac
         "$cli" artifact build --package example-counter "${features[@]}" --output "target/publication/counter-$variant.wasm" --json > "target/publication/counter-$variant.json"
     done
+fi
+if [[ $# == 0 || "${1:-}" == installed_pool_issuer ]]; then
+    bash scripts/dev/test-installed-pool-issuer.sh "$cli" "$root/target/publication"
+    if [[ $# != 0 ]]; then exit 0; fi
 fi
 CANIC_CLI="$cli" CANIC_PUBLICATION_ARTIFACTS="$root/target/publication" \
     cargo test --locked --manifest-path qualification/Cargo.toml -p canic-qualification --test publication "$@" -- --nocapture

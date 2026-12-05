@@ -389,3 +389,27 @@ impl canic::method::Contract for ReserveService {
     /// None means the one creation was issued without a known principal.
     type Output = Result<Option<String>, crate::Refusal>;
 }
+
+/// Reserve a named principal under an explicit, nondefault service allocation.
+#[cfg(feature = "endpoints")]
+pub struct ReserveFundedService;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for ReserveFundedService {
+    const ID: u64 = ic_wire::method_id("canic.root.reserve_funded_service.v1");
+    const NAME: &'static str = "reserve_funded_service";
+    type Input = crate::children::Request<ServiceReservation>;
+    type Output = Result<Option<String>, crate::Refusal>;
+}
+
+/// Stage a named service with an explicit allocation and optional reserved principal.
+#[cfg(feature = "endpoints")]
+pub struct StageFundedService;
+#[cfg(feature = "endpoints")]
+impl canic::method::Contract for StageFundedService {
+    const ID: u64 = ic_wire::method_id("canic.root.stage_funded_service.v1");
+    const NAME: &'static str = "stage_funded_service";
+    const REQUEST: ic_wire::Limits = stored::LIMITS;
+    const REPLY: ic_wire::Limits = stored::LIMITS;
+    type Input = crate::children::Request<(Option<String>, Stage<crate::Approval>)>;
+    type Output = Result<crate::Status, crate::Refusal>;
+}

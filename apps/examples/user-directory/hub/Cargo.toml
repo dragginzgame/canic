@@ -1,6 +1,6 @@
 [package]
 name = "example-user-directory-hub"
-version = "0.304.1"
+version = "0.304.2"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true

@@ -170,7 +170,7 @@ pub(crate) struct State {
     #[cfg(feature = "sharding")]
     ready_slots: BTreeSet<(String, ChildId)>,
     admitted: usize,
-    scheduled: usize,
+    scheduled_cycles: u128,
     artifact: ChildRows<Artifact>,
     metadata: Metadata,
     metadata_rows: ChildRows<Metadata>,
@@ -194,6 +194,21 @@ fn ready_principal(journal: &Journal) -> Option<&str> {
         .flatten()
 }
 
+fn scheduled_cycles(journal: &Journal) -> u128 {
+    if journal.0.phase == Phase::Scheduled {
+        u128::from(
+            journal
+                .0
+                .approval
+                .as_ref()
+                .expect("scheduled approval")
+                .creation_cycles,
+        )
+    } else {
+        0
+    }
+}
+
 impl State {
     fn set_journal(&mut self, slot: ChildId, journal: Journal) {
         let previous = self.journal.rows().get(&slot);
@@ -211,9 +226,9 @@ impl State {
             }
         }
         self.admitted -= usize::from(previous.is_some_and(|j| j.0.approval.is_some()));
-        self.scheduled -= usize::from(previous.is_some_and(|j| j.0.phase == Phase::Scheduled));
+        self.scheduled_cycles -= previous.map_or(0, scheduled_cycles);
         self.admitted += usize::from(journal.0.approval.is_some());
-        self.scheduled += usize::from(journal.0.phase == Phase::Scheduled);
+        self.scheduled_cycles += scheduled_cycles(&journal);
         self.journal.set(slot, journal).expect("child journal");
     }
 
@@ -286,11 +301,7 @@ pub fn open(fresh: bool, readiness: Readiness) {
             .values()
             .filter(|j| j.0.approval.is_some())
             .count(),
-        scheduled: journal
-            .rows()
-            .values()
-            .filter(|j| j.0.phase == Phase::Scheduled)
-            .count(),
+        scheduled_cycles: journal.rows().values().map(scheduled_cycles).sum(),
         journal,
         artifact,
         metadata,
@@ -368,7 +379,14 @@ fn validate(state: &State, slot: ChildId) {
             api::canister_self().to_text(),
             "manager identity"
         );
-        assert_eq!(a.creation_cycles, CREATION_CYCLES, "ceiling");
+        if slot.service_index().is_some() {
+            assert!(
+                a.validate_service(&a.manager, a.execute_at_ns).is_ok(),
+                "service creation ceiling"
+            );
+        } else {
+            assert_eq!(a.creation_cycles, CREATION_CYCLES, "worker ceiling");
+        }
         assert_eq!(
             state.artifact.rows()[&slot].hash(false),
             Some(a.module_hash),
@@ -533,7 +551,7 @@ fn admit(
         return Err(Refusal::Occupied);
     }
     #[cfg(not(feature = "sharding"))]
-    let attachment = u128::from(CREATION_CYCLES);
+    let attachment = u128::from(approval.creation_cycles);
     #[cfg(feature = "sharding")]
     let selected = match origin {
         Origin::Permanent(target) => STATE.with_borrow(|state| {
@@ -550,7 +568,16 @@ fn admit(
         Origin::Paid(acquisition, _) => acquisition,
     };
     #[cfg(feature = "sharding")]
-    let attachment = u128::from(selected.attachment());
+    let attachment =
+        if approval.creation_cycles != CREATION_CYCLES && matches!(origin, Origin::Permanent(_)) {
+            if sharding::standby::created_for_service(slot) {
+                0
+            } else {
+                u128::from(approval.creation_cycles)
+            }
+        } else {
+            u128::from(selected.attachment(approval.creation_cycles))
+        };
     #[cfg(feature = "sharding")]
     let generation = artifact
         .sources()
@@ -600,7 +627,7 @@ fn fault(slot: ChildId, point: u8) {
 /// Traps unless the caller controls this canister and the point is in range.
 pub fn inject_fault(slot: ChildId, value: u8) {
     assert!(api::is_controller(&api::caller()), "controller required");
-    assert!(value <= 26);
+    assert!(value <= 27);
     FAULT.with_borrow_mut(|faults| {
         if value == 0 {
             faults.remove(&slot);
@@ -819,8 +846,23 @@ async fn step(slot: ChildId) {
             }
             #[cfg(feature = "sharding")]
             if let Some(id) = sharding::standby::claimed(slot) {
+                let approval = s.approval.as_ref().expect("claimed approval");
+                if approval.creation_cycles != CREATION_CYCLES
+                    && !sharding::standby::created_for_service(slot)
+                    && let Err(failure) = sharding::funding::fund_reused_service(
+                        slot,
+                        id,
+                        approval.creation_cycles,
+                        approval.expires_at_ns,
+                    )
+                    .await
+                {
+                    mutate(slot, |s| s.failure = Some(failure));
+                    return;
+                }
                 mutate(slot, |s| {
                     s.worker = Some(id.to_text());
+                    s.failure = None;
                     s.phase = Phase::Created;
                 });
                 return;
@@ -828,8 +870,17 @@ async fn step(slot: ChildId) {
             let bytes = create_args();
             issue(slot, 0, Phase::CreateIssued, &bytes);
             fault(slot, 1); // Trap rolls back intent and prevents dispatch; original demand survives.
-            let completion =
-                management_completion("create_canister", bytes, u128::from(CREATION_CYCLES)).await;
+            let completion = management_completion(
+                "create_canister",
+                bytes,
+                u128::from(
+                    s.approval
+                        .as_ref()
+                        .expect("creation approval")
+                        .creation_cycles,
+                ),
+            )
+            .await;
             mutate(slot, |s| settle_creation(s, completion));
             fault(slot, 2); // Creation-result loss must remain blocked, including across upgrade.
         }
@@ -1026,10 +1077,10 @@ async fn reconcile_bound(slot: ChildId, expected: Approval) -> Status {
 pub(crate) fn reserved_cycles() -> u128 {
     STATE.with_borrow(|state| {
         let state = state.as_ref().expect("open engine");
-        let count = state.scheduled;
+        let cycles = state.scheduled_cycles;
         #[cfg(feature = "sharding")]
-        let count = count - state.pools.scheduled_spares(state.journal.rows());
-        u128::from(RESERVE_CYCLES) + count as u128 * u128::from(CREATION_CYCLES)
+        let cycles = cycles - state.pools.scheduled_spares(state.journal.rows());
+        u128::from(RESERVE_CYCLES) + cycles
     })
 }
 
