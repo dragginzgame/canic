@@ -30,3 +30,6 @@ f6b5c37ead9f443f49d1d7cac0b0897f56d221e7:crates/canic-host/src/plan/tests/fixtur
 # Public synthetic PocketIC identity derived from the fixed [1; 32] seed.
 49258ced3793f77fba237a2c12678c205416ede9:qualification/canic-qualification/tests/store_root_tests/directory_tests/inspection.rs:private-key:15
 9f08cc1cba9eb5288d505212058ec1d7eb1fc1c3:qualification/canic-db-witness/tests/inspection/mod.rs:private-key:17
+
+# Ed25519 public verification key derived from [7; 32] in the pool issuer test.
+008ba0ecb370ec15b9ec347a1eb73def8d2db0f2:crates/canic-host/src/local_fleet/fixture.rs:generic-api-key:196
