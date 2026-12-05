@@ -85,6 +85,9 @@ pub(crate) fn rows<'a>(
             children.entry(parent).or_default().push(slot);
         }
     }
+    for siblings in children.values_mut() {
+        siblings.sort_by_key(|slot| *slot != canic_host::WASM_STORE_SLOT);
+    }
     let mut rows = Vec::new();
     let mut visited = BTreeSet::new();
     for (slot, parent) in &parents {

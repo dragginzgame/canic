@@ -334,7 +334,7 @@ async fn fleet_store_upgrade_retains_authority_recovers_and_feeds_root_and_child
         fault_owner["operation"].as_str().unwrap(),
         &signer,
     );
-    config["apps"]["demo"]["canisters"]["store"]["wasm"] =
+    config["apps"]["demo"]["canisters"]["wasm_store"]["wasm"] =
         json!(assets.join("store-candidate.wasm"));
     write_config(&dir, &config);
     let planned = cli(&dir, &["fleet", "plan", "--controller", &controller]);
@@ -487,7 +487,7 @@ async fn fleet_store_upgrade_retains_authority_recovers_and_feeds_root_and_child
 
     // The second approved replacement traverses the same effect owner and recovers its own upload.
     let first_outcome = retained(pic, root, operator).await;
-    config["apps"]["demo"]["canisters"]["store"]["wasm"] = json!(assets.join("store.wasm"));
+    config["apps"]["demo"]["canisters"]["wasm_store"]["wasm"] = json!(assets.join("store.wasm"));
     write_config(&dir, &config);
     let second = cli(&dir, &["fleet", "plan", "--controller", &controller]);
     assert_eq!(second["plan"]["action"]["approval"]["sequence"], 2);
@@ -596,7 +596,7 @@ async fn fleet_store_upgrade_retains_authority_recovers_and_feeds_root_and_child
 
     // Rebuild only the generated app through its declared recipe. Infrastructure
     // now selects feature artifacts and must not be replaced by default builds.
-    let infrastructure = ["root", "store"].map(|name| {
+    let infrastructure = ["root", "wasm_store"].map(|name| {
         let path = PathBuf::from(
             config["apps"]["demo"]["canisters"][name]["wasm"]
                 .as_str()
@@ -690,7 +690,7 @@ async fn fleet_store_upgrade_retains_authority_recovers_and_feeds_root_and_child
         cli(&dir, &["fleet", "plan", "--controller", &controller])["action"],
         "unchanged"
     );
-    config["apps"]["demo"]["canisters"]["store"]["wasm"] =
+    config["apps"]["demo"]["canisters"]["wasm_store"]["wasm"] =
         json!(assets.join("store-candidate.wasm"));
     write_config(&dir, &config);
     let third = cli(&dir, &["fleet", "plan", "--controller", &controller]);

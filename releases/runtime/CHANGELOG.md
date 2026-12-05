@@ -2,6 +2,18 @@
 
 Root, the Canic runtime libraries, the retirement module and the examples have shared this release group since 0.289.0. [Earlier combined releases](../history.md)
 
+## [0.304.4] - 2026-12-05
+
+### 🎯 Qualification
+
+- Verify both growth choices from a full Hub, empty-shard closure with Root offline, and recovery of pending profile writes on their original allocation. A refused upgrade preserves the populated 0.304.2 Hub image. [#228 — Hub-owned user-shard scaling limits](https://github.com/dragginzgame/canic/issues/228)
+
+With the local simulator prepared, run the installed sharding scenarios.
+
+```sh
+bash scripts/dev/test-store.sh sharding
+```
+
 ## [0.304.3] - 2026-12-05
 
 - Fresh shared-shard pools keep their scaling limits on the Hub. They start with one shard allowed and 100 seats per shard. Existing pool state and the old config fields require a fresh-install cutover. On a running user-directory fleet, inspect the retained policy, then allow a second shard on demand.

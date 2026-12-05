@@ -7,7 +7,7 @@ use crate::{
 pub(super) fn selection() -> SelectedFleet {
     let mut selected = crate::tests::managed_fleet("starter");
     selected.config.canisters.insert(
-        "store".into(),
+        "wasm_store".into(),
         CanisterConfig {
             canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
@@ -21,7 +21,7 @@ pub(super) fn selection() -> SelectedFleet {
 pub(super) fn publication(version: &str) -> PublicationInput {
     PublicationInput {
         canister: "app".into(),
-        store: "store".into(),
+        store: "wasm_store".into(),
         version: version.into(),
         root_module: "11".repeat(32),
         store_module: "22".repeat(32),
@@ -324,7 +324,7 @@ fn store_declarations_cannot_use_the_greeting_child_contract() {
         &dir.join("unused.wasm"),
         input(),
         &selected,
-        "store",
+        "wasm_store",
         &"11".repeat(32),
         None,
         "",

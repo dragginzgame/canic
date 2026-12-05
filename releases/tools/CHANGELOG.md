@@ -2,6 +2,37 @@
 
 The CLI and Host have shared this release group since 0.288.1. [Earlier combined releases](../history.md)
 
+## [0.304.5] - 2026-12-05
+
+### ✨ Features
+
+- Canic supplies `wasm_store` under Root and lists it before application children. Fresh fleet configs omit the old `store` field from shard pools, worker pools and registries. Existing fleet journals stay with their original CLI.
+
+From the app directory, inspect the supplied slot or build its artifact.
+
+```sh
+canic app show
+canic app build --canister wasm_store
+```
+
+- `fleet call --idempotency-key KEY` lets a script retry an update through the same fleet journal. A retry uses the original operation, signed attempt and reply. Reusing the key with a different method or payload is refused.
+
+From the counter app directory with its local fleet running and the visitor identity prepared, run this twice. Both invocations return the same operation and counter value.
+
+```sh
+canic fleet call --fleet local --canister counter --identity visitor --idempotency-key job-42 increment
+```
+
+### 🎯 Qualification
+
+- The user-directory client shows the supported ceilings alongside the active Hub limits. Signed fleet calls exercise large seat raises, stale replay, lost-reply recovery and deployment replay after a local fleet restart. [#228 — Hub-owned user-shard scaling limits](https://github.com/dragginzgame/canic/issues/228)
+
+With the simulator and ICP CLI prepared, run the user-directory policy check on a disposable local fleet.
+
+```sh
+bash scripts/dev/test-publication.sh installed_shard_limits
+```
+
 ## [0.304.4] - 2026-12-05
 
 - Fresh shared-shard pools keep their scaling limits on the Hub. They start with one shard allowed and 100 seats per shard. Existing pool state and the old config fields require a fresh-install cutover. On a running user-directory fleet, inspect the retained policy, then allow a second shard on demand.

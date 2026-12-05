@@ -83,13 +83,12 @@ project = {{ key = "{key}", scopes = ["read"], not_before_ns = 1, expires_at_ns 
 ledger = {{ key = "{key}", scopes = ["read"], not_before_ns = 1, expires_at_ns = {deadline} }}
 [apps.projects.fleets.local.canisters]
 root = {{ id = "{}" }}
-store = {{ id = "{}" }}
+wasm_store = {{ id = "{}" }}
 registry = {{ id = "{registry}" }}
 discovery = {{ id = "{discovery}" }}
 [apps.projects.fleets.local.registry]
 component = "project"
 root = "root"
-store = "store"
 release = {{ name = "project", version = "1" }}
 install_args = "db-role-nonce.bin"
 max_instances = 1
@@ -317,7 +316,6 @@ limits = {{ default_session_secs = 60, max_session_secs = 1800, max_proof_ttl_ns
 [[apps.projects.fleets.local.shard_pools]]
 component = "shard"
 root = "root"
-store = "store"
 release = {{ name = "ledger", version = "1" }}
 install_topology = true
 creation_budget = 1_000_000_000_000

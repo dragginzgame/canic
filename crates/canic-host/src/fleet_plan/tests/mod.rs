@@ -24,7 +24,7 @@ fn fixture() -> (crate::tests::TestDirectory, SelectedFleet) {
                 },
             ),
             (
-                "store".into(),
+                "wasm_store".into(),
                 CanisterConfig {
                     canister_type: Some("wasm-store".into()),
                     parent: Some("root".into()),
@@ -158,6 +158,7 @@ fn installed_history_only_needs_the_header_of_an_unrelated_call() {
             method: "read".into(),
             arguments: vec![1],
         },
+        None,
     )
     .unwrap();
     let (id, _) = crate::plan::publish_locked(&held, plan, &bytes).unwrap();
@@ -174,7 +175,7 @@ fn installed_history_only_needs_the_header_of_an_unrelated_call() {
 fn stored_fleet_admits_full_manifests_and_rejects_retained_inline_delivery() {
     let (dir, mut selected) = fixture();
     selected.config.canisters.insert(
-        "store".into(),
+        "wasm_store".into(),
         CanisterConfig {
             canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
@@ -296,7 +297,7 @@ fn fleet_creation_ceiling_includes_every_operator_debit() {
 fn fleet_store_is_an_independent_output_binding_and_debit() {
     let (dir, mut selected) = fixture();
     selected.config.canisters.insert(
-        "store".into(),
+        "wasm_store".into(),
         CanisterConfig {
             canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
@@ -386,11 +387,11 @@ fn fleet_store_is_an_independent_output_binding_and_debit() {
     assert!(invalid.digest().is_err());
     // Altering/removing infrastructure cannot be treated as an application upgrade.
     let mut changed = selected.clone();
-    changed.config.canisters.remove("store");
+    changed.config.canisters.remove("wasm_store");
     assert!(create(&dir, &changed).is_err());
     std::fs::write(dir.join("store.wasm"), b"\0asm\x01\0\0\0\0\x01\0").unwrap();
     changed = selected.clone();
-    changed.config.canisters.get_mut("store").unwrap().wasm = Some("store.wasm".into());
+    changed.config.canisters.get_mut("wasm_store").unwrap().wasm = Some("store.wasm".into());
     assert!(matches!(
         plan_fleet(
             &dir.join("journal"),
@@ -573,7 +574,7 @@ fn fleet_child_bound_is_explicit_before_artifact_reads_or_journal_creation() {
             }
             if with_store {
                 selected.config.canisters.insert(
-                    "store".into(),
+                    "wasm_store".into(),
                     CanisterConfig {
                         canister_type: Some("wasm-store".into()),
                         parent: Some("root".into()),
@@ -1075,7 +1076,6 @@ subnet_child_limit = 11
 [registry]
 component = "project"
 root = "root"
-store = "store"
 release = { name = "project", version = "1" }
 max_instances = 2
 creation_budget = 2000000000000
@@ -1088,7 +1088,6 @@ creation_budget = 2000000000000
 [[shard_pools]]
 component = "shard"
 root = "root"
-store = "store"
 release = { name = "shard", version = "1" }
 creation_budget = 2000000000000
 expires_at_ns = 9000000000000000000
@@ -1139,7 +1138,7 @@ expires_at_ns = 9000000000000000000
     );
     for (slot, id) in [
         ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
-        ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
+        ("wasm_store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
         ("app", "r7inp-6aaaa-aaaaa-aaabq-cai"),
         ("registry", "rkp4c-7iaaa-aaaaa-aaaca-cai"),
     ] {

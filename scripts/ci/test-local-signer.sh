@@ -26,7 +26,7 @@ cat > canic.toml <<'TOML'
 [apps.counter.canisters.root]
 type = "root"
 wasm = "artifacts/root.wasm"
-[apps.counter.canisters.store]
+[apps.counter.canisters.wasm_store]
 parent = "root"
 type = "wasm-store"
 wasm = "artifacts/wasm_store.wasm"

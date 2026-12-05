@@ -156,7 +156,7 @@ async fn installed_roles(journey: Journey) {
     let receivers = local.policy.receiver_policy.as_mut().unwrap();
     receivers.canister_types.push("project_registry".into());
     local.policy.attestation_receivers = vec![HUB.into(), "project_hub".into()];
-    for (name, pid) in [("root", root.id), ("store", store.id)] {
+    for (name, pid) in [("root", root.id), ("wasm_store", store.id)] {
         local.canisters.insert(
             name.into(),
             canic_host::CanisterBinding {
@@ -635,7 +635,6 @@ async fn dedicated_receiver(
         singleton: None,
         component: "dedicated".into(),
         root: "root".into(),
-        store: "store".into(),
         release: shard.reference.manifest.release.clone(),
         install_args: Some("db-role-nonce.bin".into()),
         max_instances: 1,

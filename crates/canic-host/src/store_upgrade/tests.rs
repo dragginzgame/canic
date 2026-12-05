@@ -26,7 +26,7 @@ fn plan() -> Plan {
         deployment: Some(DeploymentName {
             app: "demo".into(),
             fleet: "mainnet".into(),
-            canister: "store".into(),
+            canister: "wasm_store".into(),
         }),
     }
 }

@@ -45,7 +45,7 @@ fn publication(dir: &Path, version: &str, root_hash: &str, store_hash: &str) -> 
             "--publish-version",
             version,
             "--store",
-            "store",
+            "wasm_store",
             "--root-module",
             root_hash,
             "--store-module",
@@ -216,8 +216,8 @@ async fn cli_removal_restoration_retains_attempts_and_blocks_lost_results() {
     std::fs::copy(assets.join("app.wasm"), &wasm).unwrap();
     assert!(std::fs::metadata(&wasm).unwrap().len() < store::CHUNK_BYTES as u64);
     let config = json!({"apps":{"assets":{
-        "canisters":{"root":{"type":"root"},"store":{"type":"wasm-store","parent":"root"},"app":{"parent":"root","wasm":wasm}},
-        "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":hex(&pic.root_key().await.unwrap()),"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":root.to_text()},"journal":"journal","canisters":{"root":{"id":root.to_text()},"store":{"id":supplier.to_text()}}}}
+        "canisters":{"root":{"type":"root"},"wasm_store":{"type":"wasm-store","parent":"root"},"app":{"parent":"root","wasm":wasm}},
+        "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":hex(&pic.root_key().await.unwrap()),"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":root.to_text()},"journal":"journal","canisters":{"root":{"id":root.to_text()},"wasm_store":{"id":supplier.to_text()}}}}
     }}});
     std::fs::write(dir.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();
     let root_hash = hex(&store::digest(&root_bytes));

@@ -254,7 +254,7 @@ async fn fleet_bootstrap_gates_both_application_slots_on_store_readiness() {
     std::fs::write(dir.join("worker.wasm"), &app_bytes).unwrap();
     let mut config = json!({"apps":{"demo":{
         "canisters":{"root":{"type":"root","wasm":root_path},
-            "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+            "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
             "app":{"type":"app","parent":"root","wasm":dir.join("app.wasm")},
             "worker":{"type":"worker","parent":"root","wasm":dir.join("worker.wasm")}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":root_key,"root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},"journal":"journal","canisters":{}}}
@@ -892,7 +892,7 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
     )
     .unwrap();
     let config = json!({"apps":{"assets":{
-        "canisters": {"root":{"type":"root"}, "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+        "canisters": {"root":{"type":"root"}, "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
             "app":{"parent":"root","wasm":wasm}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":root_key,"root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(),"routing_canister":root.to_text()},
             "journal":"journal", "canisters":{"root":{"id":root.to_text()}}}}
@@ -919,7 +919,7 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
             "fleet",
             "plan",
             "--canister",
-            "store",
+            "wasm_store",
             "--root-module",
             &root_hash,
             "--controller",
@@ -1084,7 +1084,14 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
     std::fs::write(readiness_path, readiness).unwrap();
     cli(
         &dir,
-        &["fleet", "canister", "bind", "store", "--id", store_text],
+        &[
+            "fleet",
+            "canister",
+            "bind",
+            "wasm_store",
+            "--id",
+            store_text,
+        ],
     );
     let plan = |version: &str, module: &str| {
         cli(
@@ -1097,7 +1104,7 @@ async fn bootstrap_store_then_publish_resume_and_retain_versions() {
                 "--publish-version",
                 version,
                 "--store",
-                "store",
+                "wasm_store",
                 "--root-module",
                 &root_hash,
                 "--store-module",

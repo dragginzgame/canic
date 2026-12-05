@@ -38,7 +38,7 @@ canic app canister list
 canic app build
 ```
 
-A fresh Hub allows one shard and 100 user reservations per shard. The Hub stores the limits. From a running fleet, inspect them or approve additional capacity with the operator identity.
+A fresh Hub allows one shard and 100 user reservations per shard. The Hub stores both limits. The client displays the supported ceilings alongside the current policy so the operator can review both before signing a raise. The ceilings are 10 shards and 200,000 reservations per shard. From a running fleet, inspect them or approve additional capacity with the operator identity.
 
 ```sh
 canic fleet call --canister hub --identity operator observe-shard-pool shard

@@ -151,7 +151,6 @@ mod tests {
                 r#"
 component="project"
 root="root"
-store="store"
 release={name="project",version="1"}
 max_instances=2
 creation_budget=1000

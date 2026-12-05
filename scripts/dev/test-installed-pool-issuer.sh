@@ -18,7 +18,7 @@ cat > canic.toml <<'TOML'
 [apps.test.canisters.root]
 type = "root"
 wasm = "artifacts/root.wasm"
-[apps.test.canisters.store]
+[apps.test.canisters.wasm_store]
 type = "wasm-store"
 parent = "root"
 wasm = "artifacts/store.wasm"
@@ -40,7 +40,6 @@ local_service_cycles = { registry = 4000000000000, directory = 3000000000000 }
 local_fixture = { program = "fixture" }
 [apps.test.fleets.local.registry]
 root = "root"
-store = "store"
 component = "project"
 release = { name = "project", version = "1" }
 max_instances = 2

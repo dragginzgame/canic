@@ -227,7 +227,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
     let mut value = json!({"apps":{"profiles":{
         "canisters":{
             "root":{"type":"root","wasm":assets.join("profile-manager.wasm")},
-            "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+            "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
             "worker":{"type":"worker","parent":"root","wasm":assets.join("profile-worker.wasm")}
         },
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":key,"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},"canisters":{}}}
@@ -421,7 +421,7 @@ async fn profile_store_fleet_preserves_users_across_child_and_owner_upgrades() {
         "worker upgrade changed application storage"
     );
     verify_profiles(pic, child, root, &profiles).await;
-    value["apps"]["profiles"]["canisters"]["store"]["wasm"] =
+    value["apps"]["profiles"]["canisters"]["wasm_store"]["wasm"] =
         json!(assets.join("store-maintenance.wasm"));
     std::fs::write(&config, toml::to_string(&value).unwrap()).unwrap();
     let store_upgrade = plan();

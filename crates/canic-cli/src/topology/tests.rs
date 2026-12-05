@@ -13,9 +13,10 @@ fn parents() -> BTreeMap<&'static str, Option<&'static str>> {
 #[test]
 fn nested_tree_preserves_immediate_parents() {
     assert_eq!(
-        rows(parents()),
+        rows(parents().into_iter().chain([("wasm_store", Some("root"))])),
         [
             ("root", "".into()),
+            ("wasm_store", "├─ ".into()),
             ("app", "├─ ".into()),
             ("leaf", "│  ├─ ".into()),
             ("worker", "│  └─ ".into()),

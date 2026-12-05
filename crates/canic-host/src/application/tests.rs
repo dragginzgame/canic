@@ -43,6 +43,11 @@ fn request_authority_roundtrips_and_uncertainty_blocks_replacement() {
         request(),
     )
     .unwrap();
+    // Existing v1 journal digests depend on this exact serialization, including field order.
+    assert_eq!(
+        serde_json::to_string(plan.application_call().unwrap()).unwrap(),
+        r#"{"canister":"rrkah-fqaaa-aaaaa-aaaaq-cai","method":"counter","command":["increment"]}"#
+    );
     assert_eq!(plan.creation_cycles(), 0);
     assert!(plan.target().is_none());
     assert_eq!(
@@ -89,6 +94,66 @@ fn request_authority_roundtrips_and_uncertainty_blocks_replacement() {
     assert!(serde_json::from_value::<Plan>(conflicting).is_err());
     std::fs::write(journal.join(&id).join("request.bin"), [9]).unwrap();
     assert!(plan::load(&journal.join(&id), &id).is_err());
+}
+
+#[test]
+fn keyed_call_binds_exact_request_to_original_approval() {
+    let (dir, fleet) = setup();
+    let journal = fleet.journal_path(&dir.join("canic.toml"));
+    let prepare = |signer: &str, key: &str, method: &str, byte, label: &str| {
+        prepare_with_key(
+            &journal,
+            &fleet,
+            "app",
+            signer.into(),
+            vec![label.into()],
+            Request {
+                method: method.into(),
+                arguments: vec![byte],
+            },
+            Some(key.into()),
+        )
+    };
+    let signer = "ryjl3-tyaaa-aaaaa-aaaba-cai";
+    for key in ["", "  ", "x\ny", &"a".repeat(129)] {
+        assert!(matches!(
+            prepare(signer, key, "increment", 1, "run"),
+            Err(Error::Invalid(_))
+        ));
+    }
+    let original = prepare(signer, "job", "increment", 1, "run").unwrap();
+    assert_eq!(
+        prepare(signer, "job", "increment", 1, "alias").unwrap(),
+        original
+    );
+    for (method, byte) in [("increment", 2), ("read", 1)] {
+        let err = prepare(signer, "job", method, byte, "run").unwrap_err();
+        assert!(
+            matches!(err, Error::Blocked(ref message) if message.contains(&original.0) && message.contains("idempotency key"))
+        );
+    }
+    assert!(matches!(
+        prepare(signer, "other", "increment", 1, "run"),
+        Err(Error::Blocked(_))
+    ));
+    let distinct = prepare("rrkah-fqaaa-aaaaa-aaaaq-cai", "job", "read", 2, "run").unwrap();
+    assert_ne!(original.0, distinct.0);
+    let mut rebound = fleet;
+    rebound.config.canisters.get_mut("app").unwrap().id = Some(signer.into());
+    let other_target = prepare_with_key(
+        &journal,
+        &rebound,
+        "app",
+        signer.into(),
+        vec!["run".into()],
+        Request {
+            method: "increment".into(),
+            arguments: vec![1],
+        },
+        Some("job".into()),
+    )
+    .unwrap();
+    assert_ne!(other_target.0, original.0);
 }
 
 #[test]

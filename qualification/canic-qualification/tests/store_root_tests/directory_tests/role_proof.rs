@@ -559,7 +559,7 @@ pub(super) async fn exercise(
     .await;
     assert_eq!(
         policy,
-        serde_json::json!({"allocated":1,"max_shards":1,"seats_per_shard":150})
+        serde_json::json!({"allocated":1,"max_shards":1,"seats_per_shard":150, "supported":{"max_shards":10,"seats_per_shard":200_000}})
     );
     let admissions = inspect().await;
     assert_eq!(admissions["accepting"], false);

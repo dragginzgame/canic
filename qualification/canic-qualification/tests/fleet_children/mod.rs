@@ -388,7 +388,7 @@ async fn multi_child_cli_creation_upgrades_maintenance_and_views() {
                 .unwrap();
             let mut named: serde_json::Value =
                 toml::from_str(std::str::from_utf8(&config_bytes).unwrap()).unwrap();
-            named["apps"]["starter"]["fleets"]["local"]["canisters"]["store"] =
+            named["apps"]["starter"]["fleets"]["local"]["canisters"]["wasm_store"] =
                 serde_json::json!({"id": complete["store"]["canister"]});
             std::fs::write(&config, toml::to_string(&named).unwrap()).unwrap();
             let planned = cli(

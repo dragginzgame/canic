@@ -76,7 +76,6 @@ fn install_args(config: &Path, args: Option<&Path>) -> Result<Arguments> {
 struct InstanceInstall<'a> {
     component: &'a str,
     root: &'a str,
-    store: &'a str,
     maximum: u8,
     creation_budget: u64,
     expires_at_ns: u64,
@@ -92,7 +91,7 @@ impl InstanceInstall<'_> {
         let args = Arguments::new(args).map_err(supplier)?;
         let fleet = &selected.config;
         let (manifest, upgrade_hooks) = release;
-        let (root, hub, store) = fleet.pool_bindings(self.component, self.root, self.store)?;
+        let (root, hub, store) = fleet.pool_bindings(self.component, self.root)?;
         let arguments = topology(&fleet.canisters, self.component, &root, &hub, &args)?;
         let arguments =
             fleet.pool_receiver_arguments(self.component, self.root, &root, arguments)?;
@@ -397,7 +396,6 @@ fn registry_grant(
     let pool = InstanceInstall {
         component: &p.component,
         root: &p.root,
-        store: &p.store,
         maximum: p.max_instances,
         creation_budget: p.creation_budget,
         expires_at_ns,
@@ -424,7 +422,6 @@ fn worker_grant(
     let pool = InstanceInstall {
         component: &p.component,
         root: &p.root,
-        store: &p.store,
         maximum: p.max_workers,
         creation_budget: p.creation_budget,
         expires_at_ns,

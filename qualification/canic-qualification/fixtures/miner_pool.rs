@@ -97,7 +97,7 @@ pub(crate) async fn install<'a>(
         root_subnet: Some(pic.topology().await.get_nns().unwrap().to_text()),
         routing_canister: root.id.to_text(),
     });
-    for (name, id) in [("root", root.id), ("store", store.id), ("pool", pool)] {
+    for (name, id) in [("root", root.id), ("wasm_store", store.id), ("pool", pool)] {
         fleet.canisters.insert(
             name.into(),
             canic_host::CanisterBinding {

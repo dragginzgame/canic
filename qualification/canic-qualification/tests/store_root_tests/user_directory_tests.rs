@@ -172,7 +172,7 @@ async fn directory(journey: Journey) {
         routing_canister: root.id.to_text(),
     });
     let now = pic.get_time().await.as_nanos_since_unix_epoch();
-    for (name, id) in [("root", root.id), ("store", store.id), ("hub", hub)] {
+    for (name, id) in [("root", root.id), ("wasm_store", store.id), ("hub", hub)] {
         local.canisters.insert(
             name.into(),
             canic_host::CanisterBinding {

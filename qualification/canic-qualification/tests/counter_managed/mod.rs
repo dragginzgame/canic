@@ -94,7 +94,7 @@ async fn fleet_counter_preserves_value_and_never_treats_fenced_as_ready() {
         let config = json!({"apps":{"demo":{
             "canisters": {
                 "root":{"type":"root","wasm":assets.join("root.wasm")},
-                "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+                "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
                 "app":{"type":"app","parent":"root","wasm":dir.join("app.wasm"),
                     "build":{"manifest":repo.join("Cargo.toml"),"package":"example-counter","client":"example-counter-client"}}
             },
@@ -304,6 +304,43 @@ async fn fleet_counter_preserves_value_and_never_treats_fenced_as_ready() {
             assert_eq!(after.fence, None);
             assert_eq!(after.executable, 2);
             assert_eq!(invoke("increment")["result"]["Ok"]["value"], 4);
+            let keyed = |key: &str| {
+                cli(
+                    &dir,
+                    &[
+                        "fleet",
+                        "call",
+                        "--canister",
+                        "app",
+                        "--identity",
+                        "visitor",
+                        "--icp-bin",
+                        user_signer.to_str().unwrap(),
+                        "--idempotency-key",
+                        key,
+                        "increment",
+                    ],
+                )
+            };
+            let first = keyed("job-42");
+            assert_eq!(first["result"]["Ok"]["value"], 5);
+            assert_eq!(keyed("job-42"), first);
+            let attempt = dir
+                .join("journal")
+                .join(first["operation"].as_str().unwrap())
+                .join("call");
+            let signature = std::fs::read(attempt.join("signed.json")).unwrap();
+            std::fs::remove_file(attempt.join("reply.bin")).unwrap();
+            assert_eq!(keyed("job-42"), first);
+            assert_eq!(
+                std::fs::read(attempt.join("signed.json")).unwrap(),
+                signature
+            );
+            let second = keyed("job-43");
+            assert_ne!(second["operation"], first["operation"]);
+            assert_eq!(second["result"]["Ok"]["value"], 6);
+            assert_eq!(keyed("job-42"), first);
+            assert_eq!(invoke("read")["result"]["Ok"]["value"], 6);
             assert_eq!(plan()["action"], "unchanged");
         }
         // Store is independently controlled infrastructure; only one application was allocated.

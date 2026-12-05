@@ -7,7 +7,7 @@ use crate::{
 fn selection() -> SelectedFleet {
     let mut selected = crate::tests::managed_fleet("assets");
     selected.config.canisters.insert(
-        "store".into(),
+        "wasm_store".into(),
         CanisterConfig {
             canister_type: Some("wasm-store".into()),
             parent: Some("root".into()),
@@ -25,8 +25,15 @@ fn store_bootstrap_retains_distinct_authority_and_original_approval() {
     std::fs::write(&wasm, b"\0asm\x01\0\0\0").unwrap();
     let journal = dir.join("journal");
     let config = selection();
-    let (id, plan) =
-        create_store_plan(&journal, &wasm, input(), &config, "store", &"11".repeat(32)).unwrap();
+    let (id, plan) = create_store_plan(
+        &journal,
+        &wasm,
+        input(),
+        &config,
+        "wasm_store",
+        &"11".repeat(32),
+    )
+    .unwrap();
     assert!(plan.management().is_none());
     assert_eq!(plan.application_controller(), "rrkah-fqaaa-aaaaa-aaaaq-cai");
     assert_eq!(plan.creation_cycles(), input().creation_cycles);
@@ -42,11 +49,27 @@ fn store_bootstrap_retains_distinct_authority_and_original_approval() {
     );
     assert!(projection.canister.is_none()); // Unknown creation never selects an arbitrary Store.
     assert_eq!(
-        create_store_plan(&journal, &wasm, input(), &config, "store", &"11".repeat(32)).unwrap(),
+        create_store_plan(
+            &journal,
+            &wasm,
+            input(),
+            &config,
+            "wasm_store",
+            &"11".repeat(32)
+        )
+        .unwrap(),
         (id, plan.clone())
     );
     assert!(
-        create_store_plan(&journal, &wasm, input(), &config, "store", &"22".repeat(32)).is_err()
+        create_store_plan(
+            &journal,
+            &wasm,
+            input(),
+            &config,
+            "wasm_store",
+            &"22".repeat(32)
+        )
+        .is_err()
     );
     // A direct install cannot reuse the Store approval just because its bytes/budget match.
     let mut direct = plan.clone();
@@ -96,12 +119,12 @@ fn store_bootstrap_refuses_incomplete_topology_and_effect_authority() {
                 config
                     .config
                     .canisters
-                    .get_mut("store")
+                    .get_mut("wasm_store")
                     .unwrap()
                     .canister_type = Some("worker".into())
             }
             1 => {
-                config.config.canisters.get_mut("store").unwrap().id =
+                config.config.canisters.get_mut("wasm_store").unwrap().id =
                     Some("ryjl3-tyaaa-aaaaa-aaaba-cai".into())
             }
             2 => config.config.canisters.get_mut("root").unwrap().id = None,
@@ -116,7 +139,7 @@ fn store_bootstrap_refuses_incomplete_topology_and_effect_authority() {
                 &wasm,
                 authority,
                 &config,
-                "store",
+                "wasm_store",
                 &"11".repeat(32)
             )
             .is_err()

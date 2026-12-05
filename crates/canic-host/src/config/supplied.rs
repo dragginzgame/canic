@@ -103,14 +103,17 @@ impl TryFrom<SourceConfig> for Config {
                     client: None,
                 }),
             };
-            if slots.get("store").is_some_and(|declared| {
+            if slots.get(super::WASM_STORE_SLOT).is_some_and(|declared| {
                 declared.canister_type != store.canister_type || declared.parent != store.parent
             }) || slots.iter().any(|(name, slot)| {
-                name != "store" && slot.canister_type.as_deref() == Some("wasm-store")
+                name != super::WASM_STORE_SLOT
+                    && slot.canister_type.as_deref() == Some("wasm-store")
             }) {
-                return Err(invalid("conflicts with the mandatory supplied store slot"));
+                return Err(invalid(
+                    "conflicts with the mandatory supplied wasm_store slot",
+                ));
             }
-            slots.entry("store".into()).or_insert(store);
+            slots.entry(super::WASM_STORE_SLOT.into()).or_insert(store);
             apps.insert(name, app);
         }
         Ok(Self { apps })

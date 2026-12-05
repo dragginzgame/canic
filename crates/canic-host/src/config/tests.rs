@@ -862,7 +862,7 @@ fn declared_upgrade_selection_does_not_create_a_missing_journal() {
 }
 
 #[test]
-fn pool_only_supplies_its_two_declared_infrastructure_bindings() {
+fn shard_pool_uses_the_supplied_wasm_store_binding() {
     let source = r#"
 [apps.toko.canisters.hub]
 [apps.toko.canisters.shard]
@@ -872,21 +872,28 @@ parent = "hub"
 network = { kind = "Mainnet" }
 [apps.toko.fleets.local.canisters]
 root = { id = "rrkah-fqaaa-aaaaa-aaaaq-cai" }
-store = { id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }
+wasm_store = { id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }
 hub = { id = "r7inp-6aaaa-aaaaa-aaabq-cai" }
 [[apps.toko.fleets.local.shard_pools]]
 component = "shard"
 root = "root"
-store = "store"
 release = { name = "shard", version = "v1" }
 creation_budget = "100T"
 expires_at_ns = 1800000000000000000
 "#;
     let config: Config = toml::from_str(source).unwrap();
+    let old_source = format!("{source}\nstore = \"store\"");
+    let error = toml::from_str::<Config>(&old_source).unwrap_err();
+    assert!(
+        error.to_string().contains("unknown field `store`"),
+        "{error}"
+    );
     assert_eq!(config.select_app(None).unwrap().1.canisters.len(), 4);
     let selected = config.select(None, None).unwrap();
     assert_eq!(
-        selected.config.canisters["store"].canister_type.as_deref(),
+        selected.config.canisters["wasm_store"]
+            .canister_type
+            .as_deref(),
         Some("wasm-store")
     );
     let mut fleet = selected.config;
@@ -932,7 +939,7 @@ expires_at_ns = 1800000000000000000
     assert!(install.check_root(install.parent).is_err());
     assert!(canic::topology::Install::decode(old.arguments.as_slice()).is_err());
     for invalid in [
-        source.replace("store = { id", "typo = { id"),
+        source.replace("wasm_store = { id", "typo = { id"),
         source.replace("ryjl3-tyaaa-aaaaa-aaaba-cai", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
         source.replace("100T", "100.000000000001T"),
     ] {
@@ -956,7 +963,6 @@ network = { kind = "Local" }
 [[apps.toko.fleets.local.shard_pools]]
 component = "shard"
 root = "root"
-store = "store"
 release = { name = "shard", version = "v1" }
 creation_budget = 2000000000000
 "#;
@@ -992,7 +998,6 @@ network = { kind = "Local" }
 [apps.toko.fleets.local.registry]
 component = "project"
 root = "root"
-store = "store"
 release = { name = "project", version = "v1" }
 max_instances = 2
 creation_budget = 2000000000000
@@ -1176,12 +1181,11 @@ network = {{ kind = "Mainnet" }}
 subnet_child_limit = 4
 [apps.test.fleets.demo.canisters]
 root = {{ id = "rrkah-fqaaa-aaaaa-aaaaq-cai" }}
-store = {{ id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }}
+wasm_store = {{ id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }}
 hub = {{ id = "r7inp-6aaaa-aaaaa-aaabq-cai" }}
 {table}
 component = "child"
 root = "root"
-store = "store"
 release = {{ name = "child", version = "1" }}
 {count} = 1
 creation_budget = 0
@@ -1216,7 +1220,6 @@ fn registry_and_workers_share_infrastructure_but_require_separate_parents() {
         singleton: None,
         component: "project".into(),
         root: worker.root.clone(),
-        store: worker.store.clone(),
         release: worker.release.clone(),
         max_instances: 1,
         creation_budget: worker.creation_budget,
@@ -1231,10 +1234,6 @@ fn registry_and_workers_share_infrastructure_but_require_separate_parents() {
             r#"pool "miner".root = "other" must match pool "project".root = "root""#,
         ),
         (
-            "store",
-            r#"pool "miner".store = "other" must match pool "project".store = "store""#,
-        ),
-        (
             "component",
             r#"placement component "project" is declared in more than one pool"#,
         ),
@@ -1245,7 +1244,6 @@ fn registry_and_workers_share_infrastructure_but_require_separate_parents() {
         let worker = &mut app.fleets.get_mut("local").unwrap().policy.worker_pools[0];
         match field {
             "root" => worker.root = "other".into(),
-            "store" => worker.store = "other".into(),
             "component" => worker.component = "project".into(),
             _ => app.canisters.get_mut("project").unwrap().parent = Some("pool".into()),
         }
@@ -1339,7 +1337,7 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
     let fleet = app.fleets.get_mut("local").unwrap();
     for (name, id) in [
         ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
-        ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
+        ("wasm_store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
         ("pool", "r7inp-6aaaa-aaaaa-aaabq-cai"),
     ] {
         fleet.canisters.insert(
@@ -1363,7 +1361,6 @@ fn worker_pools_plan_separately_and_require_the_declared_hub() {
         fleet.policy.shard_pools.push(ShardPoolConfig {
             component: name.into(),
             root: "root".into(),
-            store: "store".into(),
             release: fleet.policy.worker_pools[0].release.clone(),
             creation_budget: 0,
             expires_at_ns: Some(u64::MAX),
@@ -1430,12 +1427,11 @@ subnet_child_limit = 6
 top_up_children = [{ child = "ledger", below_cycles = "1T", amount_cycles = "0.5T" }]
 [apps.projects.fleets.local.canisters]
 root = { id = "rrkah-fqaaa-aaaaa-aaaaq-cai" }
-store = { id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }
+wasm_store = { id = "ryjl3-tyaaa-aaaaa-aaaba-cai" }
 registry = { id = "r7inp-6aaaa-aaaaa-aaabq-cai" }
 [apps.projects.fleets.local.registry]
 component = "project"
 root = "root"
-store = "store"
 release = { name = "project", version = "1" }
 max_instances = 2
 creation_budget = 2000000000000
@@ -1628,14 +1624,14 @@ wasm = "artifacts/custom-root.wasm"
 build = { manifest = "../../qualification/Cargo.toml", package = "canic-root" }
 "#;
     let config: Config = toml::from_str(source).unwrap();
-    let store = &config.apps["demo"].canisters["store"];
+    let store = &config.apps["demo"].canisters["wasm_store"];
     assert_eq!(store.parent.as_deref(), Some("manager"));
     let recipe = store.build.as_ref().unwrap();
     assert_eq!(recipe.manifest, Path::new("../../qualification/Cargo.toml"));
     assert!(recipe.features.is_empty());
     assert!(recipe.client.is_none());
     for (other, reason) in [
-        ("[apps.demo.canisters.store]", "conflicts"),
+        ("[apps.demo.canisters.wasm_store]", "conflicts"),
         (
             "[apps.demo.canisters.archive]\ntype = 'wasm-store'",
             "conflicts",
@@ -1671,7 +1667,7 @@ wasm = "artifacts/hub.wasm"
     assert_eq!(recipe.manifest, Path::new("../../Cargo.toml"));
     assert!(recipe.features.is_empty());
     assert_eq!(recipe.client.as_deref(), Some("canic-root-client"));
-    assert!(slots.contains_key("store"));
+    assert!(slots.contains_key("wasm_store"));
     assert!(toml::from_str::<Config>("[apps.demo.root]").is_err());
 }
 
@@ -1699,7 +1695,7 @@ fn adding_first_managed_child_recomputes_both_supplied_recipes() {
     )
     .unwrap();
     assert_eq!(config, load_config(&path).unwrap());
-    for slot in ["root", "store"] {
+    for slot in ["root", "wasm_store"] {
         assert_eq!(
             config.apps["demo"].canisters[slot]
                 .build
@@ -1815,7 +1811,7 @@ download_principals = ["renrk-eyaaa-aaaaa-aaada-cai"]
             .readers
             .is_empty()
     );
-    assert!(selected.snapshot_readers(&journal, "store").is_err());
+    assert!(selected.snapshot_readers(&journal, "wasm_store").is_err());
     assert!(selected.snapshot_readers(&journal, "root").is_err());
     for name in ["backup", "backup-history"] {
         let source = source
@@ -1886,7 +1882,7 @@ fn only_permanent_root_services_take_install_inputs_and_startup_cycles() {
         } else {
             "2_000_000_000_000"
         };
-        for slot in ["hub", "store", "root", "shard"] {
+        for slot in ["hub", "wasm_store", "root", "shard"] {
             let declaration = source.replace(
                 "service_install_args = { hub = \"hub-nonce.bin\" }",
                 &format!("{field} = {{ {slot} = {value} }}"),
@@ -1927,7 +1923,7 @@ fn shard_only_attestation_requires_topology_policy_and_a_retained_root_key() {
     for (name, id) in [
         ("root", "rrkah-fqaaa-aaaaa-aaaaq-cai"),
         ("hub", "r7inp-6aaaa-aaaaa-aaabq-cai"),
-        ("store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
+        ("wasm_store", "ryjl3-tyaaa-aaaaa-aaaba-cai"),
     ] {
         local.canisters.insert(
             name.into(),
@@ -2082,7 +2078,6 @@ subnet = "{subnet}"
 [apps.demo.fleets.prod.subnets.{name}.registry]
 component = "project"
 root = "root"
-store = "store"
 release = {{ name = "project", version = "1" }}
 max_instances = 2
 creation_budget = "{budget}"
@@ -2101,7 +2096,7 @@ expires_at_ns = 9000000000000000000
             .keys()
             .map(String::as_str)
             .collect::<Vec<_>>(),
-        ["directory", "root", "store"]
+        ["directory", "root", "wasm_store"]
     );
     assert!(initial.config.policy.registry.is_none());
     assert!(initial.config.policy.routing_services.is_empty());
@@ -2116,7 +2111,7 @@ expires_at_ns = 9000000000000000000
                 .keys()
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
-            ["project", "registry", "root", "store"]
+            ["project", "registry", "root", "wasm_store"]
         );
         assert!(selected.config.policy.routing_services.contains("registry"));
         assert_eq!(

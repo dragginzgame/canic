@@ -7,6 +7,8 @@ The Root reopen test uses gzip-compressed PocketIC stable-memory images captured
 | `root-one-child-history.stable.gz` (CUJ3, allocator) | `3de14eb8422bb99c57f9c63870523460fb9d7b3d4c5f0ef5f7a75cc0c1333c3a` | 1,179,648 | `b5e61eea4a903532d8c16f048ad8091dd4f8d1a557916dd8ce7e5cbdf5a8c0e8` |
 | `root-greeting-records.stable.gz` (CUJ9, Storage records) | `0b51b0b4c5f980c9a40d13ac65f6d92f4d1b6b47c211727b6b59eb5ec1aeaa30` | 1,114,112 | `3f3bf6a3e6e025698fbe7eb0d9c888d70b35a1b694ed138bcc3eff00e27c322a` |
 
+The Hub hard-cut test uses `user-shard-hub-03042.stable.gz`. The image was captured from the locked `canic-shard-hub` at `660b80e` after its operator configured the pool `user_shard` with 77 seats. The 524,288 uncompressed bytes have SHA-256 `0920322824aac761eda721f7a8e4da61cf9cea88d817017f5dd9a601317bc666`. The source Wasm has SHA-256 `2405ce8dfd8ddca8cb0777a1a10821c9165199047a86a3c428d5778c81783549`.
+
 The remaining Wasms exercise installed behavior.
 
 | Wasm | What requires the executable |

@@ -1176,7 +1176,7 @@ mod tests {
                     },
                 ),
                 (
-                    "store".into(),
+                    "wasm_store".into(),
                     CanisterConfig {
                         canister_type: Some("wasm-store".into()),
                         parent: Some("root".into()),
@@ -1300,6 +1300,7 @@ mod tests {
                 method: "configure_standby".into(),
                 arguments: Vec::new(),
             },
+            None,
         )
         .unwrap();
         steps::retain(&held, step, &bytes).unwrap();

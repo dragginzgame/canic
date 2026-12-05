@@ -566,6 +566,9 @@ pub(super) struct CallArgs {
     /// Select an app definition with a built native command codec.
     #[arg(long)]
     pub(super) canister: String,
+    /// Reuse this caller's original operation for the same target, method and request bytes.
+    #[arg(long)]
+    pub(super) idempotency_key: Option<String>,
     /// User identity; being a controller grants no application permission.
     #[arg(long)]
     pub(super) identity: String,

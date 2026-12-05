@@ -21,7 +21,6 @@ subnet_child_limit = 5
 [[apps.miner-pool.fleets.local.worker_pools]]
 component = "miner"
 root = "root"
-store = "store"
 release = { name = "miner", version = "1" }
 local_no_expiry = true
 max_workers = 4

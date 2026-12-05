@@ -121,7 +121,12 @@ fn decode(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
         return Ok(json!({"configured":true}));
     }
     if let Ok(reply) = ObserveShardPool::decode_reply(bytes) {
-        return Ok(json!(reply?));
+        let mut policy = json!(reply?);
+        policy["supported"] = json!({
+            "max_shards": canic::sharding::MAX_POOL_SHARDS,
+            "seats_per_shard": canic::sharding::MAX_KEYS_PER_SHARD,
+        });
+        return Ok(policy);
     }
     if let Ok(reply) = RaiseShardPoolLimit::decode_reply(bytes) {
         reply?;

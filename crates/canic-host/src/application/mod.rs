@@ -33,6 +33,9 @@ pub struct Approval {
     pub canister: String,
     /// Exact update method.
     pub method: String,
+    /// Caller-selected intent for this journal, network, signer and target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
     /// App-owned command and arguments, for review only; never re-encoded on resume.
     pub command: Vec<String>,
 }
@@ -48,6 +51,14 @@ pub struct Reply {
 
 pub(crate) fn validate(plan: &Plan, value: &Approval) -> Result<()> {
     let id = crate::network::principal(&value.canister)?;
+    if let Some(key) = &value.idempotency_key
+        && (key.trim().is_empty() || key.len() > 128 || key.chars().any(char::is_control))
+    {
+        return Err(Error::Invalid(
+            "idempotency key must be 1 to 128 bytes with visible text and no control characters"
+                .into(),
+        ));
+    }
     if crate::network::principal(&plan.signer)?.to_text() != plan.signer
         || id.to_text() != value.canister
         || id.as_slice().is_empty()
@@ -124,20 +135,32 @@ pub fn prepare(
     command: Vec<String>,
     request: Request,
 ) -> Result<(String, Plan)> {
-    let canister = target(root, fleet, slot)?;
-    prepare_for_target(root, fleet, slot, canister, caller, command, request)
+    prepare_with_key(root, fleet, slot, caller, command, request, None)
 }
 
-pub(crate) fn prepare_for_target(
+/// Prepare a direct call, optionally binding a caller-selected key to its exact method and bytes.
+/// A matching retry returns the original approval for the same network, signer and canister.
+/// # Errors
+/// Refuses an invalid key, a conflicting request, or any error from ordinary call preparation.
+pub fn prepare_with_key(
     root: &Path,
     fleet: &SelectedFleet,
     slot: &str,
-    canister: String,
     caller: String,
     command: Vec<String>,
     request: Request,
+    idempotency_key: Option<String>,
 ) -> Result<(String, Plan)> {
-    let (plan, arguments) = call_plan(fleet, slot, canister, caller, command, request)?;
+    let canister = target(root, fleet, slot)?;
+    let (plan, arguments) = call_plan(
+        fleet,
+        slot,
+        canister,
+        caller,
+        command,
+        request,
+        idempotency_key,
+    )?;
     retain_call(root, plan, &arguments, false)
 }
 
@@ -168,6 +191,7 @@ fn prepare_startup(
         controller.to_owned(),
         command,
         request,
+        None,
     )?;
     retain_call(root, plan, &arguments, true).map(|(id, _)| id)
 }
@@ -179,6 +203,7 @@ pub(crate) fn call_plan(
     caller: String,
     command: Vec<String>,
     request: Request,
+    idempotency_key: Option<String>,
 ) -> Result<(Plan, Vec<u8>)> {
     let now = crate::now()?;
     let plan = Plan {
@@ -190,6 +215,7 @@ pub(crate) fn call_plan(
             bytes: request.arguments.len(),
         },
         action: PlanAction::Call(Approval {
+            idempotency_key,
             canister,
             method: request.method,
             command,
@@ -236,26 +262,36 @@ pub(crate) fn retain_call_locked(
         if old.network != plan.network {
             continue;
         }
-        if startup && old.deployment == plan.deployment && call.command == proposed.command {
+        let same_target = old.signer == plan.signer && call.canister == proposed.canister;
+        let keyed_retry = same_target
+            && proposed.idempotency_key.is_some()
+            && call.idempotency_key == proposed.idempotency_key;
+        let startup_retry = startup
+            && call.idempotency_key.is_none()
+            && old.deployment == plan.deployment
+            && call.command == proposed.command;
+        if keyed_retry || startup_retry {
             if original.is_some()
-                || old.signer != plan.signer
-                || call != proposed
+                || !same_target
+                || call.method != proposed.method
                 || bytes != arguments
             {
                 return Err(Error::Blocked(format!(
-                    "conflicting startup approval {id}; inspect fleet status"
+                    "conflicting {} {id}; inspect fleet status",
+                    if keyed_retry {
+                        "idempotency key for application call"
+                    } else {
+                        "startup approval"
+                    }
                 )));
             }
             let completed = receipt(&dir, &old, &bytes)?.is_some();
             original = Some((id, old, completed));
-        } else if old.signer == plan.signer
-            && call.canister == proposed.canister
-            && receipt(&dir, &old, &bytes)?.is_none()
-        {
+        } else if same_target && receipt(&dir, &old, &bytes)?.is_none() {
             unresolved = Some(id);
         }
     }
-    // A completed earlier step is read-only even when a later step is pending.
+    // A completed call is read-only even when a later call is pending.
     // Revisit it so startup can reach and observe the original pending operation.
     if let Some((id, old, completed)) = original
         && (completed || unresolved.is_none())

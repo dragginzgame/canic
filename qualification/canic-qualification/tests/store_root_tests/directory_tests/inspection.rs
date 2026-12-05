@@ -46,7 +46,7 @@ pub(super) async fn second_terminal(
     app.canisters.get_mut("project").unwrap().wasm = Some(wasm.clone());
     let fleet = app.fleets.get_mut("local").unwrap();
     fleet.bind_ephemeral(network, dir.path()).unwrap();
-    for (slot, id) in [("root", root), ("store", store)] {
+    for (slot, id) in [("root", root), ("wasm_store", store)] {
         fleet.canisters.insert(
             slot.into(),
             canic_host::CanisterBinding {

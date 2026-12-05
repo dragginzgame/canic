@@ -9,6 +9,7 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
         state_dir,
         canister,
         identity,
+        idempotency_key,
         signer,
         command,
     } = args;
@@ -43,13 +44,14 @@ pub(crate) async fn run(args: &CallArgs) -> Result<serde_json::Value> {
     .map_err(|e| Error::Supplier(Box::new(e)))?;
     let request = codec::encode(&client, command)?;
     let caller = canic_host::signing_principal(identity, &signer.icp_bin)?;
-    let (digest, plan) = canic_host::application::prepare(
+    let (digest, plan) = canic_host::application::prepare_with_key(
         &journal,
         &selected,
         canister,
         caller,
         command.clone(),
         request,
+        idempotency_key.clone(),
     )?;
     let approval = plan.application_call().expect("prepared application call");
     eprintln!(

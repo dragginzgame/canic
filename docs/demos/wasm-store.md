@@ -141,7 +141,7 @@ operator, network and creation budget; it creates nothing.
 For named bootstrap, select the supplied Store slot in a fleet with a bound Root and unbound Store. Substitute the reviewed Root hash and the digest printed by the plan:
 
 ```sh
-canic fleet plan --app starter --fleet mainnet --canister store --root-module ROOT_SHA256 --identity canic-mainnet
+canic fleet plan --app starter --fleet mainnet --canister wasm_store --root-module ROOT_SHA256 --identity canic-mainnet
 canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 canic fleet status OPERATION --app starter --fleet mainnet
 ```
@@ -173,8 +173,8 @@ For new unbound Root/Store/app deployments, use the
 ## Publish a named artifact
 
 Host uses this route for explicit publication into an existing
-Store. Prerequisites: the selected fleet has bound `root` and `store` slots, with
-roles `root` and `wasm-store`; `store` and the app-defined artifact slot
+Store. Prerequisites: the selected fleet has bound `root` and `wasm_store` slots, with
+roles `root` and `wasm-store`; `wasm_store` and the app-defined artifact slot
 `app` share that Root parent. The artifact slot has a Wasm path. Root must have
 the signing operator as its sole controller; Store must have Root as its sole
 controller. Both reviewed module hashes must match certified metadata. Complete
@@ -186,7 +186,7 @@ With those prerequisites and the repository signer prepared, substitute the
 reviewed hashes and returned operation digest:
 
 ```sh
-canic fleet plan --app starter --fleet mainnet --canister app --publish-version 1.0.0 --store store --root-module ROOT_SHA256 --store-module STORE_SHA256 --identity canic-mainnet
+canic fleet plan --app starter --fleet mainnet --canister app --publish-version 1.0.0 --store wasm_store --root-module ROOT_SHA256 --store-module STORE_SHA256 --identity canic-mainnet
 canic fleet apply OPERATION --app starter --fleet mainnet --identity canic-mainnet
 canic fleet status OPERATION --app starter --fleet mainnet
 canic fleet reconcile OPERATION --app starter --fleet mainnet --identity canic-mainnet

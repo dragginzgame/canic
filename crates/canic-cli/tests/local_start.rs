@@ -183,7 +183,7 @@ fn startup_checks_for_the_simulator_then_verifies_it_before_launch() {
     let root = dir.path();
     fs::write(
         root.join("canic.toml"),
-        "[apps.demo.canisters.root]\ntype='root'\nwasm='root.wasm'\n[apps.demo.canisters.store]\ntype='wasm-store'\nparent='root'\nwasm='store.wasm'\n[apps.demo.fleets.local]\nnetwork={kind='Local'}\n",
+        "[apps.demo.canisters.root]\ntype='root'\nwasm='root.wasm'\n[apps.demo.canisters.wasm_store]\ntype='wasm-store'\nparent='root'\nwasm='store.wasm'\n[apps.demo.fleets.local]\nnetwork={kind='Local'}\n",
     )
     .unwrap();
     let signer = root.join("icp");

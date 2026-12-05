@@ -77,7 +77,7 @@ async fn catalog_journey(reject_install: bool) {
     let dir = assets.join(format!("fleet-{reject_install}-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let config = json!({"apps":{"assets":{
-        "canisters":{"root":{"type":"root","wasm":assets.join("root.wasm")}, "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+        "canisters":{"root":{"type":"root","wasm":assets.join("root.wasm")}, "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
             "catalog":{"parent":"root","wasm":assets.join("original.wasm")}},
         "fleets":{"local":{"network":{"kind":"Local","url":url,"root_key":root_key,"root_subnet":owner.client().topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},
             "journal":"journal", "canisters":{}}}
@@ -128,7 +128,7 @@ async fn catalog_journey(reject_install: bool) {
             "fleet",
             "plan",
             "--canister",
-            "store",
+            "wasm_store",
             "--root-module",
             &root_hash,
             "--controller",
@@ -142,7 +142,7 @@ async fn catalog_journey(reject_install: bool) {
             "fleet",
             "canister",
             "bind",
-            "store",
+            "wasm_store",
             "--id",
             store["canister"].as_str().unwrap(),
         ],
@@ -157,7 +157,7 @@ async fn catalog_journey(reject_install: bool) {
             "--publish-version",
             "v1",
             "--store",
-            "store",
+            "wasm_store",
             "--root-module",
             &root_hash,
             "--store-module",
@@ -440,7 +440,7 @@ async fn catalog_journey(reject_install: bool) {
             "--publish-version",
             "v2",
             "--store",
-            "store",
+            "wasm_store",
             "--root-module",
             &root_hash,
             "--store-module",

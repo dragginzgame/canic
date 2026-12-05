@@ -309,7 +309,7 @@ file or separate review framework.
 - Toko Tooling owns its general regression matrix. Consumers check snapshot integrity,
   actual caller wiring and their product/native contracts. Do not replay generic
   producer fixtures by default; retain one only for a named missing consumer proof.
-  Use [consumer qualification selection](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/docs/adoption/consuming-snapshots.md#consumer-qualification-selection)
+  Use [consumer qualification selection](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/docs/adoption/consuming-snapshots.md#consumer-qualification-selection)
   before changing existing rosters.
 - Documentation-only changes need link, consistency and diff checks, not code
   suites. Inspection-only work does not activate tests. Test maintained behavior,
@@ -645,7 +645,7 @@ Wire encoding, bounded types or schema generation alone do not make a dependency
 an endpoint-ownership violation. Keep native domain use independent of mounting
 an endpoint; do not move domain engines into Canic to remove a codec dependency.
 
-Hashing choices follow the [shared algorithm/purpose inventory](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/hashing.md).
+Hashing choices follow the [shared algorithm/purpose inventory](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/rules/hashing.md).
 Review new algorithms and direct hashing packages explicitly; pure hashing may
 use approved direct dependencies without a Platform facade. Preserve existing
 hash bytes and domains when changing dependency ownership.
@@ -665,7 +665,7 @@ the selected release Wasm, accounting explicitly for non-Wire exports.
 An added, removed or changed contract requires explicit baseline review.
 For changes to the byte representation, check representative supported client
 bytes as well. Reuse the existing artifact build and the
-[shared comparison runner](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/docs/validation/source-helpers.md#api-baseline-comparison).
+[shared comparison runner](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/docs/validation/source-helpers.md#api-baseline-comparison).
 
 ## Wasm optimization
 
@@ -1035,7 +1035,7 @@ dependency catalog. Create it only when needed. Keep qualification packages
 private and outside product release groups. Each group selects its required
 qualification checks and updates affected references and locks atomically.
 
-Follow the [package layout and dependency rules](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/rust-workspaces.md#package-locations)
+Follow the [package layout and dependency rules](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/rules/rust-workspaces.md#package-locations)
 for package roles, independent locks, product references and scoped exceptions.
 
 Keep related product crates in that development workspace, with coordinated
@@ -1056,7 +1056,7 @@ in that order. Omit empty groups and sort within each. Production includes
 normal and build dependencies across supported targets and features. Use the
 mixed heading for entries also declared for tests or tooling. Keep group ownership
 in the existing JSON policy under the
-[workspace versioning rules](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/rust-workspaces.md#coordinated-versions-and-workspace-boundaries).
+[workspace versioning rules](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/rules/rust-workspaces.md#coordinated-versions-and-workspace-boundaries).
 Dependency adoption must distinguish required compatibility/security changes from
 optional refreshes and check the destination graph before planning downstream
 releases. A newer external patch alone does not require republishing consumers.
@@ -1086,7 +1086,7 @@ not enable those conversions. npm SDK Core uses
 `@tokostudios/ic-platform`. Keep reusable cores independently upgradable;
 adapters own their matching integration stacks and must not impose consumer
 framework dependencies on core development. Follow the
-[core and integration graph boundary](https://github.com/dragginzgame/toko-tooling/blob/3521358185ba74fd0679450c09b3904315e9ef19/rules/rust-workspaces.md#core-and-integration-graph-boundary).
+[core and integration graph boundary](https://github.com/dragginzgame/toko-tooling/blob/2c389c7a8d87e7e4e5548e0bc7ae1572ed23afb3/rules/rust-workspaces.md#core-and-integration-graph-boundary).
 Each repository chooses its tooling languages under this baseline. Prefer languages
 and tools already used there. Choose another, including Python, when it makes the
 workflow simpler to implement, review or operate. Document new prerequisites

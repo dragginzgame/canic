@@ -325,14 +325,13 @@ wasm="user_shard.wasm"
 network={{kind="Local",url="{gateway}",root_key="{}",root_subnet="{}",routing_canister="{}"}}
 [apps.toko.fleets.demo.canisters]
 root={{id="{}"}}
-store={{id="{}"}}
+wasm_store={{id="{}"}}
 user_hub={{id="{}"}}
 [[apps.toko.fleets.demo.shard_pools]]
 component="user_shard"
 release={{name="user_shard",version="shard-v1"}}
 install_args="shard-init.bin"
 root="root"
-store="store"
 creation_budget={}
 expires_at_ns={}
 "#,
@@ -645,7 +644,6 @@ id = "{unrelated}"
 [apps.toko.fleets.demo.registry]
 component = "project"
 root = "root"
-store = "store"
 release = {{ name = "project", version = "project-v1" }}
 install_args = "project-init.bin"
 max_instances = 2
@@ -2541,22 +2539,10 @@ async fn hub_commits_routes_locally_and_requests_capacity_once_per_ordinal() {
 }
 
 // Deliver the captured successful Root reply only after this subject's permission is revoked.
-async fn revoked_growth(
-    root: &Client<'_>,
-    hub: CanisterId,
-    subject: CanisterId,
-    ready: &[u8],
-    root_wasm: &[u8],
-    register: &[u8],
-) {
+async fn hold_growth_reply(root: &Client<'_>, ready: &[u8]) -> ic_testkit::held::Fixture {
     use canic::method::Contract;
     use ic_testkit::held::{Catalog, Fixture, Limits, Reply};
-
     let pic = root.pic;
-    let assigned = crate::store_root_tests::placed(ready);
-    let shard = CanisterId::from_slice(assigned.assigned_target().unwrap().unwrap().1.as_slice());
-    let hub_memory = pic.get_stable_memory(hub).await;
-    let shard_memory = pic.get_stable_memory(shard).await;
     let catalog = Catalog::new(
         &[Reply {
             method: canic::sharding::payment::AcquirePlacement::NAME,
@@ -2569,7 +2555,7 @@ async fn revoked_growth(
         },
     )
     .unwrap();
-    let mut held = Fixture::new(
+    let held = Fixture::new(
         pic,
         root.id.to_text().parse().unwrap(),
         &catalog,
@@ -2587,6 +2573,36 @@ async fn revoked_growth(
     )
     .await
     .unwrap();
+    held
+}
+
+async fn pending_growth_reply(
+    pic: &PocketIc,
+    held: &ic_testkit::held::Fixture,
+) -> ic_testkit::held::Request {
+    for _ in 0..40 {
+        pic.tick().await;
+        if let Some(token) = held.pending(pic).await.unwrap().pop() {
+            return token;
+        }
+    }
+    panic!("Hub did not request the held allocation");
+}
+
+async fn revoked_growth(
+    root: &Client<'_>,
+    hub: CanisterId,
+    subject: CanisterId,
+    ready: &[u8],
+    root_wasm: &[u8],
+    register: &[u8],
+) {
+    let pic = root.pic;
+    let assigned = crate::store_root_tests::placed(ready);
+    let shard = CanisterId::from_slice(assigned.assigned_target().unwrap().unwrap().1.as_slice());
+    let hub_memory = pic.get_stable_memory(hub).await;
+    let shard_memory = pic.get_stable_memory(shard).await;
+    let mut held = hold_growth_reply(root, ready).await;
     let disable = async |value: Option<CanisterId>| {
         Client {
             pic,
@@ -2623,15 +2639,7 @@ async fn revoked_growth(
         .submit_call(hub, subject, "register_local", register.to_vec())
         .await
         .unwrap();
-    let mut pending = vec![];
-    for _ in 0..40 {
-        pic.tick().await;
-        pending = held.pending(pic).await.unwrap();
-        if !pending.is_empty() {
-            break;
-        }
-    }
-    let token = pending.pop().expect("hub suspended waiting for growth");
+    let token = pending_growth_reply(pic, &held).await;
     disable(Some(subject)).await;
     held.release(pic, &token).await.unwrap();
     refused(&pic.await_call(attempt).await.unwrap());
@@ -2976,3 +2984,5 @@ async fn named_service_reservations_survive_lost_replies_and_reopen() {
     );
     assert!(server.stop().unwrap().process.cleanup.is_empty());
 }
+
+mod live_limits;

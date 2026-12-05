@@ -21,7 +21,6 @@ network = { kind = "Local" }
 [[apps.user-directory.fleets.local.shard_pools]]
 component = "shard"
 root = "root"
-store = "store"
 release = { name = "shard", version = "1" }
 install_topology = true
 install_args = "shard-nonce.bin"

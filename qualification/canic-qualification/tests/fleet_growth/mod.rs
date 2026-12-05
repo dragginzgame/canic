@@ -47,7 +47,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
     }}});
     config["apps"]["demo"]["canisters"]["registry"] =
         json!({"parent":"root","type":"registry","wasm":dir.join("app.wasm")});
-    config["apps"]["demo"]["canisters"]["store"] =
+    config["apps"]["demo"]["canisters"]["wasm_store"] =
         json!({"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")});
     let save = |config: &Value| {
         std::fs::write(dir.join("canic.toml"), toml::to_string(config).unwrap()).unwrap()
@@ -119,7 +119,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
     let maintenance = plan(&scheduled(owner.client()).await);
     assert_eq!(maintenance["action"], "maintenance");
     apply(maintenance["operation"].as_str().unwrap());
-    config["apps"]["demo"]["canisters"]["store"]["wasm"] =
+    config["apps"]["demo"]["canisters"]["wasm_store"]["wasm"] =
         json!(assets.join("store-candidate.wasm"));
     save(&config);
     let maintenance = plan(&scheduled(owner.client()).await);
@@ -262,7 +262,7 @@ async fn existing_fleet_adds_child_preserving_identity_and_maintenance() {
         let publications = cli(&dir, &["fleet", "artifact", "list"]);
         // Named planning selects the added child through the same retained history.
         let mut named_config = config.clone();
-        named_config["apps"]["demo"]["fleets"]["local"]["canisters"]["store"] =
+        named_config["apps"]["demo"]["fleets"]["local"]["canisters"]["wasm_store"] =
             json!({"id": original["store"]["canister"]});
         save(&named_config);
         let named = |root_module: &str, target: &str, previous: &str| {

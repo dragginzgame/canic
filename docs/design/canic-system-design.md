@@ -536,7 +536,6 @@ subnet = "<project subnet principal>"
 [apps.toko.fleets.production.subnets.projects_eu.registry]
 component = "project"
 root = "root"
-store = "store"
 release = { name = "project", version = "1" }
 max_instances = 2
 creation_budget = "2T"
@@ -579,7 +578,7 @@ context, endpoint mounts and outbound calls. Sharing a library does not imply
 shared memory, a shared canister or permission to call another role. Select the
 library modules and supplier features each host actually needs. Root and Wasm
 Store remain supplied infrastructure; applications do not copy their implementations.
-Every Canic app has a supplied Root and a separate Wasm Store from Root’s locked build workspace. Fleets may be declared later. Root creates and upgrades application children only from published Store releases. A single independently deployed canister is outside the Canic deployment model. The hard cut applies to fresh fleets; retained inline journals belong to their original executables. A coordinated fleet also has an operator-installed Coordinator shared by its subnet Roots.
+Every Canic app has a supplied Root and a separate Wasm Store from Root’s locked build workspace. Canic adds the Store under Root as `wasm_store`. Registry, worker and shard placements use that slot automatically. Fleets may be declared later. Root creates and upgrades application children only from published Store releases. A single independently deployed canister is outside the Canic deployment model. The hard cut applies to fresh fleets; retained inline journals belong to their original executables. A coordinated fleet also has an operator-installed Coordinator shared by its subnet Roots.
 This layout is a recommended composition, not another scaffold generator or a
 requirement to split a small single-purpose actor into extra packages.
 
@@ -888,6 +887,13 @@ blocks a new call by that signer to that target on that network. Replies commit
 before the app decoder runs; decoding failure cannot repeat the update. Recovery
 returns original raw reply bytes without requiring the current app codec. Calls
 grant no funding, installation, slot reservation or deployment completion authority.
+
+A script may choose `--idempotency-key KEY` before its first call. Within the same
+journal, network, signer and target principal, the key binds one method and its
+exact request bytes. A retry reopens the original operation and deadline. A
+signed attempt is observation-only and a retained reply is reusable. Changed
+method or bytes conflict. Unkeyed calls keep their existing semantics. The key
+is Host journal metadata. The receiver receives the original application payload.
 See the [demo command boundary](../demos/demo.md#accepted-application-command-boundary)
 and [command contexts](../../README.md#command-contexts).
 
@@ -1282,7 +1288,6 @@ For example, with existing fleet bindings for Root, Store and hub:
 [[apps.toko.fleets.mainnet.shard_pools]]
 component = "user_shard"
 root = "root"
-store = "store"
 release = { name = "user_shard", version = "v1" }
 install_args = "shard-init.bin"
 creation_budget = 2000000000000

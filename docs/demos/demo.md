@@ -8,6 +8,14 @@ The app’s native codec encodes `read` and `increment` as replicated updates an
 
 An increment has no application-level deduplication. If the reply is lost, reconcile the original operation. The retained signed request, ID and deadline identify that attempt. A missing or undecodable reply cannot authorize another increment. See the [recovery commands](root.md#recovery-and-cleanup).
 
+For a script, choose a key once per intended increment and keep using the same fleet journal. From the counter app directory, with the local fleet running and the visitor identity prepared:
+
+```sh
+canic fleet call --fleet local --canister counter --identity visitor --idempotency-key job-42 increment
+```
+
+Repeating this command returns the original operation and result. If the signed reply is missing, Canic observes that attempt. A different method or different request bytes under the same key are refused. Use a new key for the next intended increment.
+
 The predecessor’s endpoint listing bound codecs to finalized builds. Canic retains that distinction between describing an endpoint and authorizing an update. [Legacy endpoint review and revisions](https://github.com/dragginzgame/canic/blob/650c89827f2026890bd45fee92a7acae8ac81849/docs/demos/demo.md#accepted-application-command-boundary)
 
 ## Installed qualification

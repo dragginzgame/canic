@@ -64,7 +64,7 @@ impl SnapshotConfig {
 
 fn application_child(name: &str, slot: &CanisterConfig) -> bool {
     slot.parent.is_some()
-        && name != "store"
+        && name != super::WASM_STORE_SLOT
         && !matches!(slot.canister_type.as_deref(), Some("root" | "wasm-store"))
 }
 

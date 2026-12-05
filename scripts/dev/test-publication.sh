@@ -6,6 +6,11 @@ mkdir -p target/publication
 records=$(mktemp target/publication/build.XXXXXX.jsonl)
 cargo build --locked -p canic-cli --message-format=json-render-diagnostics > "$records"
 cli=$(bash scripts/dev/cargo-artifact.sh executable canic "$records")
+if [[ $# == 0 || "${1:-}" == installed_shard_limits ]]; then
+    bash scripts/dev/test-installed-shard-limits.sh "$cli" "$root"
+    if [[ $# != 0 ]]; then exit 0; fi
+fi
+
 for entry in root:canic-root coordinator:canic-coordinator store:ic-wasm-store; do
     name=${entry%%:*}
     package=${entry#*:}

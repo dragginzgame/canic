@@ -15,6 +15,9 @@ pub use snapshots::SnapshotConfig;
 mod subnets;
 pub use subnets::{RoutingGroup, SubnetInstance, SubnetTemplate};
 mod supplied;
+
+/// Canonical slot of the Wasm Store supplied under Root.
+pub const WASM_STORE_SLOT: &str = "wasm_store";
 pub(super) use supplied::{SourceApp, SourceConfig};
 pub(crate) mod sharding;
 
@@ -1200,7 +1203,7 @@ fn validate_attestation_receivers(
         }
         if let Some(pool) = policy.shard_pools.iter().find(|p| &p.component == receiver) {
             if parent.and_then(|hub| hub.parent.as_ref()) != Some(&pool.root)
-                || !slots.get(&pool.store).is_some_and(|s| {
+                || !slots.get(WASM_STORE_SLOT).is_some_and(|s| {
                     s.canister_type.as_deref() == Some("wasm-store")
                         && s.parent.as_ref() == Some(&pool.root)
                 })
@@ -1630,7 +1633,6 @@ pub(super) fn load_build_config(path: &Path, app: Option<&str>) -> Result<Config
                     "Root is supplied automatically; use parent = \"root\" on managed children"
                 }
                 "wasm_store" | "wasm-store" => "the Wasm Store is supplied automatically",
-                "store" if field.is_empty() => "store is the mandatory supplied Wasm Store slot",
                 "coordinator" => "coordinator is reserved for Canic infrastructure",
                 _ => continue,
             };

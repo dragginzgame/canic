@@ -19,8 +19,6 @@ pub struct ShardPoolConfig {
     pub component: String,
     /// Configured effect owner.
     pub root: String,
-    /// Configured artifact supplier.
-    pub store: String,
     /// Exact release label in the selected Store. Planning computes its manifest from the app Wasm.
     pub release: ic_wasm_store_protocol::Release,
     /// Optional file of exact application initialization bytes, relative to canic.toml.
@@ -45,8 +43,6 @@ pub struct RegistryConfig {
     pub component: String,
     /// Installing management owner.
     pub root: String,
-    /// Versioned artifact owner.
-    pub store: String,
     /// Release selected for all dedicated children.
     pub release: ic_wasm_store_protocol::Release,
     /// Application bytes nested inside the approved parent topology.
@@ -114,10 +110,8 @@ impl StandbyPoolConfig {
 pub struct WorkerPoolConfig {
     /// Approved application child type.
     pub component: String,
-    /// Management and artifact owners.
+    /// Installing management owner.
     pub root: String,
-    /// Versioned artifact owner.
-    pub store: String,
     /// Approved Wasm release.
     pub release: ic_wasm_store_protocol::Release,
     /// Minimum observed child balance for return to standby. Omission grants no reuse.
@@ -143,14 +137,7 @@ impl WorkerPoolConfig {
             cap.min(u32::from(stored::MAX_INSTANCES)) as u8,
         )?;
         validate_deadline("worker_pool", self.expires_at_ns)?;
-        validate_pool(
-            slots,
-            &self.component,
-            &self.root,
-            &self.store,
-            &self.release,
-            None,
-        )?;
+        validate_pool(slots, &self.component, &self.root, &self.release, None)?;
         Ok(())
     }
 }
@@ -240,28 +227,22 @@ fn validate_capacity(
     }
     let mut components = std::collections::BTreeSet::new();
     let mut placement = None;
-    for (component, root, store) in shards
+    for (component, root) in shards
         .iter()
-        .map(|p| (&p.component, &p.root, &p.store))
-        .chain(instances.map(|p| (&p.component, &p.root, &p.store)))
-        .chain(workers.iter().map(|p| (&p.component, &p.root, &p.store)))
+        .map(|p| (&p.component, &p.root))
+        .chain(instances.map(|p| (&p.component, &p.root)))
+        .chain(workers.iter().map(|p| (&p.component, &p.root)))
     {
         if !components.insert(component) {
             return Err(Error::Invalid(format!(
                 "placement component {component:?} is declared in more than one pool"
             )));
         }
-        let (first, expected_root, expected_store) =
-            *placement.get_or_insert((component, root, store));
-        for (field, value, expected) in [
-            ("root", root, expected_root),
-            ("store", store, expected_store),
-        ] {
-            if value != expected {
-                return Err(Error::Invalid(format!(
-                    "pool {component:?}.{field} = {value:?} must match pool {first:?}.{field} = {expected:?}"
-                )));
-            }
+        let (first, expected_root) = *placement.get_or_insert((component, root));
+        if root != expected_root {
+            return Err(Error::Invalid(format!(
+                "pool {component:?}.root = {root:?} must match pool {first:?}.root = {expected_root:?}"
+            )));
         }
     }
     let cap = limit.unwrap_or(stored::DEFAULT_SUBNET_CHILD_LIMIT);
@@ -291,7 +272,7 @@ fn validate_capacity(
             }
         }
         validate_deadline("standby_pool", Some(p.expires_at_ns))?;
-        if let Some((component, root, _)) = placement
+        if let Some((component, root)) = placement
             && root != &p.root
         {
             return Err(Error::Invalid(format!(
@@ -344,7 +325,6 @@ impl ShardPoolConfig {
             slots,
             &self.component,
             &self.root,
-            &self.store,
             &self.release,
             self.install_args.as_deref(),
         )?;
@@ -390,8 +370,7 @@ impl FleetConfig {
         if !manifest.valid() || manifest.release != policy.release {
             return Err(Error::Invalid("invalid shard release manifest".into()));
         }
-        let (root, hub, store) =
-            self.pool_bindings(&policy.component, &policy.root, &policy.store)?;
+        let (root, hub, store) = self.pool_bindings(&policy.component, &policy.root)?;
         let arguments = if self
             .policy
             .attestation_receivers
@@ -475,12 +454,7 @@ impl FleetConfig {
         canic_management_protocol::application::Arguments::new(bytes).map_err(supplier)
     }
 
-    fn pool_bindings(
-        &self,
-        component: &str,
-        root: &str,
-        store: &str,
-    ) -> Result<(String, String, String)> {
+    fn pool_bindings(&self, component: &str, root: &str) -> Result<(String, String, String)> {
         let id = |slot: &str| {
             let value = self
                 .canisters
@@ -507,7 +481,7 @@ impl FleetConfig {
         Ok((
             id(root)?,
             id(parent(&self.canisters, component)?)?,
-            id(store)?,
+            id(super::WASM_STORE_SLOT)?,
         ))
     }
 }
@@ -559,7 +533,6 @@ impl RegistryConfig {
             slots,
             &self.component,
             &self.root,
-            &self.store,
             &self.release,
             self.install_args.as_deref(),
         )?;
@@ -574,7 +547,6 @@ impl RegistryConfig {
                 slots,
                 &child.component,
                 &self.root,
-                &self.store,
                 &child.release,
                 child.install_args.as_deref(),
             )?;
@@ -602,7 +574,6 @@ fn validate_pool<'a>(
     slots: &'a BTreeMap<String, CanisterConfig>,
     component: &str,
     root: &str,
-    store: &str,
     release: &ic_wasm_store_protocol::Release,
     args: Option<&Path>,
 ) -> Result<&'a str> {
@@ -619,6 +590,7 @@ fn validate_pool<'a>(
     }
     let hub = parent(slots, component)?;
     let mut names = std::collections::BTreeSet::new();
+    let store = super::WASM_STORE_SLOT;
     for slot in [component, hub, root, store] {
         name(slot)?;
         if !slots.contains_key(slot) {

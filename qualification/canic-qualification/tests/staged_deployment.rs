@@ -40,10 +40,10 @@ async fn bootstrap_then_publish_and_apply_placement() {
     let subnet = pic.get_subnet(routing).await.unwrap().to_text();
     let mut config = json!({"apps":{"test":{"canisters":{
         "root":{"type":"root","wasm":assets.join("root.wasm")},
-        "store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
+        "wasm_store":{"type":"wasm-store","parent":"root","wasm":assets.join("store.wasm")},
         "registry":{"type":"registry","parent":"root","wasm":assets.join("app.wasm")},
         "project":{"type":"project","parent":"registry","wasm":assets.join("app.wasm")}
-    },"fleets":{"test":{"network":{"kind":"Local","url":url,"root_key":hex(&pic.root_key().await.unwrap()),"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},"coordinator":{},"canisters":{"root":{"subnet":subnet}},"journal":"journal","subnet_child_limit":5,"registry":{"root":"root","store":"store","component":"project","release":{"name":"project","version":"1"},"max_instances":2,"creation_budget":2_000_000_000_000u64,"expires_at_ns":9_000_000_000_000_000_000u64}}}}}});
+    },"fleets":{"test":{"network":{"kind":"Local","url":url,"root_key":hex(&pic.root_key().await.unwrap()),"root_subnet":pic.topology().await.get_nns().unwrap().to_text(),"routing_canister":routing.to_text()},"coordinator":{},"canisters":{"root":{"subnet":subnet}},"journal":"journal","subnet_child_limit":5,"registry":{"root":"root","component":"project","release":{"name":"project","version":"1"},"max_instances":2,"creation_budget":2_000_000_000_000u64,"expires_at_ns":9_000_000_000_000_000_000u64}}}}}});
     let fleet = &mut config["apps"]["test"]["fleets"]["test"];
     fleet["receiver_policy"] = json!({
         "root":"root", "types":["project"], "issuer":routing.to_text(), "role":"user",
@@ -100,7 +100,7 @@ async fn bootstrap_then_publish_and_apply_placement() {
     let id = bootstrap["operation"].as_str().unwrap();
     let original_config = config.clone();
     config["apps"]["test"]["fleets"]["broken"] = json!({"subnet_child_limit":"typo"});
-    for name in ["root", "store", "registry"] {
+    for name in ["root", "wasm_store", "registry"] {
         config["apps"]["test"]["canisters"][name]["wasm"] = json!("missing-after-review.wasm");
     }
     std::fs::write(path.join("canic.toml"), toml::to_string(&config).unwrap()).unwrap();

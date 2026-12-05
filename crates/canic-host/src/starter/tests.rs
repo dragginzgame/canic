@@ -36,7 +36,7 @@ fn starter_config_resolves_supplied_root_store_and_generated_app_without_effects
     assert!(declaration["apps"]["hello"].get("wasm_store").is_none());
     assert!(
         declaration["apps"]["hello"]["canisters"]
-            .get("store")
+            .get("wasm_store")
             .is_none()
     );
     assert!(
@@ -48,17 +48,17 @@ fn starter_config_resolves_supplied_root_store_and_generated_app_without_effects
     let loaded = crate::load_config(&config).unwrap();
     let selected = loaded.select(None, None).unwrap();
     assert_eq!(selected.app, "hello");
-    let store = &selected.config.canisters["store"];
+    let store = &selected.config.canisters["wasm_store"];
     assert_eq!(store.canister_type.as_deref(), Some("wasm-store"));
     assert_eq!(store.parent.as_deref(), Some("root"));
-    let recipe = loaded.apps["hello"].canisters["store"]
+    let recipe = loaded.apps["hello"].canisters["wasm_store"]
         .build
         .as_ref()
         .unwrap();
     assert_eq!(recipe.package, "ic-wasm-store");
     assert_eq!(recipe.manifest, Path::new("Cargo.toml"));
     assert_eq!(
-        selected.wasm_path(&config, "store", None).unwrap(),
+        selected.wasm_path(&config, "wasm_store", None).unwrap(),
         destination.join("artifacts/wasm_store.wasm")
     );
     assert_eq!(
@@ -141,7 +141,6 @@ fn app_build_refuses_explicit_infrastructure_before_running_recipes() {
         ("root", "custom"),
         ("wasm-store", "custom"),
         ("wasm_store", "custom"),
-        ("store", "custom"),
         ("coordinator", "custom"),
         ("custom", "root"),
         ("custom", "wasm-store"),
